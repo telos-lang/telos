@@ -231,8 +231,7 @@ pub fn verify_module_expectations(
 ) -> Result<ModuleExpectationOutcome, String> {
     let verified = telos_core::modules::verify_package_module_semantics(project_root, entry_path, toolchain.universe.as_ref(), compile_mode)
         .map_err(|error| error.to_string())?;
-    let attached = telos_semantic::expectations::attach_module_expectations(&verified.snapshot, &verified.entry)
-        .map_err(|error| error.message.to_string())?;
+    let attached = telos_semantic::expectations::attach_module_expectations(&verified.snapshot, &verified.entry).map_err(|error| error.message.to_string())?;
     let results = telos_semantic::expectations::evaluate_semantic_expectations(&verified.snapshot, &attached);
     Ok(ModuleExpectationOutcome {
         results,
@@ -316,15 +315,11 @@ pub struct RuntimeExpectationOutcome {
 
 /// Compiles and executes an independent `.telos` module with `ExpectationObserver`
 /// attached, verifying `@expect.value` and capturing guest stdout/errors (`D1`–`E2`).
-pub fn verify_runtime_expectations(
-    source_path: &Path,
-    toolchain: &Toolchain,
-) -> Result<RuntimeExpectationOutcome, String> {
+pub fn verify_runtime_expectations(source_path: &Path, toolchain: &Toolchain) -> Result<RuntimeExpectationOutcome, String> {
     use telos_core::modules::compile::{EntrySelection, ProgramCompilationOptions};
     use telos_core::vm::expectation_observer::{ExpectationObserver, RegisteredObservationSite, RuntimeExpectationOracle};
     use telos_semantic::expectations::{
-        attach_module_expectations, evaluate_semantic_expectations, parse_expect_value_pattern,
-        ExpectationOutcomeStatus, ExpectationTargetKind,
+        ExpectationOutcomeStatus, ExpectationTargetKind, attach_module_expectations, evaluate_semantic_expectations, parse_expect_value_pattern,
     };
 
     let mut options = ProgramCompilationOptions::default();
@@ -340,9 +335,7 @@ pub fn verify_runtime_expectations(
         .ok_or_else(|| "compiled program has no semantic snapshot".to_string())?;
     let attached = attach_module_expectations(snapshot, &program.entry).map_err(|err| err.message.to_string())?;
     let sem_results = evaluate_semantic_expectations(snapshot, &attached);
-    let sem_ok = sem_results
-        .iter()
-        .all(|r| r.status != ExpectationOutcomeStatus::Fail);
+    let sem_ok = sem_results.iter().all(|r| r.status != ExpectationOutcomeStatus::Fail);
     if !sem_ok {
         return Ok(RuntimeExpectationOutcome {
             passed: false,
@@ -359,8 +352,9 @@ pub fn verify_runtime_expectations(
     let mut expected_error: Option<String> = None;
     for exp in &attached {
         let target_range = || match &exp.target {
-            ExpectationTargetKind::Initializer { range, .. }
-            | ExpectationTargetKind::Expression { range, .. } => telos_common::range::SourceRange::new(range.start, range.end),
+            ExpectationTargetKind::Initializer { range, .. } | ExpectationTargetKind::Expression { range, .. } => {
+                telos_common::range::SourceRange::new(range.start, range.end)
+            }
             ExpectationTargetKind::Module | ExpectationTargetKind::Declaration { .. } => {
                 telos_common::range::SourceRange::new(exp.directive_range.start, exp.directive_range.end)
             }
@@ -369,7 +363,10 @@ pub fn verify_runtime_expectations(
             telos_doc::directive::ExpectationNamespace::Value => {
                 let pattern = parse_expect_value_pattern(&exp.payload)?;
                 let tolerance = telos_semantic::expectations::parse_expect_tolerance(&exp.options)?;
-                by_range.entry(target_range()).or_default().push(RuntimeExpectationOracle::Value { pattern, tolerance });
+                by_range
+                    .entry(target_range())
+                    .or_default()
+                    .push(RuntimeExpectationOracle::Value { pattern, tolerance });
             }
             telos_doc::directive::ExpectationNamespace::Class => {
                 by_range.entry(target_range()).or_default().push(RuntimeExpectationOracle::Class {
@@ -378,34 +375,19 @@ pub fn verify_runtime_expectations(
             }
             telos_doc::directive::ExpectationNamespace::TypeRuntime => {
                 let callable = match &exp.target {
-                    ExpectationTargetKind::Initializer { callable, .. }
-                    | ExpectationTargetKind::Expression { callable, .. } => callable,
+                    ExpectationTargetKind::Initializer { callable, .. } | ExpectationTargetKind::Expression { callable, .. } => callable,
                     _ => return Err("runtime type target must be an expression or initializer".to_string()),
                 };
-                let (store, ty) = telos_semantic::expectations::resolve_expected_type_in_isolated_store(
-                    snapshot, &exp.module, callable, &exp.payload,
-                )
-                .map_err(|err| format!("runtime type oracle: {err}"))?;
-                let bundle = telos_semantic::metadata::MetadataExporter::new(
-                    &store,
-                    None,
-                    None,
-                    None,
-                    telos_type_meta::header::MetadataProfile::RuntimeMinimal,
-                )
-                .with_project_universe(&snapshot.module_products.universe)
-                .build_bundle(&[(&exp.module, "expectation", ty)])
-                .map_err(|err| format!("runtime type export: {err}"))?;
-                telos_type_meta::validate::validate_metadata_bundle(
-                    &bundle,
-                    &telos_type_meta::validate::ValidationLimits::default(),
-                )
-                .map_err(|err| format!("invalid runtime type metadata: {err}"))?;
-                let form = bundle
-                    .runtime_roots
-                    .first()
-                    .ok_or_else(|| "expectation root missing".to_string())?
-                    .form;
+                let (store, ty) = telos_semantic::expectations::resolve_expected_type_in_isolated_store(snapshot, &exp.module, callable, &exp.payload)
+                    .map_err(|err| format!("runtime type oracle: {err}"))?;
+                let bundle =
+                    telos_semantic::metadata::MetadataExporter::new(&store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimeMinimal)
+                        .with_project_universe(&snapshot.module_products.universe)
+                        .build_bundle(&[(&exp.module, "expectation", ty)])
+                        .map_err(|err| format!("runtime type export: {err}"))?;
+                telos_type_meta::validate::validate_metadata_bundle(&bundle, &telos_type_meta::validate::ValidationLimits::default())
+                    .map_err(|err| format!("invalid runtime type metadata: {err}"))?;
+                let form = bundle.runtime_roots.first().ok_or_else(|| "expectation root missing".to_string())?.form;
                 by_range.entry(target_range()).or_default().push(RuntimeExpectationOracle::IsolatedTypeRuntime {
                     bundle: std::sync::Arc::new(bundle),
                     form,

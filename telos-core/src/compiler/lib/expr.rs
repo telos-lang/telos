@@ -111,9 +111,7 @@ impl<'vm> Compiler<'vm> {
         let Some(lowering) = self.lowering() else {
             return false;
         };
-        let is_text_writer_owner = |owner: &telos_semantic::identity::DeclarationId| {
-            matches!(owner.name.as_ref(), "TextWriter" | "StringBuilder")
-        };
+        let is_text_writer_owner = |owner: &telos_semantic::identity::DeclarationId| matches!(owner.name.as_ref(), "TextWriter" | "StringBuilder");
         lowering.resolved_invocations.iter().any(|(site, spec)| {
             site.range == range
                 && matches!(
@@ -130,23 +128,16 @@ impl<'vm> Compiler<'vm> {
                             telos_semantic::identity::CallableOwnerId::Declaration(decl) if is_text_writer_owner(decl)
                         )
                 })
-        }) || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
-            site.range == range
-                && spec.requirement.selector.to_string() == "write(_)"
-                && is_text_writer_owner(&spec.requirement.owner)
-        })
+        }) || lowering
+            .existential_requirement_invocations
+            .iter()
+            .any(|(site, spec)| site.range == range && spec.requirement.selector.to_string() == "write(_)" && is_text_writer_owner(&spec.requirement.owner))
     }
 
-    fn try_compile_console_intrinsic(
-        &mut self,
-        spec: &ResolvedInvocationSpec,
-        args: &[PackItem],
-        range: SourceRange,
-    ) -> Result<bool, CompilerError> {
+    fn try_compile_console_intrinsic(&mut self, spec: &ResolvedInvocationSpec, args: &[PackItem], range: SourceRange) -> Result<bool, CompilerError> {
         use crate::modules::semantic_lowering::ExecutableInvocationTarget;
         use crate::vm::console_intrinsic::{
-            ArgFormatDispatch, DebugSiteMetadata, ExecutableColorMode, ExecutableIntrinsicSpec,
-            ExecutablePrettyConfig, IoStreamTarget,
+            ArgFormatDispatch, DebugSiteMetadata, ExecutableColorMode, ExecutableIntrinsicSpec, ExecutablePrettyConfig, IoStreamTarget,
         };
         use telos_semantic::console_intrinsic::{ConsoleIntrinsicId, ConsoleIntrinsicRegistry};
 
@@ -292,12 +283,8 @@ impl<'vm> Compiler<'vm> {
             && label_expr.is_none()
             && matches!(
                 intrinsic_id,
-                ConsoleIntrinsicId::PrintOne
-                    | ConsoleIntrinsicId::PrintOptions
-                    | ConsoleIntrinsicId::EprintOne
-                    | ConsoleIntrinsicId::EprintOptions
-            )
-        {
+                ConsoleIntrinsicId::PrintOne | ConsoleIntrinsicId::PrintOptions | ConsoleIntrinsicId::EprintOne | ConsoleIntrinsicId::EprintOptions
+            ) {
             extract_interpolation_template(positionals[0])
         } else {
             None
@@ -336,42 +323,29 @@ impl<'vm> Compiler<'vm> {
             )
         } else {
             let spec = match intrinsic_id {
-                ConsoleIntrinsicId::PrintOne | ConsoleIntrinsicId::PrintOptions => {
-                    ExecutableIntrinsicSpec::Print {
-                        stream: IoStreamTarget::Stdout,
-                        separator,
-                        terminator,
-                        force_flush,
-                        discard_result: false,
-                        arg_plans: positionals
-                            .iter()
-                            .map(|_| ArgFormatDispatch::DynamicDisplayFallback)
-                            .collect(),
-                    }
-                }
-                ConsoleIntrinsicId::EprintOne | ConsoleIntrinsicId::EprintOptions => {
-                    ExecutableIntrinsicSpec::Print {
-                        stream: IoStreamTarget::Stderr,
-                        separator,
-                        terminator,
-                        force_flush: force_flush.or(Some(true)),
-                        discard_result: false,
-                        arg_plans: positionals
-                            .iter()
-                            .map(|_| ArgFormatDispatch::DynamicDisplayFallback)
-                            .collect(),
-                    }
-                }
+                ConsoleIntrinsicId::PrintOne | ConsoleIntrinsicId::PrintOptions => ExecutableIntrinsicSpec::Print {
+                    stream: IoStreamTarget::Stdout,
+                    separator,
+                    terminator,
+                    force_flush,
+                    discard_result: false,
+                    arg_plans: positionals.iter().map(|_| ArgFormatDispatch::DynamicDisplayFallback).collect(),
+                },
+                ConsoleIntrinsicId::EprintOne | ConsoleIntrinsicId::EprintOptions => ExecutableIntrinsicSpec::Print {
+                    stream: IoStreamTarget::Stderr,
+                    separator,
+                    terminator,
+                    force_flush: force_flush.or(Some(true)),
+                    discard_result: false,
+                    arg_plans: positionals.iter().map(|_| ArgFormatDispatch::DynamicDisplayFallback).collect(),
+                },
                 ConsoleIntrinsicId::FormatOptions => ExecutableIntrinsicSpec::Print {
                     stream: IoStreamTarget::ReturnString,
                     separator,
                     terminator: terminator.or_else(|| Some("".into())),
                     force_flush: Some(false),
                     discard_result: false,
-                    arg_plans: positionals
-                        .iter()
-                        .map(|_| ArgFormatDispatch::DynamicDisplayFallback)
-                        .collect(),
+                    arg_plans: positionals.iter().map(|_| ArgFormatDispatch::DynamicDisplayFallback).collect(),
                 },
                 ConsoleIntrinsicId::DbgOne | ConsoleIntrinsicId::DbgLabeled | ConsoleIntrinsicId::DbgMany => {
                     let source = self.source_text();
@@ -380,11 +354,7 @@ impl<'vm> Compiler<'vm> {
                         .iter()
                         .map(|expr| {
                             let r = expr.range();
-                            if r.start <= r.end
-                                && r.end <= source.len()
-                                && source.is_char_boundary(r.start)
-                                && source.is_char_boundary(r.end)
-                            {
+                            if r.start <= r.end && r.end <= source.len() && source.is_char_boundary(r.start) && source.is_char_boundary(r.end) {
                                 source[r.start..r.end].trim().to_string().into_boxed_str()
                             } else {
                                 "<expr>".into()
@@ -400,28 +370,23 @@ impl<'vm> Compiler<'vm> {
                     ExecutableIntrinsicSpec::Dbg {
                         site,
                         has_label: intrinsic_id == ConsoleIntrinsicId::DbgLabeled || label_expr.is_some(),
-                        arg_plans: positionals
-                            .iter()
-                            .map(|_| ArgFormatDispatch::DynamicDebugFallback)
-                            .collect(),
+                        arg_plans: positionals.iter().map(|_| ArgFormatDispatch::DynamicDebugFallback).collect(),
                     }
                 }
-                ConsoleIntrinsicId::PprintOptions
-                | ConsoleIntrinsicId::PprintConfig
-                | ConsoleIntrinsicId::PprintConfigToWriter => ExecutableIntrinsicSpec::Pretty {
-                    stream: IoStreamTarget::Stdout,
-                    base_config: pretty_config,
-                    arg_plan: ArgFormatDispatch::DynamicDebugFallback,
-                    discard_result: false,
-                },
-                ConsoleIntrinsicId::EpprintOptions | ConsoleIntrinsicId::EpprintConfig => {
+                ConsoleIntrinsicId::PprintOptions | ConsoleIntrinsicId::PprintConfig | ConsoleIntrinsicId::PprintConfigToWriter => {
                     ExecutableIntrinsicSpec::Pretty {
-                        stream: IoStreamTarget::Stderr,
+                        stream: IoStreamTarget::Stdout,
                         base_config: pretty_config,
                         arg_plan: ArgFormatDispatch::DynamicDebugFallback,
                         discard_result: false,
                     }
                 }
+                ConsoleIntrinsicId::EpprintOptions | ConsoleIntrinsicId::EpprintConfig => ExecutableIntrinsicSpec::Pretty {
+                    stream: IoStreamTarget::Stderr,
+                    base_config: pretty_config,
+                    arg_plan: ArgFormatDispatch::DynamicDebugFallback,
+                    discard_result: false,
+                },
                 ConsoleIntrinsicId::PformatOptions | ConsoleIntrinsicId::PformatConfig => {
                     pretty_config.color = ExecutableColorMode::Never;
                     ExecutableIntrinsicSpec::Pretty {
@@ -475,14 +440,14 @@ impl<'vm> Compiler<'vm> {
         Ok(true)
     }
 
-    fn compile_resolved_module_pack_send(
-        &mut self,
-        spec: ResolvedInvocationSpec,
-        args: Vec<PackItem>,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
+    fn compile_resolved_module_pack_send(&mut self, spec: ResolvedInvocationSpec, args: Vec<PackItem>, range: SourceRange) -> Result<(), CompilerError> {
         use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
-        let ExecutableInvocationTarget::Behavioral { callable, rest_mode: ExecutableRestMode::Complete, .. } = spec.target else {
+        let ExecutableInvocationTarget::Behavioral {
+            callable,
+            rest_mode: ExecutableRestMode::Complete,
+            ..
+        } = spec.target
+        else {
             return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
         };
         if spec.arity != 0 || !callable.is_module_function() {
@@ -491,12 +456,18 @@ impl<'vm> Compiler<'vm> {
         let telos_common::selector::SelectorBase::Named(base) = &callable.selector.base else {
             return Err(CompilerError::Message("checked module pack call lacks a named selector".into()));
         };
-        let environment = spec.call_environment_recipe
+        let environment = spec
+            .call_environment_recipe
             .filter(|recipe| recipe.bindings.len() == 1 && recipe.conformance_slots.is_empty())
             .ok_or_else(|| CompilerError::Message("checked complete-rest pack call lacks its single generic environment".into()))?;
         self.compile_dynamic_method_send_with_environment(
-            PackReceiver::CanonicalModule(callable.module().clone()), base.to_string(), args,
-            PackSendKind::Method, PackAccess::Ordinary, range, Some(environment),
+            PackReceiver::CanonicalModule(callable.module().clone()),
+            base.to_string(),
+            args,
+            PackSendKind::Method,
+            PackAccess::Ordinary,
+            range,
+            Some(environment),
         )
     }
 
@@ -513,22 +484,22 @@ impl<'vm> Compiler<'vm> {
             None
         } else {
             self.vm.module_registry.get(provider).and_then(|record| {
-                self.vm.heap.module(self.module).linked_reads.iter().position(|read|
-                    matches!(read, crate::modules::RuntimeLinkedRead::Module(object) if *object == record.object))
+                self.vm
+                    .heap
+                    .module(self.module)
+                    .linked_reads
+                    .iter()
+                    .position(|read| matches!(read, crate::modules::RuntimeLinkedRead::Module(object) if *object == record.object))
             })
         };
-        let slot = index.and_then(|index| u16::try_from(index).ok())
+        let slot = index
+            .and_then(|index| u16::try_from(index).ok())
             .ok_or_else(|| CompilerError::Message(format!("checked pack call has no canonical module read for {provider}")))?;
         self.emit(Bytecode::GetLinked(slot), range);
         Ok(())
     }
 
-    fn compile_local_module_scalar_rest_send(
-        &mut self,
-        base: &str,
-        args: Vec<PackItem>,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
+    fn compile_local_module_scalar_rest_send(&mut self, base: &str, args: Vec<PackItem>, range: SourceRange) -> Result<(), CompilerError> {
         let arity = checked_send_arity("module rest send", args.len(), range)?;
         let labels = self.pack_labels(&args)?;
         let selector = encode_selector(base, &labels, SignatureKind::Method(arity));
@@ -718,7 +689,14 @@ impl<'vm> Compiler<'vm> {
             // the dynamic getter here so a miss retains the spread error.
             let iterator = self.vm.interner.intern("iter");
             let selector = self.add_constant(Value::symbol(iterator), range)?;
-            self.emit(Bytecode::TryInvokeExact { arity: 0, selector, missing_offset: 0 }, range);
+            self.emit(
+                Bytecode::TryInvokeExact {
+                    arity: 0,
+                    selector,
+                    missing_offset: 0,
+                },
+                range,
+            );
             let missing = self.chunk_len() - 1;
             let found = self.emit_forward_jump(Bytecode::Jump, range);
             self.patch_forward_jump(missing);
@@ -1358,10 +1336,7 @@ impl<'vm> Compiler<'vm> {
     /// ignores `want_value` — it still pushes its one value as normal.
     pub(crate) fn compile_expr_want(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
         let range = expr.range();
-        if let Some(spec) = self
-            .lowering()
-            .and_then(|lowering| lowering.contextual_realizations.get(&range).cloned())
-        {
+        if let Some(spec) = self.lowering().and_then(|lowering| lowering.contextual_realizations.get(&range).cloned()) {
             self.compile_contextual_realization(expr, spec)?;
         } else {
             self.compile_expr_want_inner(expr, want_value)?;
@@ -1535,9 +1510,7 @@ impl<'vm> Compiler<'vm> {
                 );
                 return Ok(());
             }
-            let Expr::Binary(boxed) = as_expr else {
-                unreachable!()
-            };
+            let Expr::Binary(boxed) = as_expr else { unreachable!() };
             let binary_expr = *boxed;
             return self.compile_binary_expr_fallback(binary_expr, range);
         }
@@ -2613,9 +2586,7 @@ impl<'vm> Compiler<'vm> {
                     }
                     self.compile_virtual_constructor_into_slots(curr, &shape, head_slot, get_prop.range)?;
                     let crate::compiler::lib::product_opt::ProjectionPlan::Scalar(leaf_offset) = shape.plan_projection(&path) else {
-                        return Err(CompilerError::Internal(
-                            "ephemeral projection must resolve to a scalar leaf".into(),
-                        ));
+                        return Err(CompilerError::Internal("ephemeral projection must resolve to a scalar leaf".into()));
                     };
                     self.emit(Bytecode::GetLocal(head_slot + leaf_offset), get_prop.range);
                     self.release_pack_scratch_from(head_slot, shape.leaf_count as usize, get_prop.range);
@@ -5711,12 +5682,12 @@ let topOwner = module
     #[test]
     fn local_module_rest_send_preserves_physical_argument_lanes() {
         use crate::bytecode::Bytecode;
+        use crate::modules::semantic_lowering::{
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind, ModuleLoweringSemantics,
+            ResolvedInvocationSpec, behavioral_operation,
+        };
         use crate::value::Value;
         use telos_common::range::SourceRange;
-        use crate::modules::semantic_lowering::{
-            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode,
-            LoweringSite, LoweringSiteKind, ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
-        };
         use telos_common::selector::Selector;
         use telos_modules::SourceId;
         use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
@@ -5741,10 +5712,16 @@ let empty = gather()
 
         let source_id = SourceId(module.to_string().into_boxed_str());
         let mut lowering = ModuleLoweringSemantics::new(module.clone());
-        lowering.detached_methods.insert(callable.clone(), DetachedMethodSpec {
-            callable: callable.clone(),
-            source: DetachedMethodSource::ModuleFunction { module: module.clone(), selector },
-        });
+        lowering.detached_methods.insert(
+            callable.clone(),
+            DetachedMethodSpec {
+                callable: callable.clone(),
+                source: DetachedMethodSource::ModuleFunction {
+                    module: module.clone(),
+                    selector,
+                },
+            },
+        );
         for invocation in ["gather(1, 2, named: 3)", "gather()"] {
             let start = source.rfind(invocation).expect("call site");
             let range = SourceRange::new(start, start + invocation.len());
@@ -5781,7 +5758,10 @@ let empty = gather()
         let view = vm.tuple_view_value(read_global(&vm, "mixed")).expect("materialized rest tuple");
         assert_eq!(view.positional_len(), 2);
         assert_eq!(view.labeled_len(), 1);
-        assert_eq!(view.values().iter().map(|value| value.as_int()).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            view.values().iter().map(|value| value.as_int()).collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(3)]
+        );
         assert_eq!(vm.resolve_symbol(view.labels()[0]), "named");
         assert!(read_global(&vm, "empty").is_unit());
     }
@@ -5789,19 +5769,19 @@ let empty = gather()
     #[test]
     fn checked_module_pack_send_preserves_physical_argument_lanes() {
         use crate::bytecode::Bytecode;
-        use crate::value::Value;
-        use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
-        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeLabeledTypePackElement, RuntimeTupleElement};
-        use telos_type_meta::generic::{StableTypeParameterRef, StableTypeParameterOwnerRef};
-        use telos_common::range::SourceRange;
         use crate::modules::semantic_lowering::{
-            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode,
-            LoweringSite, LoweringSiteKind, ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind, ModuleLoweringSemantics,
+            ResolvedInvocationSpec, behavioral_operation,
         };
+        use crate::typing::overlay::{RuntimeLabeledTypePackElement, RuntimeOverlayTypeNode, RuntimeTupleElement};
+        use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
+        use crate::value::Value;
+        use telos_common::range::SourceRange;
         use telos_common::selector::Selector;
         use telos_modules::SourceId;
         use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
         use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+        use telos_type_meta::generic::{StableTypeParameterOwnerRef, StableTypeParameterRef};
 
         let module = ModuleId::synthetic(
             telos_modules::SyntheticProjectIdAllocator.allocate(),
@@ -5828,26 +5808,45 @@ let empty = gather(***emptyInput)
         };
         let any = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Any".into()));
         let make_pack = |vm: &mut VM, empty: bool| {
-            let positionals = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::TypePack(
-                if empty { Box::new([]) } else { vec![any, any].into_boxed_slice() },
-            ));
-            let labeled = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::LabeledTypePack(
-                if empty { Box::new([]) } else {
-                    vec![RuntimeLabeledTypePackElement { label: "named".into(), element: any }].into_boxed_slice()
-                },
-            ));
-            vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled })
+            let positionals = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::TypePack(if empty {
+                Box::new([])
+            } else {
+                vec![any, any].into_boxed_slice()
+            }));
+            let labeled = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::LabeledTypePack(if empty {
+                Box::new([])
+            } else {
+                vec![RuntimeLabeledTypePackElement {
+                    label: "named".into(),
+                    element: any,
+                }]
+                .into_boxed_slice()
+            }));
+            vm.runtime_typing_context
+                .overlay
+                .type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled })
         };
         let mixed_pack = make_pack(&mut vm, false);
         let empty_pack = make_pack(&mut vm, true);
 
         let source_id = SourceId(module.to_string().into_boxed_str());
         let mut lowering = ModuleLoweringSemantics::new(module.clone());
-        lowering.detached_methods.insert(callable.clone(), DetachedMethodSpec {
-            callable: callable.clone(),
-            source: DetachedMethodSource::ModuleFunction { module: module.clone(), selector },
-        });
-        for (invocation, pack) in [("gather(*input, **input)", mixed_pack), ("gather(***input)", mixed_pack), ("gather(***mixed)", mixed_pack), ("gather(***emptyInput)", empty_pack)] {
+        lowering.detached_methods.insert(
+            callable.clone(),
+            DetachedMethodSpec {
+                callable: callable.clone(),
+                source: DetachedMethodSource::ModuleFunction {
+                    module: module.clone(),
+                    selector,
+                },
+            },
+        );
+        for (invocation, pack) in [
+            ("gather(*input, **input)", mixed_pack),
+            ("gather(***input)", mixed_pack),
+            ("gather(***mixed)", mixed_pack),
+            ("gather(***emptyInput)", empty_pack),
+        ] {
             let start = source.rfind(invocation).expect("call site");
             let range = SourceRange::new(start, start + invocation.len());
             lowering.resolved_invocations.insert(
@@ -5868,8 +5867,10 @@ let empty = gather(***emptyInput)
                 },
             );
         }
-        vm.typing_registry.register_module_identity(module.clone(),
-            telos_semantic::metadata::stable_identity::to_stable_module_with_context(&module, &stable_ctx));
+        vm.typing_registry.register_module_identity(
+            module.clone(),
+            telos_semantic::metadata::stable_identity::to_stable_module_with_context(&module, &stable_ctx),
+        );
         let object = vm.create_module_with_id(module, ModuleKind::Module, "rest", "<test>");
         let module_sym = vm.interner.intern("__module__");
         vm.define_global(object, module_sym, Value::obj(object)).expect("module receiver");
@@ -5882,9 +5883,12 @@ let empty = gather(***emptyInput)
         vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
         let closure = vm.compile_closure(object, source).expect("compile rest sends");
         let chunk = &vm.heap.closure(closure).callable.chunk;
-        let checked_sites = chunk.code.iter().enumerate().filter(|(ip, op)| {
-            matches!(op, Bytecode::InvokePack { .. }) && chunk.resolved_call_environment_at(*ip).is_some()
-        }).count();
+        let checked_sites = chunk
+            .code
+            .iter()
+            .enumerate()
+            .filter(|(ip, op)| matches!(op, Bytecode::InvokePack { .. }) && chunk.resolved_call_environment_at(*ip).is_some())
+            .count();
         assert_eq!(checked_sites, 4);
         assert!(!chunk.code.iter().any(|op| matches!(op, Bytecode::InvokeResolvedAssociated { .. })));
         vm.run_in_module(object, closure).expect("execute rest sends");
@@ -5897,13 +5901,19 @@ let empty = gather(***emptyInput)
         let view = vm.tuple_view_value(read_global(&vm, "mixed")).expect("materialized rest tuple");
         assert_eq!(view.positional_len(), 2);
         assert_eq!(view.labeled_len(), 1);
-        assert_eq!(view.values().iter().map(|value| value.as_int()).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            view.values().iter().map(|value| value.as_int()).collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(3)]
+        );
         assert_eq!(vm.resolve_symbol(view.labels()[0]), "named");
         assert!(read_global(&vm, "empty").is_unit());
         let expected = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
             RuntimeTupleElement { label: None, ty: any },
             RuntimeTupleElement { label: None, ty: any },
-            RuntimeTupleElement { label: Some("named".into()), ty: any },
+            RuntimeTupleElement {
+                label: Some("named".into()),
+                ty: any,
+            },
         ])));
         let mixed = read_global(&vm, "mixed");
         let forwarded = read_global(&vm, "forwarded");
@@ -5946,10 +5956,10 @@ let empty = gather(***emptyInput)
 
     fn run_checked_pack_frame_witness(cross_module: bool, substitute_receiver: bool, local_alias: bool) {
         use crate::bytecode::Bytecode;
-        use crate::value::Value;
         use crate::method::MethodKind;
         use crate::modules::semantic_lowering::build_module_lowering_semantics_with_runtime_types_and_calls;
         use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use crate::value::Value;
         use telos_native_meta::UniverseKey;
         use telos_semantic::artifact::projection::ArtifactProjectionScope;
         use telos_semantic::metadata::{MetadataExporter, stable_identity::to_stable_callable_with_context};
@@ -5959,10 +5969,13 @@ let empty = gather(***emptyInput)
         use telos_type_meta::type_node::TypeNode;
 
         let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_frame_test").unwrap()]));
-        let provider = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_frame_provider").unwrap()]));
+        let provider = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("pack_frame_provider").unwrap(),
+        ]));
         let provider_source = "export fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }";
         let source: Arc<str> = if cross_module {
-            Arc::from(r#"
+            Arc::from(
+                r#"
 import .pack_frame_provider as api
 from .pack_frame_provider import complete() as collect
 fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return api.complete(***value) }
@@ -5970,36 +5983,62 @@ fn replayImported<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return collect
 let first = replay((1, named: 3))
 let second = replayImported((true, false, flag: true))
 let empty = replayImported(())
-"#)
+"#,
+            )
         } else {
-            Arc::from(r#"
+            Arc::from(
+                r#"
 fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
 fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return complete(***value) }
 let first = replay((1, named: 3))
 let second = replay((true, false, flag: true))
 let empty = replay(())
-"#)
+"#,
+            )
         };
         let source: Arc<str> = if local_alias {
             Arc::from(source.replace("return complete(***value)", "let saved = value\n    return complete(***saved)"))
-        } else { source };
+        } else {
+            source
+        };
         let projects = Arc::new(ProjectUniverse::new());
         let request = telos_semantic::request::SemanticProductRequest::canonical_compiler_image();
         let parsed = Arc::new(telos_ast::parse_source(&source, 0).unwrap());
         let (snapshot, executable) = if cross_module {
-            use telos_semantic::workspace::SemanticWorkspaceInput;
             use telos_semantic::source::ParsedModuleUnit;
+            use telos_semantic::workspace::SemanticWorkspaceInput;
             let provider_parsed = Arc::new(telos_ast::parse_source(provider_source, 0).unwrap());
             let interfaces = BTreeMap::from([
                 (module.clone(), InterfaceBuilder::build(module.clone(), ModuleKind::Module, &parsed).unwrap()),
-                (provider.clone(), InterfaceBuilder::build(provider.clone(), ModuleKind::Module, &provider_parsed).unwrap()),
+                (
+                    provider.clone(),
+                    InterfaceBuilder::build(provider.clone(), ModuleKind::Module, &provider_parsed).unwrap(),
+                ),
             ]);
             let linker = ModuleLinker::new(projects.clone(), interfaces.clone());
-            let semantic = Arc::new(linker.link_semantic(module.clone(),
-                &BTreeMap::from([((module.clone(), ".pack_frame_provider".to_owned()), provider.clone())])).unwrap());
+            let semantic = Arc::new(
+                linker
+                    .link_semantic(
+                        module.clone(),
+                        &BTreeMap::from([((module.clone(), ".pack_frame_provider".to_owned()), provider.clone())]),
+                    )
+                    .unwrap(),
+            );
             let sources = BTreeMap::from([
-                (module.clone(), Arc::new(ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, source.clone(), parsed))),
-                (provider.clone(), Arc::new(ParsedModuleUnit::new(provider.clone(), ModuleKind::Module, None, Arc::from(provider_source), provider_parsed))),
+                (
+                    module.clone(),
+                    Arc::new(ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, source.clone(), parsed)),
+                ),
+                (
+                    provider.clone(),
+                    Arc::new(ParsedModuleUnit::new(
+                        provider.clone(),
+                        ModuleKind::Module,
+                        None,
+                        Arc::from(provider_source),
+                        provider_parsed,
+                    )),
+                ),
             ]);
             let input = SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources, 1)
                 .with_interfaces(interfaces.into_iter().map(|(id, interface)| (id, Arc::new(interface))).collect())
@@ -6008,23 +6047,48 @@ let empty = replay(())
             assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
             // Kernel test finalization only for these two modules. Canonical
             // Universe availability and package execution are separate gates.
-            let requirements = snapshot.generated_runtime_requirements.iter().filter(|r|
-                r.importer == module && r.dependency == provider).cloned().collect::<Vec<_>>();
-            assert_eq!(requirements.iter().filter(|r| r.read_target == Some(telos_modules::LinkedReadSpec::Module(provider.clone()))
-                && r.provenance.producer == telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead).count(), 2);
-            let executable = linker.finalize_executable_with_requirements((*semantic).clone(), &snapshot.import_phase_products, &requirements).unwrap();
-            assert!(executable.runtime_reads_for(&module).any(|(target, _)| target == &telos_modules::LinkedReadSpec::Module(provider.clone())));
+            let requirements = snapshot
+                .generated_runtime_requirements
+                .iter()
+                .filter(|r| r.importer == module && r.dependency == provider)
+                .cloned()
+                .collect::<Vec<_>>();
+            assert_eq!(
+                requirements
+                    .iter()
+                    .filter(|r| r.read_target == Some(telos_modules::LinkedReadSpec::Module(provider.clone()))
+                        && r.provenance.producer == telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead)
+                    .count(),
+                2
+            );
+            let executable = linker
+                .finalize_executable_with_requirements((*semantic).clone(), &snapshot.import_phase_products, &requirements)
+                .unwrap();
+            assert!(
+                executable
+                    .runtime_reads_for(&module)
+                    .any(|(target, _)| target == &telos_modules::LinkedReadSpec::Module(provider.clone()))
+            );
             (snapshot, Some(executable))
         } else {
-            (telos_semantic::workspace::try_analyze_single_module_with_request(module.clone(), source.clone(), parsed, request).unwrap().snapshot, None)
+            (
+                telos_semantic::workspace::try_analyze_single_module_with_request(module.clone(), source.clone(), parsed, request)
+                    .unwrap()
+                    .snapshot,
+                None,
+            )
         };
         assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
         let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
         let mut exporter = MetadataExporter::new(
-            &snapshot.store, Some(&snapshot.declarations), Some(&snapshot.callable_signatures), None, MetadataProfile::RuntimePublic,
-        ).with_identity_context(identity).with_package_projection(
-            ArtifactProjectionScope::new([module.clone(), provider.clone()]), Fingerprint128::ZERO,
-        );
+            &snapshot.store,
+            Some(&snapshot.declarations),
+            Some(&snapshot.callable_signatures),
+            None,
+            MetadataProfile::RuntimePublic,
+        )
+        .with_identity_context(identity)
+        .with_package_projection(ArtifactProjectionScope::new([module.clone(), provider.clone()]), Fingerprint128::ZERO);
         // Export each selected specialization, plus the result and Tuple
         // construction roots needed by ordinary semantic lowering.
         let mut roots = Vec::new();
@@ -6032,12 +6096,22 @@ let empty = replay(())
         let mut types = std::collections::BTreeMap::new();
         for (owner, analysis) in snapshot.executable_analyses().filter(|(owner, _)| owner.module() == &module) {
             for expression in analysis.expressions.values() {
-                if let Some(ty) = expression.knowledge.ty().filter(|ty| MetadataExporter::is_type_form_exportable(&snapshot.store, *ty)) {
+                if let Some(ty) = expression
+                    .knowledge
+                    .ty()
+                    .filter(|ty| MetadataExporter::is_type_form_exportable(&snapshot.store, *ty))
+                {
                     types.insert(expression.range, ty);
                 }
-                let Some(spec) = expression.call_specialization.as_ref() else { continue; };
-                if !spec.callable.is_module_function() || (spec.callable.module() != &module && spec.callable.module() != &provider) { continue; }
-                let [(parameter, argument)] = spec.bindings.as_ref() else { panic!("one pack binder"); };
+                let Some(spec) = expression.call_specialization.as_ref() else {
+                    continue;
+                };
+                if !spec.callable.is_module_function() || (spec.callable.module() != &module && spec.callable.module() != &provider) {
+                    continue;
+                }
+                let [(parameter, argument)] = spec.bindings.as_ref() else {
+                    panic!("one pack binder");
+                };
                 assert!(spec.conformances.is_empty());
                 let ty = argument.as_type_id().expect("kinded pack term");
                 assert_eq!(snapshot.store.kind_of(ty), KindId::COMPLETE_TYPE_PACK);
@@ -6046,31 +6120,51 @@ let empty = replay(())
                 let key = format!("call-{}", expression.range.start);
                 if let Some(shape) = expression.checked_pack_arguments.as_ref() {
                     if local_alias {
-                        assert!(matches!(shape.contributions[0].proof,
-                            Some(telos_semantic::caller_contract::CheckedPackProducerProof::LocalAlias { .. })));
+                        assert!(matches!(
+                            shape.contributions[0].proof,
+                            Some(telos_semantic::caller_contract::CheckedPackProducerProof::LocalAlias { .. })
+                        ));
                     }
                     assert!(template);
-                    let TypeData::Parameter(caller_parameter) = snapshot.store.get(ty) else { panic!("caller pack binder was lost"); };
+                    let TypeData::Parameter(caller_parameter) = snapshot.store.get(ty) else {
+                        panic!("caller pack binder was lost");
+                    };
                     assert_ne!(*caller_parameter, *parameter);
-                    assert_eq!(exporter.export_type_parameter(*caller_parameter).unwrap().owner,
-                        telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(to_stable_callable_with_context(owner, &identity)));
+                    assert_eq!(
+                        exporter.export_type_parameter(*caller_parameter).unwrap().owner,
+                        telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(to_stable_callable_with_context(owner, &identity))
+                    );
                 } else {
                     assert!(!template);
                 }
                 roots.push((key.clone(), ty));
-                calls.push((expression.range, to_stable_callable_with_context(&spec.callable, &identity), binding, key, template));
+                calls.push((
+                    expression.range,
+                    to_stable_callable_with_context(&spec.callable, &identity),
+                    binding,
+                    key,
+                    template,
+                ));
             }
         }
         assert_eq!(calls.len(), if cross_module { 5 } else { 4 });
-        assert_eq!(calls.iter().filter(|(_, _, _, _, template)| *template).count(), if cross_module { 2 } else { 1 });
-        for (range, ty) in &types { roots.push((format!("expr-{}-{}", range.start, range.end), *ty)); }
+        assert_eq!(
+            calls.iter().filter(|(_, _, _, _, template)| *template).count(),
+            if cross_module { 2 } else { 1 }
+        );
+        for (range, ty) in &types {
+            roots.push((format!("expr-{}-{}", range.start, range.end), *ty));
+        }
         let refs = roots.iter().map(|(key, ty)| (&module, key.as_str(), *ty)).collect::<Vec<_>>();
         let bundle = Arc::new(exporter.build_bundle(&refs).expect("checked metadata"));
         let root = |key: &str| bundle.runtime_roots.iter().find(|root| root.local_key.0.as_ref() == key).unwrap().form;
         let mut vm = VM::new_kernel();
         vm.pending_metadata_project_universe = Some(projects.clone());
         crate::native::install::install_registered_primitives(&mut vm).expect("kernel primitives");
-        for (key, class) in [(UniverseKey::Int, vm.universe.classes.int_class), (UniverseKey::Bool, vm.universe.classes.bool_class)] {
+        for (key, class) in [
+            (UniverseKey::Int, vm.universe.classes.int_class),
+            (UniverseKey::Bool, vm.universe.classes.bool_class),
+        ] {
             let decl = telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(key));
             vm.typing_registry.register_nominal_binding(decl, class);
         }
@@ -6080,44 +6174,91 @@ let empty = replay(())
             let node = root(&key);
             let ty = RuntimeTypeRef::Base { pool, node };
             if template {
-                let TypeNode::Parameter(caller_parameter) = &bundle.types[node.0 as usize].form else { panic!("missing portable caller binder"); };
+                let TypeNode::Parameter(caller_parameter) = &bundle.types[node.0 as usize].form else {
+                    panic!("missing portable caller binder");
+                };
                 let record = bundle.parameters.iter().find(|p| &p.id == caller_parameter).unwrap();
                 assert_eq!(record.mode, telos_type_meta::generic::GenericParameterModeRef::CompletePack);
-                assert!(matches!(bundle.kinds[record.kind.0 as usize].node,
-                    telos_type_meta::kind::KindNode::PackRepr { lane: telos_type_meta::kind::PackLaneRef::Complete, .. }));
+                assert!(matches!(
+                    bundle.kinds[record.kind.0 as usize].node,
+                    telos_type_meta::kind::KindNode::PackRepr {
+                        lane: telos_type_meta::kind::PackLaneRef::Complete,
+                        ..
+                    }
+                ));
             }
-            recipes.insert(range, Arc::new(RuntimeCallEnvironmentRecipe {
-                callable, bindings: Box::new([(parameter, if template { RuntimeTypeRecipe::Template(ty) } else { RuntimeTypeRecipe::Closed(ty) })]),
-                conformance_slots: Box::new([]),
-            }));
+            recipes.insert(
+                range,
+                Arc::new(RuntimeCallEnvironmentRecipe {
+                    callable,
+                    bindings: Box::new([(
+                        parameter,
+                        if template {
+                            RuntimeTypeRecipe::Template(ty)
+                        } else {
+                            RuntimeTypeRecipe::Closed(ty)
+                        },
+                    )]),
+                    conformance_slots: Box::new([]),
+                }),
+            );
         }
-        let type_roots = types.keys().map(|range| (*range, RuntimeTypeRef::Base { pool, node: root(&format!("expr-{}-{}", range.start, range.end)) })).collect();
-        let lowering = build_module_lowering_semantics_with_runtime_types_and_calls(&module, &snapshot, &projects, &type_roots, &recipes).expect("checked lowering");
-        let replay = snapshot.callable_signatures.iter().find(|(id, _)| id.module() == &module && id.selector.encode() == "replay(_)").unwrap().0.clone();
-        vm.typing_registry.register_module_identity(module.clone(),
-            telos_semantic::metadata::stable_identity::to_stable_module_with_context(&module, &identity));
+        let type_roots = types
+            .keys()
+            .map(|range| {
+                (
+                    *range,
+                    RuntimeTypeRef::Base {
+                        pool,
+                        node: root(&format!("expr-{}-{}", range.start, range.end)),
+                    },
+                )
+            })
+            .collect();
+        let lowering =
+            build_module_lowering_semantics_with_runtime_types_and_calls(&module, &snapshot, &projects, &type_roots, &recipes).expect("checked lowering");
+        let replay = snapshot
+            .callable_signatures
+            .iter()
+            .find(|(id, _)| id.module() == &module && id.selector.encode() == "replay(_)")
+            .unwrap()
+            .0
+            .clone();
+        vm.typing_registry.register_module_identity(
+            module.clone(),
+            telos_semantic::metadata::stable_identity::to_stable_module_with_context(&module, &identity),
+        );
         let object = vm.create_module_with_id(module.clone(), ModuleKind::Module, "pack_frame_test", "<pack-frame>");
         let module_sym = vm.interner.intern("__module__");
         vm.define_global(object, module_sym, Value::obj(object)).unwrap();
         vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
         let bindings = if let Some(executable) = &executable {
-            vm.typing_registry.register_module_identity(provider.clone(),
-                telos_semantic::metadata::stable_identity::to_stable_module_with_context(&provider, &identity));
+            vm.typing_registry.register_module_identity(
+                provider.clone(),
+                telos_semantic::metadata::stable_identity::to_stable_module_with_context(&provider, &identity),
+            );
             let provider_obj = vm.create_module_with_id(provider.clone(), ModuleKind::Module, "pack_frame_provider", "<pack-provider>");
             vm.define_global(provider_obj, module_sym, Value::obj(provider_obj)).unwrap();
-            let provider_lowering = build_module_lowering_semantics_with_runtime_types_and_calls(
-                &provider, &snapshot, &projects, &BTreeMap::new(), &BTreeMap::new()).unwrap();
+            let provider_lowering =
+                build_module_lowering_semantics_with_runtime_types_and_calls(&provider, &snapshot, &projects, &BTreeMap::new(), &BTreeMap::new()).unwrap();
             vm.heap.module_mut(provider_obj).lowering = Some(Arc::new(provider_lowering));
             let provider_bindings = CompileBindings::from_executable_linked_program(executable, &provider).unwrap();
             let provider_link = &executable.modules[&provider];
-            vm.materialize_linked_authority_for_module(&provider, &provider_link.linked_reads, &provider_link.interface).unwrap();
-            let provider_closure = vm.compile_closure_as_with_bindings(provider_obj, provider_source, UnitKind::File, Some(provider_bindings)).unwrap();
+            vm.materialize_linked_authority_for_module(&provider, &provider_link.linked_reads, &provider_link.interface)
+                .unwrap();
+            let provider_closure = vm
+                .compile_closure_as_with_bindings(provider_obj, provider_source, UnitKind::File, Some(provider_bindings))
+                .unwrap();
             vm.run_in_module(provider_obj, provider_closure).unwrap();
             let consumer_link = &executable.modules[&module];
-            vm.materialize_linked_authority_for_module(&module, &consumer_link.linked_reads, &consumer_link.interface).unwrap();
+            vm.materialize_linked_authority_for_module(&module, &consumer_link.linked_reads, &consumer_link.interface)
+                .unwrap();
             Some(CompileBindings::from_executable_linked_program(executable, &module).unwrap())
-        } else { None };
-        let closure = vm.compile_closure_as_with_bindings(object, &source, UnitKind::File, bindings.clone())
+        } else {
+            None
+        };
+        let closure = vm
+            .compile_closure_as_with_bindings(object, &source, UnitKind::File, bindings.clone())
             .expect("compile checked nested forwarding");
         if substitute_receiver {
             // The kernel fixture has no source-installed Error layout. Supply
@@ -6125,7 +6266,12 @@ let empty = replay(())
             // test observes the actual checked-send rejection.
             let error_class = vm.universe.classes.error_class;
             vm.heap.class_mut(error_class).field_count = 4;
-            let slot = bindings.as_ref().unwrap().runtime_binding(&telos_modules::LinkedReadSpec::Module(provider.clone())).unwrap().0 as usize;
+            let slot = bindings
+                .as_ref()
+                .unwrap()
+                .runtime_binding(&telos_modules::LinkedReadSpec::Module(provider.clone()))
+                .unwrap()
+                .0 as usize;
             vm.heap.module_mut(object).linked_reads[slot] = crate::modules::RuntimeLinkedRead::Module(object);
             let error = vm.run_in_module(object, closure).expect_err("foreign receiver substitution must fail");
             assert!(format!("{error:?}").contains("invalid module receiver or binder authority"), "{error:?}");
@@ -6133,22 +6279,51 @@ let empty = replay(())
         }
         vm.run_in_module(object, closure).expect("execute three different caller frames");
         let method = vm.detached_method_objects[&replay];
-        let MethodKind::Closure(body) = vm.heap.method(method).kind else { panic!("replay closure"); };
+        let MethodKind::Closure(body) = vm.heap.method(method).kind else {
+            panic!("replay closure");
+        };
         let chunk = &vm.heap.closure(body).callable.chunk;
-        let inner = chunk.code.iter().enumerate().filter_map(|(ip, op)| {
-            matches!(op, Bytecode::InvokePack { .. }).then(|| chunk.resolved_call_environment_at(ip)).flatten()
-        }).collect::<Vec<_>>();
+        let inner = chunk
+            .code
+            .iter()
+            .enumerate()
+            .filter_map(|(ip, op)| {
+                matches!(op, Bytecode::InvokePack { .. })
+                    .then(|| chunk.resolved_call_environment_at(ip))
+                    .flatten()
+            })
+            .collect::<Vec<_>>();
         assert_eq!(inner.len(), 1, "all three frames share one checked inner instruction");
         assert!(matches!(inner[0].bindings[0].1, RuntimeTypeRecipe::Template(_)));
         if cross_module {
-            let imported = snapshot.callable_signatures.iter().find(|(id, _)| id.module() == &module && id.selector.encode() == "replayImported(_)").unwrap().0;
-            let MethodKind::Closure(imported_body) = vm.heap.method(vm.detached_method_objects[imported]).kind else { panic!("imported closure"); };
+            let imported = snapshot
+                .callable_signatures
+                .iter()
+                .find(|(id, _)| id.module() == &module && id.selector.encode() == "replayImported(_)")
+                .unwrap()
+                .0;
+            let MethodKind::Closure(imported_body) = vm.heap.method(vm.detached_method_objects[imported]).kind else {
+                panic!("imported closure");
+            };
             let imported_chunk = &vm.heap.closure(imported_body).callable.chunk;
-            let imported_inner = imported_chunk.code.iter().enumerate().find_map(|(ip, op)|
-                matches!(op, Bytecode::InvokePack { .. }).then(|| imported_chunk.resolved_call_environment_at(ip)).flatten()).unwrap();
+            let imported_inner = imported_chunk
+                .code
+                .iter()
+                .enumerate()
+                .find_map(|(ip, op)| {
+                    matches!(op, Bytecode::InvokePack { .. })
+                        .then(|| imported_chunk.resolved_call_environment_at(ip))
+                        .flatten()
+                })
+                .unwrap();
             assert_eq!(inner[0].callable, imported_inner.callable);
             assert!(matches!(imported_inner.bindings[0].1, RuntimeTypeRecipe::Template(_)));
-            let slot = bindings.as_ref().unwrap().runtime_binding(&telos_modules::LinkedReadSpec::Module(provider.clone())).unwrap().0 as u16;
+            let slot = bindings
+                .as_ref()
+                .unwrap()
+                .runtime_binding(&telos_modules::LinkedReadSpec::Module(provider.clone()))
+                .unwrap()
+                .0 as u16;
             assert!(chunk.code.contains(&Bytecode::GetLinked(slot)));
             assert!(imported_chunk.code.contains(&Bytecode::GetLinked(slot)));
         }
@@ -6166,10 +6341,25 @@ let empty = replay(())
             assert_eq!(vm.resolve_symbol(view.labels()[0]), label);
             assert_eq!(view.values(), expected_values.as_slice());
             let actual = crate::typing::reify::runtime_type_of_value(&mut vm, value);
-            let call = recipes.keys().find(|range| source[range.start..range.end].starts_with(
-                if name == "first" { "replay((1" } else if cross_module { "replayImported((true" } else { "replay((true" })).unwrap();
+            let call = recipes
+                .keys()
+                .find(|range| {
+                    source[range.start..range.end].starts_with(if name == "first" {
+                        "replay((1"
+                    } else if cross_module {
+                        "replayImported((true"
+                    } else {
+                        "replay((true"
+                    })
+                })
+                .unwrap();
             let expected = type_roots[call];
-            assert!(crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, expected));
+            assert!(crate::typing::identity::equivalent(
+                &vm.runtime_typing_context,
+                &vm.typing_registry,
+                actual,
+                expected
+            ));
         }
         let empty = vm.interner.find("empty").unwrap();
         assert!(vm.heap.module(object).globals[vm.heap.module(object).slot_of(empty).unwrap()].is_unit());
@@ -7023,8 +7213,7 @@ fn extract_interpolation_template(expr: &Expr) -> Option<ExtractedInterpolation<
                 true
             }
             Expr::Binary(bin) if matches!(bin.op, BinaryOp::Add) => {
-                walk(&bin.left, literals, holes, is_debug, format_specs, pending)
-                    && walk(&bin.right, literals, holes, is_debug, format_specs, pending)
+                walk(&bin.left, literals, holes, is_debug, format_specs, pending) && walk(&bin.right, literals, holes, is_debug, format_specs, pending)
             }
             _ => false,
         }

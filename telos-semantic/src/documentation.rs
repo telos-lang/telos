@@ -687,10 +687,7 @@ fn resolve_directives(
                     range: *range,
                 }));
             }
-            DocDirectiveSyntax::Expect { .. }
-            | DocDirectiveSyntax::Msg { .. }
-            | DocDirectiveSyntax::Issue { .. }
-            | DocDirectiveSyntax::Note { .. } => {}
+            DocDirectiveSyntax::Expect { .. } | DocDirectiveSyntax::Msg { .. } | DocDirectiveSyntax::Issue { .. } | DocDirectiveSyntax::Note { .. } => {}
         }
     }
 

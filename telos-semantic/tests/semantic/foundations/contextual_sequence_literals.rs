@@ -5,9 +5,7 @@ use crate::semantic::support::Fixture;
 
 #[test]
 fn test_list_hole_inference_solves_element_type() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/list_hole_inference_solves_element_type.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/list_hole_inference_solves_element_type.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -29,9 +27,7 @@ fn test_list_hole_inference_solves_element_type() {
 
 #[test]
 fn test_list_hole_empty_is_underconstrained() {
-    let f = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/list_hole_empty_is_underconstrained.telos"),
-    );
+    let f = Fixture::new_allowing_internal_incidents(include_str!("../../fixtures/sequences/list_hole_empty_is_underconstrained.telos"));
     assert!(
         !f.diagnostics(DiagnosticCode::GenericInferenceUnderconstrained).is_empty(),
         "expected GenericInferenceUnderconstrained diagnostic"
@@ -40,9 +36,9 @@ fn test_list_hole_empty_is_underconstrained() {
 
 #[test]
 fn test_strict_type_formation_rejects_holes_in_declarations() {
-    let f = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/strict_type_formation_rejects_holes_in_declarations.telos"),
-    );
+    let f = Fixture::new_allowing_internal_incidents(include_str!(
+        "../../fixtures/sequences/strict_type_formation_rejects_holes_in_declarations.telos"
+    ));
     assert!(
         !f.diagnostics(DiagnosticCode::AnnotationUnsupported).is_empty(),
         "expected AnnotationUnsupported diagnostic for hole in declaration field"
@@ -51,9 +47,9 @@ fn test_strict_type_formation_rejects_holes_in_declarations() {
 
 #[test]
 fn test_spread_list_literal_publishes_expanded_construction() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/spread_list_literal_publishes_expanded_construction.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/spread_list_literal_publishes_expanded_construction.telos"
+    ));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     assert_eq!(callable.sequence_literals.len(), 1);
@@ -64,9 +60,7 @@ fn test_spread_list_literal_publishes_expanded_construction() {
 
 #[test]
 fn test_static_constant_demand_with_hole() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/static_constant_demand_with_hole.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/static_constant_demand_with_hole.telos"));
     f.assert_no_error_diagnostics();
 }
 

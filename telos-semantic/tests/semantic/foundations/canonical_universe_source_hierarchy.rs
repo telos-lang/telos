@@ -2,8 +2,8 @@
 //! ordinary subtype checks and contextual generic variant construction.
 
 use crate::semantic::support::{Fixture, applied};
-use telos_semantic::TypeId;
 use telos_modules::{ModuleComponent, ModuleId, ModulePath};
+use telos_semantic::TypeId;
 use telos_semantic::diagnostic::DiagnosticSeverity;
 use telos_semantic::identity::{DeclarationId, DispatchSide};
 use telos_semantic::is_subtype;
@@ -21,13 +21,14 @@ fn nominal_name(fixture: &Fixture, ty: telos_semantic::TypeId) -> &str {
 }
 
 fn canonical_source_nominal(store: &mut telos_semantic::types::TypeStore, module: &str, name: &str) -> TypeId {
-    let binding = telos_native_meta::universe::UNIVERSE_BINDINGS
-        .iter()
-        .find(|binding| binding.name == name);
+    let binding = telos_native_meta::universe::UNIVERSE_BINDINGS.iter().find(|binding| binding.name == name);
     let declaration = if let Some(binding) = binding {
         telos_semantic::core_surface::universe_declaration(binding.key)
     } else {
-        let path = module.split('.').map(|part| ModuleComponent::from_identifier(part).unwrap()).collect::<Vec<_>>();
+        let path = module
+            .split('.')
+            .map(|part| ModuleComponent::from_identifier(part).unwrap())
+            .collect::<Vec<_>>();
         DeclarationId::new(ModuleId::universe(ModulePath::from_components(path)), name.into())
     };
     store.nominal_type(declaration)
@@ -245,7 +246,6 @@ fn b2_product_sum_placement_and_collection_elimination_subtyping() {
     assert!(is_subtype(&mut store, hier, record, data), "Record <: Data");
     assert!(is_subtype(&mut store, hier, record, value), "Record <: Value");
     assert!(!is_subtype(&mut store, hier, record, object), "Record !<: Object");
-
 
     // Sum data under SumData <: Data <: Value
     let option = canonical_source_nominal(&mut store, "option", "Option");

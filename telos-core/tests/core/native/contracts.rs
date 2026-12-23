@@ -44,9 +44,11 @@ fn system_native_metadata_matches_language_contracts() {
     let gc = native_record("gc");
     assert_eq!(gc.returns(), unit_type);
     assert_eq!(gc.callable().return_type, unit_type);
-    assert!(!NATIVE_SURFACES.iter().any(|record| {
-        record.owner() == UniverseKey::System && matches!(record.selector(), "print(_)" | "write(_)" | "rawWrite(_)")
-    }));
+    assert!(
+        !NATIVE_SURFACES
+            .iter()
+            .any(|record| { record.owner() == UniverseKey::System && matches!(record.selector(), "print(_)" | "write(_)" | "rawWrite(_)") })
+    );
 }
 
 #[test]

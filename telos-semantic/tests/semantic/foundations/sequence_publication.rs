@@ -7,9 +7,9 @@ use telos_semantic::types::evidence::EvidenceStatus;
 
 #[test]
 fn late_generic_failure_discards_dependent_sequence_and_preserves_independent_sibling() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/late_generic_failure_discards_dependent_sequence_and_preserves_independent_sibling.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/late_generic_failure_discards_dependent_sequence_and_preserves_independent_sibling.telos"
+    ));
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     let call = f.expression(run, "Consumer.reject(<Int, 1>[1])");
     assert!(matches!(call.status, AnalysisStatus::Invalid(_)), "{call:#?}");
@@ -26,9 +26,9 @@ fn late_generic_failure_discards_dependent_sequence_and_preserves_independent_si
 
 #[test]
 fn successful_generic_and_partial_annotations_commit_sequences() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/successful_generic_and_partial_annotations_commit_sequences.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/successful_generic_and_partial_annotations_commit_sequences.telos"
+    ));
     f.assert_no_error_diagnostics();
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     assert_eq!(run.sequence_literals.len(), 4);
@@ -60,9 +60,9 @@ class Consumer {{
 
 #[test]
 fn canonical_generic_parameter_expectation_preserves_application_gate() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/canonical_generic_parameter_expectation_preserves_application_gate.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/canonical_generic_parameter_expectation_preserves_application_gate.telos"
+    ));
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     assert!(matches!(
         f.expression(run, "consumer.reject(<Int, 1>[1], 42)").status,
@@ -100,9 +100,9 @@ class Consumer {{
 
 #[test]
 fn rejected_context_preserves_independent_declaration_inside_argument_body() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/rejected_context_preserves_independent_declaration_inside_argument_body.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/rejected_context_preserves_independent_declaration_inside_argument_body.telos"
+    ));
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     assert!(f.analysis.snapshot.has_errors());
     assert!(run.sequence_literals.contains_key(&f.expression(run, "<Int, 1>[9]").id));
@@ -110,9 +110,9 @@ fn rejected_context_preserves_independent_declaration_inside_argument_body() {
 }
 #[test]
 fn deferred_child_commits_only_after_parent_supplies_result_evidence() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/deferred_child_commits_only_after_parent_supplies_result_evidence.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/deferred_child_commits_only_after_parent_supplies_result_evidence.telos"
+    ));
     f.assert_no_error_diagnostics();
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     assert_eq!(f.binding(run, "result").current.ty(), Some(f.ty("Int")));
@@ -121,9 +121,9 @@ fn deferred_child_commits_only_after_parent_supplies_result_evidence() {
 
 #[test]
 fn failed_parent_discards_deferred_child_products() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/failed_parent_discards_deferred_child_products.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/failed_parent_discards_deferred_child_products.telos"
+    ));
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     assert!(matches!(
         f.expression(run, "Consumer.use(Consumer.choose(<Int, 1>[1]), missing)").status,
@@ -299,9 +299,9 @@ class Consumer {{
 
 #[test]
 fn unresolved_deferred_child_cannot_publish_through_a_fixed_parent_return() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/unresolved_deferred_child_cannot_publish_through_a_fixed_parent_return.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/unresolved_deferred_child_cannot_publish_through_a_fixed_parent_return.telos"
+    ));
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     let call = f.expression(run, "Consumer.ignore(Consumer.choose(<Int, 1>[1]))");
     assert!(!call.status.is_ready(), "{call:#?}");
@@ -353,9 +353,9 @@ class Consumer {{
 
 #[test]
 fn generic_call_with_sequence_and_untyped_closure_commits_sequence() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_publication/generic_call_with_sequence_and_untyped_closure_commits_sequence.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_publication/generic_call_with_sequence_and_untyped_closure_commits_sequence.telos"
+    ));
     f.assert_no_error_diagnostics();
     let run = f.callable("Consumer", "run", DispatchSide::Class);
     let call = f.expression(run, "traverse([1, 2, 3], using: |value| {\n      if value == 2 {\n        Analysis::Blocked(1)\n      } else {\n        Analysis::Ready(value)\n      }\n    })");

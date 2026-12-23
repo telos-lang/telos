@@ -1764,12 +1764,7 @@ impl WorkspaceModuleSession {
                     retain = false;
                     break;
                 }
-                let result = InterfaceBuilder::build_with_testing_admission(
-                    module.clone(),
-                    state.kind,
-                    &state.parsed.program,
-                    self.admit_testing_headers,
-                );
+                let result = InterfaceBuilder::build_with_testing_admission(module.clone(), state.kind, &state.parsed.program, self.admit_testing_headers);
                 retain = result.as_ref().is_ok_and(|next| {
                     self.interfaces
                         .get(module)
@@ -2368,16 +2363,9 @@ impl WorkspaceModuleSession {
                 added_modules.insert(module.clone());
             }
             stats.interfaces_built += 1;
-            let result = staged_interfaces
-                .remove(module)
-                .unwrap_or_else(|| {
-                    InterfaceBuilder::build_with_testing_admission(
-                        module.clone(),
-                        state.kind,
-                        &state.parsed.program,
-                        self.admit_testing_headers,
-                    )
-                });
+            let result = staged_interfaces.remove(module).unwrap_or_else(|| {
+                InterfaceBuilder::build_with_testing_admission(module.clone(), state.kind, &state.parsed.program, self.admit_testing_headers)
+            });
             match result {
                 Ok(interface) => {
                     let new_fp = interface.fingerprint();

@@ -1398,10 +1398,12 @@ impl VM {
         // receiver's owner binding into that independent checked contract.
         // Ordinary native sends and all other activations retain the strict
         // environment merge below.
-        let checked_safe_tuple = checked_tuple_at.is_some_and(|site| matches!(
-            site.operation,
-            crate::primitive::tuple::TupleCheckedOperation::SafeInteger | crate::primitive::tuple::TupleCheckedOperation::SafeSymbol
-        ));
+        let checked_safe_tuple = checked_tuple_at.is_some_and(|site| {
+            matches!(
+                site.operation,
+                crate::primitive::tuple::TupleCheckedOperation::SafeInteger | crate::primitive::tuple::TupleCheckedOperation::SafeSymbol
+            )
+        });
         if checked_safe_tuple {
             if selected_trait.is_some() || selected_default.is_some() {
                 return Err(RuntimeError::Internal("checked Tuple site cannot activate a trait default".into()).into());
@@ -1538,10 +1540,7 @@ impl VM {
                                     projected_param_ty,
                                 ) == Some(true);
                                 if !compatible {
-                                    return Err(RuntimeError::Internal(
-                                        "compiler-projected and receiver-derived runtime bindings conflict".into(),
-                                    )
-                                    .into());
+                                    return Err(RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()).into());
                                 }
                             }
                             Err(insert_at) => {
@@ -1556,16 +1555,8 @@ impl VM {
                     for (parameter, receiver_val) in supplement.type_env.value_bindings.iter() {
                         if let Ok(index) = retained.value_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
                             let projected_val = retained.value_bindings[index].1;
-                            if !crate::typing::identity::equivalent_values(
-                                &self.runtime_typing_context,
-                                &self.typing_registry,
-                                projected_val,
-                                *receiver_val,
-                            ) {
-                                return Err(RuntimeError::Internal(
-                                    "compiler-projected and receiver-derived runtime bindings conflict".into(),
-                                )
-                                .into());
+                            if !crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, projected_val, *receiver_val) {
+                                return Err(RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()).into());
                             }
                         }
                     }
@@ -1626,22 +1617,12 @@ impl VM {
                         let variance = self.typing_registry.parameter_variance(parameter);
                         let variance_compatible = match variance {
                             telos_type_meta::generic::VarianceRef::Covariant => {
-                                crate::typing::relation::subtype(
-                                    &self.runtime_typing_context,
-                                    &self.typing_registry,
-                                    &self.heap,
-                                    *receiver_ty,
-                                    projected_ty,
-                                ) == Some(true)
+                                crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, *receiver_ty, projected_ty)
+                                    == Some(true)
                             }
                             telos_type_meta::generic::VarianceRef::Contravariant => {
-                                crate::typing::relation::subtype(
-                                    &self.runtime_typing_context,
-                                    &self.typing_registry,
-                                    &self.heap,
-                                    projected_ty,
-                                    *receiver_ty,
-                                ) == Some(true)
+                                crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, projected_ty, *receiver_ty)
+                                    == Some(true)
                             }
                             telos_type_meta::generic::VarianceRef::Invariant => false,
                         };
@@ -1668,37 +1649,31 @@ impl VM {
                             match out_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
                                 Ok(index) => {
                                     let projected_ty = out_bindings[index].1;
-                                    let compatible = crate::typing::identity::equivalent(
-                                        &self.runtime_typing_context,
-                                        &self.typing_registry,
-                                        projected_ty,
-                                        *receiver_ty,
-                                    ) || match self.typing_registry.parameter_variance(parameter) {
-                                        telos_type_meta::generic::VarianceRef::Covariant => {
-                                            crate::typing::relation::subtype(
-                                                &self.runtime_typing_context,
-                                                &self.typing_registry,
-                                                &self.heap,
-                                                *receiver_ty,
-                                                projected_ty,
-                                            ) == Some(true)
-                                        }
-                                        telos_type_meta::generic::VarianceRef::Contravariant => {
-                                            crate::typing::relation::subtype(
-                                                &self.runtime_typing_context,
-                                                &self.typing_registry,
-                                                &self.heap,
-                                                projected_ty,
-                                                *receiver_ty,
-                                            ) == Some(true)
-                                        }
-                                        telos_type_meta::generic::VarianceRef::Invariant => false,
-                                    };
+                                    let compatible =
+                                        crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, projected_ty, *receiver_ty)
+                                            || match self.typing_registry.parameter_variance(parameter) {
+                                                telos_type_meta::generic::VarianceRef::Covariant => {
+                                                    crate::typing::relation::subtype(
+                                                        &self.runtime_typing_context,
+                                                        &self.typing_registry,
+                                                        &self.heap,
+                                                        *receiver_ty,
+                                                        projected_ty,
+                                                    ) == Some(true)
+                                                }
+                                                telos_type_meta::generic::VarianceRef::Contravariant => {
+                                                    crate::typing::relation::subtype(
+                                                        &self.runtime_typing_context,
+                                                        &self.typing_registry,
+                                                        &self.heap,
+                                                        projected_ty,
+                                                        *receiver_ty,
+                                                    ) == Some(true)
+                                                }
+                                                telos_type_meta::generic::VarianceRef::Invariant => false,
+                                            };
                                     if !compatible {
-                                        return Err(RuntimeError::Internal(
-                                            "compiler-projected and receiver-derived runtime bindings conflict".into(),
-                                        )
-                                        .into());
+                                        return Err(RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()).into());
                                     }
                                 }
                                 Err(insert_at) => {
@@ -1716,10 +1691,7 @@ impl VM {
                                     projected_val,
                                     *receiver_val,
                                 ) {
-                                    return Err(RuntimeError::Internal(
-                                        "compiler-projected and receiver-derived runtime bindings conflict".into(),
-                                    )
-                                    .into());
+                                    return Err(RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()).into());
                                 }
                             }
                         }
@@ -2231,11 +2203,18 @@ impl VM {
             };
             if let Some(binding) = rest {
                 self.activate_rest_world_binding_as_with_environment_and_source(
-                    &receiver, &binding, receiver_idx, layout.structural_positionals(), layout.labels(),
-                    selector, source_range, caller_authority,
+                    &receiver,
+                    &binding,
+                    receiver_idx,
+                    layout.structural_positionals(),
+                    layout.labels(),
+                    selector,
+                    source_range,
+                    caller_authority,
                     crate::typing::RuntimeTypeEnvironmentId::EMPTY,
                     crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                    send_site, complete_tuple_source,
+                    send_site,
+                    complete_tuple_source,
                 )?;
             } else {
                 self.forward_does_not_understand_with_site_in_world(receiver_idx, selector, source_range, caller_authority, send_site, &capture)?;
@@ -5469,12 +5448,7 @@ mod tests {
         let bound = BoundMethodFamilyObject { family, receiver };
         let label = vm.interner.intern("debug");
         vm.stack = vec![Value::nil(), Value::int(42), Value::bool(true), Value::int(99)];
-        let view = ArgumentView::from_layout(
-            0,
-            InvocationLayout::setter(1, [label]),
-            None,
-            crate::method::RuntimeAccessOrigin::none(),
-        );
+        let view = ArgumentView::from_layout(0, InvocationLayout::setter(1, [label]), None, crate::method::RuntimeAccessOrigin::none());
 
         vm.activate_bound_method_family(bound, view, telos_common::range::SourceRange::default())
             .expect("bound family should match structural index lanes and forward setter RHS");

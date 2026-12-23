@@ -616,10 +616,7 @@ impl<'vm> Compiler<'vm> {
         }
         // The ordinary fixed-shape selector is the physical lane contract.
         // Do not transfer source evidence onto a rewritten or packed send.
-        if direct_body
-            && let (Some(spec), crate::chunk::ExecutableSendSite::Proven { actual_scalar_candidate, .. }) =
-            (scalar_candidate, &mut send_site)
-        {
+        if direct_body && let (Some(spec), crate::chunk::ExecutableSendSite::Proven { actual_scalar_candidate, .. }) = (scalar_candidate, &mut send_site) {
             let invoke = match chunk.code[ip] {
                 Bytecode::Invoke(arity, selector) | Bytecode::InvokeSpecialized(arity, selector, _) => Some((arity, selector)),
                 _ => None,
@@ -627,7 +624,10 @@ impl<'vm> Compiler<'vm> {
             if let Some((arity, selector)) = invoke
                 && spec.runtime_eligible
             {
-                let selector = chunk.constants.get(selector as usize).and_then(|v| v.as_symbol().ok())
+                let selector = chunk
+                    .constants
+                    .get(selector as usize)
+                    .and_then(|v| v.as_symbol().ok())
                     .and_then(|s| telos_common::selector::Selector::try_decode_exact(self.vm.interner.lookup(s)).ok());
                 if let Some(selector) = selector
                     && actual_scalar_selector_matches(&spec, arity, &selector)
@@ -637,11 +637,15 @@ impl<'vm> Compiler<'vm> {
                     }
                     *actual_scalar_candidate = Some(std::sync::Arc::new(crate::chunk::ActualScalarSiteCandidate {
                         expression: spec.call_ordinal,
-                        contributions: spec.contributions.iter().map(|slot| crate::chunk::ActualScalarSlotCandidate {
-                            producer: slot.producer_ordinal,
-                            label: slot.label.clone(),
-                            recipe: slot.recipe,
-                        }).collect(),
+                        contributions: spec
+                            .contributions
+                            .iter()
+                            .map(|slot| crate::chunk::ActualScalarSlotCandidate {
+                                producer: slot.producer_ordinal,
+                                label: slot.label.clone(),
+                                recipe: slot.recipe,
+                            })
+                            .collect(),
                     }));
                 }
             }
@@ -1356,9 +1360,9 @@ mod send_site_attachment_tests {
     #[test]
     fn tuple_actual_scalar_candidates_attach_only_to_matching_ordinary_sends() {
         use crate::modules::semantic_lowering::{ActualScalarArgumentLoweringSpec, ActualScalarArgumentsLoweringSpec};
-        use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, MetadataPoolId};
-        use telos_semantic::identity::{BodyId, LocalExpressionId};
+        use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
         use telos_common::selector::{Selector, SelectorSlot};
+        use telos_semantic::identity::{BodyId, LocalExpressionId};
         let mut vm = VM::new_kernel();
         let module_id = ModuleId::universe_root();
         let module = vm.create_module_with_id(module_id.clone(), ModuleKind::Module, "scalar_site_test", "<test>");
@@ -1368,33 +1372,52 @@ mod send_site_attachment_tests {
             DispatchSide::Instance,
         );
         let actual = Selector::method("capture", vec![SelectorSlot::Positional, SelectorSlot::Label("ready".into())]).unwrap();
-        let recipe = RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: telos_type_meta::type_node::TypeNodeId(0) });
+        let recipe = RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node: telos_type_meta::type_node::TypeNodeId(0),
+        });
         let mut lowering = ModuleLoweringSemantics::new(module_id);
         let ranges: Vec<_> = (0..5).map(|i| SourceRange::new(10 + i * 30, 30 + i * 30)).collect();
         for (i, range) in ranges.iter().copied().enumerate() {
             let site = CallEnvironmentSite::source_range(range);
-            lowering.send_sites.insert(site, if i == 4 { sample_checked_site() } else {
-                ExecutableSendSite::Proven { caller_surface: None, caller_contract: None, actual_scalar_candidate: None }
-            });
-            lowering.actual_scalar_arguments.insert(site, ActualScalarArgumentsLoweringSpec {
-                runtime_eligible: true, // synthetic plumbing test
-                owner: target.clone(),
-                call: ExpressionId::new(BodyId(1), LocalExpressionId(77)),
-                call_ordinal: 12,
-                target: target.clone(),
-                contributions: Box::new([
-                    ActualScalarArgumentLoweringSpec {
-                        producer: ExpressionId::new(BodyId(1), LocalExpressionId(81)),
-                        producer_ordinal: 3, producer_range: SourceRange::new(range.start + 1, range.start + 2),
-                        label: None, recipe: None,
-                    },
-                    ActualScalarArgumentLoweringSpec {
-                        producer: ExpressionId::new(BodyId(1), LocalExpressionId(96)),
-                        producer_ordinal: 8, producer_range: SourceRange::new(range.start + 3, range.start + 4),
-                        label: Some("ready".into()), recipe: Some(recipe),
-                    },
-                ]),
-            });
+            lowering.send_sites.insert(
+                site,
+                if i == 4 {
+                    sample_checked_site()
+                } else {
+                    ExecutableSendSite::Proven {
+                        caller_surface: None,
+                        caller_contract: None,
+                        actual_scalar_candidate: None,
+                    }
+                },
+            );
+            lowering.actual_scalar_arguments.insert(
+                site,
+                ActualScalarArgumentsLoweringSpec {
+                    runtime_eligible: true, // synthetic plumbing test
+                    owner: target.clone(),
+                    call: ExpressionId::new(BodyId(1), LocalExpressionId(77)),
+                    call_ordinal: 12,
+                    target: target.clone(),
+                    contributions: Box::new([
+                        ActualScalarArgumentLoweringSpec {
+                            producer: ExpressionId::new(BodyId(1), LocalExpressionId(81)),
+                            producer_ordinal: 3,
+                            producer_range: SourceRange::new(range.start + 1, range.start + 2),
+                            label: None,
+                            recipe: None,
+                        },
+                        ActualScalarArgumentLoweringSpec {
+                            producer: ExpressionId::new(BodyId(1), LocalExpressionId(96)),
+                            producer_ordinal: 8,
+                            producer_range: SourceRange::new(range.start + 3, range.start + 4),
+                            label: Some("ready".into()),
+                            recipe: Some(recipe),
+                        },
+                    ]),
+                },
+            );
         }
         let mut compiler = Compiler::new_with_bindings(&mut vm, module, 0, UnitKind::File, None);
         compiler.lowering = Some(Arc::new(lowering));
@@ -1406,12 +1429,19 @@ mod send_site_attachment_tests {
         compiler.emit(Bytecode::Constant(matching), ranges[0]);
         let mut ips = Vec::new();
         for (i, range) in ranges.into_iter().enumerate() {
-            compiler.emit_invoke_at_site(
-                if i == 2 { 1 } else { 2 },
-                if i == 1 { wrong } else { matching },
-                range, if i == 3 { InvocationAuthority::CompilerInternal } else { InvocationAuthority::Ordinary },
-                CallEnvironmentSite::source_range(range),
-            ).unwrap();
+            compiler
+                .emit_invoke_at_site(
+                    if i == 2 { 1 } else { 2 },
+                    if i == 1 { wrong } else { matching },
+                    range,
+                    if i == 3 {
+                        InvocationAuthority::CompilerInternal
+                    } else {
+                        InvocationAuthority::Ordinary
+                    },
+                    CallEnvironmentSite::source_range(range),
+                )
+                .unwrap();
             ips.push(compiler.functions.last().unwrap().chunk.code.len() - 1);
         }
         let chunk = &mut compiler.functions.last_mut().unwrap().chunk;

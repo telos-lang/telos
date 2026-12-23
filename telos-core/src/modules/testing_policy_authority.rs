@@ -9,9 +9,7 @@ use crate::compiler::attributes::CompileMode;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_modules::identity::{ModuleId, SourceId};
 use telos_modules::session::SourceRevision;
-use telos_modules::testing_header::{
-    RecoveredModuleTestPolicyRequest, RequestedMode, RequestedPhase, RequestedRegistration,
-};
+use telos_modules::testing_header::{RecoveredModuleTestPolicyRequest, RequestedMode, RequestedPhase, RequestedRegistration};
 
 /// Authenticated module-test policy admitted for verification.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,9 +55,7 @@ pub fn authenticate_module_test_policy(
     if recovered.identity().digest() != expected_source_digest {
         return Err(PolicyAuthorityError::DigestMismatch);
     }
-    let prefix = text
-        .get(..recovered.header().body_start)
-        .ok_or(PolicyAuthorityError::DigestMismatch)?;
+    let prefix = text.get(..recovered.header().body_start).ok_or(PolicyAuthorityError::DigestMismatch)?;
     let expected_header_digest = ArtifactDigest::digest_domain("telos.testing.header-prefix.v1", prefix.as_bytes());
     if recovered.header_digest() != expected_header_digest {
         return Err(PolicyAuthorityError::DigestMismatch);
@@ -116,16 +112,25 @@ mod tests {
         let recovered = RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&text)).unwrap();
         let auth = authenticate_module_test_policy(&recovered, &module, &source, rev, &text, true).unwrap();
         assert_eq!(auth.group.as_deref(), Some("arithmetic.operators.special_values"));
-        assert_eq!(authenticate_module_test_policy(&recovered, &module, &source, rev, &text, false),
-            Err(PolicyAuthorityError::MissingFrameworkAuthority));
+        assert_eq!(
+            authenticate_module_test_policy(&recovered, &module, &source, rev, &text, false),
+            Err(PolicyAuthorityError::MissingFrameworkAuthority)
+        );
         let without_test: Arc<str> = Arc::from("@!group(\"math\")\n1\n");
         assert!(RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, without_test).is_err());
         for declaration in [
-            r#"@!group("")"#, r#"@!group("Arithmetic")"#, r#"@!group("math.")"#,
-            r#"@!group("math..gamma")"#, "@!group(42)", r#"@!group("math")\n@!group("math")"#,
+            r#"@!group("")"#,
+            r#"@!group("Arithmetic")"#,
+            r#"@!group("math.")"#,
+            r#"@!group("math..gamma")"#,
+            "@!group(42)",
+            r#"@!group("math")\n@!group("math")"#,
         ] {
             let text: Arc<str> = Arc::from(format!("@!test\n@!phase.run\n{}\n1\n", declaration.replace("\\n", "\n")));
-            assert!(RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, text).is_err(), "{declaration}");
+            assert!(
+                RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, text).is_err(),
+                "{declaration}"
+            );
         }
     }
 
@@ -135,11 +140,9 @@ mod tests {
         let source = SourceId(Box::from("test.telos"));
         let rev = SourceRevision(1);
         let text: Arc<str> = Arc::from("@!test\n@!phase.check\nclass MyNone is None {}\n");
-        let recovered = RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&text))
-            .expect("valid header");
+        let recovered = RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&text)).expect("valid header");
 
-        let auth = authenticate_module_test_policy(&recovered, &module, &source, rev, &text, true)
-            .expect("authenticated policy");
+        let auth = authenticate_module_test_policy(&recovered, &module, &source, rev, &text, true).expect("authenticated policy");
         assert_eq!(auth.registration, RequestedRegistration::ModuleTest);
         assert_eq!(auth.phase, RequestedPhase::Check);
         assert_eq!(auth.compile_mode, CompileMode::Debug);
@@ -154,15 +157,12 @@ mod tests {
         );
 
         let run_text: Arc<str> = Arc::from("@!test\n@!phase.run\nfn main() -> Unit = ()\n");
-        let run_rec =
-            RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&run_text)).unwrap();
-        let run_auth = authenticate_module_test_policy(&run_rec, &module, &source, rev, &run_text, true)
-            .expect("phase.run admitted");
+        let run_rec = RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&run_text)).unwrap();
+        let run_auth = authenticate_module_test_policy(&run_rec, &module, &source, rev, &run_text, true).expect("phase.run admitted");
         assert_eq!(run_auth.phase, RequestedPhase::Run);
 
         let unsupported_text: Arc<str> = Arc::from("@!test\n@!timeout(5s)\nfn main() -> Unit = ()\n");
-        let unsupported_rec =
-            RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&unsupported_text)).unwrap();
+        let unsupported_rec = RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&unsupported_text)).unwrap();
         assert_eq!(
             authenticate_module_test_policy(&unsupported_rec, &module, &source, rev, &unsupported_text, true),
             Err(PolicyAuthorityError::UnsupportedPolicyFeature("timeout"))

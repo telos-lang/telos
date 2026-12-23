@@ -17,8 +17,8 @@ use super::id::{
     VariantTypeId,
 };
 use super::kind::{BinderMode, KindApplicationError, KindData, PackLane, ParameterClassifier};
-use super::overlay::PersistentHashMapOverlay;
 use super::outcome::{DiscoveryControl, DiscoveryStop};
+use super::overlay::PersistentHashMapOverlay;
 use super::parameter::{SelfTypeTerm, TypeParameterData, TypeParameterOwner};
 pub use super::row::{
     AnonymousRecordRemainder, DuplicateSurfaceSelectorError, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence, SurfaceRestEntry,
@@ -1426,9 +1426,9 @@ impl TypeStore {
     /// The result agrees with live-first `get_parameter_variance` lookup.
     pub fn parameter_variance_bindings(&self) -> impl Iterator<Item = ((DeclarationId, u32), Variance)> + '_ {
         let frozen_iter = self.frozen.as_ref().map(|f| {
-            f.parameter_variances.iter().filter_map(|(k, v)| {
-                self.parameter_variances.get(k).is_none().then(|| (k.clone(), *v))
-            })
+            f.parameter_variances
+                .iter()
+                .filter_map(|(k, v)| self.parameter_variances.get(k).is_none().then(|| (k.clone(), *v)))
         });
         let overlay_iter = self.parameter_variances.iter().map(|(k, v)| (k.clone(), *v));
         frozen_iter.into_iter().flatten().chain(overlay_iter)
@@ -2354,8 +2354,12 @@ impl TypeStore {
         use crate::static_value::store::StaticValueEdgeRef;
         match source.get(value)? {
             StaticValueData::Range(_) => return Err(StaticValueStoreError::NotATypeArgument),
-            StaticValueData::Tuple(_) | StaticValueData::Record(_) | StaticValueData::Pack(_)
-            | StaticValueData::Sequence(_) | StaticValueData::Data(_) | StaticValueData::Variant(_)
+            StaticValueData::Tuple(_)
+            | StaticValueData::Record(_)
+            | StaticValueData::Pack(_)
+            | StaticValueData::Sequence(_)
+            | StaticValueData::Data(_)
+            | StaticValueData::Variant(_)
             | StaticValueData::BoundFamily(_) => {
                 let mut pending = vec![value.value_id()];
                 let mut seen = std::collections::HashSet::new();
@@ -2395,8 +2399,13 @@ impl TypeStore {
                     Some(telos_type_meta::range_value::StaticRangeBound::Int(value)) => value.to_string(),
                     Some(telos_type_meta::range_value::StaticRangeBound::FloatBits(bits)) => format!("{:?}", f64::from_bits(*bits)),
                 };
-                format!("{}{}{}", bound(value.lower()), if value.upper_inclusive() { "..=" } else { ".." }, bound(value.upper()))
-            },
+                format!(
+                    "{}{}{}",
+                    bound(value.lower()),
+                    if value.upper_inclusive() { "..=" } else { ".." },
+                    bound(value.upper())
+                )
+            }
             Some(StaticValueData::String(id)) => format!("{:?}", self.values.get_string(*id).unwrap_or_default()),
             Some(StaticValueData::Symbol(id)) => format!("#{}", self.values.get_symbol(*id).unwrap_or_default()),
             Some(StaticValueData::SelectorPattern(pattern)) => format!("#{pattern}"),
@@ -4929,9 +4938,7 @@ mod tests {
     fn static_range_is_not_admitted_through_nested_value_arguments() {
         use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
         let mut values = StaticValueStore::new();
-        let range = values.intern_range(StaticRange::try_new(
-            None, Some(StaticRangeBound::Int(StaticInt::Small(2))), false,
-        ).unwrap());
+        let range = values.intern_range(StaticRange::try_new(None, Some(StaticRangeBound::Int(StaticInt::Small(2))), false).unwrap());
         let integer = values.intern_int(1);
         let inner = values.intern_tuple(vec![integer, range]).unwrap();
         let outer = values.intern_tuple(vec![inner, inner]).unwrap();

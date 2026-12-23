@@ -90,14 +90,12 @@ fn constructor_argument_transfer_uses_public_canonical_parameter_identity() {
         DispatchSide::Class,
     );
     let parameter = CallableParameterId::new(constructor, 0);
-    let fact = update
-        .snapshot
-        .advisory()
-        .parameter(&parameter)
-        .unwrap_or_else(|| panic!(
+    let fact = update.snapshot.advisory().parameter(&parameter).unwrap_or_else(|| {
+        panic!(
             "constructor argument fact must use the public factory parameter identity {parameter:?}; factory summary: {:?}",
             update.snapshot.advisory_callable(&parameter.callable)
-        ));
+        )
+    });
 
     assert_eq!(fact.shape, ValueShape::Instance(DeclarationId::new(module, "Product".into())));
 }

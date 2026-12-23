@@ -87,12 +87,9 @@ impl MaterializationDescriptor {
             Self::Unit | Self::Bool(_) | Self::Char(_) | Self::Int(_) | Self::Float(_) | Self::String(_) | Self::Symbol(_) => {
                 MaterializationCapability::P2Primitive
             }
-            Self::Sequence { .. }
-            | Self::Tuple(_)
-            | Self::LabeledTuple { .. }
-            | Self::Record(_)
-            | Self::Pack { .. }
-            | Self::Range(_) => MaterializationCapability::Sequence,
+            Self::Sequence { .. } | Self::Tuple(_) | Self::LabeledTuple { .. } | Self::Record(_) | Self::Pack { .. } | Self::Range(_) => {
+                MaterializationCapability::Sequence
+            }
             Self::NullaryVariant(_) => MaterializationCapability::NullaryVariant,
             Self::Variant { .. } => MaterializationCapability::Variant,
             Self::DeferredStructural(_) => MaterializationCapability::DeferredStructural,
@@ -123,15 +120,25 @@ impl MaterializationDescriptor {
                 Self::Symbol(Arc::from(s))
             }
             StaticValueData::Tuple(id) => {
-                let positionals = store.tuple_positionals(*id).ok()?.into_iter()
-                    .map(|elem| Self::from_static_value(store, elem)).collect::<Option<Vec<_>>>()?;
-                let labeled = store.tuple_labeled(*id).ok()?.into_iter()
+                let positionals = store
+                    .tuple_positionals(*id)
+                    .ok()?
+                    .into_iter()
+                    .map(|elem| Self::from_static_value(store, elem))
+                    .collect::<Option<Vec<_>>>()?;
+                let labeled = store
+                    .tuple_labeled(*id)
+                    .ok()?
+                    .into_iter()
                     .map(|(label, elem)| Some((Arc::from(store.get_symbol(label)?), Self::from_static_value(store, elem)?)))
                     .collect::<Option<Vec<_>>>()?;
                 if labeled.is_empty() {
                     Self::Tuple(positionals.into())
                 } else {
-                    Self::LabeledTuple { positionals: positionals.into(), labeled: labeled.into() }
+                    Self::LabeledTuple {
+                        positionals: positionals.into(),
+                        labeled: labeled.into(),
+                    }
                 }
             }
             StaticValueData::Sequence(sequence_id) => {

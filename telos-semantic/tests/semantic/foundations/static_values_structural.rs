@@ -390,8 +390,14 @@ fn labeled_tuple_materialization_preserves_visible_lanes_and_order() {
     let z = values.intern_symbol_id("z");
     let a = values.intern_symbol_id("a");
     let tuple = values.intern_tuple_lanes(vec![one], vec![(z, two), (a, three)]).unwrap();
-    assert_eq!(D::from_static_value(&values, tuple), Some(D::LabeledTuple {
-        positionals: Arc::from([D::Int(telos_semantic::static_value::StaticInt::Small(1))]),
-        labeled: Arc::from([(Arc::from("z"), D::Int(telos_semantic::static_value::StaticInt::Small(2))), (Arc::from("a"), D::Int(telos_semantic::static_value::StaticInt::Small(3)))]),
-    }));
+    assert_eq!(
+        D::from_static_value(&values, tuple),
+        Some(D::LabeledTuple {
+            positionals: Arc::from([D::Int(telos_semantic::static_value::StaticInt::Small(1))]),
+            labeled: Arc::from([
+                (Arc::from("z"), D::Int(telos_semantic::static_value::StaticInt::Small(2))),
+                (Arc::from("a"), D::Int(telos_semantic::static_value::StaticInt::Small(3)))
+            ]),
+        })
+    );
 }

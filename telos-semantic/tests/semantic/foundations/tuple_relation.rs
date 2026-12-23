@@ -299,10 +299,7 @@ fn tuple_production_relation_matches_independent_oracle() {
             elements.push(TupleTypeElement::unlabeled(payload(&mut store, &atoms, ty)));
         }
         for (label, ty) in &s.l {
-            elements.push(TupleTypeElement::labeled(
-                tuple_oracle::label(label).into(),
-                payload(&mut store, &atoms, ty),
-            ));
+            elements.push(TupleTypeElement::labeled(tuple_oracle::label(label).into(), payload(&mut store, &atoms, ty)));
         }
         let mut tail = |text: &Option<String>| match text.as_deref() {
             None => R::None,

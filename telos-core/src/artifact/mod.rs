@@ -30,9 +30,7 @@ fn tuple_body_owner(
 
 /// Stable semantic body identity for a direct prototype root. Nested
 /// prototypes require the complete lexical graph, not a fabricated owner.
-fn lexical_root_callable(
-    owner: &telos_compiler_artifact::executable::prototype::PrototypeOwnerV1,
-) -> Option<telos_type_meta::identity::StableCallableRef> {
+fn lexical_root_callable(owner: &telos_compiler_artifact::executable::prototype::PrototypeOwnerV1) -> Option<telos_type_meta::identity::StableCallableRef> {
     use telos_compiler_artifact::executable::prototype::PrototypeOwnerV1;
     use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide};
     match owner {

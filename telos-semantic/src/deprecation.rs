@@ -4,9 +4,7 @@ use crate::diagnostic::{DiagnosticCode, LintCode, SemanticDiagnostic};
 use crate::identity::{CallableId, DataComponentId, DeclarationId, FieldId, ModuleId};
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
-use telos_ast::ast::{
-    AlgebraicShapeSyntax, Attribute, BehaviorMember, ClassMember, Expr, MemberBody, PackItem, PackLabel, Program, Statement,
-};
+use telos_ast::ast::{AlgebraicShapeSyntax, Attribute, BehaviorMember, ClassMember, Expr, MemberBody, PackItem, PackLabel, Program, Statement};
 use telos_common::range::SourceRange;
 
 /// Canonical deprecation metadata attached to a declaration, callable, field,
@@ -35,10 +33,7 @@ impl DeprecationInfo {
 
     /// Formats the optional help line suggesting a replacement.
     pub fn replacement_help(&self) -> Option<String> {
-        self.replacement
-            .as_deref()
-            .filter(|r| !r.is_empty())
-            .map(|r| format!("replace with `{r}`"))
+        self.replacement.as_deref().filter(|r| !r.is_empty()).map(|r| format!("replace with `{r}`"))
     }
 
     /// Formats a Markdown banner suitable for LSP hover responses.
@@ -67,10 +62,7 @@ pub struct DeprecationTable {
 
 impl DeprecationTable {
     pub fn is_empty(&self) -> bool {
-        self.declarations.is_empty()
-            && self.callables.is_empty()
-            && self.fields.is_empty()
-            && self.data_components.is_empty()
+        self.declarations.is_empty() && self.callables.is_empty() && self.fields.is_empty() && self.data_components.is_empty()
     }
 
     pub fn declaration(&self, id: &DeclarationId) -> Option<&DeprecationInfo> {
@@ -164,14 +156,8 @@ impl DeprecationTable {
 
         let refs = source_index.references();
         let emit_for_target =
-            |target: &SemanticTargetId,
-             subject: &str,
-             info: &DeprecationInfo,
-             diagnostics: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>| {
-                let sites = refs
-                    .lexical_references(target)
-                    .iter()
-                    .chain(refs.semantic_references(target).iter());
+            |target: &SemanticTargetId, subject: &str, info: &DeprecationInfo, diagnostics: &mut BTreeMap<ModuleId, Vec<SemanticDiagnostic>>| {
+                let sites = refs.lexical_references(target).iter().chain(refs.semantic_references(target).iter());
                 for site_id in sites {
                     if self.is_owner_deprecated(&site_id.owner) {
                         continue;
@@ -194,48 +180,23 @@ impl DeprecationTable {
             };
 
         for (decl_id, info) in &self.declarations {
-            emit_for_target(
-                &SemanticTargetId::Declaration(decl_id.clone()),
-                &decl_id.name,
-                info,
-                diagnostics,
-            );
+            emit_for_target(&SemanticTargetId::Declaration(decl_id.clone()), &decl_id.name, info, diagnostics);
         }
         for (callable_id, info) in &self.callables {
             let subject = callable_id.selector.to_string();
-            emit_for_target(
-                &SemanticTargetId::Callable(callable_id.clone()),
-                &subject,
-                info,
-                diagnostics,
-            );
+            emit_for_target(&SemanticTargetId::Callable(callable_id.clone()), &subject, info, diagnostics);
         }
         for (field_id, info) in &self.fields {
-            emit_for_target(
-                &SemanticTargetId::Field(field_id.clone()),
-                &field_id.name,
-                info,
-                diagnostics,
-            );
+            emit_for_target(&SemanticTargetId::Field(field_id.clone()), &field_id.name, info, diagnostics);
         }
         for (component_id, info) in &self.data_components {
             let subject = format!("{}.{}", component_id.owner.name, component_id.index);
-            emit_for_target(
-                &SemanticTargetId::DataComponent(component_id.clone()),
-                &subject,
-                info,
-                diagnostics,
-            );
+            emit_for_target(&SemanticTargetId::DataComponent(component_id.clone()), &subject, info, diagnostics);
         }
     }
 }
 
-fn collect_program_deprecations(
-    module: &ModuleId,
-    program: &Program,
-    table: &mut DeprecationTable,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) {
+fn collect_program_deprecations(module: &ModuleId, program: &Program, table: &mut DeprecationTable, diagnostics: &mut Vec<SemanticDiagnostic>) {
     use crate::identity::DispatchSide;
     use telos_ast::ast::MemberSideSyntax;
 
@@ -251,7 +212,11 @@ fn collect_program_deprecations(
                         ClassMember::Method(m) => {
                             if let Some(info) = parse_deprecated_attributes(module, &m.attributes, diagnostics) {
                                 if let Some(selector) = telos_ast::ast::selector_for_behavior_member(&BehaviorMember::Method(m.clone())) {
-                                    let side = if m.side == MemberSideSyntax::Class { DispatchSide::Class } else { DispatchSide::Instance };
+                                    let side = if m.side == MemberSideSyntax::Class {
+                                        DispatchSide::Class
+                                    } else {
+                                        DispatchSide::Instance
+                                    };
                                     table.callables.insert(CallableId::new(decl_id.clone(), selector, side), info);
                                 }
                             }
@@ -262,7 +227,11 @@ fn collect_program_deprecations(
                         ClassMember::Getter(g) => {
                             if let Some(info) = parse_deprecated_attributes(module, &g.attributes, diagnostics) {
                                 if let Some(selector) = telos_ast::ast::selector_for_behavior_member(&BehaviorMember::Getter(g.clone())) {
-                                    let side = if g.side == MemberSideSyntax::Class { DispatchSide::Class } else { DispatchSide::Instance };
+                                    let side = if g.side == MemberSideSyntax::Class {
+                                        DispatchSide::Class
+                                    } else {
+                                        DispatchSide::Instance
+                                    };
                                     table.callables.insert(CallableId::new(decl_id.clone(), selector, side), info);
                                 }
                             }
@@ -270,7 +239,11 @@ fn collect_program_deprecations(
                         ClassMember::Setter(s) => {
                             if let Some(info) = parse_deprecated_attributes(module, &s.attributes, diagnostics) {
                                 if let Some(selector) = telos_ast::ast::selector_for_behavior_member(&BehaviorMember::Setter(s.clone())) {
-                                    let side = if s.side == MemberSideSyntax::Class { DispatchSide::Class } else { DispatchSide::Instance };
+                                    let side = if s.side == MemberSideSyntax::Class {
+                                        DispatchSide::Class
+                                    } else {
+                                        DispatchSide::Instance
+                                    };
                                     table.callables.insert(CallableId::new(decl_id.clone(), selector, side), info);
                                 }
                             }
@@ -278,7 +251,11 @@ fn collect_program_deprecations(
                         }
                         ClassMember::Field(f) => {
                             if let Some(info) = parse_deprecated_attributes(module, &f.attributes, diagnostics) {
-                                let side = if f.side == MemberSideSyntax::Class { DispatchSide::Class } else { DispatchSide::Instance };
+                                let side = if f.side == MemberSideSyntax::Class {
+                                    DispatchSide::Class
+                                } else {
+                                    DispatchSide::Instance
+                                };
                                 table.fields.insert(FieldId::new(decl_id.clone(), f.name.as_str(), side), info);
                             }
                         }
@@ -291,7 +268,11 @@ fn collect_program_deprecations(
                         ClassMember::Index(idx) => {
                             if let Some(info) = parse_deprecated_attributes(module, &idx.attributes, diagnostics) {
                                 if let Some(selector) = telos_ast::ast::selector_for_behavior_member(&BehaviorMember::Index(idx.clone())) {
-                                    let side = if idx.side == MemberSideSyntax::Class { DispatchSide::Class } else { DispatchSide::Instance };
+                                    let side = if idx.side == MemberSideSyntax::Class {
+                                        DispatchSide::Class
+                                    } else {
+                                        DispatchSide::Instance
+                                    };
                                     table.callables.insert(CallableId::new(decl_id.clone(), selector, side), info);
                                 }
                             }
@@ -364,18 +345,8 @@ fn collect_program_deprecations(
 }
 
 /// Constructs a canonical `lint.deprecated` warning diagnostic.
-pub fn deprecation_warning(
-    module: ModuleId,
-    range: SourceRange,
-    subject: &str,
-    info: &DeprecationInfo,
-) -> SemanticDiagnostic {
-    let mut diag = SemanticDiagnostic::warning_in(
-        module,
-        DiagnosticCode::Lint(LintCode::Deprecated),
-        info.warning_message(subject),
-        range,
-    );
+pub fn deprecation_warning(module: ModuleId, range: SourceRange, subject: &str, info: &DeprecationInfo) -> SemanticDiagnostic {
+    let mut diag = SemanticDiagnostic::warning_in(module, DiagnosticCode::Lint(LintCode::Deprecated), info.warning_message(subject), range);
     if let Some(help) = info.replacement_help() {
         diag = diag.with_note(help);
     }
@@ -389,11 +360,7 @@ pub fn is_deprecated_attribute(attr: &Attribute) -> bool {
 
 /// Parses and validates a single `@deprecated` attribute according to
 /// `deprecation-and-lints.md` §2.1.
-pub fn parse_deprecated_attribute(
-    module: &ModuleId,
-    attr: &Attribute,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) -> Option<DeprecationInfo> {
+pub fn parse_deprecated_attribute(module: &ModuleId, attr: &Attribute, diagnostics: &mut Vec<SemanticDiagnostic>) -> Option<DeprecationInfo> {
     if !is_deprecated_attribute(attr) {
         return None;
     }
@@ -535,20 +502,12 @@ pub fn parse_deprecated_attribute(
         }
     }
 
-    if valid {
-        Some(DeprecationInfo { message, replacement })
-    } else {
-        None
-    }
+    if valid { Some(DeprecationInfo { message, replacement }) } else { None }
 }
 
 /// Extracts at most one valid `@deprecated` attribute from `attrs`, diagnosing
 /// duplicates with `DiagnosticCode::AttributeDuplicate`.
-pub fn parse_deprecated_attributes(
-    module: &ModuleId,
-    attrs: &[Attribute],
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) -> Option<DeprecationInfo> {
+pub fn parse_deprecated_attributes(module: &ModuleId, attrs: &[Attribute], diagnostics: &mut Vec<SemanticDiagnostic>) -> Option<DeprecationInfo> {
     let mut found: Option<DeprecationInfo> = None;
     for attr in attrs {
         if !is_deprecated_attribute(attr) {
@@ -579,12 +538,7 @@ fn extract_plain_string_literal(expr: &Expr) -> Option<Box<str>> {
 
 /// Rejects `@deprecated` on illegal targets such as local bindings and
 /// parameters.
-pub fn reject_deprecated_on_illegal_target(
-    module: &ModuleId,
-    attrs: &[Attribute],
-    target_desc: &str,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) {
+pub fn reject_deprecated_on_illegal_target(module: &ModuleId, attrs: &[Attribute], target_desc: &str, diagnostics: &mut Vec<SemanticDiagnostic>) {
     for attr in attrs {
         if is_deprecated_attribute(attr) {
             diagnostics.push(SemanticDiagnostic::error_in(
@@ -599,21 +553,13 @@ pub fn reject_deprecated_on_illegal_target(
 
 /// Walks a parsed module AST to validate `@deprecated` attributes on
 /// declarations, members, and illegal targets (parameters).
-pub fn validate_module_deprecated_attributes(
-    module: &ModuleId,
-    program: &Program,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) {
+pub fn validate_module_deprecated_attributes(module: &ModuleId, program: &Program, diagnostics: &mut Vec<SemanticDiagnostic>) {
     for stmt in &program.statements {
         validate_stmt(module, stmt, diagnostics);
     }
 }
 
-fn validate_stmt(
-    module: &ModuleId,
-    stmt: &Statement,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) {
+fn validate_stmt(module: &ModuleId, stmt: &Statement, diagnostics: &mut Vec<SemanticDiagnostic>) {
     match stmt {
         Statement::Class(class_def) => {
             let _ = parse_deprecated_attributes(module, &class_def.attributes, diagnostics);
@@ -652,11 +598,7 @@ fn validate_body(module: &ModuleId, body: &MemberBody, diagnostics: &mut Vec<Sem
     }
 }
 
-fn validate_behavior_member(
-    module: &ModuleId,
-    behavior: &BehaviorMember,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) {
+fn validate_behavior_member(module: &ModuleId, behavior: &BehaviorMember, diagnostics: &mut Vec<SemanticDiagnostic>) {
     match behavior {
         BehaviorMember::Method(m) => {
             let _ = parse_deprecated_attributes(module, &m.attributes, diagnostics);
@@ -684,11 +626,7 @@ fn validate_behavior_member(
     }
 }
 
-fn validate_class_member(
-    module: &ModuleId,
-    member: &ClassMember,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-) {
+fn validate_class_member(module: &ModuleId, member: &ClassMember, diagnostics: &mut Vec<SemanticDiagnostic>) {
     match member {
         ClassMember::Method(m) => {
             let _ = parse_deprecated_attributes(module, &m.attributes, diagnostics);
@@ -765,11 +703,15 @@ class Labeled {}
         assert_eq!(bare.message, None);
         assert_eq!(bare.replacement, None);
 
-        let pos = table.declaration(&DeclarationId::new(module.clone(), "Positional".into())).expect("Positional deprecated");
+        let pos = table
+            .declaration(&DeclarationId::new(module.clone(), "Positional".into()))
+            .expect("Positional deprecated");
         assert_eq!(pos.message.as_deref(), Some("Use NewOne"));
         assert_eq!(pos.replacement, None);
 
-        let lab = table.declaration(&DeclarationId::new(module.clone(), "Labeled".into())).expect("Labeled deprecated");
+        let lab = table
+            .declaration(&DeclarationId::new(module.clone(), "Labeled".into()))
+            .expect("Labeled deprecated");
         assert_eq!(lab.message.as_deref(), Some("Old API"));
         assert_eq!(lab.replacement.as_deref(), Some("NewAPI"));
     }
@@ -798,9 +740,15 @@ fn paramTarget(@deprecated x: Int) -> Int { x }
         let _table = DeprecationTable::build_from_sources([(&module, &program)], &mut diags);
         let codes: Vec<DiagnosticCode> = diags.get(&module).into_iter().flatten().map(|d| d.code).collect();
 
-        assert!(codes.contains(&DiagnosticCode::AttributeInvalidArgs), "missing AttributeInvalidArgs in {codes:?}");
+        assert!(
+            codes.contains(&DiagnosticCode::AttributeInvalidArgs),
+            "missing AttributeInvalidArgs in {codes:?}"
+        );
         assert!(codes.contains(&DiagnosticCode::AttributeDuplicate), "missing AttributeDuplicate in {codes:?}");
-        assert!(codes.contains(&DiagnosticCode::AttributeIllegalTarget), "missing AttributeIllegalTarget in {codes:?}");
+        assert!(
+            codes.contains(&DiagnosticCode::AttributeIllegalTarget),
+            "missing AttributeIllegalTarget in {codes:?}"
+        );
     }
 
     #[test]
@@ -815,8 +763,14 @@ fn paramTarget(@deprecated x: Int) -> Int { x }
         assert_eq!(diag.severity, DiagnosticSeverity::Warning);
         assert_eq!(diag.code, DiagnosticCode::Lint(LintCode::Deprecated));
         assert_eq!(diag.code.as_str(), "lint.deprecated");
-        assert_eq!(DiagnosticCode::from_stable_code("lint.deprecated"), Some(DiagnosticCode::Lint(LintCode::Deprecated)));
-        assert_eq!(DiagnosticCode::from_stable_code("lint.dbg_in_release"), Some(DiagnosticCode::Lint(LintCode::DbgInRelease)));
+        assert_eq!(
+            DiagnosticCode::from_stable_code("lint.deprecated"),
+            Some(DiagnosticCode::Lint(LintCode::Deprecated))
+        );
+        assert_eq!(
+            DiagnosticCode::from_stable_code("lint.dbg_in_release"),
+            Some(DiagnosticCode::Lint(LintCode::DbgInRelease))
+        );
     }
 
     #[test]
@@ -824,10 +778,9 @@ fn paramTarget(@deprecated x: Int) -> Int { x }
         let module = test_module();
         let empty = DeprecationTable::default();
         let mut with_dep = DeprecationTable::default();
-        with_dep.declarations.insert(
-            DeclarationId::new(module, "Foo".into()),
-            DeprecationInfo::new(Some("old"), None::<&str>),
-        );
+        with_dep
+            .declarations
+            .insert(DeclarationId::new(module, "Foo".into()), DeprecationInfo::new(Some("old"), None::<&str>));
 
         let mut h1 = StableHasher::new();
         empty.hash_into(&mut h1);

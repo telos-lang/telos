@@ -100,8 +100,8 @@ pub use object::{
 };
 pub(crate) use object::{TraitFamilyDispatch, TraitFamilyDispatchEntry};
 pub use ordered_set::OrderedSetObject;
-pub use pack_builder::{ArgumentPackBuilderObject, CompletedArguments, PackBuilderError, PackBuilderKind};
 pub(crate) use pack_builder::CompleteTupleSource;
+pub use pack_builder::{ArgumentPackBuilderObject, CompletedArguments, PackBuilderError, PackBuilderKind};
 pub use persistent_hash::PersistentHashNode;
 pub use persistent_keyed::PersistentKeyedObject;
 pub use range::RangeObject;

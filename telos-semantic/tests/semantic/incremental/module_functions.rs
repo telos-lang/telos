@@ -1492,27 +1492,37 @@ api.missing(0)
     assert_matches_cold(&rev3.snapshot, final_input);
 }
 
-
 #[test]
 fn checked_complete_pack_forwarding_selects_canonical_import_provider() {
     use telos_semantic::types::{id::KindId, store::TypeData};
     let provider = module_id("pack_provider");
     let consumer = module_id("pack_consumer");
     let mut session = SemanticWorkspaceSession::new();
-    let mut input = linked_workspace_input(vec![
-        ("pack_consumer", r#"
+    let mut input = linked_workspace_input(
+        vec![
+            (
+                "pack_consumer",
+                r#"
 import .pack_provider as api
 from .pack_provider import complete() as collect
 fn qualified<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return api.complete(***value) }
 fn imported<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return collect(***value) }
-"#),
-        ("pack_provider", "export fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }"),
-    ], 1);
+"#,
+            ),
+            ("pack_provider", "export fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }"),
+        ],
+        1,
+    );
     let interfaces = input.interfaces.iter().map(|(id, interface)| (id.clone(), (**interface).clone())).collect();
     let linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), interfaces);
     let resolved = BTreeMap::from([((consumer.clone(), ".pack_provider".to_owned()), provider.clone())]);
     let semantic = Arc::new(linker.link_semantic(consumer.clone(), &resolved).expect("symbolic pack import capabilities"));
-    assert!(semantic.modules[&consumer].imports.capability("collect", &Selector::method("collect", []).unwrap()).is_some());
+    assert!(
+        semantic.modules[&consumer]
+            .imports
+            .capability("collect", &Selector::method("collect", []).unwrap())
+            .is_some()
+    );
     input.linked = semantic.to_unfinalized_program();
     let update = session.update(input.with_semantic_linked(semantic)).expect("linked pack workspace");
     let snapshot = &update.snapshot;
@@ -1521,21 +1531,36 @@ fn imported<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return collect(***va
     for name in ["qualified", "imported"] {
         let caller = function_callable(&consumer, name);
         let analysis = callable_analysis(snapshot, &caller);
-        let call = analysis.expressions.values().find(|e| e.checked_pack_arguments.is_some()).expect("mandatory checked pack obligation");
+        let call = analysis
+            .expressions
+            .values()
+            .find(|e| e.checked_pack_arguments.is_some())
+            .expect("mandatory checked pack obligation");
         let shape = call.checked_pack_arguments.as_ref().unwrap();
         assert_eq!(shape.target, target);
         assert!(shape.matches_producers(call.id, call.range, &analysis.expressions));
         let spec = call.call_specialization.as_ref().unwrap();
         assert_eq!(spec.callable, target);
-        let [(parameter, argument)] = spec.bindings.as_ref() else { panic!("one checked binder"); };
+        let [(parameter, argument)] = spec.bindings.as_ref() else {
+            panic!("one checked binder");
+        };
         assert_eq!(snapshot.store.type_parameter(*parameter).kind, KindId::COMPLETE_TYPE_PACK);
         let ty = argument.as_type_id().unwrap();
-        let TypeData::Parameter(caller_parameter) = snapshot.store.get(ty) else { panic!("forwarded caller binder"); };
-        assert_eq!(*caller_parameter, snapshot.callable_signatures.get(&caller).unwrap().generics.as_ref().unwrap().parameters[0]);
-        assert!(snapshot.generated_runtime_requirements.iter().any(|requirement|
-            requirement.importer == consumer && requirement.range == call.range
-            && requirement.read_target == Some(telos_modules::LinkedReadSpec::Module(provider.clone()))
-            && requirement.provenance.producer == telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead
-        ));
+        let TypeData::Parameter(caller_parameter) = snapshot.store.get(ty) else {
+            panic!("forwarded caller binder");
+        };
+        assert_eq!(
+            *caller_parameter,
+            snapshot.callable_signatures.get(&caller).unwrap().generics.as_ref().unwrap().parameters[0]
+        );
+        assert!(
+            snapshot
+                .generated_runtime_requirements
+                .iter()
+                .any(|requirement| requirement.importer == consumer
+                    && requirement.range == call.range
+                    && requirement.read_target == Some(telos_modules::LinkedReadSpec::Module(provider.clone()))
+                    && requirement.provenance.producer == telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead)
+        );
     }
 }

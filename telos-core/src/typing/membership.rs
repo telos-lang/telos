@@ -556,9 +556,7 @@ fn check_structural_product<T: Clone>(
         ProductKind::Tuple => {
             if let Some(meta) = value.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id).cloned()) {
                 let has_labeled_expected = expected_elements.iter().any(|(lbl, _)| lbl.is_some());
-                if has_labeled_expected
-                    || !matches!(lab_remainder, ProductRemainder::None | ProductRemainder::Unconstrained)
-                {
+                if has_labeled_expected || !matches!(lab_remainder, ProductRemainder::None | ProductRemainder::Unconstrained) {
                     return ReflectedMembership::NotMember;
                 }
                 let expected_pos_len = expected_elements.len();

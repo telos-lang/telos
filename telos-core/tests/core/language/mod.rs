@@ -61,8 +61,6 @@ mod generic_conformance;
 mod inherent_impl;
 #[path = "iteration.rs"]
 mod iteration;
-#[path = "specialization_conformance.rs"]
-mod specialization_conformance;
 #[path = "maps.rs"]
 mod maps;
 #[path = "native_decline.rs"]
@@ -75,6 +73,8 @@ mod option;
 mod protocol_types;
 #[path = "range_last_option.rs"]
 mod range_last_option;
+#[path = "specialization_conformance.rs"]
+mod specialization_conformance;
 #[path = "strings_text_model.rs"]
 mod strings_text_model;
 #[path = "traits.rs"]

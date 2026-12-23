@@ -2,12 +2,12 @@ use crate::semantic::support::Fixture;
 use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
+use telos_semantic::SemanticAnalysis;
 use telos_semantic::checker::{ContextualRealization, TypedExpression};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::trait_dispatch::TraitDispatchSite;
 use telos_semantic::types::denotation::SemanticDenotation;
 use telos_semantic::types::parameter::TypeTerm;
-use telos_semantic::SemanticAnalysis;
 
 fn analyze_algebra_source(source: &str) -> (SemanticAnalysis, ModuleId, Arc<str>) {
     let source: Arc<str> = Arc::from(source);

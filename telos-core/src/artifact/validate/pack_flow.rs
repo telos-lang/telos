@@ -1,12 +1,12 @@
 //! Mutable argument-builder authority, independent of the executable recipe.
 //! Only the compiler's linear scratch alias discipline is admitted. Mutation
 //! traces must agree at every CFG join; arbitrary escape poisons the trace.
-use super::*;
 use super::tuple_flow::{TupleBody, TupleFlow};
+use super::*;
 use PortableInstructionV1 as Op;
-use ProvenanceFact::{Exact, Conflict, Unknown};
-use telos_semantic::caller_contract::{CheckedPackArguments, CheckedPackContributionKind as K};
+use ProvenanceFact::{Conflict, Exact, Unknown};
 use std::sync::Arc;
+use telos_semantic::caller_contract::{CheckedPackArguments, CheckedPackContributionKind as K};
 
 // Bound the initial admission profile independently of total bytecode size.
 // Shared immutable traces avoid copying every event into every stack state.
@@ -40,16 +40,27 @@ fn poison(state: &mut ProvenanceState<Builder>, allocation: Option<usize>) {
 }
 
 fn mutation(op: &Op) -> bool {
-    matches!(op, Op::PackPushPositional {} | Op::PackReserveStaticLabel { .. }
-        | Op::PackReserveComputedLabel {} | Op::PackFillReservedLabel {}
-        | Op::PackExpandLabels {} | Op::PackExpandComplete {} | Op::PackTryExpandTuplePositionals {})
+    matches!(
+        op,
+        Op::PackPushPositional {}
+            | Op::PackReserveStaticLabel { .. }
+            | Op::PackReserveComputedLabel {}
+            | Op::PackFillReservedLabel {}
+            | Op::PackExpandLabels {}
+            | Op::PackExpandComplete {}
+            | Op::PackTryExpandTuplePositionals {}
+    )
 }
 
 /// A positional structural probe has precisely one successful continuation.
 /// No iterator fallback or branch around the failure boundary is admitted.
 fn guarded_positional_probe(code: &[Op], ip: usize) -> bool {
-    let Some(Op::JumpIfFalse { operand0: fail }) = code.get(ip + 1) else { return false; };
-    let Some(Op::Jump { operand0: done }) = code.get(ip + 2) else { return false; };
+    let Some(Op::JumpIfFalse { operand0: fail }) = code.get(ip + 1) else {
+        return false;
+    };
+    let Some(Op::Jump { operand0: done }) = code.get(ip + 2) else {
+        return false;
+    };
     matches!(validate_branch_target(0, ip + 1, code.len(), *fail), Ok(target) if target == ip + 3)
         && matches!(validate_branch_target(0, ip + 2, code.len(), *done), Ok(target) if target == ip + 5)
         && matches!(code.get(ip + 3), Some(Op::GetLocal { .. }))
@@ -57,11 +68,7 @@ fn guarded_positional_probe(code: &[Op], ip: usize) -> bool {
 }
 
 impl PackFlow {
-    pub(super) fn collect(
-        image: &ExecutableImageV1,
-        index: usize,
-        roles: PrototypeActivationRoles,
-    ) -> Result<Self, ExecutableValidationError> {
+    pub(super) fn collect(image: &ExecutableImageV1, index: usize, roles: PrototypeActivationRoles) -> Result<Self, ExecutableValidationError> {
         let prototype = &image.prototypes[index];
         let entry = vec![Unknown; prototype_entry_slots(index, prototype)?];
         // The trace contains instruction coordinates, so a path that executes
@@ -74,16 +81,19 @@ impl PackFlow {
                     if matches!((ip.checked_sub(1).and_then(|p| code.get(p)), code.get(ip + 1), code.get(ip + 2)),
                         (Some(Op::ReserveScratchLocal { operand0: reserve }), Some(Op::SetLocal { operand0: store }), Some(Op::Pop {})) if reserve == store)
                     {
-                        Some(Exact(Builder { allocation: ip, events: Arc::new(Vec::new()) }))
-                    } else { None }
+                        Some(Exact(Builder {
+                            allocation: ip,
+                            events: Arc::new(Vec::new()),
+                        }))
+                    } else {
+                        None
+                    }
                 }
                 Op::SetLocal { operand0 } => {
                     let value = top(state).cloned();
                     let slot = usize::from(*operand0);
                     if let Some(builder) = value {
-                        if ip == builder.allocation + 1
-                            && matches!(code.get(ip + 1), Some(Op::Pop {}))
-                        {
+                        if ip == builder.allocation + 1 && matches!(code.get(ip + 1), Some(Op::Pop {})) {
                             state.values[slot] = Exact(builder);
                         } else {
                             poison(state, Some(builder.allocation));
@@ -94,21 +104,20 @@ impl PackFlow {
                     }
                     None
                 }
-                Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. } => {
-                    match state.values.get(usize::from(*operand0)).cloned() {
-                        Some(Exact(builder)) => {
-                            if code.get(ip + 1).is_some_and(|next| mutation(next)
-                                || matches!(next, Op::InvokePack { .. } | Op::FinishTuplePack {} | Op::FinishPack {}))
-                            {
-                                Some(Exact(builder))
-                            } else {
-                                poison(state, Some(builder.allocation));
-                                Some(Conflict)
-                            }
+                Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. } => match state.values.get(usize::from(*operand0)).cloned() {
+                    Some(Exact(builder)) => {
+                        if code
+                            .get(ip + 1)
+                            .is_some_and(|next| mutation(next) || matches!(next, Op::InvokePack { .. } | Op::FinishTuplePack {} | Op::FinishPack {}))
+                        {
+                            Some(Exact(builder))
+                        } else {
+                            poison(state, Some(builder.allocation));
+                            Some(Conflict)
                         }
-                        _ => None,
                     }
-                }
+                    _ => None,
+                },
                 op if mutation(op) => {
                     let Some(mut builder) = top(state).cloned() else {
                         // Unknown alias can be an escaped or merged builder.
@@ -116,7 +125,8 @@ impl PackFlow {
                         return Ok(None);
                     };
                     let allocation = builder.allocation;
-                    if builder.events.len() >= MAX_PACK_EVENTS || builder.events.contains(&ip)
+                    if builder.events.len() >= MAX_PACK_EVENTS
+                        || builder.events.contains(&ip)
                         || matches!(op, Op::PackReserveComputedLabel {})
                         || matches!(op, Op::PackTryExpandTuplePositionals {}) && !guarded_positional_probe(code, ip)
                     {
@@ -164,18 +174,29 @@ impl PackFlow {
                     // heap stores or upvalue stores may receive that alias.
                     let height = state.values.len();
                     let transfer = instruction_stack_transfer(
-                        image, index, prototype, ip, op, &prototype.owner, roles,
-                        ReachableStackState { height, floor: prototype_entry_slots(index, prototype)? },
+                        image,
+                        index,
+                        prototype,
+                        ip,
+                        op,
+                        &prototype.owner,
+                        roles,
+                        ReachableStackState {
+                            height,
+                            floor: prototype_entry_slots(index, prototype)?,
+                        },
                     )?;
                     let pop = match transfer {
                         StackTransfer::Linear(delta) => delta.pop,
                         StackTransfer::Conditional { taken, fallthrough } => taken.pop.max(fallthrough.pop),
                     };
                     if !matches!(op, Op::ReserveScratchLocal { .. } | Op::ReleaseScratchLocal { .. }) {
-                        let allocation = state.values[height.saturating_sub(pop)..].iter().find_map(|value| {
-                            if let Exact(builder) = value { Some(builder.allocation) } else { None }
-                        });
-                        if let Some(allocation) = allocation { poison(state, Some(allocation)); }
+                        let allocation = state.values[height.saturating_sub(pop)..]
+                            .iter()
+                            .find_map(|value| if let Exact(builder) = value { Some(builder.allocation) } else { None });
+                        if let Some(allocation) = allocation {
+                            poison(state, Some(allocation));
+                        }
                     }
                     None
                 }
@@ -195,7 +216,11 @@ impl PackFlow {
         ip: usize,
         shape: &CheckedPackArguments,
     ) -> Result<(), String> {
-        let builder = self.states.get(ip).and_then(Option::as_ref).and_then(top)
+        let builder = self
+            .states
+            .get(ip)
+            .and_then(Option::as_ref)
+            .and_then(top)
             .ok_or_else(|| "pack builder is not a uniquely authenticated allocation".to_owned())?;
         let mut events = builder.events.iter().copied();
         for contribution in &shape.contributions {
@@ -203,14 +228,23 @@ impl PackFlow {
             let producer_ip = match &contribution.kind {
                 K::Positional if matches!(prototype.code[first], Op::PackPushPositional {}) => first,
                 K::Labeled(label) => {
-                    let Op::PackReserveStaticLabel { operand0 } = prototype.code[first] else { return Err("missing static label reservation".into()); };
-                    if local_symbol(prototype, image, operand0) != Some(label.as_ref()) { return Err("wrong reserved label".into()); }
+                    let Op::PackReserveStaticLabel { operand0 } = prototype.code[first] else {
+                        return Err("missing static label reservation".into());
+                    };
+                    if local_symbol(prototype, image, operand0) != Some(label.as_ref()) {
+                        return Err("wrong reserved label".into());
+                    }
                     let fill = events.next().ok_or("missing reserved label fill")?;
-                    if !matches!(prototype.code[fill], Op::PackFillReservedLabel {}) { return Err("wrong label fill operation".into()); }
+                    if !matches!(prototype.code[fill], Op::PackFillReservedLabel {}) {
+                        return Err("wrong label fill operation".into());
+                    }
                     fill
                 }
-                K::ExpandPositionals if matches!(prototype.code[first], Op::PackTryExpandTuplePositionals {})
-                    && guarded_positional_probe(&prototype.code, first) => first,
+                K::ExpandPositionals
+                    if matches!(prototype.code[first], Op::PackTryExpandTuplePositionals {}) && guarded_positional_probe(&prototype.code, first) =>
+                {
+                    first
+                }
                 K::ExpandLabels if matches!(prototype.code[first], Op::PackExpandLabels {}) => first,
                 K::ExpandComplete if matches!(prototype.code[first], Op::PackExpandComplete {}) => first,
                 _ => return Err("pack mutation differs from checked source contribution".into()),

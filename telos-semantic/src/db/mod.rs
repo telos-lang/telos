@@ -2089,28 +2089,35 @@ mod transaction_tests {
         let first = ProductFingerprint::new(11);
         let second = ProductFingerprint::new(22);
         let retained_fp = ProductFingerprint::new(33);
-        db.publish_ready(producer.clone(), revision, input, first, super::QueryValue::from_bytes([]), []).unwrap();
+        db.publish_ready(producer.clone(), revision, input, first, super::QueryValue::from_bytes([]), [])
+            .unwrap();
         let captured = db.observe_dependency(&producer).unwrap();
         db.publish_observed_product_ready(
-            dependent.clone(), revision, input, retained_fp, empty_diagnostics(),
+            dependent.clone(),
+            revision,
+            input,
+            retained_fp,
+            empty_diagnostics(),
             [captured.clone(), captured.clone()],
-        ).unwrap();
+        )
+        .unwrap();
         let retained = db.product(&dependent).unwrap().clone();
         let edges = db.index().dependencies_of(&dependent).unwrap().to_vec();
         assert_eq!(edges.len(), 1);
-        let conflict = SemanticObservation { dependency: producer.clone(), observed_fingerprint: second };
+        let conflict = SemanticObservation {
+            dependency: producer.clone(),
+            observed_fingerprint: second,
+        };
         assert!(matches!(
-            db.publish_observed_product_ready(
-                dependent.clone(), revision, input, second, empty_diagnostics(),
-                [captured.clone(), conflict]
-            ),
+            db.publish_observed_product_ready(dependent.clone(), revision, input, second, empty_diagnostics(), [captured.clone(), conflict]),
             Err(LivePublicationError::InvalidObservation { .. })
         ));
         assert!(db.is_current(&dependent));
         assert!(Arc::ptr_eq(db.product(&dependent).unwrap(), &retained));
         assert_eq!(db.index().dependencies_of(&dependent), Some(edges.as_slice()));
 
-        db.publish_ready(producer.clone(), revision, input, second, super::QueryValue::from_bytes([]), []).unwrap();
+        db.publish_ready(producer.clone(), revision, input, second, super::QueryValue::from_bytes([]), [])
+            .unwrap();
         assert!(matches!(
             db.publish_observed_product_ready(
                 dependent.clone(), revision, input, second, empty_diagnostics(), [captured]
@@ -2138,14 +2145,23 @@ mod transaction_tests {
         let input = InputFingerprint::new(1);
         let fingerprint = ProductFingerprint::new(11);
         assert!(matches!(db.observe_dependency(&key), Err(ObservationError::Unavailable { .. })));
-        db.publish_ready(key.clone(), revision, input, fingerprint, QueryValue::from_bytes([]), []).unwrap();
+        db.publish_ready(key.clone(), revision, input, fingerprint, QueryValue::from_bytes([]), [])
+            .unwrap();
         assert_eq!(db.observe_dependency(&key).unwrap().observed_fingerprint, fingerprint);
         assert!(matches!(db.observe_product(&key), Err(ObservationError::ProductUnavailable { .. })));
         db.publish_observed_product_ready(
-            key.clone(), revision, input, fingerprint,
-            SemanticProduct::PublicExport(Arc::new(PublicExportProduct { module, selector, fact: PublicExportFact::Absent })),
+            key.clone(),
+            revision,
+            input,
+            fingerprint,
+            SemanticProduct::PublicExport(Arc::new(PublicExportProduct {
+                module,
+                selector,
+                fact: PublicExportFact::Absent,
+            })),
             [],
-        ).unwrap();
+        )
+        .unwrap();
         let (product, observation) = db.observe_product(&key).unwrap();
         assert!(matches!(product.as_ref(), SemanticProduct::PublicExport(row) if row.fact == PublicExportFact::Absent));
         assert_eq!(observation.observed_fingerprint, fingerprint);

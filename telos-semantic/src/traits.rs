@@ -971,9 +971,15 @@ pub(crate) fn instantiated_supertrait_closure_observed(
     reads: Option<&mut std::collections::BTreeSet<DeclarationId>>,
 ) -> Option<Vec<TraitRef>> {
     instantiated_supertrait_closure_controlled(
-        surfaces, trait_ref, store, reads,
-        &mut crate::types::outcome::DiscoveryControl::unbounded(), 0, &mut 0,
-    ).expect("unbounded discovery cannot stop")
+        surfaces,
+        trait_ref,
+        store,
+        reads,
+        &mut crate::types::outcome::DiscoveryControl::unbounded(),
+        0,
+        &mut 0,
+    )
+    .expect("unbounded discovery cannot stop")
 }
 
 /// A complete closure, an unavailable implication graph, or an operational

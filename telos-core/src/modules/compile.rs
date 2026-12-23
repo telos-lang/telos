@@ -392,9 +392,7 @@ fn materialize_projected_antecedent_recipe(
             nested,
         } => {
             let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                ProgramCompileError::GenericEvidenceLayout(format!(
-                    "trait-default antecedent slot {slot} selects a non-callable runtime requirement"
-                ))
+                ProgramCompileError::GenericEvidenceLayout(format!("trait-default antecedent slot {slot} selects a non-callable runtime requirement"))
             })?;
             let nested_slots = nested
                 .iter()
@@ -417,8 +415,8 @@ fn materialize_projected_antecedent_recipe(
             ..
         } => {
             let caller_slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
-            let caller_slot = super::semantic_lowering::caller_evidence_slot_for(caller_evidence, caller_callable, &caller_slot_key, snapshot)
-                .ok_or_else(|| {
+            let caller_slot =
+                super::semantic_lowering::caller_evidence_slot_for(caller_evidence, caller_callable, &caller_slot_key, snapshot).ok_or_else(|| {
                     ProgramCompileError::GenericEvidenceLayout(format!(
                         "trait-default antecedent slot {slot} assumed conformance {conformance:?} has no caller slot for requirement {requirement:?}"
                     ))
@@ -443,9 +441,7 @@ impl CallProofProjection<'_> {
             GenericConformanceEvidence::Exact(exact) => {
                 if is_nested && !super::semantic_lowering::exact_prerequisite_has_flat_runtime_environment(exact) {
                     let antecedents = super::semantic_lowering::project_antecedent_slots(evidence, self.snapshot).map_err(|error| {
-                        ProgramCompileError::GenericEvidenceLayout(format!(
-                            "failed to project recursive exact trait-header antecedent evidence: {error}"
-                        ))
+                        ProgramCompileError::GenericEvidenceLayout(format!("failed to project recursive exact trait-header antecedent evidence: {error}"))
                     })?;
                     for antecedent in antecedents.iter() {
                         nested_slots.push(materialize_projected_antecedent_recipe(
@@ -461,7 +457,9 @@ impl CallProofProjection<'_> {
             GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
             GenericConformanceEvidence::Assumed(assumed) => {
                 if !assumed.has_direct_runtime_authority() {
-                    return Err(ProgramCompileError::GenericEvidenceLayout("assumed nested conformance has no direct transport authority".into()));
+                    return Err(ProgramCompileError::GenericEvidenceLayout(
+                        "assumed nested conformance has no direct transport authority".into(),
+                    ));
                 }
                 let caller_key = GenericEvidenceSlotKey::new(assumed.key.clone(), key.requirement.clone());
                 let slot =
@@ -506,8 +504,7 @@ impl CallProofProjection<'_> {
         // retains its projected header antecedent slots.
         if matches!(
             selection,
-            RequirementSelectionTemplate::TraitDefault { .. }
-                | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, .. }
+            RequirementSelectionTemplate::TraitDefault { .. } | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, .. }
         ) {
             let carried_nested = if matches!(selection, RequirementSelectionTemplate::TraitDefault { .. }) {
                 nested_slots.into_boxed_slice()
@@ -1956,9 +1953,10 @@ pub(crate) fn callable_generic_evidence(
         && let telos_semantic::identity::CallableOwnerId::Declaration(declaration) = &callable.owner
         && let Some(surface) = snapshot.trait_surfaces.get(declaration)
     {
-        Some(telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
-            surface, snapshot.store.as_ref(), &snapshot.trait_surfaces,
-        ).map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?)
+        Some(
+            telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
+                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?,
+        )
     } else {
         None
     };
@@ -2002,8 +2000,13 @@ pub(crate) fn callable_generic_evidence(
             snapshot.callable_signatures.get(factory)?.generics.as_ref()
         });
     telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_callable_parts(
-        caller_owner_sig, receiver, domain, callable_generics, &snapshot.trait_surfaces,
-    ).map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
+        caller_owner_sig,
+        receiver,
+        domain,
+        callable_generics,
+        &snapshot.trait_surfaces,
+    )
+    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
 }
 
 /// Entry selection for a program compilation.
@@ -2239,9 +2242,7 @@ pub(crate) struct DiscoveredProgramClosure {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DiscoveryPurpose {
     PublishPackage,
-    VerifyIndependentModule {
-        entry: ModuleId,
-    },
+    VerifyIndependentModule { entry: ModuleId },
 }
 
 pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
@@ -2491,11 +2492,7 @@ fn link_and_analyze_in_session(
         telos_observability::PerfPhase::SemanticUpdate,
         || {
             semantic_session
-                .update_with_budget_and_cancel(
-                    semantic_input,
-                    package_semantic_query_budget(),
-                    &telos_semantic::db::CancellationToken::new(),
-                )
+                .update_with_budget_and_cancel(semantic_input, package_semantic_query_budget(), &telos_semantic::db::CancellationToken::new())
                 .map_err(telos_semantic::SemanticUpdateFailure::from)
         },
         |_| telos_observability::PerfOutcome::SemanticError,
@@ -2785,12 +2782,7 @@ impl ProgramAnalyzer {
                 let mut ids = telos_modules::SyntheticProjectIdAllocator;
                 let entry_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
                 let universe = Arc::new(ProjectUniverse::new());
-                let (interface, _) = build_entry_interface(
-                    &entry_id,
-                    &parsed.program,
-                    SourceId("inline".into()),
-                    &source_text,
-                )?;
+                let (interface, _) = build_entry_interface(&entry_id, &parsed.program, SourceId("inline".into()), &source_text)?;
                 let mut interfaces = BTreeMap::new();
                 interfaces.insert(entry_id.clone(), interface);
 
@@ -2878,12 +2870,7 @@ impl ProgramAnalyzer {
         let mut ids = telos_modules::SyntheticProjectIdAllocator;
         let entry_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
         let universe = Arc::new(ProjectUniverse::new());
-        let (interface, header_compile_mode) = build_entry_interface(
-            &entry_id,
-            &parsed.program,
-            SourceId(canonical.to_string_lossy().into()),
-            &source_text,
-        )?;
+        let (interface, header_compile_mode) = build_entry_interface(&entry_id, &parsed.program, SourceId(canonical.to_string_lossy().into()), &source_text)?;
         let effective_compile_mode = if compile_mode == CompileMode::Debug {
             header_compile_mode.unwrap_or(compile_mode)
         } else {
@@ -3190,12 +3177,7 @@ impl ProgramAnalyzer {
         let mut ids = telos_modules::SyntheticProjectIdAllocator;
         let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
         let universe = Arc::new(ProjectUniverse::new());
-        let (interface, _) = build_entry_interface(
-            &entry,
-            &parsed.program,
-            SourceId(canonical.to_string_lossy().into()),
-            &source_text,
-        )?;
+        let (interface, _) = build_entry_interface(&entry, &parsed.program, SourceId(canonical.to_string_lossy().into()), &source_text)?;
         let parsed_unit = Arc::new(telos_modules::source::ParsedModuleUnit::new(
             entry.clone(),
             ModuleKind::Module,
@@ -3242,12 +3224,7 @@ impl ProgramAnalyzer {
         let mut ids = telos_modules::SyntheticProjectIdAllocator;
         let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
         let universe = Arc::new(ProjectUniverse::new());
-        let (interface, _) = build_entry_interface(
-            &entry,
-            &parsed.program,
-            SourceId("inline".into()),
-            &source_text,
-        )?;
+        let (interface, _) = build_entry_interface(&entry, &parsed.program, SourceId("inline".into()), &source_text)?;
         let parsed_unit = Arc::new(telos_modules::source::ParsedModuleUnit::new(
             entry.clone(),
             ModuleKind::Module,
@@ -4184,15 +4161,11 @@ impl ProgramCompiler {
                     header_substitution.bind_value(parameter, value);
                 }
                 let mut header_source_evidence = BTreeMap::new();
-                for binding in specialization
-                    .into_iter()
-                    .flat_map(|specialization| specialization.conformances.iter())
-                    .chain(
-                        capability
-                            .into_iter()
-                            .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten()),
-                    )
-                {
+                for binding in specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()).chain(
+                    capability
+                        .into_iter()
+                        .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten()),
+                ) {
                     if let Some(evidence) = checked_call_conformance(&binding.source) {
                         match header_source_evidence.entry(binding.callee_conformance.clone()) {
                             std::collections::btree_map::Entry::Vacant(entry) => {
@@ -4210,14 +4183,10 @@ impl ProgramCompiler {
                 }
 
                 let self_binding_key = match expression.trait_dispatch.as_ref() {
-                    Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
-                        Some(selection.evidence.key())
-                    }
+                    Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection.evidence.key()),
                     _ => None,
                 };
-                let self_binding = self_binding_key
-                    .as_ref()
-                    .map(|key| (&key.trait_ref.declaration, &key.subject));
+                let self_binding = self_binding_key.as_ref().map(|key| (&key.trait_ref.declaration, &key.subject));
                 let mut header_budget = package_semantic_query_budget();
                 let header_cancellation = telos_semantic::types::outcome::CancellationToken::new();
                 let header_plan = callee_evidence
@@ -4248,10 +4217,23 @@ impl ProgramCompiler {
                         HeaderWitnessEntrySource::Evidenced(witness) => &witness.prerequisite,
                     };
                     add_call_conformance_roots(
-                        &mut runtime_call_root_specs, callable.owner.module(), call_site, callee, prerequisite, &format!("header-{ordinal}"),
+                        &mut runtime_call_root_specs,
+                        callable.owner.module(),
+                        call_site,
+                        callee,
+                        prerequisite,
+                        &format!("header-{ordinal}"),
                     );
                 }
-                calls.push((expression, specialization, capability, callee, callee_evidence, callee_instantiation, header_plan));
+                calls.push((
+                    expression,
+                    specialization,
+                    capability,
+                    callee,
+                    callee_evidence,
+                    callee_instantiation,
+                    header_plan,
+                ));
             }
             planned_calls.push((caller_callable, caller_evidence, calls));
         }
@@ -4819,14 +4801,10 @@ impl ProgramCompiler {
                         use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
                         let evidence = match &entry.source {
                             HeaderWitnessEntrySource::Forwarded { .. } => return None,
-                            HeaderWitnessEntrySource::Exact(witness) => {
-                                GenericConformanceEvidence::Exact(witness.prerequisite.clone())
-                            }
+                            HeaderWitnessEntrySource::Exact(witness) => GenericConformanceEvidence::Exact(witness.prerequisite.clone()),
                             HeaderWitnessEntrySource::Evidenced(witness) => witness.prerequisite.clone(),
                         };
-                        if entry.coordinate.header.instantiated != instantiated_conformance
-                            && evidence.key() != instantiated_conformance
-                        {
+                        if entry.coordinate.header.instantiated != instantiated_conformance && evidence.key() != instantiated_conformance {
                             return None;
                         }
                         if entry.coordinate.requirement != slot_key.requirement {
@@ -4835,12 +4813,10 @@ impl ProgramCompiler {
                         let source = match evidence {
                             GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence },
                             GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence },
-                            GenericConformanceEvidence::CompilerDerived(evidence) => {
-                                GenericCallConformanceSource::CompilerDerived { evidence }
-                            }
-                            GenericConformanceEvidence::Assumed(assumed) if assumed.has_direct_runtime_authority() => {
-                                GenericCallConformanceSource::Forwarded { caller_conformance: assumed.key }
-                            }
+                            GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence },
+                            GenericConformanceEvidence::Assumed(assumed) if assumed.has_direct_runtime_authority() => GenericCallConformanceSource::Forwarded {
+                                caller_conformance: assumed.key,
+                            },
                             GenericConformanceEvidence::Assumed(_) => return None,
                         };
                         Some(GenericCallConformanceBinding {
@@ -4976,11 +4952,11 @@ impl ProgramCompiler {
                     )));
                 }
                 for (ordinal, entry) in header_plan.entries().iter().enumerate() {
-                    let expected_slot = header_plan.layout().direct_len()
+                    let expected_slot = header_plan
+                        .layout()
+                        .direct_len()
                         .checked_add(ordinal)
-                        .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout(
-                            "header witness executable slot index overflow".into()
-                        ))?;
+                        .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout("header witness executable slot index overflow".into()))?;
                     if usize::from(entry.slot) != expected_slot {
                         return Err(ProgramCompileError::GenericEvidenceLayout(format!(
                             "header witness suffix is not dense at call to {callee:?}: expected slot {expected_slot}, planned {}",
@@ -5002,10 +4978,7 @@ impl ProgramCompiler {
                         }
                         telos_semantic::generic_evidence::HeaderWitnessEntrySource::Exact(witness) => {
                             let prerequisite = GenericConformanceEvidence::Exact(witness.prerequisite.clone());
-                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
-                                prerequisite.key(),
-                                witness.requirement.clone(),
-                            );
+                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(prerequisite.key(), witness.requirement.clone());
                             let projection = CallProofProjection {
                                 snapshot: &analyzed.semantic,
                                 caller: caller_callable,
@@ -5016,19 +4989,11 @@ impl ProgramCompiler {
                                         .cloned()
                                 },
                             };
-                            projection.selected_slot(
-                                &mut forward_type_store,
-                                &prerequisite,
-                                &slot_key,
-                                Vec::new(),
-                                false,
-                            )?
+                            projection.selected_slot(&mut forward_type_store, &prerequisite, &slot_key, Vec::new(), false)?
                         }
                         telos_semantic::generic_evidence::HeaderWitnessEntrySource::Evidenced(witness) => {
-                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
-                                witness.prerequisite.key(),
-                                witness.requirement.clone(),
-                            );
+                            let slot_key =
+                                telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(witness.prerequisite.key(), witness.requirement.clone());
                             let projection = CallProofProjection {
                                 snapshot: &analyzed.semantic,
                                 caller: caller_callable,
@@ -5039,13 +5004,7 @@ impl ProgramCompiler {
                                         .cloned()
                                 },
                             };
-                            projection.selected_slot(
-                                &mut forward_type_store,
-                                &witness.prerequisite,
-                                &slot_key,
-                                Vec::new(),
-                                false,
-                            )?
+                            projection.selected_slot(&mut forward_type_store, &witness.prerequisite, &slot_key, Vec::new(), false)?
                         }
                     };
                     resolved_slots.push(recipe);
@@ -5296,34 +5255,23 @@ fn build_entry_interface(
     let mut header_compile_mode = None;
     if has_testing_header {
         let rev = telos_modules::session::SourceRevision(0);
-        let recovered = telos_modules::testing_header::RecoveredModuleTestPolicyRequest::recover(
-            entry_id.clone(),
-            source_id.clone(),
-            rev,
-            Arc::clone(source_text),
-        )
-        .map_err(|err| {
-            ProgramCompileError::Interface(telos_modules::InterfaceError::InvalidModuleMetadata {
-                name: "test".into(),
-                reason: err.reason.into(),
-                range: err.range,
-            })
-        })?;
-        let policy = crate::modules::testing_policy_authority::authenticate_module_test_policy(
-            &recovered,
-            entry_id,
-            &source_id,
-            rev,
-            source_text,
-            true,
-        )
-        .map_err(|err| {
-            ProgramCompileError::Interface(telos_modules::InterfaceError::InvalidModuleMetadata {
-                name: "test".into(),
-                reason: err.to_string(),
-                range: Default::default(),
-            })
-        })?;
+        let recovered =
+            telos_modules::testing_header::RecoveredModuleTestPolicyRequest::recover(entry_id.clone(), source_id.clone(), rev, Arc::clone(source_text))
+                .map_err(|err| {
+                    ProgramCompileError::Interface(telos_modules::InterfaceError::InvalidModuleMetadata {
+                        name: "test".into(),
+                        reason: err.reason.into(),
+                        range: err.range,
+                    })
+                })?;
+        let policy = crate::modules::testing_policy_authority::authenticate_module_test_policy(&recovered, entry_id, &source_id, rev, source_text, true)
+            .map_err(|err| {
+                ProgramCompileError::Interface(telos_modules::InterfaceError::InvalidModuleMetadata {
+                    name: "test".into(),
+                    reason: err.to_string(),
+                    range: Default::default(),
+                })
+            })?;
         header_compile_mode = Some(policy.compile_mode);
     }
     let interface = InterfaceBuilder::build_with_testing_admission(entry_id.clone(), ModuleKind::Module, program, has_testing_header)?;
@@ -5521,15 +5469,17 @@ fn evidenced_selection_binding(
     use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
     use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
     use telos_semantic::types::parameter::TypeTerm;
-    let evidence_to_source = |proof: &GenericConformanceEvidence| Some(match proof {
-        GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
-        GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
-        GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
-        GenericConformanceEvidence::Assumed(assumed) if assumed.has_direct_runtime_authority() => GenericCallConformanceSource::Forwarded {
-            caller_conformance: assumed.key.clone(),
-        },
-        GenericConformanceEvidence::Assumed(_) => return None,
-    });
+    let evidence_to_source = |proof: &GenericConformanceEvidence| {
+        Some(match proof {
+            GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
+            GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
+            GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
+            GenericConformanceEvidence::Assumed(assumed) if assumed.has_direct_runtime_authority() => GenericCallConformanceSource::Forwarded {
+                caller_conformance: assumed.key.clone(),
+            },
+            GenericConformanceEvidence::Assumed(_) => return None,
+        })
+    };
     if matches!(&wanted.subject, TypeTerm::SelfType(term) if term.owner == selection.exact_trait_ref.declaration)
         && wanted.trait_ref == selection.exact_trait_ref
     {

@@ -162,11 +162,17 @@ fn static_pack_storage_slicing_and_equality() {
     assert_eq!(
         mat_desc,
         MaterializationDescriptor::Pack {
-            positionals: vec![MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(1)), MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(2)), MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(3))].into(),
+            positionals: vec![
+                MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(1)),
+                MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(2)),
+                MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(3))
+            ]
+            .into(),
             labeled: vec![
                 ("x".into(), MaterializationDescriptor::String("alpha".into())),
                 ("y".into(), MaterializationDescriptor::String("beta".into())),
-            ].into(),
+            ]
+            .into(),
         }
     );
     assert_eq!(mat_desc.capability(), MaterializationCapability::Sequence);

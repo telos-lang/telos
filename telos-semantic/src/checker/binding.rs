@@ -350,10 +350,13 @@ mod binding_control_tests {
     fn binding_relation_cannot_publish_unresolved_refutation_as_mismatch() {
         let mut store = TypeStore::new();
         let ty = store.unit();
-        let contract = BindingContract { ty, origin: BindingContractOrigin::SourceAnnotation, source: None };
+        let contract = BindingContract {
+            ty,
+            origin: BindingContractOrigin::SourceAnnotation,
+            source: None,
+        };
         let actual = TypeKnowledge::established(ty, EvidenceOrigin::Flow);
-        let result = reconcile_binding_relation(Some(&contract), &actual,
-            RelationOutcome::Refuted(RelationFailure::Custom("unresolved".into())));
+        let result = reconcile_binding_relation(Some(&contract), &actual, RelationOutcome::Refuted(RelationFailure::Custom("unresolved".into())));
         assert_eq!(result.current, actual);
         assert_eq!(result.consistency, BindingConsistency::Blocked(BlockReason::OpaqueNative("unresolved".into())));
     }

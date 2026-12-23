@@ -921,7 +921,12 @@ fn analyze_application_argument_owned(
         );
         ctx.emit_diagnostic(diagnostic);
     }
-    if let ApplicationArgument::Expansion { mode: ExpansionMode::Positional, range, .. } = argument {
+    if let ApplicationArgument::Expansion {
+        mode: ExpansionMode::Positional,
+        range,
+        ..
+    } = argument
+    {
         if let TypeKnowledge::Known(evidence) = &typed.knowledge
             && !matches!(ctx.store.get(evidence.ty()), TypeData::Unit | TypeData::Tuple(_) | TypeData::Pack(_))
         {
@@ -1054,9 +1059,14 @@ fn can_bind_expansion(mode: ExpansionMode, parameters: &[CallableParameter], bou
         }
     }?;
     match &parameters[rest_idx].contract {
-        CallableParameterContract::Rest { contract: RestValueContractKnowledge::Lane(_), .. } => Some(rest_idx),
-        CallableParameterContract::Rest { mode: RestMode::Complete, contract: RestValueContractKnowledge::Element(_) }
-            if mode == ExpansionMode::Complete => Some(rest_idx),
+        CallableParameterContract::Rest {
+            contract: RestValueContractKnowledge::Lane(_),
+            ..
+        } => Some(rest_idx),
+        CallableParameterContract::Rest {
+            mode: RestMode::Complete,
+            contract: RestValueContractKnowledge::Element(_),
+        } if mode == ExpansionMode::Complete => Some(rest_idx),
         _ => None,
     }
 }
@@ -1257,8 +1267,13 @@ fn parameter_for_contribution<'a>(
     argument: ApplicationArgument<'_>,
 ) -> std::borrow::Cow<'a, CallableParameter> {
     use crate::types::store::AnonymousTupleRemainder::Typed;
-    if let ApplicationArgument::Expansion { mode: ExpansionMode::Complete, .. } = argument
-        && let CallableParameterContract::Rest { mode: RestMode::Complete, contract: RestValueContractKnowledge::Element(_) } = &parameter.contract
+    if let ApplicationArgument::Expansion {
+        mode: ExpansionMode::Complete, ..
+    } = argument
+        && let CallableParameterContract::Rest {
+            mode: RestMode::Complete,
+            contract: RestValueContractKnowledge::Element(_),
+        } = &parameter.contract
     {
         let mut expanded = parameter.clone();
         expanded.ty = parameter.ty.map_type(|ty| ctx.store.open_tuple(Box::new([]), Typed(ty), Typed(ty)));
@@ -1549,7 +1564,8 @@ fn expanded_kinded_lane_term(
             RestMode::Labeled => ctx.store.project_labeled(ty),
             RestMode::Complete => ctx.store.project_complete(ty),
             RestMode::None => return None,
-        }.ok()?;
+        }
+        .ok()?;
         return Some(session.borrow().type_id_to_inference(lane, &std::collections::HashMap::new(), ctx.store));
     }
     let mut positionals = Vec::new();
@@ -1566,7 +1582,9 @@ fn expanded_kinded_lane_term(
                 }
                 if matches!(expansion, ExpansionMode::Labeled | ExpansionMode::Complete) {
                     for (label, ty) in lab {
-                        if !labels.insert(label.clone()) { return None; }
+                        if !labels.insert(label.clone()) {
+                            return None;
+                        }
                         let term = session.borrow().type_id_to_inference(ty, &std::collections::HashMap::new(), ctx.store);
                         labeled.push(InferenceLabeledTypePackElement { label, term });
                     }
@@ -1577,7 +1595,9 @@ fn expanded_kinded_lane_term(
                 let term = lane_argument_term(ctx, typed, context, session)?;
                 if let Some(label) = argument.label() {
                     let label: Box<str> = label.into();
-                    if !labels.insert(label.clone()) { return None; }
+                    if !labels.insert(label.clone()) {
+                        return None;
+                    }
                     labeled.push(InferenceLabeledTypePackElement { label, term });
                 } else {
                     positionals.push(term);
@@ -1963,12 +1983,7 @@ fn prepare_tuple_application(
 
 // Proxy creation captures creator authority. Neither a Dynamic argument nor
 // an explicit Dynamic target specialization supplies a static send contract.
-fn reject_dynamic_proxy_target(
-    ctx: &mut CheckingContext<'_>,
-    callable: Option<&CallableId>,
-    parameter_index: usize,
-    call_range: SourceRange,
-) -> bool {
+fn reject_dynamic_proxy_target(ctx: &mut CheckingContext<'_>, callable: Option<&CallableId>, parameter_index: usize, call_range: SourceRange) -> bool {
     if parameter_index != 0 || !callable.is_some_and(crate::core_surface::is_proxy_creation_callable) {
         return false;
     }
@@ -2017,7 +2032,9 @@ fn apply_non_generic_callable(
     let parameters = normalized_parameters(ctx, &target.signature.parameters);
 
     for (argument_index, argument) in arguments.iter().copied().enumerate() {
-        let binding = plan.as_ref().and_then(|plan| plan.bindings.iter().find(|binding| binding.argument_index == argument_index));
+        let binding = plan
+            .as_ref()
+            .and_then(|plan| plan.bindings.iter().find(|binding| binding.argument_index == argument_index));
         let contribution = binding
             .and_then(|binding| parameters.get(binding.parameter_index))
             .map(|parameter| parameter_for_contribution(ctx, parameter, argument));
@@ -3458,61 +3475,67 @@ fn apply_generic_callable_in_context(
                 let whole_lane_variable =
                     matches!(&lane_param_term, InferenceTerm::Var(variable) if session_handle.borrow().variable_has_kind(*variable, lane_kind(*mode)));
                 if whole_lane_variable {
-                    let has_expansion = lane_args.iter().any(|(_, argument, _)| matches!(argument, ApplicationArgument::Expansion { .. }));
+                    let has_expansion = lane_args
+                        .iter()
+                        .any(|(_, argument, _)| matches!(argument, ApplicationArgument::Expansion { .. }));
                     let captured_lane_term = if has_expansion {
                         let captured = expanded_kinded_lane_term(ctx, lane_args, *mode, context, &session_handle);
                         if captured.is_none() {
-                            ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                            ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                                UnknownReason::InferenceBlocked,
+                            )));
                         }
                         captured
-                    } else { match mode {
-                        RestMode::Positional => {
-                            let mut pos_terms = Vec::with_capacity(lane_args.len());
-                            let mut ready = true;
-                            for (_, _, typed) in lane_args {
-                                if let Some(term) = lane_argument_term(ctx, typed, context, &session_handle) {
-                                    pos_terms.push(term);
-                                } else {
-                                    ready = false;
-                                }
-                            }
-                            ready.then(|| InferenceTerm::TypePack(pos_terms.into_boxed_slice()))
-                        }
-                        RestMode::Labeled => {
-                            let mut lab_terms = Vec::with_capacity(lane_args.len());
-                            let mut ready = true;
-                            for (_, arg, typed) in lane_args {
-                                if let Some(term) = lane_argument_term(ctx, typed, context, &session_handle) {
-                                    let label = arg.label().unwrap_or("").into();
-                                    lab_terms.push(InferenceLabeledTypePackElement { label, term });
-                                } else {
-                                    ready = false;
-                                }
-                            }
-                            ready.then(|| InferenceTerm::LabeledTypePack(lab_terms.into_boxed_slice()))
-                        }
-                        RestMode::Complete => {
-                            let mut pos_terms = Vec::new();
-                            let mut lab_terms = Vec::new();
-                            let mut ready = true;
-                            for (_, arg, typed) in lane_args {
-                                if let Some(term) = lane_argument_term(ctx, typed, context, &session_handle) {
-                                    if let Some(label) = arg.label() {
-                                        lab_terms.push(InferenceLabeledTypePackElement { label: label.into(), term });
-                                    } else {
+                    } else {
+                        match mode {
+                            RestMode::Positional => {
+                                let mut pos_terms = Vec::with_capacity(lane_args.len());
+                                let mut ready = true;
+                                for (_, _, typed) in lane_args {
+                                    if let Some(term) = lane_argument_term(ctx, typed, context, &session_handle) {
                                         pos_terms.push(term);
+                                    } else {
+                                        ready = false;
                                     }
-                                } else {
-                                    ready = false;
                                 }
+                                ready.then(|| InferenceTerm::TypePack(pos_terms.into_boxed_slice()))
                             }
-                            ready.then(|| InferenceTerm::CompleteTypePack {
-                                positionals: Box::new(InferenceTerm::TypePack(pos_terms.into_boxed_slice())),
-                                labeled: Box::new(InferenceTerm::LabeledTypePack(lab_terms.into_boxed_slice())),
-                            })
+                            RestMode::Labeled => {
+                                let mut lab_terms = Vec::with_capacity(lane_args.len());
+                                let mut ready = true;
+                                for (_, arg, typed) in lane_args {
+                                    if let Some(term) = lane_argument_term(ctx, typed, context, &session_handle) {
+                                        let label = arg.label().unwrap_or("").into();
+                                        lab_terms.push(InferenceLabeledTypePackElement { label, term });
+                                    } else {
+                                        ready = false;
+                                    }
+                                }
+                                ready.then(|| InferenceTerm::LabeledTypePack(lab_terms.into_boxed_slice()))
+                            }
+                            RestMode::Complete => {
+                                let mut pos_terms = Vec::new();
+                                let mut lab_terms = Vec::new();
+                                let mut ready = true;
+                                for (_, arg, typed) in lane_args {
+                                    if let Some(term) = lane_argument_term(ctx, typed, context, &session_handle) {
+                                        if let Some(label) = arg.label() {
+                                            lab_terms.push(InferenceLabeledTypePackElement { label: label.into(), term });
+                                        } else {
+                                            pos_terms.push(term);
+                                        }
+                                    } else {
+                                        ready = false;
+                                    }
+                                }
+                                ready.then(|| InferenceTerm::CompleteTypePack {
+                                    positionals: Box::new(InferenceTerm::TypePack(pos_terms.into_boxed_slice())),
+                                    labeled: Box::new(InferenceTerm::LabeledTypePack(lab_terms.into_boxed_slice())),
+                                })
+                            }
+                            RestMode::None => unreachable!(),
                         }
-                        RestMode::None => unreachable!(),
-                    }};
+                    };
                     let Some(captured_lane_term) = captured_lane_term else {
                         continue;
                     };
@@ -4177,10 +4200,12 @@ fn apply_generic_callable_in_context(
         }
     }
 
-    if outcome.is_solved() && !row_pending_ancestor
+    if outcome.is_solved()
+        && !row_pending_ancestor
         && target.callable.as_ref().is_some_and(|id| id.is_module_function())
         && let [lane] = lane_args_by_param.as_slice()
-        && !lane.is_empty() && lane.len() == args.len()
+        && !lane.is_empty()
+        && lane.len() == args.len()
     {
         stage_scalar_rest_arguments(ctx, target, lane);
     }
@@ -5880,9 +5905,7 @@ fn derived_contains_untransported_assumption(derived: &crate::generic_evidence::
         .collect::<Vec<_>>();
     while let Some(evidence) = pending.pop() {
         match evidence {
-            crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)
-                if !assumed.has_direct_runtime_authority() =>
-            {
+            crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed) if !assumed.has_direct_runtime_authority() => {
                 return true;
             }
             crate::generic_evidence::GenericConformanceEvidence::Derived(nested) => {
@@ -7530,10 +7553,8 @@ pub(crate) fn apply_union_resolved_call(
     // observations require checked operands independent of pending owners.
     // Keep the ordinary publication gate for all other union applications,
     // including contextual/generic arguments and inherited pending owners.
-    let canonical_scalar_key = shared_scope.is_none()
-        && ctx.sequence_dependencies().is_empty()
-        && !arms.is_empty()
-        && arms.iter().all(|arm| {
+    let canonical_scalar_key =
+        shared_scope.is_none() && ctx.sequence_dependencies().is_empty() && !arms.is_empty() && arms.iter().all(|arm| {
             matches!(arm,
                 UnionCallArm::Found { receiver, target }
                     if target.authority == CallTargetAuthority::ExactDispatch
@@ -7546,8 +7567,7 @@ pub(crate) fn apply_union_resolved_call(
                         })
                         && target.specialization.as_ref().is_some_and(|s| s.receiver == *receiver)
             )
-        })
-        && matches!(arguments, [ApplicationArgument::Positional { expression, .. }] if match expression {
+        }) && matches!(arguments, [ApplicationArgument::Positional { expression, .. }] if match expression {
             Expr::Int { .. } | Expr::Symbol(_) => true,
             Expr::Unary(unary) => matches!(unary.op, telos_ast::ast::UnaryOp::Plus | telos_ast::ast::UnaryOp::Minus)
                 && matches!(&unary.expr, Expr::Int { .. }),

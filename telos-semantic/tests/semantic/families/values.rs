@@ -264,7 +264,10 @@ data RecordCollision {
         .all_diagnostics()
         .filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::DataDuplicateComponent)
         .collect::<Vec<_>>();
-    let backing_collisions = duplicate.iter().filter(|diagnostic| diagnostic.message.contains("share logical backing name `_major`")).count();
+    let backing_collisions = duplicate
+        .iter()
+        .filter(|diagnostic| diagnostic.message.contains("share logical backing name `_major`"))
+        .count();
     assert_eq!(backing_collisions, 2, "both product shapes collide on logical slot `_major`: {duplicate:#?}");
 }
 
@@ -272,7 +275,8 @@ data RecordCollision {
 fn tuple_bound_lookup_contextually_erases_to_broad_callable() {
     use telos_semantic::types::store::TypeData;
     let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(r#"
+    let source: Arc<str> = Arc::from(
+        r#"
 type Row = (Int, String, name: Symbol, ready: Bool)
 fn invoke(_ reader: (Int) -> Option<Int | String | Symbol | Bool>) -> Option<Int | String | Symbol | Bool> {
     reader.call(0)
@@ -281,10 +285,13 @@ class Probe {
     Self.run(_ row: Row) -> Option<Int | String | Symbol | Bool> { invoke(&row.at(_)) }
     Self.capture(_ row: Row) -> Unit { let family = &row.at(_) }
 }
-"#);
+"#,
+    );
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
-    let snapshot = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).unwrap().snapshot;
+    let snapshot = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program))
+        .unwrap()
+        .snapshot;
     assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
     let owner = DeclarationId::new(module, "Probe".into());
     for (name, erased) in [("run", true), ("capture", false)] {
@@ -297,11 +304,15 @@ class Probe {
         assert_eq!(members.len(), 1);
         let ty = analysis.expressions.get(id).unwrap().knowledge.ty().unwrap();
         if erased {
-            let TypeData::Callable(callable) = snapshot.store.get(ty) else { panic!("expected erased callable, got {}", snapshot.store.format_type(ty)); };
+            let TypeData::Callable(callable) = snapshot.store.get(ty) else {
+                panic!("expected erased callable, got {}", snapshot.store.format_type(ty));
+            };
             assert_eq!(snapshot.store.format_type(callable.parameters[0].ty), "Int");
             let (_, args) = snapshot.store.applied_nominal_static_parts(callable.return_type).expect("Option");
             let payload = args[0].as_type_id().unwrap();
-            let TypeData::Union(types) = snapshot.store.get(payload) else { panic!("expected broad union, got {}", snapshot.store.format_type(payload)); };
+            let TypeData::Union(types) = snapshot.store.get(payload) else {
+                panic!("expected broad union, got {}", snapshot.store.format_type(payload));
+            };
             assert_eq!(types.len(), 4);
         } else {
             assert_eq!(ty, *family_type);

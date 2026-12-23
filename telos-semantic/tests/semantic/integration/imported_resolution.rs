@@ -642,7 +642,12 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
         .find(|binding| binding.name.as_ref() == "version")
         .expect("provider top-level binding");
     assert_eq!(
-        snapshot.source_index().module(&provider).unwrap().structure.target_for(&provider_binding.declaration_site),
+        snapshot
+            .source_index()
+            .module(&provider)
+            .unwrap()
+            .structure
+            .target_for(&provider_binding.declaration_site),
         Some(&target)
     );
     assert_eq!(

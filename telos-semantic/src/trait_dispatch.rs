@@ -729,18 +729,19 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
                     // Instantiate them from the receiver so the proof goal is
                     // `D<Int> |= Tr<Int>` rather than an unsatisfiable `Tr<A>`.
                     let mut bindings = std::collections::HashMap::new();
-                    let goal_trait_ref =
-                        if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings) && !bindings.is_empty() {
-                            let substitution = bindings
-                                .iter()
-                                .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                                    substitution.bind(parameter, ty);
-                                    substitution
-                                });
-                            crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
-                        } else {
-                            source.trait_ref.clone()
-                        };
+                    let goal_trait_ref = if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings)
+                        && !bindings.is_empty()
+                    {
+                        let substitution = bindings
+                            .iter()
+                            .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
+                                substitution.bind(parameter, ty);
+                                substitution
+                            });
+                        crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
+                    } else {
+                        source.trait_ref.clone()
+                    };
                     for requirement in &requirements {
                         candidate_goals.insert((goal_trait_ref.clone(), requirement.clone()));
                     }

@@ -545,10 +545,9 @@ impl PortablePrototypeV1 {
     }
 
     pub fn has_checked_pack_call_environments(&self) -> bool {
-        self.resolved_call_environments.iter().any(|site| matches!(
-            self.code.get(site.instruction as usize),
-            Some(PortableInstructionV1::InvokePack { .. })
-        ))
+        self.resolved_call_environments
+            .iter()
+            .any(|site| matches!(self.code.get(site.instruction as usize), Some(PortableInstructionV1::InvokePack { .. })))
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
@@ -828,11 +827,17 @@ impl PortablePrototypeV1 {
                                 out.write_u32(slot.producer);
                                 match slot.label.as_deref() {
                                     None => out.write_u8(0),
-                                    Some(label) => { out.write_u8(1); write_string(label, &mut out)?; }
+                                    Some(label) => {
+                                        out.write_u8(1);
+                                        write_string(label, &mut out)?;
+                                    }
                                 }
                                 match slot.recipe {
                                     None => out.write_u8(0),
-                                    Some(recipe) => { out.write_u8(1); out.write_u32(recipe); }
+                                    Some(recipe) => {
+                                        out.write_u8(1);
+                                        out.write_u32(recipe);
+                                    }
                                 }
                             }
                         }
@@ -1152,7 +1157,9 @@ fn decode_inner(
                     }
                     _ => return Err(invalid("invalid actual scalar argument candidate presence")),
                 }
-            } else { None };
+            } else {
+                None
+            };
             sites.push(PortableSendSiteV2 {
                 instruction,
                 kind,
@@ -1391,8 +1398,10 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
                 Some(PortableInstructionV1::Invoke { operand0, .. } | PortableInstructionV1::InvokeSpecialized { operand0, .. }) => usize::from(*operand0),
                 _ => return Err(invalid("actual scalar candidates require ordinary fixed-shape sends")),
             };
-            if schema < super::EXECUTABLE_SCHEMA_V46 || site.kind != PortableSendSiteKindV1::Proven
-                || site.tuple_at.is_some() || arity != actual.contributions.len()
+            if schema < super::EXECUTABLE_SCHEMA_V46
+                || site.kind != PortableSendSiteKindV1::Proven
+                || site.tuple_at.is_some()
+                || arity != actual.contributions.len()
             {
                 return Err(invalid("invalid actual scalar argument candidate profile"));
             }
@@ -1503,8 +1512,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
                     | PortableInstructionV1::SuperSend { .. }
                     | PortableInstructionV1::ConstructVariant { .. }
             )
-        ) && !(schema >= super::EXECUTABLE_SCHEMA_V47
-            && matches!(row.code.get(site.instruction as usize), Some(PortableInstructionV1::InvokePack { .. })))
+        ) && !(schema >= super::EXECUTABLE_SCHEMA_V47 && matches!(row.code.get(site.instruction as usize), Some(PortableInstructionV1::InvokePack { .. })))
     }) {
         return Err(invalid(
             "prototype resolved call-environment row must be attached to an invocation or direct variant construction",

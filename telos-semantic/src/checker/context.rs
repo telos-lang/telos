@@ -304,9 +304,15 @@ impl RelationDependencyEvidence {
     fn capture(dependencies: &SharedSemanticDependencies, observations: &SharedSemanticObservations) -> Self {
         Self {
             subjects: dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
-            observations: observations.borrow().iter().map(|(dependency, observed_fingerprint)| {
-                crate::db::SemanticObservation { dependency: dependency.clone(), observed_fingerprint: *observed_fingerprint }
-            }).collect::<Vec<_>>().into_boxed_slice(),
+            observations: observations
+                .borrow()
+                .iter()
+                .map(|(dependency, observed_fingerprint)| crate::db::SemanticObservation {
+                    dependency: dependency.clone(),
+                    observed_fingerprint: *observed_fingerprint,
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
         }
     }
 }
@@ -332,7 +338,11 @@ fn merge_relation_observations<'k>(
         if let Some(&first) = enclosing.get(key)
             && first != fingerprint
         {
-            return Some(RelationObservationConflict { dependency: key.clone(), first, conflicting: fingerprint });
+            return Some(RelationObservationConflict {
+                dependency: key.clone(),
+                first,
+                conflicting: fingerprint,
+            });
         }
     }
     for (key, fingerprint) in incoming {
@@ -1468,7 +1478,11 @@ impl<'a> TrackingTypeHierarchy<'a> {
             return identity.token;
         }
         let token = fresh_relation_generation();
-        *current = Some(RelationAssumptionIdentity { hash, constraints: constraints.into(), token });
+        *current = Some(RelationAssumptionIdentity {
+            hash,
+            constraints: constraints.into(),
+            token,
+        });
         token
     }
 
@@ -1812,8 +1826,14 @@ fn check_tracked_subtype(
     let mut budget = control.budget.borrow_mut();
     let mut cache = control.relation_cache.borrow_mut();
     let outcome = check_subtype_bounded_with_cache(
-        store, hierarchy, sub, sup, &mut budget, &control.cancellation,
-        &mut cache, authority,
+        store,
+        hierarchy,
+        sub,
+        sup,
+        &mut budget,
+        &control.cancellation,
+        &mut cache,
+        authority,
         || RelationDependencyEvidence::capture(dependencies, observations),
         |evidence| {
             enclosing_dependencies.extend(evidence.subjects.iter().cloned());
@@ -1826,10 +1846,8 @@ fn check_tracked_subtype(
     let captured_dependencies = std::mem::take(&mut *dependencies.borrow_mut());
     let captured_observations = std::mem::take(&mut *observations.borrow_mut());
     enclosing_dependencies.extend(captured_dependencies);
-    let conflict_found = replay_conflict.or_else(|| merge_relation_observations(
-        &mut enclosing_observations,
-        captured_observations.iter().map(|(key, fp)| (key, *fp)),
-    ));
+    let conflict_found =
+        replay_conflict.or_else(|| merge_relation_observations(&mut enclosing_observations, captured_observations.iter().map(|(key, fp)| (key, *fp))));
     *dependencies.borrow_mut() = enclosing_dependencies;
     *observations.borrow_mut() = enclosing_observations;
     if let Some(found) = conflict_found {
@@ -2210,11 +2228,20 @@ impl<'a> CheckingContext<'a> {
             hierarchy_token: self.hierarchy.relation_generation,
             assumptions_token: self.hierarchy.relation_assumptions_token(evidence.constraints_hash(), evidence.constraints()),
         };
-        let hierarchy = InferenceTypeHierarchy { inner: &self.hierarchy, evidence };
+        let hierarchy = InferenceTypeHierarchy {
+            inner: &self.hierarchy,
+            evidence,
+        };
         let outcome = check_tracked_subtype(
-            self.store, &hierarchy, sub, sup, authority,
-            &self.semantic_dependencies, &self.semantic_observations,
-            &self.relation_observation_conflict, &self.control,
+            self.store,
+            &hierarchy,
+            sub,
+            sup,
+            authority,
+            &self.semantic_dependencies,
+            &self.semantic_observations,
+            &self.relation_observation_conflict,
+            &self.control,
         );
         self.record_relation_terminal(&outcome);
         outcome
@@ -3524,11 +3551,10 @@ impl<'a> CheckingContext<'a> {
             .sequence_literals
             .keys()
             .chain(self.tuple_constructions.keys())
-            .chain(
-                self.expressions
-                    .iter()
-                    .filter_map(|(id, analysis)| (analysis.tuple_at_source_observation.is_some() || analysis.actual_scalar_arguments.is_some() || analysis.checked_pack_arguments.is_some()).then_some(id)),
-            )
+            .chain(self.expressions.iter().filter_map(|(id, analysis)| {
+                (analysis.tuple_at_source_observation.is_some() || analysis.actual_scalar_arguments.is_some() || analysis.checked_pack_arguments.is_some())
+                    .then_some(id)
+            }))
             .copied()
             .collect::<std::collections::BTreeSet<_>>();
         for expression in expressions {
@@ -3970,9 +3996,10 @@ impl<'a> CheckingContext<'a> {
     /// (unlike `DynamicBoundary` and `Blocked`, which still compile and need their call specialization).
     pub(crate) fn call_status_blocks_specialization(&self) -> bool {
         self.call_dependency_frames.last().is_some_and(|frame| {
-            frame.status.as_ref().is_some_and(|status| {
-                !matches!(status, AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(_))
-            })
+            frame
+                .status
+                .as_ref()
+                .is_some_and(|status| !matches!(status, AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(_)))
         })
     }
 
@@ -3990,9 +4017,15 @@ impl<'a> CheckingContext<'a> {
             assumptions_token: 0,
         };
         let outcome = check_tracked_subtype(
-            self.store, &self.hierarchy, sub, sup, authority,
-            &self.semantic_dependencies, &self.semantic_observations,
-            &self.relation_observation_conflict, &self.control,
+            self.store,
+            &self.hierarchy,
+            sub,
+            sup,
+            authority,
+            &self.semantic_dependencies,
+            &self.semantic_observations,
+            &self.relation_observation_conflict,
+            &self.control,
         );
         self.record_relation_terminal(&outcome);
         outcome
@@ -4449,12 +4482,14 @@ impl<'a> CheckingContext<'a> {
         }
         evaluator = evaluator.with_hierarchy(self.hierarchy.inner());
         if let Some(conformance) = self.conformance_semantics {
-            evaluator = evaluator.with_conformance(
-                conformance.conformance_index,
-                conformance.witness_plans,
-                conformance.trait_surfaces,
-                self.declarations,
-            ).with_derived_rules(conformance.derived_conformance_rules);
+            evaluator = evaluator
+                .with_conformance(
+                    conformance.conformance_index,
+                    conformance.witness_plans,
+                    conformance.trait_surfaces,
+                    self.declarations,
+                )
+                .with_derived_rules(conformance.derived_conformance_rules);
         }
 
         let outcome = evaluator.evaluate();
@@ -4756,11 +4791,7 @@ impl<'a> CheckingContext<'a> {
     /// Direct lexical and branch-local equalities retain their existing
     /// authority. Header equality is evaluated only from declaration-owned
     /// generic evidence and returns its full operational proof state.
-    pub(crate) fn lexical_type_equivalence(
-        &mut self,
-        actual: TypeId,
-        expected: TypeId,
-    ) -> crate::generic_evidence::GenericEquivalenceProof {
+    pub(crate) fn lexical_type_equivalence(&mut self, actual: TypeId, expected: TypeId) -> crate::generic_evidence::GenericEquivalenceProof {
         use crate::generic_evidence::GenericEquivalenceProof;
 
         if self.control.is_cancelled() {
@@ -4793,32 +4824,20 @@ impl<'a> CheckingContext<'a> {
         // Keep unrelated nominal/scalar mismatches on the existing constant-
         // time relation path instead of spending the callable's proof budget
         // scanning trait headers.
-        if !matches!(self.store.get(actual), TypeData::AssociatedProjection(_))
-            || !matches!(self.store.get(expected), TypeData::AssociatedProjection(_))
-        {
+        if !matches!(self.store.get(actual), TypeData::AssociatedProjection(_)) || !matches!(self.store.get(expected), TypeData::AssociatedProjection(_)) {
             return GenericEquivalenceProof::NotProven;
         }
 
         // Header implications are declaration-owned. Do not feed branch-added
         // conformances into this proof context: a branch fact may prove a local
         // relation, but cannot become declaration-transported header authority.
-        let trait_surfaces = self
-            .conformance_semantics
-            .map(|view| view.trait_surfaces)
-            .or(self.trait_surface_table);
+        let trait_surfaces = self.conformance_semantics.map(|view| view.trait_surfaces).or(self.trait_surface_table);
         let evidence = &self.generic_evidence;
         let control = self.control.clone();
         let mut reads = crate::generic_evidence::ContextualProofReads::default();
         let proof = control.relation(|budget, cancellation| {
-            let mut context = crate::generic_evidence::ConformanceProofContext::new(
-                Some(evidence),
-                None,
-                None,
-                trait_surfaces,
-                None,
-                None,
-                Some(&mut *self.store),
-            );
+            let mut context =
+                crate::generic_evidence::ConformanceProofContext::new(Some(evidence), None, None, trait_surfaces, None, None, Some(&mut *self.store));
             context.contextual_reads = Some(crate::generic_evidence::ContextualProofReads::default());
             context.budget = *budget;
             context.cancellation = cancellation.clone();
@@ -4833,21 +4852,17 @@ impl<'a> CheckingContext<'a> {
         proof
     }
 
-    fn lexical_equivalence_terminal(
-        proof: crate::generic_evidence::GenericEquivalenceProof,
-    ) -> Option<RelationOutcome> {
+    fn lexical_equivalence_terminal(proof: crate::generic_evidence::GenericEquivalenceProof) -> Option<RelationOutcome> {
         use crate::generic_evidence::GenericEquivalenceProof;
         match proof {
             GenericEquivalenceProof::Proven => Some(RelationOutcome::proven(())),
             GenericEquivalenceProof::NotProven => None,
-            GenericEquivalenceProof::Ambiguous => Some(RelationOutcome::Blocked(
-                crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceAmbiguous),
-            )),
+            GenericEquivalenceProof::Ambiguous => Some(RelationOutcome::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                UnknownReason::InferenceAmbiguous,
+            ))),
             GenericEquivalenceProof::Blocked(reason) => Some(RelationOutcome::Blocked(reason)),
             GenericEquivalenceProof::Dynamic(obligation) => Some(RelationOutcome::DynamicBoundary(obligation)),
-            GenericEquivalenceProof::Recursive => Some(RelationOutcome::Blocked(
-                crate::types::outcome::BlockReason::RecursiveFixpoint,
-            )),
+            GenericEquivalenceProof::Recursive => Some(RelationOutcome::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint)),
             GenericEquivalenceProof::Cancelled => Some(RelationOutcome::Cancelled),
             GenericEquivalenceProof::BudgetExceeded(report) => Some(RelationOutcome::BudgetExceeded(report)),
             GenericEquivalenceProof::InternalFailure(message) => Some(RelationOutcome::InternalFailure(message.to_string())),
@@ -4892,30 +4907,22 @@ impl<'a> CheckingContext<'a> {
         };
         let lexical_terminal = lexical.and_then(Self::lexical_equivalence_terminal);
         let mut outcome = match lexical_terminal {
-            Some(outcome)
-                if outcome.is_proven()
-                    || outcome.is_cancelled()
-                    || outcome.is_budget_exceeded()
-                    || outcome.is_internal_failure() =>
-            {
-                outcome
-            }
+            Some(outcome) if outcome.is_proven() || outcome.is_cancelled() || outcome.is_budget_exceeded() || outcome.is_internal_failure() => outcome,
             lexical_terminal => {
                 let relation = self
                     .control
                     .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
-                if relation.is_proven()
-                    || relation.is_cancelled()
-                    || relation.is_budget_exceeded()
-                    || relation.is_internal_failure()
-                {
+                if relation.is_proven() || relation.is_cancelled() || relation.is_budget_exceeded() || relation.is_internal_failure() {
                     relation
                 } else {
                     lexical_terminal.unwrap_or(relation)
                 }
             }
         };
-        if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
+        if !outcome.is_proven()
+            && !outcome.is_cancelled()
+            && !outcome.is_budget_exceeded()
+            && !outcome.is_internal_failure()
             && let (Some(actual_ty), Some(expected_ty)) = (actual.ty(), expected.ty())
             && let Some(fallback) = self.check_lexical_existential_pack(actual_ty, expected_ty)
         {
@@ -4974,30 +4981,22 @@ impl<'a> CheckingContext<'a> {
         let lexical = actual.ty().map(|actual_ty| self.lexical_type_equivalence(actual_ty, expected));
         let lexical_terminal = lexical.and_then(Self::lexical_equivalence_terminal);
         let mut outcome = match lexical_terminal {
-            Some(outcome)
-                if outcome.is_proven()
-                    || outcome.is_cancelled()
-                    || outcome.is_budget_exceeded()
-                    || outcome.is_internal_failure() =>
-            {
-                outcome
-            }
+            Some(outcome) if outcome.is_proven() || outcome.is_cancelled() || outcome.is_budget_exceeded() || outcome.is_internal_failure() => outcome,
             lexical_terminal => {
                 let relation = self
                     .control
                     .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
-                if relation.is_proven()
-                    || relation.is_cancelled()
-                    || relation.is_budget_exceeded()
-                    || relation.is_internal_failure()
-                {
+                if relation.is_proven() || relation.is_cancelled() || relation.is_budget_exceeded() || relation.is_internal_failure() {
                     relation
                 } else {
                     lexical_terminal.unwrap_or(relation)
                 }
             }
         };
-        if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
+        if !outcome.is_proven()
+            && !outcome.is_cancelled()
+            && !outcome.is_budget_exceeded()
+            && !outcome.is_internal_failure()
             && let Some(actual_ty) = actual.ty()
             && let Some(fallback) = self.check_lexical_existential_pack(actual_ty, expected)
         {
@@ -5073,18 +5072,20 @@ impl<'a> CheckingContext<'a> {
         let checked_pack_arguments = self.staged_checked_pack_arguments.remove(&id);
         if typed.status.is_ready() && typed.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
             analysis.checked_pack_arguments = checked_pack_arguments
-                .filter(|shape| analysis.callable.as_ref() == Some(&shape.target)
-                    && analysis.call_specialization.as_ref().is_some_and(|spec| spec.callable == shape.target)
-                    && shape.matches_producers(id, range, &self.expressions))
+                .filter(|shape| {
+                    analysis.callable.as_ref() == Some(&shape.target)
+                        && analysis.call_specialization.as_ref().is_some_and(|spec| spec.callable == shape.target)
+                        && shape.matches_producers(id, range, &self.expressions)
+                })
                 .map(std::sync::Arc::new);
         }
         let actual_scalar_arguments = self.staged_actual_scalar_arguments.remove(&id);
-        if typed.status.is_ready() && typed.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean
+        if typed.status.is_ready()
+            && typed.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean
             && analysis.call_boundary.is_some_and(|boundary| boundary.proven().is_some())
         {
             analysis.actual_scalar_arguments = actual_scalar_arguments
-                .filter(|shape| analysis.callable.as_ref() == Some(&shape.target)
-                    && shape.matches_producers(id, range, &self.expressions))
+                .filter(|shape| analysis.callable.as_ref() == Some(&shape.target) && shape.matches_producers(id, range, &self.expressions))
                 .map(std::sync::Arc::new);
         }
         analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
@@ -5097,15 +5098,20 @@ impl<'a> CheckingContext<'a> {
         analysis.status = typed.status.clone();
         analysis.causal_invalidity = typed.causal_invalidity;
         let deferred_tuple_lookup = if analysis.status.is_ready() && analysis.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
-            let observation = typed.tuple_at_source_observation.as_ref()
-                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref())).cloned();
+            let observation = typed
+                .tuple_at_source_observation
+                .as_ref()
+                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref()))
+                .cloned();
             if typed.publication_dependencies.is_empty() {
                 analysis.tuple_at_source_observation = observation;
                 None
             } else {
                 observation
             }
-        } else { None };
+        } else {
+            None
+        };
         if !analysis.status.is_ready() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             analysis.checked_case_call_transfer = None;
             analysis.checked_case_operator = None;
@@ -5124,7 +5130,8 @@ impl<'a> CheckingContext<'a> {
             .insert_source(id, analysis.clone())
             .expect("checking context expression products are source mutable");
         if let Some(observation) = deferred_tuple_lookup {
-            self.sequence_publication.stage_tuple_lookup(observation, typed.publication_dependencies.clone(), &mut self.expressions);
+            self.sequence_publication
+                .stage_tuple_lookup(observation, typed.publication_dependencies.clone(), &mut self.expressions);
             analysis = self.expressions.get(&id).expect("published expression").clone();
         }
         self.capture_static_iteration_expression(id, analysis.clone());
@@ -5181,12 +5188,18 @@ impl<'a> CheckingContext<'a> {
             analysis.denotation = typed.denotation.clone();
             analysis.status = typed.status.clone();
             analysis.causal_invalidity = typed.causal_invalidity;
-            if invalidated || analysis.actual_scalar_arguments.as_ref().is_some_and(|shape| analysis.callable.as_ref() != Some(&shape.target)) {
+            if invalidated
+                || analysis
+                    .actual_scalar_arguments
+                    .as_ref()
+                    .is_some_and(|shape| analysis.callable.as_ref() != Some(&shape.target))
+            {
                 analysis.actual_scalar_arguments = None;
             }
-            if invalidated || analysis.checked_pack_arguments.as_ref().is_some_and(|shape|
-                analysis.callable.as_ref() != Some(&shape.target)
-                    || analysis.call_specialization.as_ref().is_none_or(|spec| spec.callable != shape.target))
+            if invalidated
+                || analysis.checked_pack_arguments.as_ref().is_some_and(|shape| {
+                    analysis.callable.as_ref() != Some(&shape.target) || analysis.call_specialization.as_ref().is_none_or(|spec| spec.callable != shape.target)
+                })
             {
                 analysis.checked_pack_arguments = None;
             }
@@ -5204,13 +5217,17 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub(crate) fn stage_checked_pack_arguments(&mut self, shape: crate::caller_contract::CheckedPackArguments) {
-        if !self.is_flow_probe && let Some(owner) = self.current_expression_id() {
+        if !self.is_flow_probe
+            && let Some(owner) = self.current_expression_id()
+        {
             self.staged_checked_pack_arguments.insert(owner, shape);
         }
     }
 
     pub(crate) fn stage_actual_scalar_arguments(&mut self, shape: crate::caller_contract::ActualScalarArguments) {
-        if !self.is_flow_probe && let Some(owner) = self.current_expression_id() {
+        if !self.is_flow_probe
+            && let Some(owner) = self.current_expression_id()
+        {
             self.staged_actual_scalar_arguments.insert(owner, shape);
         }
     }
@@ -5622,16 +5639,15 @@ impl<'a> CheckingContext<'a> {
         let Some(binding) = self.scopes.last().and_then(|scope| scope.get(name)).map(|info| info.id) else {
             return;
         };
-        if !self.is_static_binding(binding)
-            || !self.flow.get_binding(binding).is_some_and(|state| state.range == *range && !state.mutable)
-        {
+        if !self.is_static_binding(binding) || !self.flow.get_binding(binding).is_some_and(|state| state.range == *range && !state.mutable) {
             return;
         }
         let symbol = telos_modules::linker::SymbolId {
             module: self.current_module.clone(),
             name: name.clone().into_boxed_str(),
         };
-        self.module_initializer_constant_ids.insert(binding, crate::static_constant::StaticConstantId(symbol));
+        self.module_initializer_constant_ids
+            .insert(binding, crate::static_constant::StaticConstantId(symbol));
     }
 
     /// Imports a checked module value under a fresh local binding handle and
@@ -6075,7 +6091,9 @@ impl<'a> CheckingContext<'a> {
     /// finalization reads (notably return-contract validation) have completed.
     /// Uncaptured subjects still require the provider's disposition.
     pub(crate) fn finalize_with_observations(
-        mut self, callable: CallableId, body_range: SourceRange,
+        mut self,
+        callable: CallableId,
+        body_range: SourceRange,
         status: crate::checker::analysis::CallableAnalysisStatus,
     ) -> crate::checker::body::ObservedCallableAnalysis {
         let observations = self.semantic_observations.clone();
@@ -6086,7 +6104,13 @@ impl<'a> CheckingContext<'a> {
         let observations = observations.borrow().clone();
         let pending_query_demands = demands.borrow().clone();
         let remaining_budget = *budget.borrow();
-        crate::checker::body::ObservedCallableAnalysis { analysis, observations, pending_query_demands, control, remaining_budget }
+        crate::checker::body::ObservedCallableAnalysis {
+            analysis,
+            observations,
+            pending_query_demands,
+            control,
+            remaining_budget,
+        }
     }
 
     /// Records an explicitly consumed semantic dependency.
@@ -7268,7 +7292,10 @@ impl<'a> CheckingContext<'a> {
             use crate::generic_evidence::{GenericConformanceKey, HeaderWitnessLayoutError as E};
             use crate::types::parameter::TypeTerm;
             let source = GenericConformanceKey::new(TypeTerm::Canonical(projection.subject), projection.trait_ref.clone());
-            if self.generic_evidence.assumed_conformance(&source).is_some_and(|assumption| assumption.has_direct_runtime_authority())
+            if self
+                .generic_evidence
+                .assumed_conformance(&source)
+                .is_some_and(|assumption| assumption.has_direct_runtime_authority())
             {
                 self.record_semantic_dependency(SemanticDependency::TraitSurface(source.trait_ref.declaration.clone()));
                 let Some(source_surface) = view.trait_surfaces.get(&source.trait_ref.declaration) else {
@@ -7279,7 +7306,9 @@ impl<'a> CheckingContext<'a> {
                 if source_surface.generic_signature.as_ref().is_some_and(|sig| !sig.constraints.is_empty()) {
                     let result = self.control.relation(|budget, cancellation| {
                         crate::generic_evidence::instantiate_header_coordinates(
-                            &source, source_surface, self.store,
+                            &source,
+                            source_surface,
+                            self.store,
                             &mut crate::types::outcome::DiscoveryControl::new(budget, cancellation),
                         )
                     });
@@ -7312,9 +7341,9 @@ impl<'a> CheckingContext<'a> {
                         };
                         let arity = surface.generic_signature.as_ref().map_or(0, |sig| sig.parameters.len());
                         if key.trait_ref.arguments.len() != arity {
-                            return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::InternalFailure(
-                                "header dispatch trait argument arity mismatch".into(),
-                            )));
+                            return Some(ResolvedDispatchResult::TraitTerminal(
+                                crate::trait_dispatch::TraitDispatchTerminal::InternalFailure("header dispatch trait argument arity mismatch".into()),
+                            ));
                         }
                         for member in surface.members_for_selector(selector, side) {
                             // Only directly owned requirement applications
@@ -8493,7 +8522,10 @@ impl<'a> CheckingContext<'a> {
     ) -> (crate::checker::analysis::CallableAnalysis, crate::checker::analysis::AnalysisControlTerminal) {
         let mut status = self.promote_callable_status(status).0;
         if self.relation_observation_conflict.borrow().is_some()
-            && !matches!(status, super::analysis::CallableAnalysisStatus::Cancelled | super::analysis::CallableAnalysisStatus::BudgetExceeded)
+            && !matches!(
+                status,
+                super::analysis::CallableAnalysisStatus::Cancelled | super::analysis::CallableAnalysisStatus::BudgetExceeded
+            )
         {
             status = super::analysis::CallableAnalysisStatus::Blocked;
         }
@@ -8534,7 +8566,10 @@ impl<'a> CheckingContext<'a> {
         // A conflict is an authority failure, not an internal diagnostic
         // product that can be published as a Ready analysis.
         if self.relation_observation_conflict.borrow().is_some()
-            && !matches!(status, super::analysis::CallableAnalysisStatus::Cancelled | super::analysis::CallableAnalysisStatus::BudgetExceeded)
+            && !matches!(
+                status,
+                super::analysis::CallableAnalysisStatus::Cancelled | super::analysis::CallableAnalysisStatus::BudgetExceeded
+            )
         {
             status = super::analysis::CallableAnalysisStatus::Blocked;
             return_validation = crate::signature::ReturnContractValidation::Blocked;
@@ -8583,47 +8618,50 @@ impl<'a> CheckingContext<'a> {
             })
             .collect::<crate::checker::analysis::CallableBindingOriginIndex>();
 
-        (crate::checker::analysis::CallableAnalysis {
-            callable,
-            body_range,
-            body_source_owner: None,
-            expressions: self.expressions,
-            for_iteration_lanes: std::sync::Arc::new(self.for_iteration_lanes),
-            positional_expansions: std::sync::Arc::new(self.positional_expansions),
-            known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
-            type_tests: std::sync::Arc::new(self.type_tests),
-            existential_coercions: std::sync::Arc::new(self.existential_coercions),
-            unreachable_statements: std::sync::Arc::new(self.skipped_unreachable_statements.difference(&self.reached_statements).copied().collect()),
-            proof_predicates: std::sync::Arc::new(self.proof_predicates),
-            static_applications: std::sync::Arc::new(self.checked_callable_static_applications.into()),
-            sequence_literals: std::sync::Arc::new(self.sequence_literals),
-            tuple_constructions: std::sync::Arc::new(self.tuple_constructions),
-            bindings,
-            checked_case_result_bindings: std::sync::Arc::new(crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(
-                self.checked_case_result_bindings,
-            )),
-            binding_origins,
-            associated_resolutions: std::sync::Arc::new(self.associated_resolutions),
-            callable_reference_resolutions: std::sync::Arc::new(self.callable_reference_resolutions),
-            family_applications: std::sync::Arc::new(self.family_applications),
-            match_resolutions: std::sync::Arc::new(frozen_proofs.matches),
-            pattern_site_resolutions: std::sync::Arc::new(frozen_proofs.sites),
-            local_proof_graph: std::sync::Arc::new(frozen_proofs.graph),
-            flow_graph,
-            entry_flow,
-            exits,
-            return_validation,
-            diagnostics: std::sync::Arc::from(self.diagnostics.into_boxed_slice()),
-            internal_incidents: std::sync::Arc::from(self.analysis_incidents.into_values().collect::<Vec<_>>().into_boxed_slice()),
-            explanations: std::sync::Arc::new(self.explanations),
-            return_explanation,
-            dependencies: std::sync::Arc::from(self.dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice()),
-            semantic_dependencies: std::sync::Arc::from(semantic_dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice()),
-            constructor_super_initializer: self.constructor_super_initializer,
-            dependency_fingerprint: crate::db::ProductFingerprint::new(0),
-            status,
-            observed_import_phases: std::sync::Arc::new(crate::checker::analysis_map::AnalysisMap::from_source(self.observed_import_phases)),
-        }, control)
+        (
+            crate::checker::analysis::CallableAnalysis {
+                callable,
+                body_range,
+                body_source_owner: None,
+                expressions: self.expressions,
+                for_iteration_lanes: std::sync::Arc::new(self.for_iteration_lanes),
+                positional_expansions: std::sync::Arc::new(self.positional_expansions),
+                known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
+                type_tests: std::sync::Arc::new(self.type_tests),
+                existential_coercions: std::sync::Arc::new(self.existential_coercions),
+                unreachable_statements: std::sync::Arc::new(self.skipped_unreachable_statements.difference(&self.reached_statements).copied().collect()),
+                proof_predicates: std::sync::Arc::new(self.proof_predicates),
+                static_applications: std::sync::Arc::new(self.checked_callable_static_applications.into()),
+                sequence_literals: std::sync::Arc::new(self.sequence_literals),
+                tuple_constructions: std::sync::Arc::new(self.tuple_constructions),
+                bindings,
+                checked_case_result_bindings: std::sync::Arc::new(crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(
+                    self.checked_case_result_bindings,
+                )),
+                binding_origins,
+                associated_resolutions: std::sync::Arc::new(self.associated_resolutions),
+                callable_reference_resolutions: std::sync::Arc::new(self.callable_reference_resolutions),
+                family_applications: std::sync::Arc::new(self.family_applications),
+                match_resolutions: std::sync::Arc::new(frozen_proofs.matches),
+                pattern_site_resolutions: std::sync::Arc::new(frozen_proofs.sites),
+                local_proof_graph: std::sync::Arc::new(frozen_proofs.graph),
+                flow_graph,
+                entry_flow,
+                exits,
+                return_validation,
+                diagnostics: std::sync::Arc::from(self.diagnostics.into_boxed_slice()),
+                internal_incidents: std::sync::Arc::from(self.analysis_incidents.into_values().collect::<Vec<_>>().into_boxed_slice()),
+                explanations: std::sync::Arc::new(self.explanations),
+                return_explanation,
+                dependencies: std::sync::Arc::from(self.dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice()),
+                semantic_dependencies: std::sync::Arc::from(semantic_dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice()),
+                constructor_super_initializer: self.constructor_super_initializer,
+                dependency_fingerprint: crate::db::ProductFingerprint::new(0),
+                status,
+                observed_import_phases: std::sync::Arc::new(crate::checker::analysis_map::AnalysisMap::from_source(self.observed_import_phases)),
+            },
+            control,
+        )
     }
 
     pub fn record_associated_resolution(&mut self, expr_id: ExpressionId, resolution: crate::checker::associated::AssociatedResolution) {
@@ -9173,17 +9211,20 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("relation_evidence").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("relation_evidence").unwrap()]),
         )
     }
 
     fn publish_relation_observation(db: &mut crate::db::SemanticDb, key: crate::db::QueryKey, fingerprint: crate::db::ProductFingerprint) {
         db.publish_observed_ready(
-            key, db.revision(), crate::db::InputFingerprint::ZERO, fingerprint,
-            crate::db::QueryValue::from_bytes(b"hierarchy evidence"), [],
-        ).unwrap();
+            key,
+            db.revision(),
+            crate::db::InputFingerprint::ZERO,
+            fingerprint,
+            crate::db::QueryValue::from_bytes(b"hierarchy evidence"),
+            [],
+        )
+        .unwrap();
     }
 
     #[test]
@@ -9213,16 +9254,18 @@ mod tests {
         let dispatch = SurfaceDispatchResolver::new();
         let resolver = SimpleTypeResolver::new();
         let control = super::CheckerControl::default();
-        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control.clone(),
-        );
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(&mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control.clone());
         ctx.attach_observation_db(&db);
         // Evidence outside the invocation must not be copied into its cache.
-        ctx.semantic_observations.borrow_mut().insert(unrelated_key.clone(), ProductFingerprint::new(99));
+        ctx.semantic_observations
+            .borrow_mut()
+            .insert(unrelated_key.clone(), ProductFingerprint::new(99));
         assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
         let authority = crate::types::relation::RelationAuthorityKey {
-            store_id: ctx.store.id(), variance_epoch: ctx.store.variance_epoch(),
-            hierarchy_token: ctx.hierarchy.relation_generation, assumptions_token: 0,
+            store_id: ctx.store.id(),
+            variance_epoch: ctx.store.variance_epoch(),
+            hierarchy_token: ctx.hierarchy.relation_generation,
+            assumptions_token: 0,
         };
         let key = crate::types::relation::DefinitiveRelationKey { authority, sub, sup };
         {
@@ -9230,9 +9273,13 @@ mod tests {
             let extra = &cache.get(&key).unwrap().extra;
             assert!(extra.subjects.contains(&SemanticDependency::HierarchyEdge(child.clone())));
             assert!(extra.subjects.contains(&SemanticDependency::HierarchyEdge(middle.clone())));
-            assert_eq!(extra.observations.as_ref(), &[crate::db::SemanticObservation {
-                dependency: first_key.clone(), observed_fingerprint: fp,
-            }]);
+            assert_eq!(
+                extra.observations.as_ref(),
+                &[crate::db::SemanticObservation {
+                    dependency: first_key.clone(),
+                    observed_fingerprint: fp,
+                }]
+            );
         }
         ctx.semantic_dependencies.borrow_mut().clear();
         ctx.semantic_observations.borrow_mut().clear();
@@ -9282,7 +9329,13 @@ mod tests {
         for replay in [false, true] {
             let control = super::CheckerControl::default();
             let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-                &mut store, &hierarchy, &resolver, &declarations, &dispatch, module.clone(), control.clone(),
+                &mut store,
+                &hierarchy,
+                &resolver,
+                &declarations,
+                &dispatch,
+                module.clone(),
+                control.clone(),
             );
             ctx.attach_observation_db(&old_db);
             assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
@@ -9296,19 +9349,33 @@ mod tests {
                 ctx.attach_observation_db(&new_db);
             }
             let hits = control.relation_cache.borrow().hits;
-            assert_eq!(ctx.check_subtype_with_control(sub, sup), RelationOutcome::Blocked(BlockReason::SuppressedDependency));
+            assert_eq!(
+                ctx.check_subtype_with_control(sub, sup),
+                RelationOutcome::Blocked(BlockReason::SuppressedDependency)
+            );
             assert_eq!(control.relation_cache.borrow().hits, hits + u64::from(replay));
             let (first, conflicting) = if replay { (new_fp, old_fp) } else { (old_fp, new_fp) };
             assert_eq!(ctx.semantic_observations.borrow().get(&key), Some(&first));
-            assert_eq!(*ctx.relation_observation_conflict.borrow(), Some(super::RelationObservationConflict {
-                dependency: key.clone(), first, conflicting,
-            }));
-            // No later recovery can certify this attempt as a Ready body.
-            assert_eq!(ctx.check_subtype_with_generic_evidence(sub, sup), RelationOutcome::Blocked(BlockReason::SuppressedDependency));
-            let callable = CallableId::new(child.clone(), telos_common::selector::Selector::method("work", []).unwrap(), DispatchSide::Instance);
-            let crate::checker::body::ObservedCallableAnalysis { analysis, observations, .. } = ctx.finalize_with_observations(
-                callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete,
+            assert_eq!(
+                *ctx.relation_observation_conflict.borrow(),
+                Some(super::RelationObservationConflict {
+                    dependency: key.clone(),
+                    first,
+                    conflicting,
+                })
             );
+            // No later recovery can certify this attempt as a Ready body.
+            assert_eq!(
+                ctx.check_subtype_with_generic_evidence(sub, sup),
+                RelationOutcome::Blocked(BlockReason::SuppressedDependency)
+            );
+            let callable = CallableId::new(
+                child.clone(),
+                telos_common::selector::Selector::method("work", []).unwrap(),
+                DispatchSide::Instance,
+            );
+            let crate::checker::body::ObservedCallableAnalysis { analysis, observations, .. } =
+                ctx.finalize_with_observations(callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete);
             assert_eq!(analysis.status, CallableAnalysisStatus::Blocked);
             assert_eq!(analysis.return_validation, crate::signature::ReturnContractValidation::Blocked);
             assert_eq!(observations.get(&key), Some(&first));
@@ -9336,7 +9403,7 @@ mod tests {
         use crate::declarations::DeclarationTypeTable;
         use crate::dispatch::SurfaceDispatchResolver;
         use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
-        use crate::types::outcome::{BudgetKind, BudgetReport, QueryBudget, CancellationToken};
+        use crate::types::outcome::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
         let module = relation_observation_module();
         let child = DeclarationId::new(module.clone(), "FinalChild".into());
         let parent = DeclarationId::new(module.clone(), "FinalParent".into());
@@ -9350,9 +9417,7 @@ mod tests {
         let resolver = SimpleTypeResolver::new();
         let token = CancellationToken::new();
         let control = super::CheckerControl::new(QueryBudget::new(0), &token);
-        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control,
-        );
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(&mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control);
         ctx.expected_return = Some(super::CallableReturnContract {
             ty: sup,
             basis: crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
@@ -9372,7 +9437,10 @@ mod tests {
         let observed = ctx.finalize_with_observations(callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete);
         assert_eq!(observed.analysis.status, CallableAnalysisStatus::BudgetExceeded);
         assert_eq!(observed.analysis.return_validation, crate::signature::ReturnContractValidation::Blocked);
-        assert_eq!(observed.control, AnalysisControlTerminal::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 0, 1)));
+        assert_eq!(
+            observed.control,
+            AnalysisControlTerminal::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 0, 1))
+        );
         assert_eq!(observed.remaining_budget.steps_taken, 1);
     }
 
@@ -9399,7 +9467,13 @@ mod tests {
         let dispatch = SurfaceDispatchResolver::new();
         let resolver = SimpleTypeResolver::new();
         let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, super::CheckerControl::default(),
+            &mut store,
+            &hierarchy,
+            &resolver,
+            &declarations,
+            &dispatch,
+            module,
+            super::CheckerControl::default(),
         );
         ctx.attach_observation_db(&db);
         ctx.expected_return = Some(super::CallableReturnContract {
@@ -9418,11 +9492,13 @@ mod tests {
         });
         assert!(!ctx.semantic_observations.borrow().contains_key(&key));
         let callable = CallableId::new(child, telos_common::selector::Selector::method("work", []).unwrap(), DispatchSide::Instance);
-        let crate::checker::body::ObservedCallableAnalysis { analysis, observations, .. } = ctx.finalize_with_observations(
-            callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete,
-        );
+        let crate::checker::body::ObservedCallableAnalysis { analysis, observations, .. } =
+            ctx.finalize_with_observations(callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete);
         assert_eq!(analysis.status, CallableAnalysisStatus::Complete);
-        assert_eq!(analysis.return_validation, crate::signature::ReturnContractValidation::Satisfied(crate::types::evidence::EvidenceStatus::Established));
+        assert_eq!(
+            analysis.return_validation,
+            crate::signature::ReturnContractValidation::Satisfied(crate::types::evidence::EvidenceStatus::Established)
+        );
         assert_eq!(observations.get(&key), Some(&fp));
     }
 
@@ -9449,8 +9525,13 @@ mod tests {
         let first_generation;
         {
             let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-                &mut store, &proven_hierarchy, &resolver, &declarations, &dispatch,
-                module.clone(), control.clone(),
+                &mut store,
+                &proven_hierarchy,
+                &resolver,
+                &declarations,
+                &dispatch,
+                module.clone(),
+                control.clone(),
             );
             first_generation = ctx.hierarchy.relation_generation;
             assert_ne!(ctx.hierarchy.clone().relation_generation, first_generation);
@@ -9468,18 +9549,16 @@ mod tests {
             assert_ne!(ctx.hierarchy.relation_generation, before);
             let parent_generation = ctx.hierarchy.relation_generation;
             let child_generation = ctx.with_resolver(&resolver).hierarchy.relation_generation;
-            let probe_generation = ctx.run_flow_probe(crate::checker::flow::FlowState::new(), |probe| {
-                probe.hierarchy.relation_generation
-            }).value;
+            let probe_generation = ctx
+                .run_flow_probe(crate::checker::flow::FlowState::new(), |probe| probe.hierarchy.relation_generation)
+                .value;
             assert_ne!(child_generation, parent_generation);
             assert_ne!(probe_generation, parent_generation);
             assert_ne!(child_generation, probe_generation);
         }
         let hits = control.relation_cache.borrow().hits;
-        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-            &mut store, &absent_hierarchy, &resolver, &declarations, &dispatch,
-            module, control.clone(),
-        );
+        let mut ctx =
+            CheckingContext::new_with_dispatch_ref_and_control(&mut store, &absent_hierarchy, &resolver, &declarations, &dispatch, module, control.clone());
         assert_ne!(ctx.hierarchy.relation_generation, first_generation);
         assert!(ctx.check_subtype_with_control(sub, sup).is_refuted());
         assert_eq!(control.relation_cache.borrow().hits, hits);
@@ -9495,21 +9574,28 @@ mod tests {
         let module = ModuleId::universe_root();
         let owner = DeclarationId::new(module.clone(), "AuthorityGeneric".into());
         let parameter = store.intern_type_parameter(TypeParameterData::new(
-            TypeParameterOwner::Declaration(owner), 0, "T", crate::types::id::KindId::TYPE,
+            TypeParameterOwner::Declaration(owner),
+            0,
+            "T",
+            crate::types::id::KindId::TYPE,
         ));
         let sub = store.parameter_form(parameter);
         let sup = store.nominal(DeclarationId::new(module.clone(), "AuthorityBound".into()));
         let other = store.nominal(DeclarationId::new(module.clone(), "AuthorityOther".into()));
-        let first = GenericConstraint::Subtype { lower: sub.into(), upper: sup.into() };
-        let second = GenericConstraint::Subtype { lower: sub.into(), upper: other.into() };
+        let first = GenericConstraint::Subtype {
+            lower: sub.into(),
+            upper: sup.into(),
+        };
+        let second = GenericConstraint::Subtype {
+            lower: sub.into(),
+            upper: other.into(),
+        };
         let hierarchy = MapTypeHierarchy::new();
         let declarations = DeclarationTypeTable::new();
         let dispatch = SurfaceDispatchResolver::new();
         let resolver = SimpleTypeResolver::new();
         let control = super::CheckerControl::default();
-        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
-            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control.clone(),
-        );
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(&mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control.clone());
         let empty = ctx.hierarchy.relation_assumptions_token(0, &[]);
         assert_ne!(empty, 0, "contextual empty environment is not bare authority");
         let a = ctx.hierarchy.relation_assumptions_token(42, std::slice::from_ref(&first));
@@ -9518,17 +9604,13 @@ mod tests {
         assert_ne!(a, b, "a forced hash collision cannot alias constraint authority");
         assert_ne!(a, ctx.hierarchy.relation_assumptions_token(42, std::slice::from_ref(&first)));
 
-        ctx.generic_evidence = GenericEvidenceEnvironment::new(
-            Box::new([first]), Default::default(), GenericEvidenceLayout::empty(),
-        );
+        ctx.generic_evidence = GenericEvidenceEnvironment::new(Box::new([first]), Default::default(), GenericEvidenceLayout::empty());
         assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_proven());
         let hits = control.relation_cache.borrow().hits;
         assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_proven());
         assert_eq!(control.relation_cache.borrow().hits, hits + 1);
         assert!(ctx.check_subtype_with_control(sub, sup).is_refuted());
-        ctx.generic_evidence = GenericEvidenceEnvironment::new(
-            Box::new([second]), Default::default(), GenericEvidenceLayout::empty(),
-        );
+        ctx.generic_evidence = GenericEvidenceEnvironment::new(Box::new([second]), Default::default(), GenericEvidenceLayout::empty());
         assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_refuted());
         assert_eq!(control.relation_cache.borrow().hits, hits + 1);
     }

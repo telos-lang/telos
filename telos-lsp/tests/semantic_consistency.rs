@@ -35,10 +35,7 @@ async fn prelude_print_return_never_surfaces_as_option_in_ide_hints() {
     lsp.open_and_wait(uri, source).await;
 
     let hover = lsp.hover(uri, tower_lsp::lsp_types::Position::new(2, 6)).await;
-    assert!(
-        !hover.to_string().contains("Option"),
-        "print hover must not report Option: {hover:#?}"
-    );
+    assert!(!hover.to_string().contains("Option"), "print hover must not report Option: {hover:#?}");
 
     let hints = hint_labels(&lsp.inlay_hints(uri, 100).await);
     assert!(

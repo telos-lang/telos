@@ -14,8 +14,8 @@ use crate::types::store::{TupleTypeElement, TypeStore};
 use im::{HashMap, Vector};
 use num_bigint::BigInt;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 /// Lazily allocated persistent-map overlay. Frozen artifact stores begin with
 /// no local interner roots; the first session-local insertion creates only the
@@ -790,7 +790,7 @@ impl FrozenStaticValuePrefix {
         Some(self.symbol_to_id[idx])
     }
 
-    pub fn find_tuple_visible(&self, hash: u64) -> &[ (u64, StaticTupleId) ] {
+    pub fn find_tuple_visible(&self, hash: u64) -> &[(u64, StaticTupleId)] {
         let start = self.tuple_visible_to_id.partition_point(|&(h, _)| h < hash);
         let end = start + self.tuple_visible_to_id[start..].partition_point(|&(h, _)| h == hash);
         &self.tuple_visible_to_id[start..end]
@@ -1737,11 +1737,7 @@ impl StaticValueStore {
     }
 
     pub fn tuple_positionals(&self, id: StaticTupleId) -> Result<Vec<StaticValueRef>, StaticValueStoreError> {
-        Ok(self
-            .tuple_positional_ids(id)?
-            .iter()
-            .map(|&vid| StaticValueRef::new(self.id, vid))
-            .collect())
+        Ok(self.tuple_positional_ids(id)?.iter().map(|&vid| StaticValueRef::new(self.id, vid)).collect())
     }
 
     pub fn tuple_labels(&self, id: StaticTupleId) -> Result<&[StaticSymbolId], StaticValueStoreError> {
@@ -1762,11 +1758,7 @@ impl StaticValueStore {
     }
 
     pub fn tuple_labeled_values(&self, id: StaticTupleId) -> Result<Vec<StaticValueRef>, StaticValueStoreError> {
-        Ok(self
-            .tuple_labeled_value_ids(id)?
-            .iter()
-            .map(|&vid| StaticValueRef::new(self.id, vid))
-            .collect())
+        Ok(self.tuple_labeled_value_ids(id)?.iter().map(|&vid| StaticValueRef::new(self.id, vid)).collect())
     }
 
     pub fn tuple_labeled(&self, id: StaticTupleId) -> Result<Vec<(StaticSymbolId, StaticValueRef)>, StaticValueStoreError> {
@@ -3272,12 +3264,8 @@ mod persistent_root_tests {
     fn static_range_leaf_identity_relocation_and_metering() {
         use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
         use telos_type_meta::scalar::StaticInt;
-        let range = StaticRange::try_new(
-            Some(StaticRangeBound::Int(StaticInt::Small(-2))), None, false,
-        ).unwrap();
-        let equal = StaticRange::try_new(
-            Some(StaticRangeBound::FloatBits((-2.0f64).to_bits())), None, false,
-        ).unwrap();
+        let range = StaticRange::try_new(Some(StaticRangeBound::Int(StaticInt::Small(-2))), None, false).unwrap();
+        let equal = StaticRange::try_new(Some(StaticRangeBound::FloatBits((-2.0f64).to_bits())), None, false).unwrap();
         let mut source = StaticValueStore::new();
         let int = source.intern_range(range.clone());
         assert_eq!(int, source.intern_range(range));
@@ -3291,17 +3279,23 @@ mod persistent_root_tests {
         let mut destination = StaticValueStore::new();
         destination.intern_bool(false);
         let mut charged = 0;
-        let imported = destination.import_value_metered(&source, int, |_, _| {
-            charged += 1;
-            Ok::<_, StaticValueStoreError>(())
-        }, || Ok(())).unwrap();
+        let imported = destination
+            .import_value_metered(
+                &source,
+                int,
+                |_, _| {
+                    charged += 1;
+                    Ok::<_, StaticValueStoreError>(())
+                },
+                || Ok(()),
+            )
+            .unwrap();
         assert_eq!(charged, 1);
         assert_eq!(source.get(int).unwrap(), destination.get(imported).unwrap());
         assert_eq!(source.content_fingerprint(int).unwrap(), destination.content_fingerprint(imported).unwrap());
         assert_eq!(destination.import_value(&source, int).unwrap(), imported);
         let before = destination.len();
-        let result = destination.import_value_metered(&source, float,
-            |_, _| Err(StaticValueStoreError::NotATypeArgument), || Ok(()));
+        let result = destination.import_value_metered(&source, float, |_, _| Err(StaticValueStoreError::NotATypeArgument), || Ok(()));
         assert_eq!(result, Err(StaticValueStoreError::NotATypeArgument));
         assert_eq!(destination.len(), before);
         let mut fork = destination.clone();
@@ -3487,7 +3481,10 @@ mod persistent_root_tests {
             store.content_fingerprint(direct).unwrap(),
             "content_fingerprint must depend on visible elements, not backing ID"
         );
-        assert_eq!(sub, direct, "canonical visible-content interner must yield identical StaticValueRef for slice and direct tuple");
+        assert_eq!(
+            sub, direct,
+            "canonical visible-content interner must yield identical StaticValueRef for slice and direct tuple"
+        );
         let StaticValueData::Tuple(sub_id) = store.get(sub).unwrap() else {
             panic!("expected Tuple");
         };

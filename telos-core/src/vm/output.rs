@@ -144,10 +144,7 @@ fn terminal_width_for_fd(fd: i32, is_tty: bool) -> Option<usize> {
     if rc == 0 && ws.ws_col > 0 {
         return Some(ws.ws_col as usize);
     }
-    std::env::var("COLUMNS")
-        .ok()
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&w| w > 0)
+    std::env::var("COLUMNS").ok().and_then(|s| s.parse::<usize>().ok()).filter(|&w| w > 0)
 }
 
 #[cfg(not(unix))]
@@ -155,10 +152,7 @@ fn terminal_width_for_fd(_fd: i32, is_tty: bool) -> Option<usize> {
     if !is_tty {
         return None;
     }
-    std::env::var("COLUMNS")
-        .ok()
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&w| w > 0)
+    std::env::var("COLUMNS").ok().and_then(|s| s.parse::<usize>().ok()).filter(|&w| w > 0)
 }
 
 /// In-memory sink for embedders and fixture-local golden assertions.

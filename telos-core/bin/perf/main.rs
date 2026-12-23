@@ -490,10 +490,7 @@ fn handle_run(args: RunArgs) {
                 let verification = match lane {
                     Lane::Negative => {
                         let source = fs::read_to_string(&path).unwrap_or_default();
-                        let expected = telos_doc::extract_first_negative_expectation(&source)
-                            .ok()
-                            .flatten()
-                            .unwrap_or_default();
+                        let expected = telos_doc::extract_first_negative_expectation(&source).ok().flatten().unwrap_or_default();
                         suite::CaseVerification::NegativeDiagnostic {
                             substring: expected.trim().to_string(),
                         }

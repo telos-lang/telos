@@ -296,9 +296,7 @@ fn validate_registration_slot_recipe(recipe: &crate::typing::RuntimeConformanceS
         Slot::Forwarded(_) => Some("registration witness depends on forwarded authority"),
         Slot::Selection { nested_slots, .. } => nested_slots.iter().find_map(|(_, nested)| validate_registration_slot_recipe(nested)),
         Slot::DerivedConditional {
-            type_bindings,
-            nested_slots,
-            ..
+            type_bindings, nested_slots, ..
         } => {
             if type_bindings.iter().any(|(_, ty)| matches!(ty, RuntimeTypeRecipe::Template(_))) {
                 return Some("registration witness depends on an ambient type template");

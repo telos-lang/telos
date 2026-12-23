@@ -118,8 +118,7 @@ impl<'a> TupleView<'a> {
     }
 
     pub fn get_label(&self, label: Symbol) -> Option<Value> {
-        self.find_label_offset(label)
-            .and_then(|offset| self.get(self.pos_len + offset))
+        self.find_label_offset(label).and_then(|offset| self.get(self.pos_len + offset))
     }
 
     #[inline]

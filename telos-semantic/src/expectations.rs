@@ -20,15 +20,10 @@ use crate::types::tuple_calculus::{Observation, Presence};
 use num_bigint::BigInt;
 use std::collections::HashMap;
 use std::str::FromStr;
-use telos_ast::ast::{
-    BindingKind, ClassMember, Expr, FunctionDef, LetBinding, MemberBody, Pattern, Program, Statement,
-};
+use telos_ast::ast::{BindingKind, ClassMember, Expr, FunctionDef, LetBinding, MemberBody, Pattern, Program, Statement};
 use telos_ast::{parse_type_fragment, scan_comment_trivia};
 use telos_common::range::SourceRange;
-use telos_doc::{
-    DocCommentKind, DocDiagnosticCode, DocDirectiveSyntax, ExpectationNamespace, ExpectationOption,
-    form_doc_blocks, parse_documentation,
-};
+use telos_doc::{DocCommentKind, DocDiagnosticCode, DocDirectiveSyntax, ExpectationNamespace, ExpectationOption, form_doc_blocks, parse_documentation};
 use telos_modules::identity::ModuleId;
 
 /// Outcome status of a single expectation observation.
@@ -151,10 +146,7 @@ pub fn parse_expect_value_pattern(payload: &str) -> Result<ExpectValuePattern, S
     let pat = parser.parse_pattern()?;
     parser.skip_ws();
     if !parser.is_eof() {
-        return Err(format!(
-            "unexpected trailing input in value pattern: `{}`",
-            parser.rest()
-        ));
+        return Err(format!("unexpected trailing input in value pattern: `{}`", parser.rest()));
     }
     Ok(pat)
 }
@@ -437,32 +429,24 @@ impl<'a> PatternParser<'a> {
         self.pos += end;
 
         if clean.contains('.') || clean.contains('e') || clean.contains('E') {
-            let val: f64 = clean
-                .parse()
-                .map_err(|_| format!("invalid float literal `{token}` in value pattern"))?;
+            let val: f64 = clean.parse().map_err(|_| format!("invalid float literal `{token}` in value pattern"))?;
             if val.is_nan() {
                 return Err("use explicit `NaN` pattern instead of numeric NaN literal".to_string());
             }
             Ok(ExpectValuePattern::Float(FloatPattern::Exact(val)))
         } else {
-            let val = BigInt::from_str(&clean)
-                .map_err(|_| format!("invalid integer literal `{token}` in value pattern"))?;
+            let val = BigInt::from_str(&clean).map_err(|_| format!("invalid integer literal `{token}` in value pattern"))?;
             Ok(ExpectValuePattern::Int(val))
         }
     }
 }
 
 fn is_atom_boundary(rest: &str) -> bool {
-    rest.chars()
-        .next()
-        .is_none_or(|c| c.is_whitespace() || matches!(c, ',' | ')' | ']' | '}'))
+    rest.chars().next().is_none_or(|c| c.is_whitespace() || matches!(c, ',' | ')' | ']' | '}'))
 }
 
 /// Attaches contiguous documentation blocks in `module` to canonical targets in `snapshot`.
-pub fn attach_module_expectations(
-    snapshot: &SemanticSnapshot,
-    module: &ModuleId,
-) -> Result<Vec<AttachedExpectation>, ExpectationAttachmentError> {
+pub fn attach_module_expectations(snapshot: &SemanticSnapshot, module: &ModuleId) -> Result<Vec<AttachedExpectation>, ExpectationAttachmentError> {
     let Some(unit) = snapshot.sources.get(module) else {
         return Ok(Vec::new());
     };
@@ -517,8 +501,7 @@ pub fn attach_module_expectations(
                     let Some(last) = block_expectations.last_mut() else {
                         return Err(ExpectationAttachmentError {
                             range: *range,
-                            message: "orphan `@msg` directive with no preceding expectation in block"
-                                .into(),
+                            message: "orphan `@msg` directive with no preceding expectation in block".into(),
                         });
                     };
                     if last.6.is_some() {
@@ -549,8 +532,7 @@ pub fn attach_module_expectations(
                 let Some(found) = find_immediately_following_target(source, block.source_range, &candidate_targets) else {
                     return Err(ExpectationAttachmentError {
                         range: block.source_range,
-                        message: "outer expectation block does not immediately precede a supported construct"
-                            .into(),
+                        message: "outer expectation block does not immediately precede a supported construct".into(),
                     });
                 };
                 found.target.clone()
@@ -596,11 +578,7 @@ impl CandidateTarget {
     }
 }
 
-fn find_immediately_following_target<'a>(
-    source: &str,
-    block_range: SourceRange,
-    candidates: &'a [CandidateTarget],
-) -> Option<&'a CandidateTarget> {
+fn find_immediately_following_target<'a>(source: &str, block_range: SourceRange, candidates: &'a [CandidateTarget]) -> Option<&'a CandidateTarget> {
     let mut best: Option<&CandidateTarget> = None;
     for cand in candidates {
         if cand.attach_start < block_range.end {
@@ -640,12 +618,7 @@ fn has_only_single_line_break_and_ws(between: &str) -> bool {
     true
 }
 
-fn collect_module_targets(
-    snapshot: &SemanticSnapshot,
-    module: &ModuleId,
-    program: &Program,
-    out: &mut Vec<CandidateTarget>,
-) {
+fn collect_module_targets(snapshot: &SemanticSnapshot, module: &ModuleId, program: &Program, out: &mut Vec<CandidateTarget>) {
     let module_owner = SourceOwner::Module(module.clone());
     let module_analysis = find_module_main_analysis(snapshot, module, &module_owner);
 
@@ -654,11 +627,7 @@ fn collect_module_targets(
     }
 }
 
-fn find_module_main_analysis<'a>(
-    snapshot: &'a SemanticSnapshot,
-    module: &ModuleId,
-    owner: &SourceOwner,
-) -> Option<&'a CallableAnalysis> {
+fn find_module_main_analysis<'a>(snapshot: &'a SemanticSnapshot, module: &ModuleId, owner: &SourceOwner) -> Option<&'a CallableAnalysis> {
     snapshot
         .callable_analyses
         .values()
@@ -678,10 +647,7 @@ fn find_module_main_analysis<'a>(
         .map(std::sync::Arc::as_ref)
 }
 
-fn find_analysis_for_owner<'a>(
-    snapshot: &'a SemanticSnapshot,
-    owner: &SourceOwner,
-) -> Option<&'a CallableAnalysis> {
+fn find_analysis_for_owner<'a>(snapshot: &'a SemanticSnapshot, owner: &SourceOwner) -> Option<&'a CallableAnalysis> {
     snapshot
         .callable_analyses
         .values()
@@ -689,10 +655,7 @@ fn find_analysis_for_owner<'a>(
         .map(std::sync::Arc::as_ref)
 }
 
-fn find_analysis_for_callable_range<'a>(
-    snapshot: &'a SemanticSnapshot,
-    body_range: SourceRange,
-) -> Option<&'a CallableAnalysis> {
+fn find_analysis_for_callable_range<'a>(snapshot: &'a SemanticSnapshot, body_range: SourceRange) -> Option<&'a CallableAnalysis> {
     snapshot
         .callable_analyses
         .values()
@@ -701,19 +664,11 @@ fn find_analysis_for_callable_range<'a>(
 }
 
 fn find_expression_by_range(analysis: &CallableAnalysis, range: SourceRange) -> Option<ExpressionId> {
-    analysis
-        .expressions
-        .iter()
-        .find(|(_, expr)| expr.range == range)
-        .map(|(id, _)| *id)
+    analysis.expressions.iter().find(|(_, expr)| expr.range == range).map(|(id, _)| *id)
 }
 
 fn find_binding_by_range(analysis: &CallableAnalysis, range: SourceRange) -> Option<BindingId> {
-    analysis
-        .bindings
-        .iter()
-        .find(|(_, binding)| binding.range == range)
-        .map(|(id, _)| *id)
+    analysis.bindings.iter().find(|(_, binding)| binding.range == range).map(|(id, _)| *id)
 }
 
 fn const_binding_name(binding: &LetBinding) -> Option<Box<str>> {
@@ -992,12 +947,7 @@ fn collect_statement_targets(
     }
 }
 
-fn collect_function_body_targets(
-    snapshot: &SemanticSnapshot,
-    module: &ModuleId,
-    func: &FunctionDef,
-    out: &mut Vec<CandidateTarget>,
-) {
+fn collect_function_body_targets(snapshot: &SemanticSnapshot, module: &ModuleId, func: &FunctionDef, out: &mut Vec<CandidateTarget>) {
     let body_ana = find_analysis_for_callable_range(snapshot, func.behavior.range());
     let body_owner = body_ana
         .and_then(|a| a.body_source_owner.clone())
@@ -1086,10 +1036,7 @@ fn collect_expr_targets(
 
 /// Evaluates all semantic/static/diagnostic expectations strictly post-check
 /// without mutating `snapshot`.
-pub fn evaluate_semantic_expectations(
-    snapshot: &SemanticSnapshot,
-    expectations: &[AttachedExpectation],
-) -> Vec<ExpectationResult> {
+pub fn evaluate_semantic_expectations(snapshot: &SemanticSnapshot, expectations: &[AttachedExpectation]) -> Vec<ExpectationResult> {
     let mut results = Vec::with_capacity(expectations.len());
     for exp in expectations {
         let res = evaluate_one(snapshot, exp);
@@ -1111,17 +1058,17 @@ fn evaluate_one(snapshot: &SemanticSnapshot, exp: &AttachedExpectation) -> Expec
     match &exp.namespace {
         ExpectationNamespace::Unknown(raw) => make(
             ExpectationOutcomeStatus::Blocked,
-            format!("{}: unknown expectation namespace `@expect.{raw}`", DocDiagnosticCode::UnknownExpectationNamespace.as_str()),
+            format!(
+                "{}: unknown expectation namespace `@expect.{raw}`",
+                DocDiagnosticCode::UnknownExpectationNamespace.as_str()
+            ),
         ),
         ExpectationNamespace::Value
         | ExpectationNamespace::TypeRuntime
         | ExpectationNamespace::Class
         | ExpectationNamespace::Error
         | ExpectationNamespace::Stdout
-        | ExpectationNamespace::Stderr => make(
-            ExpectationOutcomeStatus::NotRun,
-            "runtime expectation requires VM execution".to_string(),
-        ),
+        | ExpectationNamespace::Stderr => make(ExpectationOutcomeStatus::NotRun, "runtime expectation requires VM execution".to_string()),
         ExpectationNamespace::Type => evaluate_type_expectation(snapshot, exp, make),
         ExpectationNamespace::TypeBinding => evaluate_binding_type_expectation(snapshot, exp, make),
         ExpectationNamespace::ValueStatic => evaluate_static_value_expectation(snapshot, exp, make),
@@ -1137,8 +1084,9 @@ fn evaluate_type_expectation(
     make: impl Fn(ExpectationOutcomeStatus, String) -> ExpectationResult,
 ) -> ExpectationResult {
     let (callable, expression) = match &exp.target {
-        ExpectationTargetKind::Initializer { callable, expression, .. }
-        | ExpectationTargetKind::Expression { callable, expression, .. } => (callable, *expression),
+        ExpectationTargetKind::Initializer { callable, expression, .. } | ExpectationTargetKind::Expression { callable, expression, .. } => {
+            (callable, *expression)
+        }
         _ => {
             return make(
                 ExpectationOutcomeStatus::Blocked,
@@ -1157,16 +1105,10 @@ fn evaluate_type_expectation(
     let actual_ty = match &expr_analysis.knowledge {
         TypeKnowledge::Known(ev) => ev.ty(),
         TypeKnowledge::Unknown(_) => {
-            return make(
-                ExpectationOutcomeStatus::Blocked,
-                "actual expression type is Unknown".to_string(),
-            );
+            return make(ExpectationOutcomeStatus::Blocked, "actual expression type is Unknown".to_string());
         }
         TypeKnowledge::Dynamic(_) => {
-            return make(
-                ExpectationOutcomeStatus::Blocked,
-                "actual expression type is Dynamic".to_string(),
-            );
+            return make(ExpectationOutcomeStatus::Blocked, "actual expression type is Dynamic".to_string());
         }
     };
 
@@ -1193,7 +1135,9 @@ fn evaluate_binding_type_expectation(
     make: impl Fn(ExpectationOutcomeStatus, String) -> ExpectationResult,
 ) -> ExpectationResult {
     let (callable, binding) = match &exp.target {
-        ExpectationTargetKind::Initializer { callable, binding: Some(b), .. } => (callable, *b),
+        ExpectationTargetKind::Initializer {
+            callable, binding: Some(b), ..
+        } => (callable, *b),
         _ => {
             return make(
                 ExpectationOutcomeStatus::Blocked,
@@ -1203,19 +1147,13 @@ fn evaluate_binding_type_expectation(
     };
 
     let Some(binding_state) = snapshot.formal_binding(callable, binding) else {
-        return make(
-            ExpectationOutcomeStatus::Blocked,
-            "missing checked binding state".to_string(),
-        );
+        return make(ExpectationOutcomeStatus::Blocked, "missing checked binding state".to_string());
     };
 
     let actual_ty = match &binding_state.current {
         TypeKnowledge::Known(ev) => ev.ty(),
         _ => {
-            return make(
-                ExpectationOutcomeStatus::Blocked,
-                "actual binding type is not Known".to_string(),
-            );
+            return make(ExpectationOutcomeStatus::Blocked, "actual binding type is not Known".to_string());
         }
     };
 
@@ -1244,22 +1182,14 @@ pub fn resolve_expected_type_in_isolated_store(
     callable: &CallableId,
     payload: &str,
 ) -> Result<(TypeStore, TypeId), String> {
-    let ast_ty = parse_type_fragment(payload.trim())
-        .map_err(|err| format!("invalid expected type syntax `{payload}`: {err}"))?;
+    let ast_ty = parse_type_fragment(payload.trim()).map_err(|err| format!("invalid expected type syntax `{payload}`: {err}"))?;
 
     // Clone the snapshot's TypeStore so inference/dependency authority is never mutated.
     let mut isolated_store: TypeStore = (*snapshot.store).clone();
     let resolver = IsolatedExpectationTypeResolver::new(snapshot, &mut isolated_store, callable);
     let site = TypeFormationSite::module(module.clone());
     let mut diagnostics = Vec::new();
-    let knowledge = resolve_type_annotation(
-        &mut isolated_store,
-        &snapshot.declarations,
-        &resolver,
-        &site,
-        &ast_ty,
-        &mut diagnostics,
-    );
+    let knowledge = resolve_type_annotation(&mut isolated_store, &snapshot.declarations, &resolver, &site, &ast_ty, &mut diagnostics);
 
     match knowledge {
         TypeKnowledge::Known(ev) if diagnostics.is_empty() => Ok((isolated_store, ev.ty())),
@@ -1308,10 +1238,7 @@ impl<'a> IsolatedExpectationTypeResolver<'a> {
             }
         }
 
-        Self {
-            snapshot,
-            type_params,
-        }
+        Self { snapshot, type_params }
     }
 }
 
@@ -1319,9 +1246,7 @@ impl TypeResolver for IsolatedExpectationTypeResolver<'_> {
     fn resolve_type_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
         if members.is_empty() {
             let candidate = DeclarationId::new(current_module.clone(), root.into());
-            if self.snapshot.declarations.get(&candidate).is_some()
-                || self.snapshot.type_aliases.get(&candidate).is_some()
-            {
+            if self.snapshot.declarations.get(&candidate).is_some() || self.snapshot.type_aliases.get(&candidate).is_some() {
                 return Some(candidate);
             }
             // Check builtin/prelude declarations across known declarations.
@@ -1384,10 +1309,7 @@ fn evaluate_static_value_expectation(
 
     let const_id = StaticConstantId::new(exp.module.clone(), const_name);
     let Some(product) = snapshot.static_constants.get(&const_id) else {
-        return make(
-            ExpectationOutcomeStatus::Blocked,
-            format!("missing static constant product for `{const_name}`"),
-        );
+        return make(ExpectationOutcomeStatus::Blocked, format!("missing static constant product for `{const_name}`"));
     };
 
     let Some(val_ref) = product.value else {
@@ -1398,10 +1320,7 @@ fn evaluate_static_value_expectation(
     };
 
     let Ok(data) = snapshot.static_values.get(val_ref) else {
-        return make(
-            ExpectationOutcomeStatus::Blocked,
-            "failed to read static value from store".to_string(),
-        );
+        return make(ExpectationOutcomeStatus::Blocked, "failed to read static value from store".to_string());
     };
 
     match match_static_value(&snapshot.static_values, data, &pattern) {
@@ -1410,11 +1329,7 @@ fn evaluate_static_value_expectation(
     }
 }
 
-fn match_static_value(
-    values: &StaticValueStore,
-    actual: &StaticValueData,
-    expected: &ExpectValuePattern,
-) -> Result<(), String> {
+fn match_static_value(values: &StaticValueStore, actual: &StaticValueData, expected: &ExpectValuePattern) -> Result<(), String> {
     match (actual, expected) {
         (StaticValueData::Unit, ExpectValuePattern::Unit) => Ok(()),
         (StaticValueData::Bool(a), ExpectValuePattern::Bool(e)) if a == e => Ok(()),
@@ -1456,11 +1371,20 @@ fn match_static_value(
                 return Err(format!("static tuple arity mismatch: expected {}, got {}", elements.len(), shape.arity()));
             }
             for (index, element) in elements.iter().enumerate() {
-                let label = if index < shape.positional_len as usize { None } else {
-                    Some(values.get_symbol(labels[index - shape.positional_len as usize]).ok_or("invalid static tuple label")?)
+                let label = if index < shape.positional_len as usize {
+                    None
+                } else {
+                    Some(
+                        values
+                            .get_symbol(labels[index - shape.positional_len as usize])
+                            .ok_or("invalid static tuple label")?,
+                    )
                 };
                 if label != element.label.as_deref() {
-                    return Err(format!("static tuple label mismatch at element {index}: expected {:?}, got {label:?}", element.label));
+                    return Err(format!(
+                        "static tuple label mismatch at element {index}: expected {:?}, got {label:?}",
+                        element.label
+                    ));
                 }
                 let child = values.tuple_value_at(*id, index).map_err(|e| format!("invalid static tuple element: {e:?}"))?;
                 let child = values.get(child).map_err(|e| format!("invalid static tuple value: {e:?}"))?;
@@ -1503,17 +1427,11 @@ fn parse_tuple_slot(payload: &str) -> Result<TupleSlotExpectation, String> {
         return Ok(TupleSlotExpectation::None);
     }
     if let Some(inner) = trimmed.strip_prefix("Positional(").and_then(|s| s.strip_suffix(')')) {
-        let idx: u32 = inner
-            .trim()
-            .parse()
-            .map_err(|_| format!("invalid Positional index `{inner}`"))?;
+        let idx: u32 = inner.trim().parse().map_err(|_| format!("invalid Positional index `{inner}`"))?;
         return Ok(TupleSlotExpectation::Positional(idx));
     }
     if let Some(inner) = trimmed.strip_prefix("Labeled(").and_then(|s| s.strip_suffix(')')) {
-        let idx: u32 = inner
-            .trim()
-            .parse()
-            .map_err(|_| format!("invalid Labeled index `{inner}`"))?;
+        let idx: u32 = inner.trim().parse().map_err(|_| format!("invalid Labeled index `{inner}`"))?;
         return Ok(TupleSlotExpectation::Labeled(idx));
     }
     Err(format!("invalid `@expect.tuple.lookup.slot` payload `{trimmed}`"))
@@ -1530,13 +1448,13 @@ fn evaluate_tuple_presence_expectation(
     };
 
     let (callable, expression) = match &exp.target {
-        ExpectationTargetKind::Initializer { callable, expression, .. }
-        | ExpectationTargetKind::Expression { callable, expression, .. } => (callable, *expression),
+        ExpectationTargetKind::Initializer { callable, expression, .. } | ExpectationTargetKind::Expression { callable, expression, .. } => {
+            (callable, *expression)
+        }
         _ => {
             return make(
                 ExpectationOutcomeStatus::Blocked,
-                "`@expect.tuple.lookup.presence` requires an expression or initializer target"
-                    .to_string(),
+                "`@expect.tuple.lookup.presence` requires an expression or initializer target".to_string(),
             );
         }
     };
@@ -1591,13 +1509,13 @@ fn evaluate_tuple_slot_expectation(
     };
 
     let (callable, expression) = match &exp.target {
-        ExpectationTargetKind::Initializer { callable, expression, .. }
-        | ExpectationTargetKind::Expression { callable, expression, .. } => (callable, *expression),
+        ExpectationTargetKind::Initializer { callable, expression, .. } | ExpectationTargetKind::Expression { callable, expression, .. } => {
+            (callable, *expression)
+        }
         _ => {
             return make(
                 ExpectationOutcomeStatus::Blocked,
-                "`@expect.tuple.lookup.slot` requires an expression or initializer target"
-                    .to_string(),
+                "`@expect.tuple.lookup.slot` requires an expression or initializer target".to_string(),
             );
         }
     };
@@ -1661,42 +1579,27 @@ fn evaluate_diagnostic_expectation(
                 "error" => expected_severity = Some(DiagnosticSeverity::Error),
                 "warning" => expected_severity = Some(DiagnosticSeverity::Warning),
                 other => {
-                    return make(
-                        ExpectationOutcomeStatus::Blocked,
-                        format!("invalid diagnostic severity option `{other}`"),
-                    );
+                    return make(ExpectationOutcomeStatus::Blocked, format!("invalid diagnostic severity option `{other}`"));
                 }
             },
             "phase" => expected_phase = Some(opt.value.as_ref()),
-            "message" => {
-                match telos_doc::decode_expectation_string_payload(&opt.value, false) {
-                    Ok(decoded) => expected_msg = Some(decoded),
-                    Err(err) => return make(ExpectationOutcomeStatus::Blocked, err),
-                }
-            }
+            "message" => match telos_doc::decode_expectation_string_payload(&opt.value, false) {
+                Ok(decoded) => expected_msg = Some(decoded),
+                Err(err) => return make(ExpectationOutcomeStatus::Blocked, err),
+            },
             other => {
-                return make(
-                    ExpectationOutcomeStatus::Blocked,
-                    format!("unsupported diagnostic option `{other}`"),
-                );
+                return make(ExpectationOutcomeStatus::Blocked, format!("unsupported diagnostic option `{other}`"));
             }
         }
     }
 
     if let Some(phase) = expected_phase {
         if phase != "semantic" {
-            return make(
-                ExpectationOutcomeStatus::NotRun,
-                format!("diagnostic phase `{phase}` is not semantic"),
-            );
+            return make(ExpectationOutcomeStatus::NotRun, format!("diagnostic phase `{phase}` is not semantic"));
         }
     }
 
-    let module_diags = snapshot
-        .diagnostics
-        .get(&exp.module)
-        .map(|slice| slice.as_ref())
-        .unwrap_or(&[]);
+    let module_diags = snapshot.diagnostics.get(&exp.module).map(|slice| slice.as_ref()).unwrap_or(&[]);
 
     let target_range = match &exp.target {
         ExpectationTargetKind::Module => None,
@@ -1727,10 +1630,7 @@ fn evaluate_diagnostic_expectation(
     });
 
     if matched {
-        make(
-            ExpectationOutcomeStatus::Pass,
-            format!("matched semantic diagnostic `{expected_code}`"),
-        )
+        make(ExpectationOutcomeStatus::Pass, format!("matched semantic diagnostic `{expected_code}`"))
     } else {
         make(
             ExpectationOutcomeStatus::Fail,
@@ -1753,8 +1653,7 @@ pub fn parse_expect_tolerance(options: &[ExpectationOption]) -> Result<Option<Ex
     let mut tolerance = None;
     for opt in options {
         if matches!(opt.name.as_ref(), "tolerance" | "relTolerance") {
-            let parsed: f64 = opt.value.trim().parse()
-                .map_err(|_| format!("invalid tolerance `{}`", opt.value))?;
+            let parsed: f64 = opt.value.trim().parse().map_err(|_| format!("invalid tolerance `{}`", opt.value))?;
             if !parsed.is_finite() || parsed < 0.0 {
                 return Err(format!("tolerance must be finite and non-negative, got `{parsed}`"));
             }
@@ -1809,12 +1708,21 @@ mod tests {
     fn parses_absolute_and_relative_tolerances_without_conflicts() {
         fn option(name: &str, value: &str) -> ExpectationOption {
             ExpectationOption {
-                name: name.into(), value: value.into(),
-                name_range: SourceRange::default(), value_range: SourceRange::default(), range: SourceRange::default(),
+                name: name.into(),
+                value: value.into(),
+                name_range: SourceRange::default(),
+                value_range: SourceRange::default(),
+                range: SourceRange::default(),
             }
         }
-        assert_eq!(parse_expect_tolerance(&[option("tolerance", "1e-9")]).unwrap(), Some(ExpectTolerance::Absolute(1e-9)));
-        assert_eq!(parse_expect_tolerance(&[option("relTolerance", "3e-12")]).unwrap(), Some(ExpectTolerance::Relative(3e-12)));
+        assert_eq!(
+            parse_expect_tolerance(&[option("tolerance", "1e-9")]).unwrap(),
+            Some(ExpectTolerance::Absolute(1e-9))
+        );
+        assert_eq!(
+            parse_expect_tolerance(&[option("relTolerance", "3e-12")]).unwrap(),
+            Some(ExpectTolerance::Relative(3e-12))
+        );
         assert!(parse_expect_tolerance(&[option("relTolerance", "-1")]).is_err());
         assert!(parse_expect_tolerance(&[option("tolerance", "NaN")]).is_err());
         assert!(parse_expect_tolerance(&[option("tolerance", "1"), option("relTolerance", "1")]).is_err());
@@ -1823,7 +1731,10 @@ mod tests {
     #[test]
     fn parses_restricted_value_patterns() {
         assert_eq!(parse_expect_value_pattern("42").unwrap(), ExpectValuePattern::Int(BigInt::from(42)));
-        assert_eq!(parse_expect_value_pattern("-0.0").unwrap(), ExpectValuePattern::Float(FloatPattern::Exact(-0.0)));
+        assert_eq!(
+            parse_expect_value_pattern("-0.0").unwrap(),
+            ExpectValuePattern::Float(FloatPattern::Exact(-0.0))
+        );
         assert_eq!(parse_expect_value_pattern("NaN").unwrap(), ExpectValuePattern::Float(FloatPattern::NaN));
         assert_eq!(parse_expect_value_pattern("None").unwrap(), ExpectValuePattern::OptionNone);
         assert_eq!(
@@ -1854,7 +1765,10 @@ mod tests {
         let view = values.get(view).unwrap();
         assert!(match_static_value(&values, view, &parse_expect_value_pattern("(7, ready: true)").unwrap()).is_ok());
         for pattern in ["(0, ready: true)", "(7, other: true)", "(7, ready: false)", "(0, 7, ready: true)"] {
-            assert!(match_static_value(&values, view, &parse_expect_value_pattern(pattern).unwrap()).is_err(), "{pattern}");
+            assert!(
+                match_static_value(&values, view, &parse_expect_value_pattern(pattern).unwrap()).is_err(),
+                "{pattern}"
+            );
         }
     }
 

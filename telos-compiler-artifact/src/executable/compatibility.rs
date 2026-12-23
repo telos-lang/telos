@@ -563,7 +563,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V48, super::PORTABLE_BYTECODE_ABI_V21)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V48,
+            super::PORTABLE_BYTECODE_ABI_V21,
+        )
     }
 
     /// Schema 49 adds serialized console-intrinsic specification pools (`TCIN\x01`).
@@ -572,7 +578,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V49, super::PORTABLE_BYTECODE_ABI_V21)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V49,
+            super::PORTABLE_BYTECODE_ABI_V21,
+        )
     }
 
     /// Schema 47 permits a checked call environment on a local module-rest pack send.
@@ -581,7 +593,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V47, super::PORTABLE_BYTECODE_ABI_V21)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V47,
+            super::PORTABLE_BYTECODE_ABI_V21,
+        )
     }
 
     /// Schema 46 carries scalar argument candidates under ABI 21.
@@ -590,7 +608,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V46, super::PORTABLE_BYTECODE_ABI_V21)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V46,
+            super::PORTABLE_BYTECODE_ABI_V21,
+        )
     }
 
     /// Schema 45 retires proper Pack identities and adds `160..=167` under portable bytecode ABI 21.

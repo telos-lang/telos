@@ -129,20 +129,40 @@ impl ConsoleIntrinsicRegistry {
             ("eprint", &[SelectorSlot::Positional], ConsoleIntrinsicId::EprintOne),
             ("eprint", &[], ConsoleIntrinsicId::EprintOptions),
             ("dbg", &[SelectorSlot::Positional], ConsoleIntrinsicId::DbgOne),
-            ("dbg", &[SelectorSlot::Positional, SelectorSlot::Label("label".into())], ConsoleIntrinsicId::DbgLabeled),
+            (
+                "dbg",
+                &[SelectorSlot::Positional, SelectorSlot::Label("label".into())],
+                ConsoleIntrinsicId::DbgLabeled,
+            ),
             ("dbg", &[SelectorSlot::Positional, SelectorSlot::Positional], ConsoleIntrinsicId::DbgMany),
             ("pprint", &[SelectorSlot::Positional], ConsoleIntrinsicId::PprintOptions),
-            ("pprint", &[SelectorSlot::Positional, SelectorSlot::Label("options".into())], ConsoleIntrinsicId::PprintConfig),
             (
                 "pprint",
-                &[SelectorSlot::Positional, SelectorSlot::Label("options".into()), SelectorSlot::Label("to".into())],
+                &[SelectorSlot::Positional, SelectorSlot::Label("options".into())],
+                ConsoleIntrinsicId::PprintConfig,
+            ),
+            (
+                "pprint",
+                &[
+                    SelectorSlot::Positional,
+                    SelectorSlot::Label("options".into()),
+                    SelectorSlot::Label("to".into()),
+                ],
                 ConsoleIntrinsicId::PprintConfigToWriter,
             ),
             ("epprint", &[SelectorSlot::Positional], ConsoleIntrinsicId::EpprintOptions),
-            ("epprint", &[SelectorSlot::Positional, SelectorSlot::Label("options".into())], ConsoleIntrinsicId::EpprintConfig),
+            (
+                "epprint",
+                &[SelectorSlot::Positional, SelectorSlot::Label("options".into())],
+                ConsoleIntrinsicId::EpprintConfig,
+            ),
             ("format", &[], ConsoleIntrinsicId::FormatOptions),
             ("pformat", &[SelectorSlot::Positional], ConsoleIntrinsicId::PformatOptions),
-            ("pformat", &[SelectorSlot::Positional, SelectorSlot::Label("options".into())], ConsoleIntrinsicId::PformatConfig),
+            (
+                "pformat",
+                &[SelectorSlot::Positional, SelectorSlot::Label("options".into())],
+                ConsoleIntrinsicId::PformatConfig,
+            ),
         ];
         for (name, slots, id) in entries {
             let selector = Selector::method(name, slots.to_vec()).expect("valid console intrinsic selector");
@@ -153,9 +173,7 @@ impl ConsoleIntrinsicRegistry {
     }
 
     pub fn shared_canonical_universe() -> Arc<Self> {
-        CANONICAL_CONSOLE_REGISTRY
-            .get_or_init(|| Arc::new(Self::canonical_universe()))
-            .clone()
+        CANONICAL_CONSOLE_REGISTRY.get_or_init(|| Arc::new(Self::canonical_universe())).clone()
     }
 
     pub fn get(&self, callable: &CallableId) -> Option<ConsoleIntrinsicId> {
@@ -374,10 +392,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
 }
 
 /// Constructs a canonical `lint.dbg_in_release` warning diagnostic.
-pub fn dbg_in_release_warning(
-    module: ModuleId,
-    range: telos_common::range::SourceRange,
-) -> crate::diagnostic::SemanticDiagnostic {
+pub fn dbg_in_release_warning(module: ModuleId, range: telos_common::range::SourceRange) -> crate::diagnostic::SemanticDiagnostic {
     crate::diagnostic::SemanticDiagnostic::warning_in(
         module,
         crate::diagnostic::DiagnosticCode::Lint(crate::diagnostic::LintCode::DbgInRelease),
@@ -465,17 +480,19 @@ mod tests {
 
         let dbg_warn = dbg_in_release_warning(module.clone(), range);
         assert_eq!(dbg_warn.severity, crate::diagnostic::DiagnosticSeverity::Warning);
-        assert_eq!(dbg_warn.code, crate::diagnostic::DiagnosticCode::Lint(crate::diagnostic::LintCode::DbgInRelease));
+        assert_eq!(
+            dbg_warn.code,
+            crate::diagnostic::DiagnosticCode::Lint(crate::diagnostic::LintCode::DbgInRelease)
+        );
 
         assert!(check_console_arg_witness(ConsoleIntrinsicId::PrintOne, "Dynamic", true, false, module.clone(), range).is_none());
         assert!(check_console_arg_witness(ConsoleIntrinsicId::PrintOne, "Int", false, true, module.clone(), range).is_none());
 
-        let missing_display = check_console_arg_witness(ConsoleIntrinsicId::PrintOne, "Widget", false, false, module.clone(), range)
-            .expect("missing Display error");
+        let missing_display =
+            check_console_arg_witness(ConsoleIntrinsicId::PrintOne, "Widget", false, false, module.clone(), range).expect("missing Display error");
         assert!(missing_display.message.contains("Display"));
 
-        let missing_debug = check_console_arg_witness(ConsoleIntrinsicId::DbgOne, "Widget", false, false, module, range)
-            .expect("missing Debug error");
+        let missing_debug = check_console_arg_witness(ConsoleIntrinsicId::DbgOne, "Widget", false, false, module, range).expect("missing Debug error");
         assert!(missing_debug.message.contains("Debug"));
     }
 }

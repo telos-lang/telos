@@ -1614,7 +1614,14 @@ pub fn validate_metadata_bundle_with_budget(
                     }
                 }
                 if bundle.header.schema_version >= 8 {
-                    validate_static_domain_instance(&static_data.domain, &static_domain_catalog, bundle, &param_map, &value_type_bounds, Some(i as u32))?;
+                    validate_static_domain_instance(
+                        &static_data.domain,
+                        &static_domain_catalog,
+                        bundle,
+                        &param_map,
+                        &value_type_bounds,
+                        Some(i as u32),
+                    )?;
                     if let Some(decl) = borrowed_static_domain_declaration(&static_data.domain) {
                         let record = lookup_static_domain(&static_domain_catalog, decl).ok_or_else(|| {
                             let owned_decl = match decl {
@@ -3219,10 +3226,7 @@ pub fn validate_metadata_bundle_with_budget(
 /// the reserved maximum marker: it is representable as metadata, but is not
 /// admitted as an exact type or generic value argument. Malformed child
 /// indices contribute nothing: `validate_static_values` rejects them.
-fn compute_value_type_bounds(
-    bundle: &SemanticMetadataBundle,
-    budget: &mut crate::allocation::AllocationBudget,
-) -> Result<Vec<u32>, MetadataValidationError> {
+fn compute_value_type_bounds(bundle: &SemanticMetadataBundle, budget: &mut crate::allocation::AllocationBudget) -> Result<Vec<u32>, MetadataValidationError> {
     use crate::static_value::StaticValueNode;
     let mut bounds = budget.vector::<u32>(bundle.static_values.len())?;
     for (i, entry) in bundle.static_values.iter().enumerate() {

@@ -233,7 +233,9 @@ fn static_sequence_materialization_is_recursive_and_truthfully_deferred() {
         deferred_descriptor,
         MaterializationDescriptor::Sequence {
             kind: SequenceMaterializationKind::FrozenArray,
-            elements: Arc::from([MaterializationDescriptor::Tuple(Arc::from([MaterializationDescriptor::Int(StaticInt::Small(1))]))]),
+            elements: Arc::from([MaterializationDescriptor::Tuple(Arc::from([MaterializationDescriptor::Int(StaticInt::Small(
+                1
+            ))]))]),
         }
     );
     assert_eq!(deferred_descriptor.capability(), MaterializationCapability::Sequence);

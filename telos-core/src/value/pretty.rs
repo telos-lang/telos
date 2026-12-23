@@ -33,16 +33,16 @@ impl DebugToken {
     /// Returns the 16-color ANSI SGR prefix for this token role.
     pub const fn sgr_prefix(self) -> Option<&'static str> {
         match self {
-            Self::TypeName => Some("\x1b[1;36m"),  // bold cyan
-            Self::FieldName => Some("\x1b[34m"),   // blue
-            Self::String => Some("\x1b[32m"),      // green
-            Self::Number => Some("\x1b[33m"),      // yellow
-            Self::Bool => Some("\x1b[35m"),        // magenta
-            Self::None => Some("\x1b[2;37m"),      // dim white
-            Self::Keyword => Some("\x1b[2;36m"),   // dim cyan
+            Self::TypeName => Some("\x1b[1;36m"), // bold cyan
+            Self::FieldName => Some("\x1b[34m"),  // blue
+            Self::String => Some("\x1b[32m"),     // green
+            Self::Number => Some("\x1b[33m"),     // yellow
+            Self::Bool => Some("\x1b[35m"),       // magenta
+            Self::None => Some("\x1b[2;37m"),     // dim white
+            Self::Keyword => Some("\x1b[2;36m"),  // dim cyan
             Self::Punctuation => None,
-            Self::Ellipsis => Some("\x1b[2;33m"),  // dim yellow
-            Self::CycleRef => Some("\x1b[1;31m"),  // bold red
+            Self::Ellipsis => Some("\x1b[2;33m"), // dim yellow
+            Self::CycleRef => Some("\x1b[1;31m"), // bold red
             Self::Plain => None,
         }
     }
@@ -78,7 +78,10 @@ pub fn should_use_color(mode: ExecutableColorMode, sink_is_tty: bool) -> bool {
 /// Intermediate layout tree produced by `build_doc`.
 #[derive(Clone, Debug)]
 pub enum PrettyDoc {
-    Token { text: String, kind: DebugToken },
+    Token {
+        text: String,
+        kind: DebugToken,
+    },
     Group {
         open: &'static str,
         prefix: Option<(String, DebugToken)>,
@@ -103,13 +106,7 @@ pub fn format_value_pretty(vm: &VM, value: Value, config: &ExecutablePrettyConfi
 }
 
 /// Formats `value` according to `config` with explicit sink TTY and terminal width metadata.
-pub fn format_value_pretty_for_sink(
-    vm: &VM,
-    value: Value,
-    config: &ExecutablePrettyConfig,
-    sink_is_tty: bool,
-    term_width: Option<usize>,
-) -> String {
+pub fn format_value_pretty_for_sink(vm: &VM, value: Value, config: &ExecutablePrettyConfig, sink_is_tty: bool, term_width: Option<usize>) -> String {
     let use_color = should_use_color(config.color, sink_is_tty);
     let target_width = config.width.map(|w| w as usize).or(term_width).unwrap_or(80);
     let mut ancestors = Vec::with_capacity(16);
@@ -150,10 +147,7 @@ pub fn build_doc_with_dispatch(
         if let Some(pos) = ancestors.iter().rposition(|&a| a == obj) {
             return Ok(PrettyDoc::CycleRef(ancestors.len() - pos));
         }
-        if matches!(
-            vm.heap.get(obj),
-            Object::Instance(_) | Object::Data(_) | Object::AdtCase(_)
-        ) {
+        if matches!(vm.heap.get(obj), Object::Instance(_) | Object::Data(_) | Object::AdtCase(_)) {
             if let Some(doc) = crate::vm::console_intrinsic::try_debug_format_doc(vm, value, config, depth, ancestors)? {
                 return Ok(doc);
             }
@@ -229,18 +223,18 @@ pub fn build_doc_with_dispatch(
 }
 
 /// Builds a `PrettyDoc` for `value` with cycle detection and truncation.
-pub fn build_doc(
-    vm: &VM,
-    value: Value,
-    config: &ExecutablePrettyConfig,
-    depth: usize,
-    ancestors: &mut Vec<ObjRef>,
-) -> PrettyDoc {
+pub fn build_doc(vm: &VM, value: Value, config: &ExecutablePrettyConfig, depth: usize, ancestors: &mut Vec<ObjRef>) -> PrettyDoc {
     if let Some(n) = value.as_int() {
-        return PrettyDoc::Token { text: n.to_string(), kind: DebugToken::Number };
+        return PrettyDoc::Token {
+            text: n.to_string(),
+            kind: DebugToken::Number,
+        };
     }
     if let Some(f) = value.as_float() {
-        return PrettyDoc::Token { text: format_float_display(f), kind: DebugToken::Number };
+        return PrettyDoc::Token {
+            text: format_float_display(f),
+            kind: DebugToken::Number,
+        };
     }
     if let Some(b) = value.as_bool() {
         return PrettyDoc::Token {
@@ -249,10 +243,16 @@ pub fn build_doc(
         };
     }
     if let Some(c) = value.as_char() {
-        return PrettyDoc::Token { text: escape_debug_char(c), kind: DebugToken::String };
+        return PrettyDoc::Token {
+            text: escape_debug_char(c),
+            kind: DebugToken::String,
+        };
     }
     let Some(obj) = value.as_obj() else {
-        return PrettyDoc::Token { text: value.to_string(vm), kind: DebugToken::Plain };
+        return PrettyDoc::Token {
+            text: value.to_string(vm),
+            kind: DebugToken::Plain,
+        };
     };
 
     if let Some(pos) = ancestors.iter().rposition(|&a| a == obj) {
@@ -299,10 +299,7 @@ pub fn build_doc(
             }
         }
         Object::Tuple(_) => {
-            let elements = vm
-                .tuple_view(obj)
-                .map(|view| view.positionals())
-                .unwrap_or_default();
+            let elements = vm.tuple_view(obj).map(|view| view.positionals()).unwrap_or_default();
             if config.depth.is_some_and(|max| depth >= max as usize) && !elements.is_empty() {
                 return PrettyDoc::Ellipsis("(...)");
             }
@@ -461,10 +458,7 @@ pub fn build_doc(
                 .iter()
                 .enumerate()
                 .map(|(idx, &v)| {
-                    let name = view
-                        .presentation_key(idx)
-                        .map(|k| format!("{k:?}"))
-                        .unwrap_or_else(|| format!("_{idx}"));
+                    let name = view.presentation_key(idx).map(|k| format!("{k:?}")).unwrap_or_else(|| format!("_{idx}"));
                     PrettyEntry::KeyValue {
                         key: PrettyDoc::Token {
                             text: name,
@@ -514,10 +508,7 @@ pub fn build_doc(
                 .iter()
                 .enumerate()
                 .map(|(idx, &v)| {
-                    let field_name = slot_names
-                        .get(idx)
-                        .and_then(|n| n.clone())
-                        .unwrap_or_else(|| format!("_{idx}"));
+                    let field_name = slot_names.get(idx).and_then(|n| n.clone()).unwrap_or_else(|| format!("_{idx}"));
                     PrettyEntry::KeyValue {
                         key: PrettyDoc::Token {
                             text: field_name,
@@ -610,10 +601,7 @@ pub fn build_doc(
                     kind: DebugToken::TypeName,
                 };
             }
-            let decl_components = vm
-                .data_registry
-                .declaration(&descriptor.semantic_owner)
-                .map(|decl| &decl.components);
+            let decl_components = vm.data_registry.declaration(&descriptor.semantic_owner).map(|decl| &decl.components);
             let cls = vm.heap.class(descriptor.behavior_class);
             let mut slot_names = vec![None::<String>; arity];
             for (&sym, &slot) in &cls.field_slots {
@@ -769,7 +757,14 @@ fn flat_width(doc: &PrettyDoc) -> usize {
         PrettyDoc::Token { text, .. } => text.chars().count(),
         PrettyDoc::Ellipsis(s) => s.len(),
         PrettyDoc::CycleRef(d) => format!("<cycle #{d}>").len(),
-        PrettyDoc::Group { open, prefix, items, close, truncated_count, non_exhaustive } => {
+        PrettyDoc::Group {
+            open,
+            prefix,
+            items,
+            close,
+            truncated_count,
+            non_exhaustive,
+        } => {
             let mut w = open.len() + close.len();
             if let Some((p, _)) = prefix {
                 w += p.chars().count();
@@ -801,9 +796,7 @@ fn flat_width(doc: &PrettyDoc) -> usize {
 }
 
 fn emit_token(out: &mut String, text: &str, kind: DebugToken, use_color: bool) {
-    if use_color
-        && let Some(sgr) = kind.sgr_prefix()
-    {
+    if use_color && let Some(sgr) = kind.sgr_prefix() {
         out.push_str(sgr);
         out.push_str(text);
         out.push_str("\x1b[0m");
@@ -812,20 +805,19 @@ fn emit_token(out: &mut String, text: &str, kind: DebugToken, use_color: bool) {
     }
 }
 
-fn render_doc(
-    doc: &PrettyDoc,
-    config: &ExecutablePrettyConfig,
-    target_width: usize,
-    indent_level: usize,
-    col: usize,
-    use_color: bool,
-    out: &mut String,
-) {
+fn render_doc(doc: &PrettyDoc, config: &ExecutablePrettyConfig, target_width: usize, indent_level: usize, col: usize, use_color: bool, out: &mut String) {
     match doc {
         PrettyDoc::Token { text, kind } => emit_token(out, text, *kind, use_color),
         PrettyDoc::Ellipsis(s) => emit_token(out, s, DebugToken::Ellipsis, use_color),
         PrettyDoc::CycleRef(d) => emit_token(out, &format!("<cycle #{d}>"), DebugToken::CycleRef, use_color),
-        PrettyDoc::Group { open, prefix, items, close, truncated_count, non_exhaustive } => {
+        PrettyDoc::Group {
+            open,
+            prefix,
+            items,
+            close,
+            truncated_count,
+            non_exhaustive,
+        } => {
             if let Some((p, kind)) = prefix {
                 emit_token(out, p, *kind, use_color);
             }
@@ -916,15 +908,7 @@ fn render_doc(
     }
 }
 
-fn render_entry(
-    entry: &PrettyEntry,
-    config: &ExecutablePrettyConfig,
-    target_width: usize,
-    indent_level: usize,
-    col: usize,
-    use_color: bool,
-    out: &mut String,
-) {
+fn render_entry(entry: &PrettyEntry, config: &ExecutablePrettyConfig, target_width: usize, indent_level: usize, col: usize, use_color: bool, out: &mut String) {
     match entry {
         PrettyEntry::Value(v) => render_doc(v, config, target_width, indent_level, col, use_color, out),
         PrettyEntry::KeyValue { key, value } => {

@@ -210,15 +210,7 @@ fn nested_static_data_survives_source_free_package_loading() {
         .filter(|line| !line.trim_start().starts_with("@!"))
         .collect::<Vec<_>>()
         .join("\n");
-    let package = package(
-        &root,
-        "staticdata",
-        &[],
-        &[
-            (".telos", "expose .main\n"),
-            ("main.telos", &main_src),
-        ],
-    );
+    let package = package(&root, "staticdata", &[], &[(".telos", "expose .main\n"), ("main.telos", &main_src)]);
     let artifact = build_full_package_telosc(&package, &universe, &[], &limits).expect("build package with static Data products");
     std::fs::remove_dir_all(package.join("src")).expect("remove source before loading");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without source");
@@ -227,10 +219,7 @@ fn nested_static_data_survives_source_free_package_loading() {
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute package without source");
-    assert_eq!(
-        captured.bytes(),
-        b"3\n5\norigin\n7\n11\n13\n17\ntrue\n",
-    );
+    assert_eq!(captured.bytes(), b"3\n5\norigin\n7\n11\n13\n17\ntrue\n",);
 }
 
 /// `Vector<Int, 3>` carries the value argument `3` through a single package's
@@ -358,10 +347,7 @@ fn module_alias_over_artifact_module_reads_exported_value() {
         &["aliasprovider"],
         &[
             (".telos", "expose .main\n"),
-            (
-                "main.telos",
-                "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nprint(answer)\n",
-            ),
+            ("main.telos", "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nprint(answer)\n"),
         ],
     );
     let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
@@ -632,12 +618,7 @@ fn borrowed_transport_rejects_mutation_and_stricter_limits() {
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
-    let project = package(
-        &root,
-        "transportprobe",
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", "print(1)\n")],
-    );
+    let project = package(&root, "transportprobe", &[], &[(".telos", "expose .main\n"), ("main.telos", "print(1)\n")]);
     let bytes = build_full_package_telosc(&project, &universe, &[], &limits)
         .expect("build transport probe")
         .bytes;
@@ -2739,9 +2720,15 @@ fn tuple_unqualified_static_key_calls_survive_source_free_package() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "statickeycall", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let project = package(
+        &scratch.path().join("packages"),
+        "statickeycall",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from universe.reflect.type_descriptor import TypeDescriptor
 type Row = (Int, String, ready: Bool)
 fn staticAt<I: Int>(_ value: Row) -> Option<Row::At<I>> {
@@ -2755,8 +2742,10 @@ print(first == Some(42) and last == Some(true) and missing == Option<Never>::Non
 print(TypeDescriptor(of: first) == TypeDescriptor(of: Option<Int>::Some(0)) and
   TypeDescriptor(of: last) == TypeDescriptor(of: Option<Bool>::Some(false)) and
   TypeDescriptor(of: missing) == TypeDescriptor(of: Option<Never>::None))
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish static generic module calls");
     std::fs::remove_dir_all(project.join("src")).unwrap();
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("source-free static generic call admission");
@@ -2781,9 +2770,15 @@ fn tuple_v47_checked_pack_forwarding_survives_source_free_package() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "checkedpacksite", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let project = package(
+        &scratch.path().join("packages"),
+        "checkedpacksite",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from universe.reflect.type_descriptor import TypeDescriptor
 fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
 fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
@@ -2797,36 +2792,54 @@ let forwarded = replay(mixed)
 print(mixed == (42, "tail", name: #key, ready: true) and forwarded == mixed)
 print(TypeDescriptor(of: mixed) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>() and
     TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>())
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish checked pack sites");
     let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
     let image = ExecutableImageV1::decode(
-        container.require_section(SectionKind::Executable).unwrap(), &limits,
-        &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
-    ).unwrap();
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
     assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V47);
-    let count = image.prototypes.iter().map(|prototype| prototype.resolved_call_environments.iter().filter(|site|
-        matches!(prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. }))).count()).sum::<usize>();
+    let count = image
+        .prototypes
+        .iter()
+        .map(|prototype| {
+            prototype
+                .resolved_call_environments
+                .iter()
+                .filter(|site| matches!(prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. })))
+                .count()
+        })
+        .sum::<usize>();
     assert_eq!(count, 2, "mixed and symbolic pack sites");
     std::fs::remove_dir_all(project.join("src")).unwrap();
     let mut stripped = image.clone();
     for prototype in &mut stripped.prototypes {
-        prototype.resolved_call_environments.retain(|site| !matches!(
-            prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. })
-        ));
+        prototype
+            .resolved_call_environments
+            .retain(|site| !matches!(prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. })));
     }
     let payload = stripped.encode().expect("structurally valid image without pack attachments");
     let mut header = container.header().clone();
     header.artifact_digest = ArtifactDigest::ZERO;
     let mut builder = TeloscContainerBuilder::new(header);
     for entry in container.directory() {
-        let section = if entry.kind == SectionKind::Executable { payload.clone() }
-            else { container.require_section(entry.kind).unwrap().to_vec() };
+        let section = if entry.kind == SectionKind::Executable {
+            payload.clone()
+        } else {
+            container.require_section(entry.kind).unwrap().to_vec()
+        };
         builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
     }
     let error = load_package_telosc_from_bytes(&builder.build().unwrap(), &universe, &[], &limits)
-        .err().expect("source-free admission must reject stripped checked pack attachments");
+        .err()
+        .expect("source-free admission must reject stripped checked pack attachments");
     assert!(format!("{error:?}").contains("mandatory checked pack environment"), "{error:?}");
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("source-free checked pack admission");
     let mut vm = universe.new_vm().unwrap();
@@ -2842,29 +2855,32 @@ print(TypeDescriptor(of: mixed) == TypeDescriptor.reflect<(Int, String, name: Sy
 #[test]
 fn tuple_v48_foreign_provider_source_denied_and_receiver_substitution() {
     use super::modules_package_chain_support::with_edited_executable;
-    use telos_compiler_artifact::executable::{
-        EXECUTABLE_SCHEMA_V48,
-        instruction::PortableInstructionV1 as I,
-        module::PortableLinkedReadV1,
-    };
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V48, instruction::PortableInstructionV1 as I, module::PortableLinkedReadV1};
     use telos_type_meta::identity::StableCallableOwnerRef;
 
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = if let Some(path) = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH") {
-        telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &limits)
-            .expect("load explicit qualification Universe")
+        telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &limits).expect("load explicit qualification Universe")
     } else {
-        assert!(std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_none(),
-            "source-denied qualification requires an explicit Universe artifact");
+        assert!(
+            std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_none(),
+            "source-denied qualification requires an explicit Universe artifact"
+        );
         full_universe(&limits, scratch.path())
     };
     let provider_source = "export fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }";
-    let project = package(&scratch.path().join("packages"), "foreignpacksite", &[], &[
-        (".telos", "expose .provider\nexpose .alternate\nexpose .main\n"),
-        ("provider.telos", provider_source),
-        ("alternate.telos", provider_source),
-        ("main.telos", r#"
+    let project = package(
+        &scratch.path().join("packages"),
+        "foreignpacksite",
+        &[],
+        &[
+            (".telos", "expose .provider\nexpose .alternate\nexpose .main\n"),
+            ("provider.telos", provider_source),
+            ("alternate.telos", provider_source),
+            (
+                "main.telos",
+                r#"
 import .provider as api
 import .alternate as alternate
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -2880,8 +2896,10 @@ let forwarded = replay(mixed)
 let other = alternateReplay(mixed)
 print(forwarded == mixed and other == mixed)
 print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>())
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish foreign checked pack sites");
     let forged = with_edited_executable(&built.bytes, &limits, |image| {
         assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V48);
@@ -2890,7 +2908,9 @@ print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name
         for (index, prototype) in image.prototypes.iter().enumerate() {
             let pool = &image.semantic_pools[prototype.semantics.0 as usize];
             for site in &prototype.resolved_call_environments {
-                if !matches!(prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. })) { continue; }
+                if !matches!(prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. })) {
+                    continue;
+                }
                 let environment = &pool.call_environments[site.environment as usize];
                 let StableCallableOwnerRef::Declaration(owner) = &environment.callable.owner else {
                     panic!("checked module pack must select a declaration-owned provider");
@@ -2899,35 +2919,48 @@ print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name
             }
         }
         assert_eq!(sites.len(), 2, "one forwarded pack call per lexical provider");
-        let (index, provider) = sites.iter().find(|(_, module)| module.path.last().is_some_and(|name| name.as_ref() == "provider"))
+        let (index, provider) = sites
+            .iter()
+            .find(|(_, module)| module.path.last().is_some_and(|name| name.as_ref() == "provider"))
             .expect("checked provider call");
-        let (_, alternate) = sites.iter().find(|(_, module)| module.path.last().is_some_and(|name| name.as_ref() == "alternate"))
+        let (_, alternate) = sites
+            .iter()
+            .find(|(_, module)| module.path.last().is_some_and(|name| name.as_ref() == "alternate"))
             .expect("checked alternate call");
         assert_ne!(provider, alternate);
         let prototype = &image.prototypes[*index];
         let source = &image.source_maps[prototype.source.0 as usize];
         let module = image.modules.iter().find(|module| module.identity == source.module).expect("lexical module");
         let linked_slot = |target| {
-            let index = module.linked_reads.iter().position(|read| matches!(read, PortableLinkedReadV1::Module { module } if module == target))
+            let index = module
+                .linked_reads
+                .iter()
+                .position(|read| matches!(read, PortableLinkedReadV1::Module { module } if module == target))
                 .expect("finalized module read");
             u16::try_from(index).unwrap()
         };
         let provider_read = linked_slot(provider);
         let alternate_read = linked_slot(alternate);
         let prototype = &mut image.prototypes[*index];
-        let reads: Vec<_> = prototype.code.iter_mut().filter(|op|
-            matches!(op, I::GetLinked { operand0 } if *operand0 == provider_read)).collect();
+        let reads: Vec<_> = prototype
+            .code
+            .iter_mut()
+            .filter(|op| matches!(op, I::GetLinked { operand0 } if *operand0 == provider_read))
+            .collect();
         assert_eq!(reads.len(), 1, "one actual provider receiver producer");
         *reads.into_iter().next().unwrap() = I::GetLinked { operand0: alternate_read };
         // Keep the original provider's linked-read row and semantic recipe:
         // wire validation is structurally satisfied; P7 must reject the flow.
     });
     remove_package_source(&project);
-    let error = load_package_telosc_from_bytes(&forged, &universe, &[], &limits).err()
+    let error = load_package_telosc_from_bytes(&forged, &universe, &[], &limits)
+        .err()
         .expect("source-denied admission must reject a substituted provider receiver");
-    assert!(format!("{error:?}").contains("checked module receiver differs from the canonical callable provider"), "{error:?}");
-    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
-        .expect("admit original source-free V48 package");
+    assert!(
+        format!("{error:?}").contains("checked module receiver differs from the canonical callable provider"),
+        "{error:?}"
+    );
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("admit original source-free V48 package");
     let mut vm = universe.new_vm().unwrap();
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -2949,9 +2982,15 @@ fn tuple_v46_scalar_arguments_survive_source_free_package() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "scalarrestsite", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let project = package(
+        &scratch.path().join("packages"),
+        "scalarrestsite",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from universe.reflect.type_descriptor import TypeDescriptor
 
 fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> = values
@@ -2970,21 +3009,39 @@ let cached = Capture().probe(false, true)
 print(TypeDescriptor(of: direct) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
 print(TypeDescriptor(of: through) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
 print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish checked scalar rest sites");
     let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
     let image = ExecutableImageV1::decode(
-        container.require_section(SectionKind::Executable).unwrap(), &limits,
-        &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
-    ).unwrap();
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
     assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V46);
-    let sites = image.prototypes.iter().flat_map(|prototype| prototype.send_sites.iter())
-        .filter_map(|site| site.actual_scalar_arguments.as_ref()).collect::<Vec<_>>();
+    let sites = image
+        .prototypes
+        .iter()
+        .flat_map(|prototype| prototype.send_sites.iter())
+        .filter_map(|site| site.actual_scalar_arguments.as_ref())
+        .collect::<Vec<_>>();
     let (generic, ordinary): (Vec<_>, Vec<_>) = sites.into_iter().partition(|row| row.contributions.len() == 2);
     assert_eq!(generic.len(), 2, "both solved generic lanes require checked operands");
     assert!(generic.iter().all(|row| row.contributions.iter().all(|slot| slot.recipe.is_some())));
-    assert_eq!(ordinary.len(), 2, "direct literal and immutable parameter rest witnesses: {:?}", image.prototypes.iter().map(|p| (&p.owner, p.send_sites.iter().filter(|s| s.actual_scalar_arguments.is_some()).count())).collect::<Vec<_>>());
+    assert_eq!(
+        ordinary.len(),
+        2,
+        "direct literal and immutable parameter rest witnesses: {:?}",
+        image
+            .prototypes
+            .iter()
+            .map(|p| (&p.owner, p.send_sites.iter().filter(|s| s.actual_scalar_arguments.is_some()).count()))
+            .collect::<Vec<_>>()
+    );
     assert!(ordinary.iter().all(|row| row.contributions.len() == 3
         && row.contributions[1].label.as_deref() == Some("ready")
         && row.contributions.iter().all(|slot| slot.recipe.is_some())));
@@ -2995,19 +3052,39 @@ print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, trace: 
     for mutation in 0..4 {
         let mut hostile = image.clone();
         if mutation == 3 {
-            let body = hostile.prototypes.iter_mut().find(|p| p.send_sites.iter().any(|s|
-                s.actual_scalar_arguments.as_ref().is_some_and(|row| row.contributions.len() == 2))).unwrap();
-            let mut ips = body.send_sites.iter().filter(|s| s.actual_scalar_arguments.as_ref()
-                .is_some_and(|row| row.contributions.len() == 2)).map(|s| s.instruction as usize);
+            let body = hostile
+                .prototypes
+                .iter_mut()
+                .find(|p| {
+                    p.send_sites
+                        .iter()
+                        .any(|s| s.actual_scalar_arguments.as_ref().is_some_and(|row| row.contributions.len() == 2))
+                })
+                .unwrap();
+            let mut ips = body
+                .send_sites
+                .iter()
+                .filter(|s| s.actual_scalar_arguments.as_ref().is_some_and(|row| row.contributions.len() == 2))
+                .map(|s| s.instruction as usize);
             let (first, second) = (ips.next().unwrap(), ips.next().unwrap());
-            let I::InvokeSpecialized { operand2: foreign, .. } = body.code[second] else { panic!("missing labeled specialization") };
-            let I::InvokeSpecialized { operand2, .. } = &mut body.code[first] else { panic!("missing positional specialization") };
+            let I::InvokeSpecialized { operand2: foreign, .. } = body.code[second] else {
+                panic!("missing labeled specialization")
+            };
+            let I::InvokeSpecialized { operand2, .. } = &mut body.code[first] else {
+                panic!("missing positional specialization")
+            };
             assert_ne!(*operand2, foreign);
             *operand2 = foreign;
         } else {
-            let body = hostile.prototypes.iter_mut().find(|p| matches!(p.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { .. })
-                && p.send_sites.iter().any(|s| s.actual_scalar_arguments.is_some())
-                && p.code.iter().any(|op| matches!(op, I::GetLocal { operand0: 1 }))).expect("parameter-producing callable");
+            let body = hostile
+                .prototypes
+                .iter_mut()
+                .find(|p| {
+                    matches!(p.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { .. })
+                        && p.send_sites.iter().any(|s| s.actual_scalar_arguments.is_some())
+                        && p.code.iter().any(|op| matches!(op, I::GetLocal { operand0: 1 }))
+                })
+                .expect("parameter-producing callable");
             let site = body.send_sites.iter_mut().find(|s| s.actual_scalar_arguments.is_some()).unwrap();
             let row = site.actual_scalar_arguments.as_mut().unwrap();
             match mutation {
@@ -3025,14 +3102,21 @@ print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, trace: 
         header.artifact_digest = ArtifactDigest::ZERO;
         let mut builder = TeloscContainerBuilder::new(header);
         for entry in container.directory() {
-            let section = if entry.kind == SectionKind::Executable { payload.clone() }
-                else { container.require_section(entry.kind).unwrap().to_vec() };
+            let section = if entry.kind == SectionKind::Executable {
+                payload.clone()
+            } else {
+                container.require_section(entry.kind).unwrap().to_vec()
+            };
             builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
         }
         let bytes = builder.build().unwrap();
         let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits)
-            .err().unwrap_or_else(|| panic!("mutation {mutation} admitted"));
-        assert!(format!("{error:?}").contains("actual scalar argument authority"), "mutation {mutation}: {error:?}");
+            .err()
+            .unwrap_or_else(|| panic!("mutation {mutation} admitted"));
+        assert!(
+            format!("{error:?}").contains("actual scalar argument authority"),
+            "mutation {mutation}: {error:?}"
+        );
     }
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("admit V46 without package source");
     use telos_core::compiler::lib::ProductOptimizationMode;
@@ -4922,8 +5006,8 @@ fn tuple_range_slice_survives_portable_package_without_source() {
             static_value::StaticValueV1,
             type_store::TypeV1,
             world::{
-                CallableTupleAtKeyV1, CallableTupleAtResultV1, CallableTupleOperationV1, CallableTupleRangeEndpointV1, SEMANTIC_WORLD_SCHEMA_V67,
-                SEMANTIC_WORLD_SCHEMA_CURRENT, SemanticWorldV4,
+                CallableTupleAtKeyV1, CallableTupleAtResultV1, CallableTupleOperationV1, CallableTupleRangeEndpointV1, SEMANTIC_WORLD_SCHEMA_CURRENT,
+                SEMANTIC_WORLD_SCHEMA_V67, SemanticWorldV4,
             },
         },
     };
@@ -5771,18 +5855,18 @@ fn tuple_spec42_p01_to_p13_physical_ledger() {
             &[],
             &[(".telos", "expose .main\n"), ("main.telos", source)],
         );
-        let built = build_full_package_telosc(&proj, &universe, &[], &limits)
-            .unwrap_or_else(|e| panic!("build {name} failed: {e:?}"));
+        let built = build_full_package_telosc(&proj, &universe, &[], &limits).unwrap_or_else(|e| panic!("build {name} failed: {e:?}"));
         std::fs::remove_dir_all(proj.join("src")).unwrap();
-        let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
-            .unwrap_or_else(|e| panic!("load {name} failed: {e:?}"));
+        let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap_or_else(|e| panic!("load {name} failed: {e:?}"));
         let mut vm = universe.new_vm().expect("source-free Universe VM");
         loaded.install_into(&mut vm).unwrap_or_else(|e| panic!("run {name} failed: {e:?}"));
         vm
     };
 
     // P01: Unit construction & empty slice allocate zero Tuple carriers, vs escaping positive-arity root.
-    let p01_unit_src = |iters: usize| format!(r#"
+    let p01_unit_src = |iters: usize| {
+        format!(
+            r#"
 fn makeUnit() -> Unit {{ () }}
 fn emptySlice(_ t: (Int, Int, Int)) -> Unit {{ t[0..0] }}
 fn run() -> Unit {{
@@ -5795,10 +5879,14 @@ fn run() -> Unit {{
   }}
 }}
 run()
-"#);
+"#
+        )
+    };
     let vm_p01_unit_1 = run_source("p01_unit_1", &p01_unit_src(1));
     let vm_p01_unit_101 = run_source("p01_unit_101", &p01_unit_src(101));
-    let p01_root_src = |iters: usize| format!(r#"
+    let p01_root_src = |iters: usize| {
+        format!(
+            r#"
 fn makeRoot(_ a: Int, _ b: Int, _ c: Int) -> (Int, Int, Int) {{ (a, b, c) }}
 fn run() -> Int {{
   let out = List<(Int, Int, Int)>()
@@ -5810,7 +5898,9 @@ fn run() -> Int {{
   out.size
 }}
 if run() != {iters} {{ 1 / 0 }}
-"#);
+"#
+        )
+    };
     let vm_p01_root_1 = run_source("p01_root_1", &p01_root_src(1));
     let vm_p01_root_101 = run_source("p01_root_101", &p01_root_src(101));
     #[cfg(feature = "runtime-counters")]
@@ -5820,11 +5910,17 @@ if run() != {iters} {{ 1 / 0 }}
         let (r1, _) = vm_p01_root_1.heap.allocation_totals();
         let (r101, _) = vm_p01_root_101.heap.allocation_totals();
         assert_eq!(u101 - u1, 0, "P01: 100 extra Unit/emptySlice iterations must allocate zero heap objects");
-        assert!(r101 - r1 >= 100, "P01: 100 extra escaping root iterations must allocate >= 100 objects (delta={})", r101 - r1);
+        assert!(
+            r101 - r1 >= 100,
+            "P01: 100 extra escaping root iterations must allocate >= 100 objects (delta={})",
+            r101 - r1
+        );
     }
 
     // P02: Ordinary fixed non-rest send allocates zero Tuple/builder carriers, vs dynamic expansion.
-    let p02_src = |iters: usize| format!(r#"
+    let p02_src = |iters: usize| {
+        format!(
+            r#"
 fn add3(_ a: Int, _ b: Int, c: Int) -> Int = a + b + c
 fn run() -> Int {{
   let mut total = 0
@@ -5836,14 +5932,19 @@ fn run() -> Int {{
   total
 }}
 let _ = run()
-"#);
+"#
+        )
+    };
     let vm_p02_1 = run_source("p02_fixed_1", &p02_src(1));
     let vm_p02_101 = run_source("p02_fixed_101", &p02_src(101));
     #[cfg(feature = "runtime-counters")]
     {
         let (f1, _) = vm_p02_1.heap.allocation_totals();
         let (f101, _) = vm_p02_101.heap.allocation_totals();
-        assert_eq!(vm_p02_101.runtime_counters.tuple.virtual_rest_materializations, 0, "P02: fixed send must not materialize rest tuples");
+        assert_eq!(
+            vm_p02_101.runtime_counters.tuple.virtual_rest_materializations, 0,
+            "P02: fixed send must not materialize rest tuples"
+        );
         assert_eq!(f101 - f1, 0, "P02: 100 extra fixed sends must allocate zero heap objects");
     }
 
@@ -5901,11 +6002,27 @@ if not run() {
     #[cfg(feature = "runtime-counters")]
     {
         let ri = &vm_intrinsics.runtime_counters.runtime_intrinsic;
-        assert!(ri.operation("TupleSize").is_some_and(|c| c.fast_hits >= 1), "P07: TupleSize fast_hits expected; ops={:?}", ri.by_operation.keys().collect::<Vec<_>>());
-        assert!(ri.operation("TuplePositionalSize").is_some_and(|c| c.fast_hits >= 1), "P07: TuplePositionalSize fast_hits expected");
-        assert!(ri.operation("TupleLabeledSize").is_some_and(|c| c.fast_hits >= 1), "P07: TupleLabeledSize fast_hits expected");
-        assert!(ri.operation("TupleLabelAt").is_some_and(|c| c.fast_hits >= 1), "P07: TupleLabelAt fast_hits expected");
-        assert!(vm_intrinsics.runtime_counters.tuple.virtual_rest_elisions >= 1, "P08: forwarding/leaf rest elision expected");
+        assert!(
+            ri.operation("TupleSize").is_some_and(|c| c.fast_hits >= 1),
+            "P07: TupleSize fast_hits expected; ops={:?}",
+            ri.by_operation.keys().collect::<Vec<_>>()
+        );
+        assert!(
+            ri.operation("TuplePositionalSize").is_some_and(|c| c.fast_hits >= 1),
+            "P07: TuplePositionalSize fast_hits expected"
+        );
+        assert!(
+            ri.operation("TupleLabeledSize").is_some_and(|c| c.fast_hits >= 1),
+            "P07: TupleLabeledSize fast_hits expected"
+        );
+        assert!(
+            ri.operation("TupleLabelAt").is_some_and(|c| c.fast_hits >= 1),
+            "P07: TupleLabelAt fast_hits expected"
+        );
+        assert!(
+            vm_intrinsics.runtime_counters.tuple.virtual_rest_elisions >= 1,
+            "P08: forwarding/leaf rest elision expected"
+        );
     }
 
     // P06 & Geometric arity scaling: slice [1..3] on 8-tuple vs 32-tuple has O(1) view allocation.
@@ -5937,7 +6054,17 @@ if not run() { 1 / 0 }
         let (a32, _) = vm_geo_32.heap.allocation_totals();
         assert_eq!(a8, a32, "P06 geometric: O(1) slice view allocation must not scale with root arity (8 vs 32)");
     }
-    let _ = (vm_p01_unit_1, vm_p01_unit_101, vm_p01_root_1, vm_p01_root_101, vm_p02_1, vm_p02_101, vm_intrinsics, vm_geo_8, vm_geo_32);
+    let _ = (
+        vm_p01_unit_1,
+        vm_p01_unit_101,
+        vm_p01_root_1,
+        vm_p01_root_101,
+        vm_p02_1,
+        vm_p02_101,
+        vm_intrinsics,
+        vm_geo_8,
+        vm_geo_32,
+    );
 }
 
 #[test]
@@ -5990,7 +6117,12 @@ print(pick(None, 1))
             let Some(scratch_slot) = proto.code.iter().enumerate().find_map(|(reserve_ip, inst)| match inst {
                 I::ReserveScratchLocal { operand0 }
                     if !matches!(proto.code.get(reserve_ip + 1), Some(I::SetLocal { operand0: s }) if s == operand0)
-                        && proto.code.iter().filter(|op| matches!(op, I::SetLocal { operand0: s } if s == operand0)).count() >= 2 =>
+                        && proto
+                            .code
+                            .iter()
+                            .filter(|op| matches!(op, I::SetLocal { operand0: s } if s == operand0))
+                            .count()
+                            >= 2 =>
                 {
                     Some(*operand0)
                 }
@@ -6029,7 +6161,12 @@ print(pick(None, 1))
             let Some(scratch_slot) = proto.code.iter().enumerate().find_map(|(reserve_ip, inst)| match inst {
                 I::ReserveScratchLocal { operand0 }
                     if !matches!(proto.code.get(reserve_ip + 1), Some(I::SetLocal { operand0: s }) if s == operand0)
-                        && proto.code.iter().filter(|op| matches!(op, I::SetLocal { operand0: s } if s == operand0)).count() >= 2 =>
+                        && proto
+                            .code
+                            .iter()
+                            .filter(|op| matches!(op, I::SetLocal { operand0: s } if s == operand0))
+                            .count()
+                            >= 2 =>
                 {
                     Some(*operand0)
                 }
@@ -6101,7 +6238,11 @@ visit([(value: 3,), (value: 8,)])
 
     let wrong_receiver = with_edited_executable(&built.bytes, &limits, |image| {
         for prototype in &mut image.prototypes {
-            if let Some(ip) = prototype.code.windows(2).position(|pair| matches!(pair, [I::GetLocal { .. }, I::GetTupleSlot { .. }])) {
+            if let Some(ip) = prototype
+                .code
+                .windows(2)
+                .position(|pair| matches!(pair, [I::GetLocal { .. }, I::GetTupleSlot { .. }]))
+            {
                 prototype.code[ip] = I::GetLocal { operand0: 0 };
                 return;
             }

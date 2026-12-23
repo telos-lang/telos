@@ -27,6 +27,7 @@ pub mod cli_derive;
 pub mod cli_derive_plan;
 pub mod cli_schema;
 mod conformance_identity;
+pub mod console_intrinsic;
 pub mod const_native;
 pub mod contracts;
 pub mod control_summary;
@@ -34,7 +35,6 @@ pub mod core_surface;
 pub mod data_semantics;
 pub mod db;
 pub mod declaration_type;
-pub mod console_intrinsic;
 pub mod declarations;
 pub mod deprecation;
 pub mod derived_conformance;
@@ -129,6 +129,7 @@ pub use checker::{
     check_statement, register_class_surface, synthesize_expr, synthesize_typed_expr,
 };
 pub use class_instantiation::{ClassAbstractRequirement, ClassInstantiationProduct, ClassInstantiationTable};
+pub use console_intrinsic::{ArgFormatPlan, ConsoleIntrinsicId, ConsoleIntrinsicRegistry, FormatAlign, FormatSign, FormatSpec, FormatType};
 pub use contracts::{ConditionKind, ContractCondition, ContractSpec};
 pub use control_summary::{ControlFacts, DivergenceKnowledge, DivergenceOpaqueReason, ExitSummary, RaiseKnowledge, RaiseOpaqueReason};
 pub use core_surface::*;
@@ -182,7 +183,6 @@ pub use module_functions::{
     ModuleBehaviorCollection, ModuleBehaviorRoute, ModuleBehaviorSurface, ModuleBehaviorTarget, ModuleFunctionCollection, ModuleFunctionDecl,
     ModuleFunctionFamily, ModuleFunctionTable, callable_id_for_function, selector_for_function,
 };
-pub use console_intrinsic::{ArgFormatPlan, ConsoleIntrinsicId, ConsoleIntrinsicRegistry, FormatAlign, FormatSign, FormatSpec, FormatType};
 pub use prelude::{PreludeFamilyMap, PreludeTypeMap};
 pub use presentation::{
     AdvisoryPresenter, CallablePresentation, FieldPresentation, FormalContractRelation, FormalFactRef, FormalFactSite, FormalFactStatus, FormalPresentation,

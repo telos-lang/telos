@@ -310,11 +310,7 @@ mod tests {
         ))));
         install_kernel_method(&mut vm, number_class, selector, method);
 
-        assert_eq!(
-            Value::int(1).to_display_string(&mut vm).unwrap(),
-            "N",
-            "display conversion must send toString"
-        );
+        assert_eq!(Value::int(1).to_display_string(&mut vm).unwrap(), "N", "display conversion must send toString");
     }
 
     #[test]

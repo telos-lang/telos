@@ -282,9 +282,11 @@ fn classify_range_key(ctx: &mut CheckingContext<'_>, argument: ApplicationArgume
                 upper_term: upper.map(|bound| ctx.store.exact_int(bound)),
             });
         }
-        ModuleStaticKeyRead::Awaiting(id) => return Err(AnalysisStatus::Blocked(BlockReason::UnavailableSemanticOwner(
-            Box::new(crate::db::QueryKey::StaticConstant(id)),
-        ))),
+        ModuleStaticKeyRead::Awaiting(id) => {
+            return Err(AnalysisStatus::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                crate::db::QueryKey::StaticConstant(id),
+            ))));
+        }
         ModuleStaticKeyRead::InvalidReducedValue(_) => return Err(AnalysisStatus::Blocked(BlockReason::SuppressedDependency)),
         ModuleStaticKeyRead::NotModuleStatic => {}
     }
@@ -615,7 +617,11 @@ pub(crate) fn normalize_runtime_tuple_subscript_result(
         observe_missing: Some(&observe_missing),
     };
     let result = control.relation(|budget, cancel| {
-        let mut control = CalculusControl { budget, cancel, authority: Some(authority) };
+        let mut control = CalculusControl {
+            budget,
+            cancel,
+            authority: Some(authority),
+        };
         match row.contract().operation() {
             Op::RaisingIntegerLookup => tuple_calculus::element(ctx.store, row.receiver(), &mut control),
             Op::RaisingSymbolLookup => tuple_calculus::labeled_element(ctx.store, row.receiver(), &mut control),
@@ -651,9 +657,11 @@ pub(crate) fn aggregate_tuple_lookup(
     let TypeData::Union(members) = ctx.store.get(receiver) else { return Ok(None) };
     let Some((_, first)) = rows.first() else { return Ok(None) };
     if rows.len() != members.len()
-        || rows.iter().map(|(arm, _)| *arm).collect::<std::collections::BTreeSet<_>>()
-            != members.iter().copied().collect()
-        || !matches!(first.contract().operation(), Op::SafeIntegerLookup | Op::SafeSymbolLookup | Op::RaisingIntegerLookup | Op::RaisingSymbolLookup)
+        || rows.iter().map(|(arm, _)| *arm).collect::<std::collections::BTreeSet<_>>() != members.iter().copied().collect()
+        || !matches!(
+            first.contract().operation(),
+            Op::SafeIntegerLookup | Op::SafeSymbolLookup | Op::RaisingIntegerLookup | Op::RaisingSymbolLookup
+        )
         || !matches!(first.key(), TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. })
         || Some(first.receiver_expression()) != premise.expression
         || Some(first.call()) != ctx.current_expression_id()
@@ -665,7 +673,10 @@ pub(crate) fn aggregate_tuple_lookup(
                 || row.call() != first.call()
                 || row.receiver_expression() != first.receiver_expression()
                 || row.key_expression() != first.key_expression()
-                || !matches!(row.observed_result(), Some(Observation::Resolved(TupleObservedResult::Lookup(_)) | Observation::Uninhabited))
+                || !matches!(
+                    row.observed_result(),
+                    Some(Observation::Resolved(TupleObservedResult::Lookup(_)) | Observation::Uninhabited)
+                )
         })
     {
         return Ok(None);
@@ -690,7 +701,14 @@ pub(crate) fn aggregate_tuple_lookup(
         observe_missing: Some(&observe_missing),
     };
     let replay = control.relation(|budget, cancel| {
-        aggregate.replay_exact(ctx.store, &mut CalculusControl { budget, cancel, authority: Some(authority) })
+        aggregate.replay_exact(
+            ctx.store,
+            &mut CalculusControl {
+                budget,
+                cancel,
+                authority: Some(authority),
+            },
+        )
     });
     use crate::types::projection::ProjectionNormalizationResult as P;
     aggregate.result = match replay {

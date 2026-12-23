@@ -3268,7 +3268,9 @@ fn classifier_single_tuple_remainder_preserves_each_lane_without_a_comma() {
         let source = format!("data Holder<G: ({lane}: Type)>()");
         let program = parse_source(&source, 0).expect("single remainder classifier");
         let Statement::Data(data) = &program.statements[0] else { panic!() };
-        let Some(ClassifierSyntax::Form(form)) = &data.generic_parameters[0].kind else { panic!() };
+        let Some(ClassifierSyntax::Form(form)) = &data.generic_parameters[0].kind else {
+            panic!()
+        };
         assert!(matches!(form.expr, TypeAnnotationExpr::Tuple { .. }));
     }
 }

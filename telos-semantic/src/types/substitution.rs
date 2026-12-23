@@ -584,8 +584,12 @@ impl TypeSubstitution {
                     #[cfg(feature = "perf-observability")]
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
                     match projection.selector {
-                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => store.project_positionals_controlled(new_subject, control, depth, peak)?,
-                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => store.project_labeled_controlled(new_subject, control, depth, peak)?,
+                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => {
+                            store.project_positionals_controlled(new_subject, control, depth, peak)?
+                        }
+                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => {
+                            store.project_labeled_controlled(new_subject, control, depth, peak)?
+                        }
                         _ => self.apply_with_arena_memo(store, arena, ty, memo, control, depth, peak)?,
                     }
                 }
@@ -1497,7 +1501,10 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                 // before any contextual inference or literal-key refinement.
                 TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit
                     if term.owner == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple)
-                        && term.side == crate::identity::DispatchSide::Instance => receiver,
+                        && term.side == crate::identity::DispatchSide::Instance =>
+                {
+                    receiver
+                }
                 _ => match declarations.form(&term.owner) {
                     Some(form) => form,
                     None => ty,

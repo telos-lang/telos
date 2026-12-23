@@ -8,57 +8,48 @@ use telos_compiler_artifact::error::ArtifactError;
 use telos_compiler_artifact::executable::compatibility::{CompilationProfileV1, ExecutableCompatibilityV1};
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-use telos_compiler_artifact::executable::module::{
-    PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1,
-};
+use telos_compiler_artifact::executable::module::{PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteKindV1, PortableSendSiteV2, PortableTupleAtSiteV1,
-    PortableTupleOperationV1, PrototypeId, PrototypeOwnerV1, SemanticPoolId, SourceMapId,
+    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteKindV1, PortableSendSiteV2, PortableTupleAtSiteV1, PortableTupleOperationV1,
+    PrototypeId, PrototypeOwnerV1, SemanticPoolId, SourceMapId,
 };
 use telos_compiler_artifact::executable::semantic::PortableSemanticPoolV1;
-use telos_compiler_artifact::executable::{
-    EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, PORTABLE_BYTECODE_ABI_V20, PORTABLE_BYTECODE_ABI_V21,
-};
+use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, PORTABLE_BYTECODE_ABI_V20, PORTABLE_BYTECODE_ABI_V21};
 use telos_compiler_artifact::header::{
-    MODULE_SEMANTIC_ABI_V2, QUERY_FINGERPRINT_ABI_V3, SEMANTIC_ARTIFACT_ABI_V3, TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2,
-    TeloscCapabilities, TeloscHeaderV2,
+    MODULE_SEMANTIC_ABI_V2, QUERY_FINGERPRINT_ABI_V3, SEMANTIC_ARTIFACT_ABI_V3, TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities,
+    TeloscHeaderV2,
 };
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::{MetadataPreflightLimits, MetadataSectionV1};
-use telos_compiler_artifact::module_world::{
-    ArtifactModuleId, MODULE_WORLD_SCHEMA_V2, ModuleKindV1, ModuleV2, ModuleWorldV2, SpanV1,
-};
+use telos_compiler_artifact::module_world::{ArtifactModuleId, MODULE_WORLD_SCHEMA_V2, ModuleKindV1, ModuleV2, ModuleWorldV2, SpanV1};
 use telos_compiler_artifact::payload::CompilerArtifactPayload;
 use telos_compiler_artifact::query::{
-    PortableQueryKeyV1, PortableQueryKindV1, PortableQueryOwnerKeyV1, PortableQueryProductFamilyV1, QUERY_IMAGE_SCHEMA_V4, QueryImageV4,
-    QueryProductRefV3, QueryRootEntryV4,
+    PortableQueryKeyV1, PortableQueryKindV1, PortableQueryOwnerKeyV1, PortableQueryProductFamilyV1, QUERY_IMAGE_SCHEMA_V4, QueryImageV4, QueryProductRefV3,
+    QueryRootEntryV4,
 };
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::aggregates::{AlgebraicStaticCapabilityRowsV1, StructuralPrimaryContractsV2};
 use telos_compiler_artifact::semantic::static_value::{
-    ArtifactStaticSymbolId, ArtifactStaticTupleId, ArtifactStaticValueId, STATIC_VALUE_GRAPH_SCHEMA_V5, StaticTupleLaneRowsV1,
-    StaticTupleLaneV1, StaticValueGraphV1, StaticValueV1,
+    ArtifactStaticSymbolId, ArtifactStaticTupleId, ArtifactStaticValueId, STATIC_VALUE_GRAPH_SCHEMA_V5, StaticTupleLaneRowsV1, StaticTupleLaneV1,
+    StaticValueGraphV1, StaticValueV1,
 };
 use telos_compiler_artifact::semantic::type_store::{
-    ArtifactKindId, ArtifactScopedTypeId, ArtifactTypeId, KindV1, ScopedElementV1, ScopedPackV1, ScopedRemainderV1, ScopedTypeV1, TypeEntryV1,
-    TypeGraphV1, TypeV1,
+    ArtifactKindId, ArtifactScopedTypeId, ArtifactTypeId, KindV1, ScopedElementV1, ScopedPackV1, ScopedRemainderV1, ScopedTypeV1, TypeEntryV1, TypeGraphV1,
+    TypeV1,
 };
 use telos_compiler_artifact::semantic::world::{
-    CallableAnalysisRecordV1, CallableAnalysisRecordV2, CallableAnalysisStatusV1, CallableFlowGraphV1, CallableFlowStateSummaryV1,
-    CallableTupleAtKeyV1, CallableTupleAtPresenceV1, CallableTupleAtResultV1, CallableTupleAtRowsV1, CallableTupleAtV1,
-    CallableTupleOperationV1, ClassInstantiationRowsV1, ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1,
-    ReturnContractValidationV1, SEMANTIC_WORLD_SCHEMA_V55, SEMANTIC_WORLD_SCHEMA_V68, SEMANTIC_WORLD_SCHEMA_V69, SEMANTIC_WORLD_SCHEMA_CURRENT, SemanticWorldV4,
+    CallableAnalysisRecordV1, CallableAnalysisRecordV2, CallableAnalysisStatusV1, CallableFlowGraphV1, CallableFlowStateSummaryV1, CallableTupleAtKeyV1,
+    CallableTupleAtPresenceV1, CallableTupleAtResultV1, CallableTupleAtRowsV1, CallableTupleAtV1, CallableTupleOperationV1, ClassInstantiationRowsV1,
+    ModuleExecutionAuthorityV1, ModuleImportPhaseProductV1, PhaseEvidenceCoverageV1, ReturnContractValidationV1, SEMANTIC_WORLD_SCHEMA_CURRENT,
+    SEMANTIC_WORLD_SCHEMA_V55, SEMANTIC_WORLD_SCHEMA_V68, SEMANTIC_WORLD_SCHEMA_V69, SemanticWorldV4,
 };
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::fingerprint::Fingerprint128;
-use telos_type_meta::identity::{
-    StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef,
-};
+use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
 use telos_type_meta::{
-    ArtifactIdentityScheme, KindNode, KindNodeEntry, KindNodeId, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION,
-    ProducerIdentity, SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION, TypeNode,
-    TypeNodeEntry,
+    ArtifactIdentityScheme, KindNode, KindNodeEntry, KindNodeId, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity,
+    SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION, TypeNode, TypeNodeEntry,
 };
 
 fn universe_project() -> StableProjectRef {
@@ -228,10 +219,7 @@ fn sample_payload() -> CompilerArtifactPayload {
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
-            tuple_lanes: StaticTupleLaneRowsV1 {
-                present: true,
-                rows: vec![],
-            },
+            tuple_lanes: StaticTupleLaneRowsV1 { present: true, rows: vec![] },
         },
         static_definitions: vec![],
         static_constants: vec![],
@@ -258,7 +246,8 @@ fn sample_payload() -> CompilerArtifactPayload {
             import_phase_products: vec![ModuleImportPhaseProductV1 {
                 module: root_module_ref(),
                 bindings: vec![],
-                site_binding_counts: vec![], coverage: PhaseEvidenceCoverageV1::Full,
+                site_binding_counts: vec![],
+                coverage: PhaseEvidenceCoverageV1::Full,
             }],
             runtime_requirements: vec![],
         },
@@ -434,12 +423,7 @@ fn shape_duplicate_tuple_labels_and_overflow_rejected_with_rollback() {
     // Case A: duplicate static Tuple label in StaticTupleLaneRowsV1
     let mut dup_label = valid_payload.clone();
     dup_label.semantic_world.static_values = StaticValueGraphV1 {
-        values: vec![
-            StaticValueV1::Unit,
-            StaticValueV1::Tuple {
-                id: ArtifactStaticTupleId(0),
-            },
-        ],
+        values: vec![StaticValueV1::Unit, StaticValueV1::Tuple { id: ArtifactStaticTupleId(0) }],
         strings: vec![],
         symbols: vec!["dup".into()],
         tuples: vec![vec![ArtifactStaticValueId(0), ArtifactStaticValueId(0)]],
@@ -461,22 +445,14 @@ fn shape_duplicate_tuple_labels_and_overflow_rejected_with_rollback() {
     let dup_bytes = rebuild_container_with_semantic_bytes(
         &dup_label,
         SEMANTIC_WORLD_SCHEMA_V69,
-        dup_label
-            .semantic_world
-            .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69)
-            .unwrap(),
+        dup_label.semantic_world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69).unwrap(),
     );
     assert_payload_rejected_with_clean_rollback(&dup_bytes, &valid_bytes, "dup_tuple_label");
 
     // Case B: positional_len > tuple.len() (view/lane overflow)
     let mut overflow = valid_payload.clone();
     overflow.semantic_world.static_values = StaticValueGraphV1 {
-        values: vec![
-            StaticValueV1::Unit,
-            StaticValueV1::Tuple {
-                id: ArtifactStaticTupleId(0),
-            },
-        ],
+        values: vec![StaticValueV1::Unit, StaticValueV1::Tuple { id: ArtifactStaticTupleId(0) }],
         strings: vec![],
         symbols: vec!["a".into()],
         tuples: vec![vec![ArtifactStaticValueId(0)]],
@@ -498,10 +474,7 @@ fn shape_duplicate_tuple_labels_and_overflow_rejected_with_rollback() {
     let overflow_bytes = rebuild_container_with_semantic_bytes(
         &overflow,
         SEMANTIC_WORLD_SCHEMA_V69,
-        overflow
-            .semantic_world
-            .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69)
-            .unwrap(),
+        overflow.semantic_world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69).unwrap(),
     );
     assert_payload_rejected_with_clean_rollback(&overflow_bytes, &valid_bytes, "tuple_lane_overflow");
 }
@@ -521,10 +494,7 @@ fn scope_invalid_scoped_tuple_bounds_rejected_with_rollback() {
     let hostile_bytes = rebuild_container_with_semantic_bytes(
         &hostile,
         SEMANTIC_WORLD_SCHEMA_V69,
-        hostile
-            .semantic_world
-            .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69)
-            .unwrap(),
+        hostile.semantic_world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69).unwrap(),
     );
     assert_payload_rejected_with_clean_rollback(&hostile_bytes, &valid_bytes, "scoped_tuple_oob");
 }
@@ -612,10 +582,7 @@ fn checked_site_tuple_at_impossible_presence_non_never_rejected_with_rollback() 
     let hostile_bytes = rebuild_container_with_semantic_bytes(
         &hostile,
         SEMANTIC_WORLD_SCHEMA_V69,
-        hostile
-            .semantic_world
-            .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69)
-            .unwrap(),
+        hostile.semantic_world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69).unwrap(),
     );
     assert_payload_rejected_with_clean_rollback(&hostile_bytes, &valid_bytes, "checked_tuple_at_impossible");
 }
@@ -629,14 +596,9 @@ fn static_graph_sv5_empty_tuple_rejected_with_rollback() {
     // Empty static tuple row must canonicalize to Unit; rejected on decode
     let mut empty_tuple_payload = valid_payload.clone();
     empty_tuple_payload.semantic_world.static_values = StaticValueGraphV1 {
-        values: vec![StaticValueV1::Tuple {
-            id: ArtifactStaticTupleId(0),
-        }],
+        values: vec![StaticValueV1::Tuple { id: ArtifactStaticTupleId(0) }],
         tuples: vec![vec![]],
-        tuple_lanes: StaticTupleLaneRowsV1 {
-            present: true,
-            rows: vec![],
-        },
+        tuple_lanes: StaticTupleLaneRowsV1 { present: true, rows: vec![] },
         ..Default::default()
     };
     let empty_tuple_bytes = rebuild_container_with_semantic_bytes(
@@ -667,17 +629,13 @@ fn runtime_recipe_forged_tuple_at_site_rejected_with_rollback() {
     let marker_expr: u32 = 0x5152_5354;
     let marker_bytes = marker_expr.to_le_bytes();
     let mut valid_range = valid_image.clone();
-    valid_range.constants = vec![telos_compiler_artifact::executable::constant::ConstantRecipeV1::Symbol {
-        text: "at(_)".into(),
-    }];
+    valid_range.constants = vec![telos_compiler_artifact::executable::constant::ConstantRecipeV1::Symbol { text: "at(_)".into() }];
     valid_range.semantic_pools[0]
         .type_recipes
         .push(telos_compiler_artifact::executable::semantic::PortableTypeRecipeV1::Special { name: "Int".into() });
-    valid_range.semantic_pools[0].exact_value_types = vec![
-        telos_compiler_artifact::executable::semantic::PortableRuntimeTypeRecipeV1::Template {
-            ty: telos_compiler_artifact::executable::semantic::PortableTypeRecipeId(0),
-        },
-    ];
+    valid_range.semantic_pools[0].exact_value_types = vec![telos_compiler_artifact::executable::semantic::PortableRuntimeTypeRecipeV1::Template {
+        ty: telos_compiler_artifact::executable::semantic::PortableTypeRecipeId(0),
+    }];
     valid_range.prototypes[0].constants = vec![ConstantId(0)];
     valid_range.prototypes[0].max_slots = 2;
     valid_range.prototypes[0].code = vec![
@@ -747,10 +705,7 @@ fn executable_v45_abi21_retired_instruction_and_oob_tuple_slot_rejected_with_rol
 
     // Retired JumpIfUnsupported under V45 / ABI21
     let mut retired_jump = valid_image.clone();
-    retired_jump.prototypes[0].code = vec![
-        PortableInstructionV1::JumpIfUnsupported { operand0: 0 },
-        PortableInstructionV1::Return {},
-    ];
+    retired_jump.prototypes[0].code = vec![PortableInstructionV1::JumpIfUnsupported { operand0: 0 }, PortableInstructionV1::Return {}];
     retired_jump.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }, SpanV1 { start: 0, end: 0 }];
     let retired_bytes = retired_jump.encode_unchecked().unwrap();
 
@@ -911,7 +866,9 @@ fn v71_static_range_world_gate_preserves_legacy_and_rejects_type_graph_admission
     let old = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V70).unwrap();
     assert_eq!(SemanticWorldV4::decode(&old, &limits).unwrap(), world);
     let range = StaticValueV1::Range {
-        lower: Some(StaticRangeBoundV1::Int { decimal: "-18446744073709551616".into() }),
+        lower: Some(StaticRangeBoundV1::Int {
+            decimal: "-18446744073709551616".into(),
+        }),
         upper: None,
         inclusive: false,
     };

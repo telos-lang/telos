@@ -16,9 +16,9 @@ fn canonical_call_diagnostic_codes_are_stable() {
 
 #[test]
 fn fixed_method_return_survives_argument_mismatch() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/fixed_method_return_survives_argument_mismatch.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/fixed_method_return_survives_argument_mismatch.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, r#"self.accept("wrong")"#);
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("Int")));
@@ -29,9 +29,9 @@ fn fixed_method_return_survives_argument_mismatch() {
 
 #[test]
 fn explicit_method_call_publishes_exact_callable_identity() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/explicit_method_call_publishes_exact_callable_identity.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/explicit_method_call_publishes_exact_callable_identity.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "self.value()");
     assert_eq!(call.callable.as_ref(), Some(&fixture.callable_id("Probe", "value", DispatchSide::Instance)));
@@ -39,9 +39,9 @@ fn explicit_method_call_publishes_exact_callable_identity() {
 
 #[test]
 fn getter_call_publishes_exact_callable_identity() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/getter_call_publishes_exact_callable_identity.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/getter_call_publishes_exact_callable_identity.telos"
+    ));
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let getter = fixture.expression(run, "self.value");
     assert_eq!(getter.callable.as_ref(), Some(&fixture.callable_id("Box", "value", DispatchSide::Instance)));
@@ -49,9 +49,9 @@ fn getter_call_publishes_exact_callable_identity() {
 
 #[test]
 fn assumed_receiver_caps_fixed_method_result() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/assumed_receiver_caps_fixed_method_result.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/assumed_receiver_caps_fixed_method_result.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "worker.value()");
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("Int")));
@@ -60,9 +60,9 @@ fn assumed_receiver_caps_fixed_method_result() {
 
 #[test]
 fn dispatch_miss_still_analyzes_argument_expressions() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/dispatch_miss_still_analyzes_argument_expressions.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/dispatch_miss_still_analyzes_argument_expressions.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let argument = fixture.expression(run, "missing");
     assert_eq!(argument.knowledge, TypeKnowledge::Unknown(UnknownReason::UnresolvedName("missing".into())));
@@ -71,9 +71,9 @@ fn dispatch_miss_still_analyzes_argument_expressions() {
 
 #[test]
 fn spread_call_shape_is_dynamic_not_one_positional_slot() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/spread_call_shape_is_dynamic_not_one_positional_slot.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/spread_call_shape_is_dynamic_not_one_positional_slot.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "receiver.target(*values)");
     assert_eq!(call.knowledge, TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack));
@@ -82,9 +82,9 @@ fn spread_call_shape_is_dynamic_not_one_positional_slot() {
 
 #[test]
 fn invoking_known_non_callable_is_invalid_not_a_value_read() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/invoking_known_non_callable_is_invalid_not_a_value_read.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/invoking_known_non_callable_is_invalid_not_a_value_read.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "value()");
     assert_ne!(call.knowledge.ty(), Some(fixture.ty("Int")));
@@ -94,18 +94,18 @@ fn invoking_known_non_callable_is_invalid_not_a_value_read() {
 
 #[test]
 fn lexical_unknown_callee_does_not_fall_back_to_self_method() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/lexical_unknown_callee_does_not_fall_back_to_self_method.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/lexical_unknown_callee_does_not_fall_back_to_self_method.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert!(fixture.expression(run, "helper()").callable.is_none());
 }
 
 #[test]
 fn binary_operator_checks_rhs_parameter_relation() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/binary_operator_checks_rhs_parameter_relation.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/binary_operator_checks_rhs_parameter_relation.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expr = fixture.expression(run, r#"1 + "wrong""#);
     assert!(expr.knowledge.ty().is_none(), "expected no result type, got {:?}", expr.knowledge.ty());
@@ -116,9 +116,9 @@ fn binary_operator_checks_rhs_parameter_relation() {
 
 #[test]
 fn bilateral_operator_keeps_direct_priority_when_both_targets_are_viable() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/bilateral_operator_keeps_direct_priority_when_both_targets_are_viable.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/bilateral_operator_keeps_direct_priority_when_both_targets_are_viable.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "left + right");
     let direct = CallableId::new(
@@ -134,9 +134,9 @@ fn bilateral_operator_keeps_direct_priority_when_both_targets_are_viable() {
 
 #[test]
 fn bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "1 + right");
     let reflected = CallableId::new(
@@ -161,9 +161,9 @@ fn bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible()
 
 #[test]
 fn bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_refutes_rhs() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_refutes_rhs.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_refutes_rhs.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "left + right");
     let reflected = CallableId::new(
@@ -181,9 +181,9 @@ fn bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_re
 
 #[test]
 fn bilateral_operator_prefers_rhs_strict_subtype_reflected_override() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/bilateral_operator_prefers_rhs_strict_subtype_reflected_override.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/bilateral_operator_prefers_rhs_strict_subtype_reflected_override.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "left + right");
     let reflected = CallableId::new(
@@ -199,9 +199,9 @@ fn bilateral_operator_prefers_rhs_strict_subtype_reflected_override() {
 
 #[test]
 fn reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "1 + right");
 
@@ -212,18 +212,18 @@ fn reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter() {
 
 #[test]
 fn unary_operator_respects_receiver_authority() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/unary_operator_respects_receiver_authority.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/unary_operator_respects_receiver_authority.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "-value").knowledge.status(), Some(EvidenceStatus::Assumed));
 }
 
 #[test]
 fn direct_field_assignment_expression_is_unit() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/direct_field_assignment_expression_is_unit.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/direct_field_assignment_expression_is_unit.telos"
+    ));
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     assert_eq!(
         fixture.expression(run, "self._value = 1").knowledge.ty(),
@@ -233,9 +233,9 @@ fn direct_field_assignment_expression_is_unit() {
 
 #[test]
 fn direct_field_assignment_keeps_field_mismatch_status() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/direct_field_assignment_keeps_field_mismatch_status.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/direct_field_assignment_keeps_field_mismatch_status.telos"
+    ));
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"self._value = "wrong""#);
     assert_eq!(assignment.knowledge.ty(), Some(fixture.analysis.snapshot.store.unit()));
@@ -248,9 +248,9 @@ fn direct_field_assignment_keeps_field_mismatch_status() {
 
 #[test]
 fn setter_assignment_expression_is_unit_and_keeps_callable() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/setter_assignment_expression_is_unit_and_keeps_callable.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/setter_assignment_expression_is_unit_and_keeps_callable.telos"
+    ));
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, "self.value = 1");
     assert_eq!(assignment.knowledge.ty(), Some(fixture.analysis.snapshot.store.unit()));
@@ -260,9 +260,9 @@ fn setter_assignment_expression_is_unit_and_keeps_callable() {
 
 #[test]
 fn setter_assignment_checks_value_and_keeps_unit() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/setter_assignment_checks_value_and_keeps_unit.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/setter_assignment_checks_value_and_keeps_unit.telos"
+    ));
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"self.value = "wrong""#);
     assert_eq!(assignment.knowledge.ty(), Some(fixture.analysis.snapshot.store.unit()));
@@ -272,9 +272,7 @@ fn setter_assignment_checks_value_and_keeps_unit() {
 
 #[test]
 fn list_subscript_checks_index_contract() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/list_subscript_checks_index_contract.telos"),
-    );
+    let fixture = Fixture::new(include_str!("../../fixtures/callable_applications/list_subscript_checks_index_contract.telos"));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let index = fixture.expression(run, r#"values["wrong"]"#);
     assert_eq!(index.knowledge.ty(), Some(fixture.ty("Int")));
@@ -284,9 +282,7 @@ fn list_subscript_checks_index_contract() {
 
 #[test]
 fn map_subscript_checks_key_contract() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/map_subscript_checks_key_contract.telos"),
-    );
+    let fixture = Fixture::new(include_str!("../../fixtures/callable_applications/map_subscript_checks_key_contract.telos"));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let index = fixture.expression(run, "values[1]");
     assert_eq!(index.knowledge.ty(), Some(fixture.ty("Int")));
@@ -296,18 +292,18 @@ fn map_subscript_checks_key_contract() {
 
 #[test]
 fn assumed_list_receiver_caps_structural_index_result() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/assumed_list_receiver_caps_structural_index_result.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/assumed_list_receiver_caps_structural_index_result.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "values[0]").knowledge.status(), Some(EvidenceStatus::Assumed));
 }
 
 #[test]
 fn list_subscript_set_checks_index_and_value_and_returns_unit() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/list_subscript_set_checks_index_and_value_and_returns_unit.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/list_subscript_set_checks_index_and_value_and_returns_unit.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"values["wrong"] = "wrong""#);
     assert_eq!(assignment.knowledge.ty(), Some(fixture.analysis.snapshot.store.unit()));
@@ -317,9 +313,9 @@ fn list_subscript_set_checks_index_and_value_and_returns_unit() {
 
 #[test]
 fn user_defined_subscript_set_keeps_exact_callable_identity() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/user_defined_subscript_set_keeps_exact_callable_identity.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/user_defined_subscript_set_keeps_exact_callable_identity.telos"
+    ));
     let run = fixture.callable("Table", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"self[1] = "value""#);
     let selector = Selector::subscript_set(vec![SelectorSlot::Positional]).unwrap();
@@ -330,9 +326,9 @@ fn user_defined_subscript_set_keeps_exact_callable_identity() {
 
 #[test]
 fn callable_local_uses_canonical_application_and_assumed_authority() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/callable_local_uses_canonical_application_and_assumed_authority.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/callable_local_uses_canonical_application_and_assumed_authority.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "worker(1)");
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("String")));
@@ -342,9 +338,9 @@ fn callable_local_uses_canonical_application_and_assumed_authority() {
 
 #[test]
 fn known_invalid_receiver_remains_analyzable_and_causal() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/known_invalid_receiver_remains_analyzable_and_causal.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/known_invalid_receiver_remains_analyzable_and_causal.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "bad + 1");
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("Int")));
@@ -353,9 +349,9 @@ fn known_invalid_receiver_remains_analyzable_and_causal() {
 
 #[test]
 fn generic_call_on_assumed_receiver_is_capped() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/generic_call_on_assumed_receiver_is_capped.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/generic_call_on_assumed_receiver_is_capped.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "box.echo(1)");
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("Int")));
@@ -364,9 +360,9 @@ fn generic_call_on_assumed_receiver_is_capped() {
 
 #[test]
 fn canonical_iterator_getter_and_next_use_associated_item_contract() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/canonical_iterator_getter_and_next_use_associated_item_contract.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/canonical_iterator_getter_and_next_use_associated_item_contract.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let item = fixture.binding(run, "item");
     fixture.assert_type(item.current.ty().expect("iterator next result"), applied("Option", [nominal("String")]));
@@ -374,9 +370,9 @@ fn canonical_iterator_getter_and_next_use_associated_item_contract() {
 
 #[test]
 fn missing_iterable_conformance_fails_closed_without_cursor_protocol() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/missing_iterable_conformance_fails_closed_without_cursor_protocol.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/missing_iterable_conformance_fails_closed_without_cursor_protocol.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let item = fixture.binding(run, "item");
     assert_eq!(item.current, TypeKnowledge::Unknown(UnknownReason::DynamicMessageSend));
@@ -385,9 +381,9 @@ fn missing_iterable_conformance_fails_closed_without_cursor_protocol() {
 
 #[test]
 fn constructor_keeps_instance_result_when_argument_relation_is_invalid() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/constructor_keeps_instance_result_when_argument_relation_is_invalid.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/constructor_keeps_instance_result_when_argument_relation_is_invalid.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, r#"CellNum("wrong")"#);
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("CellNum")));
@@ -397,9 +393,9 @@ fn constructor_keeps_instance_result_when_argument_relation_is_invalid() {
 
 #[test]
 fn constructor_result_keeps_constructor_semantics_origin() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/constructor_result_keeps_constructor_semantics_origin.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/constructor_result_keeps_constructor_semantics_origin.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "CellNum()");
     assert_eq!(call.knowledge.ty(), Some(fixture.ty("CellNum")));
@@ -408,9 +404,9 @@ fn constructor_result_keeps_constructor_semantics_origin() {
 
 #[test]
 fn positional_rest_parameter_binds_multiple_positional_arguments() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/positional_rest_parameter_binds_multiple_positional_arguments.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/positional_rest_parameter_binds_multiple_positional_arguments.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "sum()").knowledge.ty(), Some(fixture.ty("Int")));
     assert_eq!(fixture.expression(run, "sum(1)").knowledge.ty(), Some(fixture.ty("Int")));
@@ -419,9 +415,9 @@ fn positional_rest_parameter_binds_multiple_positional_arguments() {
 
 #[test]
 fn labeled_rest_parameter_binds_arbitrary_labeled_arguments() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/labeled_rest_parameter_binds_arbitrary_labeled_arguments.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/labeled_rest_parameter_binds_arbitrary_labeled_arguments.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "accept()").knowledge.ty(), Some(fixture.ty("Int")));
     assert_eq!(fixture.expression(run, "accept(options: 1)").knowledge.ty(), Some(fixture.ty("Int")));
@@ -429,9 +425,9 @@ fn labeled_rest_parameter_binds_arbitrary_labeled_arguments() {
 
 #[test]
 fn exact_fixed_parameter_takes_priority_over_rest() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/exact_fixed_parameter_takes_priority_over_rest.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/exact_fixed_parameter_takes_priority_over_rest.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, r#"format("hello")"#).knowledge.ty(), Some(fixture.ty("String")));
     assert_eq!(fixture.expression(run, r#"format("hello", 1, 2)"#).knowledge.ty(), Some(fixture.ty("String")));
@@ -439,9 +435,9 @@ fn exact_fixed_parameter_takes_priority_over_rest() {
 
 #[test]
 fn missing_fixed_parameter_fails_even_with_rest_parameter() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/callable_applications/missing_fixed_parameter_fails_even_with_rest_parameter.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/callable_applications/missing_fixed_parameter_fails_even_with_rest_parameter.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "format()");
     assert!(matches!(call.status, AnalysisStatus::Invalid(_)));

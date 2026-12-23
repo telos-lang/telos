@@ -136,12 +136,12 @@ impl<'a> StaticValueImporter<'a> {
             }
             StaticValueV1::Float { bits } => self.store.intern_float(StaticFloat::from_bits(bits)),
             StaticValueV1::Range { lower, upper, inclusive } => {
-                let range = crate::static_value::artifact::decode_static_range(
-                    lower.as_ref(), upper.as_ref(), inclusive, self.limits, self.allocations,
-                )?;
-                self.allocations.reserve_array::<telos_type_meta::range_value::StaticRange>(1).map_err(ArtifactError::Allocation)?;
+                let range = crate::static_value::artifact::decode_static_range(lower.as_ref(), upper.as_ref(), inclusive, self.limits, self.allocations)?;
+                self.allocations
+                    .reserve_array::<telos_type_meta::range_value::StaticRange>(1)
+                    .map_err(ArtifactError::Allocation)?;
                 self.store.intern_range(range)
-            },
+            }
             StaticValueV1::String { id } => {
                 let text = self
                     .graph

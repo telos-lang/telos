@@ -1218,9 +1218,11 @@ from .subject import Subject
 trait Child |= Parent {}
 export Child
 ";
-    let child_present = format!("{child_empty}
+    let child_present = format!(
+        "{child_empty}
 impl Child for Subject {{}}
-");
+"
+    );
     let child_unrelated = child_present.replace("Child |= Parent {}", "Child           {}");
     let consumer_src = r#"
 from .subject import Subject
@@ -1236,24 +1238,43 @@ class Caller {
         revision: SourceRevision(revision),
         recovered_program: None,
     };
-    let all = |child_src: &str, rev| [
-        mutation(&subject, subject_src, rev),
-        mutation(&parent, parent_src, rev),
-        mutation(&child, child_src, rev),
-        mutation(&consumer, consumer_src, rev),
-    ];
+    let all = |child_src: &str, rev| {
+        [
+            mutation(&subject, subject_src, rev),
+            mutation(&parent, parent_src, rev),
+            mutation(&child, child_src, rev),
+            mutation(&consumer, consumer_src, rev),
+        ]
+    };
     let mut session = SemanticWorkspaceSession::new();
     let mut prior = None;
-    for (step, child_src) in [child_empty, child_present.as_str(), child_unrelated.as_str(), child_present.as_str(), child_empty].into_iter().enumerate() {
+    for (step, child_src) in [
+        child_empty,
+        child_present.as_str(),
+        child_unrelated.as_str(),
+        child_present.as_str(),
+        child_empty,
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let rev = step as u64 + 1;
-        let update = session.apply_module_mutations(all(child_src, rev)).unwrap_or_else(|e| panic!("step {step}: {e:?}"));
+        let update = session
+            .apply_module_mutations(all(child_src, rev))
+            .unwrap_or_else(|e| panic!("step {step}: {e:?}"));
         let snapshot = &update.snapshot;
         let subject_decl = DeclarationId::new(snapshot.module_for_display_path(&subject).unwrap().clone(), "Subject".into());
         let parent_decl = DeclarationId::new(snapshot.module_for_display_path(&parent).unwrap().clone(), "Parent".into());
         let child_decl = DeclarationId::new(snapshot.module_for_display_path(&child).unwrap().clone(), "Child".into());
         let target = snapshot.declarations.form(&subject_decl).expect("subject type");
-        let key = QueryKey::GenericConformance(GenericConformanceKey::new(TypeTerm::Canonical(target), TraitRef::new(parent_decl.clone(), vec![])));
-        let product = session.db().product(&key).and_then(|product| product.as_generic_conformance())
+        let key = QueryKey::GenericConformance(GenericConformanceKey::new(
+            TypeTerm::Canonical(target),
+            TraitRef::new(parent_decl.clone(), vec![]),
+        ));
+        let product = session
+            .db()
+            .product(&key)
+            .and_then(|product| product.as_generic_conformance())
             .unwrap_or_else(|| panic!("global proof product at step {step}: {:?}", session.db().query_state(&key)));
         let proven = matches!(step, 1 | 3);
         if proven {
@@ -1263,16 +1284,25 @@ class Caller {
         }
         assert!(session.db().is_current(&key), "current root at {step}");
         let targets = Some(vec![ConformanceTarget::Declaration(subject_decl)]);
-        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (parent_decl, 0), targets: targets.clone() });
+        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact {
+            trait_key: (parent_decl, 0),
+            targets: targets.clone(),
+        });
         let wide = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Target { targets });
         let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery root");
         let wide_fp = session.db().ready_product_fingerprint(&wide).expect("wide discovery root");
         let edges = session.db().index().dependencies_of(&key).unwrap();
         for (root, fp) in [(&exact, exact_fp), (&wide, wide_fp)] {
-            assert!(edges.iter().any(|edge| &edge.dependency == root && edge.observed_fingerprint == fp), "root must consume {root:?} at {step}");
+            assert!(
+                edges.iter().any(|edge| &edge.dependency == root && edge.observed_fingerprint == fp),
+                "root must consume {root:?} at {step}"
+            );
         }
         if (1..=3).contains(&step) {
-            assert!(edges.iter().any(|edge| edge.dependency == QueryKey::TraitSurface(child_decl.clone())), "inspected child surface at {step}");
+            assert!(
+                edges.iter().any(|edge| edge.dependency == QueryKey::TraitSurface(child_decl.clone())),
+                "inspected child surface at {step}"
+            );
         }
         let proof_rev = session.db().query_state(&key).and_then(|state| state.revision()).unwrap();
         if let Some((previous_exact, previous_wide, previous_rev)) = prior {
@@ -1626,26 +1656,48 @@ class Sink<T> {
 }
 "#;
     let mutation = |path: &std::path::Path, revision, text: &str| WorkspaceSourceBatchMutation::SetOverlay {
-        source: location(path), text: Arc::from(text), revision: SourceRevision(revision), recovered_program: None,
+        source: location(path),
+        text: Arc::from(text),
+        revision: SourceRevision(revision),
+        recovered_program: None,
     };
     let inspect = |snapshot: &SemanticSnapshot| {
         assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
         let consumer_module = snapshot.module_for_display_path(&consumer_path).unwrap();
         let provider_module = snapshot.module_for_display_path(&provider_path).unwrap();
-        let body = snapshot.callable_analyses.iter().find(|(id, _)| id.module() == consumer_module && id.selector.encode() == "read(_)").unwrap().1;
-        let result = body.expressions.values().find(|expression| expression.trait_dispatch.as_ref().is_some_and(|site| matches!(site,
-            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection) if selection.requirement.selector.encode() == "next"
-        ))).expect("checked explicit cursor dispatch");
+        let body = snapshot
+            .callable_analyses
+            .iter()
+            .find(|(id, _)| id.module() == consumer_module && id.selector.encode() == "read(_)")
+            .unwrap()
+            .1;
+        let result = body
+            .expressions
+            .values()
+            .find(|expression| {
+                expression.trait_dispatch.as_ref().is_some_and(|site| {
+                    matches!(site,
+                        telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection) if selection.requirement.selector.encode() == "next"
+                    )
+                })
+            })
+            .expect("checked explicit cursor dispatch");
         let ty = result.knowledge.ty().expect("typed result");
         let rendered = snapshot.store.format_type(ty);
-        let observed = body.semantic_dependencies.contains(&SemanticDependency::TraitSurface(DeclarationId::new(provider_module.clone(), "Stream".into())));
+        let observed = body
+            .semantic_dependencies
+            .contains(&SemanticDependency::TraitSurface(DeclarationId::new(provider_module.clone(), "Stream".into())));
         (rendered, observed)
     };
     let mut session = SemanticWorkspaceSession::new();
-    let initial = session.apply_module_mutations([mutation(&provider_path, 1, provider), mutation(&consumer_path, 1, consumer)]).unwrap();
+    let initial = session
+        .apply_module_mutations([mutation(&provider_path, 1, provider), mutation(&consumer_path, 1, consumer)])
+        .unwrap();
     assert_eq!(inspect(&initial.snapshot), ("Option<T>".into(), true));
     let edited = session.apply_module_mutations([mutation(&provider_path, 2, &changed)]).unwrap();
-    let cold = SemanticWorkspaceSession::new().apply_module_mutations([mutation(&provider_path, 2, &changed), mutation(&consumer_path, 1, consumer)]).unwrap();
+    let cold = SemanticWorkspaceSession::new()
+        .apply_module_mutations([mutation(&provider_path, 2, &changed), mutation(&consumer_path, 1, consumer)])
+        .unwrap();
     let after = inspect(&edited.snapshot);
     assert_ne!(after.0, "Option<T>", "removed header equality must not preserve refined result");
     assert_eq!(after, inspect(&cold.snapshot));

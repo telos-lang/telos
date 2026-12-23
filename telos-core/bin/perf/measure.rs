@@ -237,12 +237,10 @@ fn verify_outcome(output: &std::process::Output, stdout: &str, stderr: &str, ver
         CaseVerification::TelosDocExpected => {
             let source = std::fs::read_to_string(case_path).unwrap_or_default();
             match telos_doc::extract_module_stdout_expectation(&source) {
-                Ok(Some((expected_str, exact))) => {
-                    match telos_semantic::expectations::matches_expected_stdout(stdout.as_bytes(), &expected_str, exact) {
-                        Ok(()) => (SampleStatus::Ok, String::new()),
-                        Err(err) => (SampleStatus::CorrectnessFailure, err),
-                    }
-                }
+                Ok(Some((expected_str, exact))) => match telos_semantic::expectations::matches_expected_stdout(stdout.as_bytes(), &expected_str, exact) {
+                    Ok(()) => (SampleStatus::Ok, String::new()),
+                    Err(err) => (SampleStatus::CorrectnessFailure, err),
+                },
                 Ok(None) => {
                     if output.status.code() == Some(0) {
                         (SampleStatus::Ok, String::new())

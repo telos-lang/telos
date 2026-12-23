@@ -5,9 +5,7 @@ use crate::semantic::support::Fixture;
 
 #[test]
 fn test_contextual_array_literal() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/contextual_array_literal.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/contextual_array_literal.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -29,9 +27,7 @@ fn test_contextual_array_literal() {
 
 #[test]
 fn test_contextual_array_hole_inference() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/contextual_array_hole_inference.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/contextual_array_hole_inference.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -52,9 +48,7 @@ fn test_contextual_array_hole_inference() {
 
 #[test]
 fn test_explicit_array_literal() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/explicit_array_literal.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/explicit_array_literal.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -76,9 +70,7 @@ fn test_explicit_array_literal() {
 
 #[test]
 fn test_explicit_array_hole_inference() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/explicit_array_hole_inference.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/explicit_array_hole_inference.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -99,9 +91,7 @@ fn test_explicit_array_hole_inference() {
 
 #[test]
 fn test_empty_array_contextual_typed() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/empty_array_contextual_typed.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/empty_array_contextual_typed.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -123,9 +113,7 @@ fn test_empty_array_contextual_typed() {
 
 #[test]
 fn test_empty_array_explicit_typed() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/empty_array_explicit_typed.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/empty_array_explicit_typed.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|b| b.name == "xs").expect("binding for xs");
@@ -147,9 +135,7 @@ fn test_empty_array_explicit_typed() {
 
 #[test]
 fn test_empty_array_contextual_hole_underconstrained() {
-    let f = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/empty_array_contextual_hole_underconstrained.telos"),
-    );
+    let f = Fixture::new_allowing_internal_incidents(include_str!("../../fixtures/sequences/empty_array_contextual_hole_underconstrained.telos"));
     assert!(
         !f.diagnostics(DiagnosticCode::GenericInferenceUnderconstrained).is_empty(),
         "expected GenericInferenceUnderconstrained diagnostic"
@@ -158,9 +144,7 @@ fn test_empty_array_contextual_hole_underconstrained() {
 
 #[test]
 fn test_empty_array_explicit_hole_underconstrained() {
-    let f = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/empty_array_explicit_hole_underconstrained.telos"),
-    );
+    let f = Fixture::new_allowing_internal_incidents(include_str!("../../fixtures/sequences/empty_array_explicit_hole_underconstrained.telos"));
     assert!(
         !f.diagnostics(DiagnosticCode::GenericInferenceUnderconstrained).is_empty(),
         "expected GenericInferenceUnderconstrained diagnostic"
@@ -169,9 +153,7 @@ fn test_empty_array_explicit_hole_underconstrained() {
 
 #[test]
 fn test_array_spread_publishes_expanded_construction() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/array_spread_publishes_expanded_construction.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/array_spread_publishes_expanded_construction.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     assert_eq!(callable.sequence_literals.len(), 1);
@@ -182,9 +164,7 @@ fn test_array_spread_publishes_expanded_construction() {
 
 #[test]
 fn test_contextual_list_literal_remains_available() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/contextual_list_literal_remains_available.telos"),
-    );
+    let f = Fixture::new(include_str!("../../fixtures/sequences/contextual_list_literal_remains_available.telos"));
     f.assert_no_error_diagnostics();
     let callable = f.callable("Container", "test", telos_semantic::DispatchSide::Class);
     assert_eq!(callable.sequence_literals.len(), 1);

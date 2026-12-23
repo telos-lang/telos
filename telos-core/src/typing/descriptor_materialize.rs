@@ -1682,11 +1682,7 @@ impl Materializer<'_> {
         let Ok(len) = u32::try_from(plans.len()) else {
             return Err(MaterializeError::Runtime(RuntimeError::Message("metadata sequence exceeds u32".into())));
         };
-        let sequence = std::sync::Arc::new(MetadataSequence::new(
-            self.pool,
-            None,
-            MetadataSequenceBacking::Runtime(plans.to_vec().into()),
-        ));
+        let sequence = std::sync::Arc::new(MetadataSequence::new(self.pool, None, MetadataSequenceBacking::Runtime(plans.to_vec().into())));
         let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence, 0, len));
         Ok(self.root(value))
     }

@@ -1033,7 +1033,8 @@ class Probe {
 /// together supply the additional semantic refinement.
 #[test]
 fn explicit_cursor_witness_reduces_header_item_equality_inside_option() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 trait Stepper {
     type Item
     next -> Option<Self::Item>
@@ -1057,7 +1058,8 @@ class Sink<T> {
         return result
     }
 }
-"#);
+"#,
+    );
     fixture.assert_no_error_diagnostics();
     let read = fixture.callable("Sink", "read", DispatchSide::Class);
     let snapshot = &fixture.analysis.snapshot;
@@ -1067,9 +1069,14 @@ class Sink<T> {
     let item = fixture.binding(read, "value").current.ty().expect("unwrapped item");
     assert_eq!(item, expected, "expected T, got {}", store.format_type(item));
     let step = fixture.binding(read, "step").current.ty().expect("typed step");
-    let TypeData::Applied { arguments, .. } = store.get(step) else { panic!("expected Option application"); };
+    let TypeData::Applied { arguments, .. } = store.get(step) else {
+        panic!("expected Option application");
+    };
     assert_eq!(arguments[0].as_type_id(), Some(expected));
-    assert!(matches!(fixture.expression(read, "cursor.next").trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_))));
+    assert!(matches!(
+        fixture.expression(read, "cursor.next").trait_dispatch,
+        Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_))
+    ));
 }
 
 /// Source conformance contracts must specialize their own associated item
@@ -1077,7 +1084,8 @@ class Sink<T> {
 #[test]
 fn source_conformance_method_constraint_reduces_implementation_item() {
     use telos_semantic::identity::CallableOwnerId;
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 trait Stepper {
     type Item
     next -> Option<Self::Item>
@@ -1100,21 +1108,35 @@ impl<T> Collector for Sink<T> {
         cursor.next
     }
 }
-"#);
+"#,
+    );
     fixture.assert_no_error_diagnostics();
     let snapshot = &fixture.analysis.snapshot;
-    let (callable, signature) = snapshot.callable_signatures.iter()
+    let (callable, signature) = snapshot
+        .callable_signatures
+        .iter()
         .find(|(id, _)| matches!(id.owner, CallableOwnerId::Conformance(_)) && id.selector.encode() == "read(_)")
         .expect("source conformance method");
     let generics = signature.generics.as_ref().expect("method generic contract");
-    let (left, right) = generics.constraints.iter().find_map(|constraint| match constraint {
-        GenericConstraint::Equivalent { left: TypeTerm::Canonical(left), right: TypeTerm::Canonical(right) } => Some((*left, *right)),
-        _ => None,
-    }).expect("item equality");
+    let (left, right) = generics
+        .constraints
+        .iter()
+        .find_map(|constraint| match constraint {
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(left),
+                right: TypeTerm::Canonical(right),
+            } => Some((*left, *right)),
+            _ => None,
+        })
+        .expect("item equality");
     let (parameter, item) = match (snapshot.store.get(left), snapshot.store.get(right)) {
         (TypeData::Parameter(_), TypeData::AssociatedProjection(_)) => (left, right),
         (TypeData::AssociatedProjection(_), TypeData::Parameter(_)) => (right, left),
-        _ => panic!("implementation item binding was not reduced: {} == {}", snapshot.store.format_type(left), snapshot.store.format_type(right)),
+        _ => panic!(
+            "implementation item binding was not reduced: {} == {}",
+            snapshot.store.format_type(left),
+            snapshot.store.format_type(right)
+        ),
     };
     assert_eq!(snapshot.store.format_type(parameter), "T");
     assert!(matches!(snapshot.store.get(item), TypeData::AssociatedProjection(projection) if projection.trait_ref.declaration == fixture.decl("Stream")));
@@ -1122,10 +1144,13 @@ impl<T> Collector for Sink<T> {
     let next = body.expressions.values().find(|expression| matches!(expression.trait_dispatch.as_ref(), Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection)) if selection.requirement.selector.encode() == "next")).expect("direct cursor witness");
     assert_eq!(snapshot.store.format_type(next.knowledge.ty().expect("next result")), "Option<T>");
     assert!(body.expressions.values().all(|expression| expression.contextual_realization.is_none()));
-    assert!(!body.semantic_dependencies.iter().any(|dependency| matches!(
-        dependency, telos_semantic::checker::analysis::SemanticDependency::GenericConformance(key)
-            if key.trait_ref.declaration.name.as_ref() == "EmbedReal"
-    )), "declared item equality must not request scalar realization");
+    assert!(
+        !body.semantic_dependencies.iter().any(|dependency| matches!(
+            dependency, telos_semantic::checker::analysis::SemanticDependency::GenericConformance(key)
+                if key.trait_ref.declaration.name.as_ref() == "EmbedReal"
+        )),
+        "declared item equality must not request scalar realization"
+    );
 }
 
 /// Header equality must admit two still-symbolic associated projections
@@ -1136,7 +1161,8 @@ impl<T> Collector for Sink<T> {
 /// cursor item and the outer stream item exists only in the Stream header.
 #[test]
 fn symbolic_header_item_equality_admits_callback_without_scalar_realization() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 trait Stepper {
     type Item
     next -> Option<Self::Item>
@@ -1156,7 +1182,8 @@ class Probe {
         f.call(value)
     }
 }
-"#);
+"#,
+    );
     fixture.assert_no_error_diagnostics();
 
     let consume = fixture.callable("Probe", "consume", DispatchSide::Class);

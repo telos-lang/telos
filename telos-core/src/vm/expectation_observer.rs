@@ -114,9 +114,7 @@ impl ExpectationObserver {
 
         for oracle in &site.oracles {
             let result = match oracle {
-                RuntimeExpectationOracle::Value { pattern, tolerance } => {
-                    match_value_in_place(vm, value, pattern, *tolerance, 0)
-                }
+                RuntimeExpectationOracle::Value { pattern, tolerance } => match_value_in_place(vm, value, pattern, *tolerance, 0),
                 RuntimeExpectationOracle::TypeRuntime { expected } => {
                     let actual = runtime_type_of_value(vm, value);
                     match type_form_equal(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, actual, *expected) {
@@ -183,39 +181,23 @@ impl ExpectationObserver {
             if let Some(term) = &counters.terminal {
                 errors.push(format!("site {site_id} ({:?}): terminal error: {term}", site.range));
             } else if counters.executed == 0 {
-                errors.push(format!(
-                    "site {site_id} ({:?}): vacuous observation (executed_count == 0)",
-                    site.range
-                ));
+                errors.push(format!("site {site_id} ({:?}): vacuous observation (executed_count == 0)", site.range));
             } else if counters.matched != counters.executed {
-                let detail = counters
-                    .first_mismatch
-                    .as_deref()
-                    .unwrap_or("value mismatch");
+                let detail = counters.first_mismatch.as_deref().unwrap_or("value mismatch");
                 errors.push(format!(
                     "site {site_id} ({:?}): matched {}/{} occurrences ({detail})",
                     site.range, counters.matched, counters.executed
                 ));
             }
         }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
+        if errors.is_empty() { Ok(()) } else { Err(errors) }
     }
 }
 
 /// Immediate in-place GC-free structural matcher.
 ///
 /// Never allocates on the VM heap, never triggers GC, and never calls guest methods.
-pub fn match_value_in_place(
-    vm: &VM,
-    value: Value,
-    pattern: &ExpectValuePattern,
-    tolerance: Option<ExpectTolerance>,
-    depth: usize,
-) -> Result<(), String> {
+pub fn match_value_in_place(vm: &VM, value: Value, pattern: &ExpectValuePattern, tolerance: Option<ExpectTolerance>, depth: usize) -> Result<(), String> {
     if depth >= MAX_MATCH_DEPTH {
         return Err("expectation pattern match exceeded maximum depth".to_string());
     }
@@ -296,9 +278,7 @@ pub fn match_value_in_place(
                         if matches {
                             Ok(())
                         } else {
-                            Err(format!(
-                                "expected Float({expected}) within tolerance {tol:?}, got Float({actual})"
-                            ))
+                            Err(format!("expected Float({expected}) within tolerance {tol:?}, got Float({actual})"))
                         }
                     } else if actual.to_bits() == expected.to_bits() {
                         Ok(())
@@ -393,11 +373,7 @@ pub fn match_value_in_place(
             };
             let elements = list.elements();
             if elements.len() != expected_elems.len() {
-                return Err(format!(
-                    "expected List of length {}, got length {}",
-                    expected_elems.len(),
-                    elements.len()
-                ));
+                return Err(format!("expected List of length {}, got length {}", expected_elems.len(), elements.len()));
             }
             for (actual_val, expected_pat) in elements.iter().zip(expected_elems.iter()) {
                 match_value_in_place(vm, *actual_val, expected_pat, tolerance, depth + 1)?;

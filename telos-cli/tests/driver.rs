@@ -147,11 +147,7 @@ fn version_verbose_reads_a_published_generation() {
 #[test]
 fn compile_state_reuses_generation_and_preserves_output_on_failure() {
     let scratch = tempfile::tempdir().expect("scratch");
-    let source = write_package(
-        scratch.path(),
-        "solo",
-        &[(".telos", "expose .main\n"), ("main.telos", "print(\"one\")\n")],
-    );
+    let source = write_package(scratch.path(), "solo", &[(".telos", "expose .main\n"), ("main.telos", "print(\"one\")\n")]);
     let output = scratch.path().join("solo.telosc");
     let state = scratch.path().join("state");
     let args = [
@@ -332,11 +328,7 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
 fn authority_and_usage_failures_have_distinct_statuses() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");
-    let source = write_package(
-        scratch.path(),
-        "solo",
-        &[(".telos", "expose .main\n"), ("main.telos", "print(\"solo\")\n")],
-    );
+    let source = write_package(scratch.path(), "solo", &[(".telos", "expose .main\n"), ("main.telos", "print(\"solo\")\n")]);
     let artifact = scratch.path().join("solo.telosc");
     let common = [
         "--package-root",
@@ -369,11 +361,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     compile.extend(["--output", path(&artifact), "--state", path(&state)]);
     assert_eq!(telos(&compile), 0);
     let bad_spec = format!("solo@0.1.0={}#{}", path(&artifact), "11".repeat(32));
-    let other = write_package(
-        scratch.path(),
-        "other",
-        &[(".telos", "expose .main\n"), ("main.telos", "print(\"other\")\n")],
-    );
+    let other = write_package(scratch.path(), "other", &[(".telos", "expose .main\n"), ("main.telos", "print(\"other\")\n")]);
     assert_eq!(
         telos(&[
             "check",

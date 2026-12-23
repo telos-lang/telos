@@ -108,11 +108,7 @@ pub fn system_host_variable(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     side = class
 )]
 pub fn system_args(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let owned: Vec<String> = vm
-        .program_args()
-        .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+    let owned: Vec<String> = vm.program_args().iter().map(|arg| arg.to_string_lossy().into_owned()).collect();
     let values = owned.into_iter().map(|s| vm.alloc_string_value(s)).collect();
     Ok(Value::obj(vm.heap.alloc_list(values)))
 }
@@ -161,10 +157,7 @@ pub fn system_args_bytes(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhR
     };
     #[cfg(not(any(unix, windows)))]
     let owned: Vec<Vec<u8>> = {
-        return Err(RuntimeError::NotAllowed(
-            "System.argsBytes exact byte ABI is not specified on this platform".to_string(),
-        )
-        .into());
+        return Err(RuntimeError::NotAllowed("System.argsBytes exact byte ABI is not specified on this platform".to_string()).into());
     };
     let values = owned
         .into_iter()

@@ -391,8 +391,7 @@ impl<'a> SemanticPoolRelocator<'a> {
             .collect::<PhResult<Vec<_>>>()?;
 
         if !self.source.console_intrinsics.is_empty() {
-            output.console_intrinsics = crate::artifact::console_intrinsic::decode_console_intrinsics(&self.source.console_intrinsics)
-                .map_err(internal)?;
+            output.console_intrinsics = crate::artifact::console_intrinsic::decode_console_intrinsics(&self.source.console_intrinsics).map_err(internal)?;
         }
 
         // Artifact chunks carry only runtime trait evidence. The semantic proof

@@ -12,9 +12,10 @@ pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTyp
     // The immediate empty product has canonical Unit type identity, not
     // the nominal implementation class used to dispatch its behavior.
     if value.is_unit() {
-        return vm.runtime_typing_context.overlay.type_ref(
-            crate::typing::overlay::RuntimeOverlayTypeNode::Special("Unit".into()),
-        );
+        return vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Unit".into()));
     }
     if let Some(exact) = value.as_obj().and_then(|object| vm.heap.retained_runtime_type(object)) {
         return exact;
@@ -57,12 +58,15 @@ pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTyp
 fn retained_tuple_descriptor_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<RuntimeTypeRef> {
     use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement};
     let (root, visible) = match vm.heap.as_tuple_slice(id) {
-        Some(slice) => (slice.root(), Some((
-            slice.positional_start() as usize,
-            slice.positional_len() as usize,
-            slice.labeled_start() as usize,
-            slice.labeled_len() as usize,
-        ))),
+        Some(slice) => (
+            slice.root(),
+            Some((
+                slice.positional_start() as usize,
+                slice.positional_len() as usize,
+                slice.labeled_start() as usize,
+                slice.labeled_len() as usize,
+            )),
+        ),
         None => (id, None),
     };
     let object = vm.heap.as_tuple(root)?;
@@ -97,10 +101,13 @@ fn retained_tuple_descriptor_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<
             if visible.is_none() {
                 return Some(exact);
             }
-            select(elements.len())?.into_iter().map(|i| RuntimeTupleElement {
-                label: elements[i].label.clone(),
-                ty: RuntimeTypeRef::Base { pool, node: elements[i].ty },
-            }).collect::<Vec<_>>()
+            select(elements.len())?
+                .into_iter()
+                .map(|i| RuntimeTupleElement {
+                    label: elements[i].label.clone(),
+                    ty: RuntimeTypeRef::Base { pool, node: elements[i].ty },
+                })
+                .collect::<Vec<_>>()
         }
         RuntimeTypeRef::Overlay(node) => {
             let RuntimeOverlayTypeNode::Tuple(elements) = vm.runtime_typing_context.overlay.type_node(node)? else {
@@ -115,7 +122,11 @@ fn retained_tuple_descriptor_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<
             select(elements.len())?.into_iter().map(|i| elements[i].clone()).collect::<Vec<_>>()
         }
     };
-    Some(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice())))
+    Some(
+        vm.runtime_typing_context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice())),
+    )
 }
 
 fn reconstruct_tuple_runtime_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<RuntimeTypeRef> {

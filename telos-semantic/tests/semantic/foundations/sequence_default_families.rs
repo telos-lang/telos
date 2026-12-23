@@ -13,9 +13,9 @@ use crate::semantic::support::Fixture;
 
 #[test]
 fn bare_runtime_sequence_literal_defaults_to_array() {
-    let f = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_default_families/bare_runtime_sequence_literal_defaults_to_array.telos"),
-    );
+    let f = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_default_families/bare_runtime_sequence_literal_defaults_to_array.telos"
+    ));
     f.assert_no_error_diagnostics();
 
     let callable = f.callable("Container", "test", DispatchSide::Class);
@@ -32,9 +32,9 @@ fn bare_runtime_sequence_literal_defaults_to_array() {
 
 #[test]
 fn ambiguous_trait_dispatch_does_not_use_runtime_bracket_default_to_select_a_candidate() {
-    let f = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/sequence_default_families/ambiguous_trait_dispatch_does_not_use_runtime_bracket_default_to_select_a_candidate.telos"),
-    );
+    let f = Fixture::new_allowing_internal_incidents(include_str!(
+        "../../fixtures/sequences/sequence_default_families/ambiguous_trait_dispatch_does_not_use_runtime_bracket_default_to_select_a_candidate.telos"
+    ));
 
     assert_eq!(f.diagnostics(DiagnosticCode::TraitDispatchAmbiguous).len(), 1);
     let callable = f.callable("Caller", "read", DispatchSide::Instance);
@@ -77,9 +77,7 @@ fn top_level_const_and_let_bindings_use_their_phase_default_families() {
         let mut linked = (*input.linked).clone();
         linked.universe = Arc::new(projects.clone());
         let input = telos_semantic::workspace::SemanticWorkspaceInput::new(Arc::new(linked), input.sources, generation);
-        let update = session
-            .update(input)
-            .expect("semantic test update should succeed");
+        let update = session.update(input).expect("semantic test update should succeed");
         assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
 
         let binding = update.snapshot.module_static_binding(&symbol).expect("canonical module binding");

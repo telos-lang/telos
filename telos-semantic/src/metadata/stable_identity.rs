@@ -536,8 +536,7 @@ pub fn from_stable_callable(callable: &StableCallableRef) -> Result<CallableId, 
         StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(from_stable_variant(variant)?),
         StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(from_stable_impl(implementation)?),
     };
-    let (selector_text, local) =
-        crate::identity::split_source_callable_selector(&callable.selector).ok_or("callable source disambiguator is malformed")?;
+    let (selector_text, local) = crate::identity::split_source_callable_selector(&callable.selector).ok_or("callable source disambiguator is malformed")?;
     let selector = Selector::decode(selector_text);
     if selector.encode() != selector_text {
         return Err("stable callable selector is not canonical".into());
@@ -622,8 +621,7 @@ mod tests {
         for owner in owners {
             for side in [DispatchSide::Instance, DispatchSide::Class] {
                 for ordinal in [0, 1, 7, u32::MAX] {
-                    let callable = CallableId::new(owner.clone(), Selector::getter("route").unwrap(), side)
-                        .with_local(CallableLocalId(ordinal));
+                    let callable = CallableId::new(owner.clone(), Selector::getter("route").unwrap(), side).with_local(CallableLocalId(ordinal));
                     let stable = to_stable_callable(&callable);
                     assert_eq!(stable, to_stable_callable_with_context(&callable, &context));
                     if ordinal == 0 {
@@ -636,9 +634,7 @@ mod tests {
                         callable
                     );
                     assert_eq!(
-                        crate::artifact::import::import_stable_callable_with_allocation_budget(
-                            &stable, &mut AllocationBudget::new(1 << 20)
-                        ).unwrap(),
+                        crate::artifact::import::import_stable_callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).unwrap(),
                         callable
                     );
                 }
@@ -656,9 +652,7 @@ mod tests {
             assert!(from_stable_callable(&stable).is_err());
             assert!(catalog.callable(&stable).is_err());
             assert!(catalog.callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).is_err());
-            assert!(crate::artifact::import::import_stable_callable_with_allocation_budget(
-                &stable, &mut AllocationBudget::new(1 << 20)
-            ).is_err());
+            assert!(crate::artifact::import::import_stable_callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).is_err());
         }
     }
 

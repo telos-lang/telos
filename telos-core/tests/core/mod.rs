@@ -48,8 +48,6 @@ mod modules_package_chain;
 mod modules_package_chain_matrix;
 #[path = "modules/package_chain_support.rs"]
 mod modules_package_chain_support;
-#[path = "modules/range_qualification.rs"]
-mod modules_range_qualification;
 #[path = "modules/package_documentation.rs"]
 mod modules_package_documentation;
 #[path = "modules/package_info.rs"]
@@ -62,16 +60,18 @@ mod modules_parse_package;
 mod modules_plan_parity;
 #[path = "modules/project_reflection.rs"]
 mod modules_project_reflection;
+#[path = "modules/range_qualification.rs"]
+mod modules_range_qualification;
 #[path = "modules/reflection.rs"]
 mod modules_reflection;
 #[path = "modules/slotmap_package.rs"]
 mod modules_slotmap_package;
-#[path = "modules/tuple_artifacts.rs"]
-mod modules_tuple_artifacts;
 #[path = "modules/static_callable_artifact.rs"]
 mod modules_static_callable_artifact;
 #[path = "modules/telogue_project.rs"]
 mod modules_telogue_project;
+#[path = "modules/tuple_artifacts.rs"]
+mod modules_tuple_artifacts;
 #[path = "modules/universe.rs"]
 mod modules_universe;
 #[path = "modules/universe_artifact_store.rs"]

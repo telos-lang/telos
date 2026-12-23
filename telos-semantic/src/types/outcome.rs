@@ -108,11 +108,17 @@ pub(crate) struct DiscoveryControl<'a> {
 
 impl<'a> DiscoveryControl<'a> {
     pub(crate) fn new(budget: &'a mut QueryBudget, cancellation: &'a CancellationToken) -> Self {
-        Self { budget: Some(budget), cancellation: Some(cancellation) }
+        Self {
+            budget: Some(budget),
+            cancellation: Some(cancellation),
+        }
     }
 
     pub(crate) fn unbounded() -> Self {
-        Self { budget: None, cancellation: None }
+        Self {
+            budget: None,
+            cancellation: None,
+        }
     }
 
     /// Whether this traversal has explicit caller resource authority.
@@ -150,7 +156,9 @@ impl<'a> DiscoveryControl<'a> {
         if let Some(budget) = &self.budget {
             if depth > u64::from(budget.max_type_depth) {
                 return Err(DiscoveryStop::BudgetExceeded(BudgetReport::new(
-                    BudgetKind::TypeDepth, budget.max_type_depth.into(), depth,
+                    BudgetKind::TypeDepth,
+                    budget.max_type_depth.into(),
+                    depth,
                 )));
             }
             *peak = (*peak).max(depth as u16);
@@ -470,7 +478,10 @@ pub enum RelationFailure {
 impl RelationFailure {
     /// Whether this failure establishes a negative subtype judgment.
     pub fn is_definitive_mismatch(&self) -> bool {
-        matches!(self, Self::TypeMismatch { .. } | Self::IncompatibleNominal { .. } | Self::UnionMemberMismatch { .. })
+        matches!(
+            self,
+            Self::TypeMismatch { .. } | Self::IncompatibleNominal { .. } | Self::UnionMemberMismatch { .. }
+        )
     }
 
     /// Legacy failure payloads can describe an unresolved computation rather

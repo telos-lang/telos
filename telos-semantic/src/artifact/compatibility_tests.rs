@@ -238,7 +238,8 @@ fn sample_image() -> CompilerArtifactImage {
                 .map(|module| telos_compiler_artifact::semantic::world::ModuleImportPhaseProductV1 {
                     module: module.identity.clone(),
                     bindings: vec![],
-                    site_binding_counts: vec![], coverage: telos_compiler_artifact::semantic::world::PhaseEvidenceCoverageV1::Full,
+                    site_binding_counts: vec![],
+                    coverage: telos_compiler_artifact::semantic::world::PhaseEvidenceCoverageV1::Full,
                 })
                 .collect(),
             runtime_requirements: vec![],
@@ -483,7 +484,8 @@ fn sync_empty_module_execution_authority(image: &mut CompilerArtifactImage) {
         .map(|module| telos_compiler_artifact::semantic::world::ModuleImportPhaseProductV1 {
             module: module.identity.clone(),
             bindings: vec![],
-            site_binding_counts: vec![], coverage: telos_compiler_artifact::semantic::world::PhaseEvidenceCoverageV1::Full,
+            site_binding_counts: vec![],
+            coverage: telos_compiler_artifact::semantic::world::PhaseEvidenceCoverageV1::Full,
         })
         .collect::<Vec<_>>();
     import_phase_products.sort_by(|left, right| left.module.cmp(&right.module));

@@ -96,18 +96,30 @@ fn metadata_labeled_tuple_round_trips_through_static_value_graph() {
 
 #[test]
 fn static_range_sv6_roundtrip_and_hostile_controls() {
-    use telos_compiler_artifact::semantic::static_value::{STATIC_VALUE_GRAPH_SCHEMA_V5, STATIC_VALUE_GRAPH_SCHEMA_V6, StaticRangeBoundV1, StaticTupleLaneRowsV1};
+    use telos_compiler_artifact::semantic::static_value::{
+        STATIC_VALUE_GRAPH_SCHEMA_V5, STATIC_VALUE_GRAPH_SCHEMA_V6, StaticRangeBoundV1, StaticTupleLaneRowsV1,
+    };
     let limits = ValidationLimits::default();
     let mut graph = StaticValueGraphV1 {
         values: vec![
             StaticValueV1::Range {
-                lower: Some(StaticRangeBoundV1::Int { decimal: "-184467440737095516160000".into() }),
+                lower: Some(StaticRangeBoundV1::Int {
+                    decimal: "-184467440737095516160000".into(),
+                }),
                 upper: Some(StaticRangeBoundV1::Float { bits: (-0.0f64).to_bits() }),
                 inclusive: true,
             },
-            StaticValueV1::Range { lower: None, upper: None, inclusive: false },
+            StaticValueV1::Range {
+                lower: None,
+                upper: None,
+                inclusive: false,
+            },
             // Non-integral bounds are legitimate Range values, not valid slice keys.
-            StaticValueV1::Range { lower: None, upper: Some(StaticRangeBoundV1::Float { bits: 0.5f64.to_bits() }), inclusive: false },
+            StaticValueV1::Range {
+                lower: None,
+                upper: Some(StaticRangeBoundV1::Float { bits: 0.5f64.to_bits() }),
+                inclusive: false,
+            },
         ],
         tuple_lanes: StaticTupleLaneRowsV1 { rows: vec![], present: true },
         ..Default::default()
@@ -126,17 +138,34 @@ fn static_range_sv6_roundtrip_and_hostile_controls() {
     let mut downgraded = bytes.clone();
     downgraded[..4].copy_from_slice(&STATIC_VALUE_GRAPH_SCHEMA_V5.to_le_bytes());
     assert!(StaticValueGraphV1::decode(&downgraded, &limits).is_err());
-    let mut legacy = StaticValueGraphV1 { tuple_lanes: StaticTupleLaneRowsV1 { rows: vec![], present: true }, ..Default::default() }.encode().unwrap();
+    let mut legacy = StaticValueGraphV1 {
+        tuple_lanes: StaticTupleLaneRowsV1 { rows: vec![], present: true },
+        ..Default::default()
+    }
+    .encode()
+    .unwrap();
     legacy[..4].copy_from_slice(&STATIC_VALUE_GRAPH_SCHEMA_V5.to_le_bytes());
     assert!(StaticValueGraphV1::decode(&legacy, &limits).is_ok());
 
-    graph.values[0] = StaticValueV1::Range { lower: None, upper: None, inclusive: true };
+    graph.values[0] = StaticValueV1::Range {
+        lower: None,
+        upper: None,
+        inclusive: true,
+    };
     assert!(graph.encode().is_err());
     for decimal in ["-0", "00", "+1", "", "1.0", "1e3"] {
-        graph.values[0] = StaticValueV1::Range { lower: Some(StaticRangeBoundV1::Int { decimal: decimal.into() }), upper: None, inclusive: false };
+        graph.values[0] = StaticValueV1::Range {
+            lower: Some(StaticRangeBoundV1::Int { decimal: decimal.into() }),
+            upper: None,
+            inclusive: false,
+        };
         assert!(graph.validate(&limits).is_err(), "malformed Int {decimal:?}");
     }
-    graph.values[0] = StaticValueV1::Range { lower: Some(StaticRangeBoundV1::Int { decimal: "123456789".into() }), upper: None, inclusive: false };
+    graph.values[0] = StaticValueV1::Range {
+        lower: Some(StaticRangeBoundV1::Int { decimal: "123456789".into() }),
+        upper: None,
+        inclusive: false,
+    };
     let mut tight = limits;
     tight.max_string_bytes = 4;
     assert!(graph.validate(&tight).is_err(), "Range endpoint must obey string budget");

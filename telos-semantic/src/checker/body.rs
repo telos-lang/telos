@@ -264,7 +264,9 @@ fn analyze_callable_body_with_attribute_context(
         // the exact callable, not the first applicable selector candidate.
         let mut exact = members.members.iter().filter(|member| member.callable == callable);
         let member = exact.next()?;
-        if exact.next().is_some() { return None; }
+        if exact.next().is_some() {
+            return None;
+        }
         Some(member)
     })
     .map(|member| member.domain.clone());
@@ -356,7 +358,10 @@ fn analyze_callable_body_with_attribute_context(
     });
     let evidence_result = implicit_trait_receiver_env.transpose().and_then(|receiver| {
         let domain = impl_domain.as_ref().map(|domain| {
-            let owner = domain.generic_signature.as_ref().map(|signature| signature.owner.clone())
+            let owner = domain
+                .generic_signature
+                .as_ref()
+                .map(|signature| signature.owner.clone())
                 .unwrap_or_else(|| crate::types::parameter::TypeParameterOwner::Callable(callable.clone()));
             (domain.constraints.as_ref(), owner)
         });
@@ -473,9 +478,14 @@ fn analyze_callable_body_with_attribute_context(
                 Some(Statement::Expr {
                     expr: telos_ast::ast::Expr::MethodCall(call),
                     ..
-                }) => matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. })
-                    && ((call.method == "call" && call.method_range.is_none())
-                        || products.iter().any(|(factory, _)| factory.owner == parent && matches!(&factory.selector.base, telos_common::selector::SelectorBase::Named(n) if n.as_ref() == call.method))),
+                }) => {
+                    matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. })
+                        && ((call.method == "call" && call.method_range.is_none())
+                            || products.iter().any(|(factory, _)| {
+                                factory.owner == parent
+                                    && matches!(&factory.selector.base, telos_common::selector::SelectorBase::Named(n) if n.as_ref() == call.method)
+                            }))
+                }
                 _ => false,
             };
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::HierarchyEdge(owner.clone()));

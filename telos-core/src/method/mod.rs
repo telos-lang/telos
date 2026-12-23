@@ -11,9 +11,9 @@ pub(crate) use object::{InheritedMethodAliasRuntime, InheritedMethodAliasTarget}
 
 pub use object::{
     ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodAttributeChain, MethodKind, MethodObject, MethodRoute,
-    SmallLabelSlice,
     ModuleProjection, PrimitiveFn, ProxyRestStubSpec, ProxyStubDelivery, ProxyStubRuntimeSpec, ResolvedAttributeActivationPlan, RouteArmRuntime,
-    RoutePlanState, RuntimeAccessOrigin, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate, ValidatedRoutePlan,
+    RoutePlanState, RuntimeAccessOrigin, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate, SmallLabelSlice,
+    ValidatedRoutePlan,
 };
 
 use crate::interner::Symbol;
@@ -472,11 +472,7 @@ mod tests {
         let label = Symbol(7);
         let mixed = Signature::new(Symbol(10), SignatureKind::Method(2), 1);
         assert!(InvocationLayout::ordinary(1, [label]).validate_for_signature(&mixed).is_ok());
-        assert!(
-            InvocationLayout::ordinary(0, [label, Symbol(8)])
-                .validate_for_signature(&mixed)
-                .is_err()
-        );
+        assert!(InvocationLayout::ordinary(0, [label, Symbol(8)]).validate_for_signature(&mixed).is_err());
         assert!(InvocationLayout::setter(1, [label]).validate_for_signature(&mixed).is_err());
 
         let setter = Signature::new(Symbol(11), SignatureKind::Setter, 1);
@@ -557,10 +553,6 @@ mod tests {
                 .validate_for_signature(&labeled_rest)
                 .is_err()
         );
-        assert!(
-            InvocationLayout::setter(1, [label, extra_label])
-                .validate_for_signature(&labeled_rest)
-                .is_err()
-        );
+        assert!(InvocationLayout::setter(1, [label, extra_label]).validate_for_signature(&labeled_rest).is_err());
     }
 }

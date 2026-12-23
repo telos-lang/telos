@@ -121,13 +121,7 @@ impl<'a> DocParser<'a> {
                 in_summary = false;
                 body_lines[line_index].clear();
                 if is_expectation_directive_start(trimmed) {
-                    if let Some(directive) = self.parse_expectation_directive(
-                        line,
-                        line_start..line_end,
-                        &mut lines,
-                        &mut current_offset,
-                        &mut body_lines,
-                    ) {
+                    if let Some(directive) = self.parse_expectation_directive(line, line_start..line_end, &mut lines, &mut current_offset, &mut body_lines) {
                         directives.push(directive);
                     }
                     continue;
@@ -841,9 +835,7 @@ pub fn extract_module_stdout_expectation(source: &str) -> Result<Option<(String,
                 ..
             } = directive
             {
-                let exact = options
-                    .iter()
-                    .any(|o| o.name.as_ref() == "exact" && o.value.trim() == "true");
+                let exact = options.iter().any(|o| o.name.as_ref() == "exact" && o.value.trim() == "true");
                 let decoded = decode_expectation_string_payload(&payload, is_multiline_literal)?;
                 return Ok(Some((decoded, exact)));
             }
@@ -921,10 +913,8 @@ pub fn decode_expectation_string_payload(payload: &str, is_multiline_literal: bo
                 if !closed || hex.is_empty() {
                     return Err("malformed `\\u{...}` escape in expectation string payload".to_string());
                 }
-                let code = u32::from_str_radix(&hex, 16)
-                    .map_err(|_| format!("invalid hex in `\\u{{{hex}}}`"))?;
-                let decoded = char::from_u32(code)
-                    .ok_or_else(|| format!("invalid Unicode scalar `\\u{{{hex}}}`"))?;
+                let code = u32::from_str_radix(&hex, 16).map_err(|_| format!("invalid hex in `\\u{{{hex}}}`"))?;
+                let decoded = char::from_u32(code).ok_or_else(|| format!("invalid Unicode scalar `\\u{{{hex}}}`"))?;
                 out.push(decoded);
             }
             other => return Err(format!("unsupported escape `\\{other}` in expectation string payload")),
@@ -946,13 +936,7 @@ fn normalize_triple_quoted_lines(interior_lines: &[String]) -> String {
 
     let normalized: Vec<&str> = interior_lines
         .iter()
-        .map(|line| {
-            if line.trim().is_empty() {
-                ""
-            } else {
-                &line[min_indent.min(line.len())..]
-            }
-        })
+        .map(|line| if line.trim().is_empty() { "" } else { &line[min_indent.min(line.len())..] })
         .collect();
     normalized.join("\n")
 }
@@ -1008,7 +992,9 @@ mod tests {
         assert_eq!(res.document.directives.len(), 14);
 
         match &res.document.directives[0] {
-            DocDirectiveSyntax::Expect { namespace, payload, options, .. } => {
+            DocDirectiveSyntax::Expect {
+                namespace, payload, options, ..
+            } => {
                 assert_eq!(*namespace, ExpectationNamespace::Value);
                 assert_eq!(payload.as_ref(), "42");
                 assert!(options.is_empty());
@@ -1016,7 +1002,9 @@ mod tests {
             other => panic!("unexpected directive: {other:?}"),
         }
         match &res.document.directives[6] {
-            DocDirectiveSyntax::Expect { namespace, options, payload, .. } => {
+            DocDirectiveSyntax::Expect {
+                namespace, options, payload, ..
+            } => {
                 assert_eq!(*namespace, ExpectationNamespace::Diagnostic);
                 assert_eq!(options.len(), 2);
                 assert_eq!(options[0].name.as_ref(), "phase");
@@ -1028,7 +1016,9 @@ mod tests {
             other => panic!("unexpected directive: {other:?}"),
         }
         match &res.document.directives[12] {
-            DocDirectiveSyntax::Expect { namespace, options, payload, .. } => {
+            DocDirectiveSyntax::Expect {
+                namespace, options, payload, ..
+            } => {
                 assert_eq!(*namespace, ExpectationNamespace::Value);
                 assert!(options.is_empty());
                 assert_eq!(payload.as_ref(), "(1, 2)");
@@ -1036,7 +1026,9 @@ mod tests {
             other => panic!("unexpected directive: {other:?}"),
         }
         match &res.document.directives[13] {
-            DocDirectiveSyntax::Expect { namespace, options, payload, .. } => {
+            DocDirectiveSyntax::Expect {
+                namespace, options, payload, ..
+            } => {
                 assert_eq!(*namespace, ExpectationNamespace::Value);
                 assert_eq!(options.len(), 1);
                 assert_eq!(options[0].name.as_ref(), "tolerance");
@@ -1064,7 +1056,12 @@ mod tests {
         assert_eq!(res.document.directives.len(), 4);
 
         match &res.document.directives[0] {
-            DocDirectiveSyntax::Expect { namespace, payload, is_multiline_literal, .. } => {
+            DocDirectiveSyntax::Expect {
+                namespace,
+                payload,
+                is_multiline_literal,
+                ..
+            } => {
                 assert_eq!(*namespace, ExpectationNamespace::Stdout);
                 assert!(*is_multiline_literal);
                 assert_eq!(payload.as_ref(), "Hello\n  Telos\n");

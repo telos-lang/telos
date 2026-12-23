@@ -602,7 +602,10 @@ class Probe {
         "direct and captured routes must publish the same semantic capability"
     );
 
-    let activation = capture.expressions.values().find(|expr| capture.family_applications.contains_key(&expr.id))
+    let activation = capture
+        .expressions
+        .values()
+        .find(|expr| capture.family_applications.contains_key(&expr.id))
         .expect("captured render activation");
     assert!(activation.call_specialization.is_none(), "captured evidence belongs to acquisition");
 

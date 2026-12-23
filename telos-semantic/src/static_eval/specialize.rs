@@ -9,8 +9,8 @@ use crate::static_eval::machine::{StaticArgument, StaticEvaluator, Stop};
 use crate::static_eval::residual::{
     StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualParameter, StaticResidualRef, StaticResidualTupleEntry,
 };
-use crate::traits::TraitRef;
 use crate::static_value::StaticValueRef;
+use crate::traits::TraitRef;
 use crate::types::id::TypeId;
 use crate::types::parameter::TypeTerm;
 use crate::types::store::TypeStore;
@@ -81,9 +81,7 @@ pub(crate) fn specialize_residual_term(
             labeled_values,
             result_type,
         } => specialize_pack(evaluator, residual, &positionals, &labels, &labeled_values, result_type, supplied),
-        StaticResidualData::Tuple { entries, result_type } => {
-            specialize_tuple(evaluator, residual, &entries, result_type, supplied)
-        }
+        StaticResidualData::Tuple { entries, result_type } => specialize_tuple(evaluator, residual, &entries, result_type, supplied),
         StaticResidualData::Record { fields, result_type } => specialize_record(evaluator, residual, &fields, result_type, supplied),
         StaticResidualData::Data {
             owner,
@@ -496,18 +494,12 @@ fn specialize_tuple(
                         } else {
                             symbolic = true;
                         }
-                        specialized_entries.push(StaticResidualTupleEntry::FixedLabel {
-                            label: spelling,
-                            value: s_val,
-                        });
+                        specialized_entries.push(StaticResidualTupleEntry::FixedLabel { label: spelling, value: s_val });
                     }
                     StaticEvalTerm::Residual(_) => {
                         symbolic = true;
                         let s_val = specialize_one_term(evaluator, *value, &composed, &mut changed, &mut symbolic)?;
-                        specialized_entries.push(StaticResidualTupleEntry::ComputedLabel {
-                            label: s_label,
-                            value: s_val,
-                        });
+                        specialized_entries.push(StaticResidualTupleEntry::ComputedLabel { label: s_label, value: s_val });
                     }
                     StaticEvalTerm::Kinded(_) => return Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
                 }
@@ -550,10 +542,7 @@ fn specialize_tuple(
                     }
                     StaticEvalTerm::Residual(_) => {
                         symbolic = true;
-                        specialized_entries.push(StaticResidualTupleEntry::Expand {
-                            mode: *mode,
-                            operand: s_op,
-                        });
+                        specialized_entries.push(StaticResidualTupleEntry::Expand { mode: *mode, operand: s_op });
                     }
                     StaticEvalTerm::Kinded(_) => return Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
                 }

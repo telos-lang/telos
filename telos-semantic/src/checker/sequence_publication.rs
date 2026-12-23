@@ -3,7 +3,9 @@
 //! Solver progress is not acceptance. A locally ready owner must also wait for
 //! its actual ancestors; rejection removes only products using that evidence.
 
-use super::analysis::{ExpressionAnalysisIndex, SequenceLiteralResolution, SequenceLiteralResolutionIndex, TupleConstructionResolution, TupleConstructionResolutionIndex};
+use super::analysis::{
+    ExpressionAnalysisIndex, SequenceLiteralResolution, SequenceLiteralResolutionIndex, TupleConstructionResolution, TupleConstructionResolutionIndex,
+};
 use super::inference::{InferenceContextId, InferenceFrameId};
 use crate::identity::ExpressionId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +34,13 @@ pub(crate) struct SequencePublication {
     owners: BTreeMap<PublicationOwner, Owner>,
     pending: BTreeMap<ExpressionId, (SequenceLiteralResolution, PublicationDependencies)>,
     pending_tuples: BTreeMap<ExpressionId, (TupleConstructionResolution, PublicationDependencies)>,
-    pending_tuple_lookups: BTreeMap<ExpressionId, (std::sync::Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>, PublicationDependencies)>,
+    pending_tuple_lookups: BTreeMap<
+        ExpressionId,
+        (
+            std::sync::Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>,
+            PublicationDependencies,
+        ),
+    >,
     pub expression_dependencies: BTreeMap<ExpressionId, PublicationDependencies>,
 }
 
@@ -53,7 +61,9 @@ impl SequencePublication {
                 .pending_tuples
                 .values()
                 .any(|(_, dependencies)| dependencies.iter().any(|dependency| self.depends_on(*dependency, owner)))
-            || self.pending_tuple_lookups.values()
+            || self
+                .pending_tuple_lookups
+                .values()
                 .any(|(_, dependencies)| dependencies.iter().any(|dependency| self.depends_on(*dependency, owner)))
     }
     pub fn register(&mut self, owner: PublicationOwner, parent: Option<PublicationOwner>) {
@@ -102,24 +112,34 @@ impl SequencePublication {
     // observation was formed. Acceptance is necessary, not sufficient:
     // recheck the current expression, receiver, and key identities.
     pub fn flush_tuple_lookups(&mut self, expressions: &mut ExpressionAnalysisIndex) {
-        let completed = self.pending_tuple_lookups.iter().filter_map(|(expression, (_, dependencies))| {
-            if dependencies.iter().any(|owner| self.rejected(owner)) {
-                Some((*expression, false))
-            } else if dependencies.iter().all(|owner| self.accepted(owner)) {
-                Some((*expression, true))
-            } else { None }
-        }).collect::<Vec<_>>();
+        let completed = self
+            .pending_tuple_lookups
+            .iter()
+            .filter_map(|(expression, (_, dependencies))| {
+                if dependencies.iter().any(|owner| self.rejected(owner)) {
+                    Some((*expression, false))
+                } else if dependencies.iter().all(|owner| self.accepted(owner)) {
+                    Some((*expression, true))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
         for (id, accepted) in completed {
-            let Some((observation, dependencies)) = self.pending_tuple_lookups.remove(&id) else { continue };
-            if !accepted { continue; }
-            let ready = |row: &super::analysis::ExpressionAnalysis| row.status.is_ready()
-                && row.causal_invalidity == super::causal::CausalInvalidity::Clean;
-            let valid = expressions.get(&id).is_some_and(|row| ready(row)
-                && observation.belongs_to(id, row.callable.as_ref())
-                && (!observation.requires_executable_result()
-                    || observation.recipe_types().is_some_and(|(_, result)| row.knowledge.ty() == Some(result))))
-                && expressions.get(&observation.receiver_expression()).is_some_and(|row| ready(row)
-                    && row.knowledge.ty() == Some(observation.receiver()))
+            let Some((observation, dependencies)) = self.pending_tuple_lookups.remove(&id) else {
+                continue;
+            };
+            if !accepted {
+                continue;
+            }
+            let ready = |row: &super::analysis::ExpressionAnalysis| row.status.is_ready() && row.causal_invalidity == super::causal::CausalInvalidity::Clean;
+            let valid = expressions.get(&id).is_some_and(|row| {
+                ready(row)
+                    && observation.belongs_to(id, row.callable.as_ref())
+                    && (!observation.requires_executable_result() || observation.recipe_types().is_some_and(|(_, result)| row.knowledge.ty() == Some(result)))
+            }) && expressions
+                .get(&observation.receiver_expression())
+                .is_some_and(|row| ready(row) && row.knowledge.ty() == Some(observation.receiver()))
                 && expressions.get(&observation.key_expression()).is_some_and(ready);
             if valid && let Some(row) = expressions.get_source_mut(&id).expect("checker expression products are source mutable") {
                 row.tuple_at_source_observation = Some(observation);

@@ -6,15 +6,8 @@ use crate::value::Value;
 
 #[derive(Debug, Clone)]
 enum ProductStorageInner {
-    Inline {
-        layout: ProductLayoutId,
-        len: u8,
-        words: [u64; 2],
-    },
-    Heap {
-        layout: ProductLayoutId,
-        words: Box<[u64]>,
-    },
+    Inline { layout: ProductLayoutId, len: u8, words: [u64; 2] },
+    Heap { layout: ProductLayoutId, words: Box<[u64]> },
 }
 
 impl ProductStorageInner {
@@ -100,12 +93,7 @@ impl ProductStorage {
 
     /// Encodes exactly one complete product from two contiguous lanes (`positionals`, `labeled_values`)
     /// without intermediate `Vec` concatenation (`P13`).
-    pub fn from_two_lanes(
-        layout_id: ProductLayoutId,
-        layout: &ProductLayout,
-        positionals: &[Value],
-        labeled_values: &[Value],
-    ) -> Result<Self, &'static str> {
+    pub fn from_two_lanes(layout_id: ProductLayoutId, layout: &ProductLayout, positionals: &[Value], labeled_values: &[Value]) -> Result<Self, &'static str> {
         let total = positionals.len().saturating_add(labeled_values.len());
         if total != layout.components.len() {
             return Err("product component count does not match layout");

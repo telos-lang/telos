@@ -124,8 +124,7 @@ pub(crate) fn tuple_at_immediate_kernel(vm: &mut VM, receiver: Value, index: i64
         return Ok(None);
     };
     let _ = tuple_or_meta;
-    let value = tuple_integer_lookup(vm, receiver, Value::int(index))?
-        .ok_or_else(|| tuple_lookup_error(vm, "IndexError", "Tuple index out of range"))?;
+    let value = tuple_integer_lookup(vm, receiver, Value::int(index))?.ok_or_else(|| tuple_lookup_error(vm, "IndexError", "Tuple index out of range"))?;
     Ok(Some(value))
 }
 
@@ -945,7 +944,11 @@ pub fn tuple_subscript_range(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
             .start
             .checked_add(start as u32)
             .ok_or_else(|| RuntimeError::Internal("MetadataTuple slice offset overflow".into()))?;
-        return Ok(Value::obj(vm.heap.alloc_metadata_tuple(std::sync::Arc::clone(&meta.sequence), new_start, (end - start) as u32)));
+        return Ok(Value::obj(vm.heap.alloc_metadata_tuple(
+            std::sync::Arc::clone(&meta.sequence),
+            new_start,
+            (end - start) as u32,
+        )));
     }
 
     let tuple = expect_tuple_view(vm, receiver)?;
@@ -999,10 +1002,7 @@ pub fn tuple_raw_label_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     let idx_opt = if let Some(n) = args[0].as_int() {
         (n >= 0).then_some(n as usize).filter(|&i| i < len)
     } else if let Some(bi) = args[0].as_obj().and_then(|id| vm.heap.as_large_int(id)) {
-        (bi.sign() != num_bigint::Sign::Minus)
-            .then(|| bi.to_usize())
-            .flatten()
-            .filter(|&i| i < len)
+        (bi.sign() != num_bigint::Sign::Minus).then(|| bi.to_usize()).flatten().filter(|&i| i < len)
     } else {
         return Err(RuntimeError::Type {
             expected: "Int",
@@ -1028,8 +1028,7 @@ pub fn tuple_raw_positionals(vm: &mut VM, receiver: &Value, _args: &[Value]) -> 
         return Ok(*receiver);
     }
     let pos_len = expect_tuple_view(vm, receiver)?.positional_len() as u32;
-    crate::product::finish_tuple_slice(vm, *receiver, 0, pos_len, 0, 0)
-        .map_err(|error| crate::product::runtime_error(vm, "Tuple positionals", error).into())
+    crate::product::finish_tuple_slice(vm, *receiver, 0, pos_len, 0, 0).map_err(|error| crate::product::runtime_error(vm, "Tuple positionals", error).into())
 }
 
 #[telos_native_macros::primitive(Tuple, "labeled")]
@@ -1038,8 +1037,7 @@ pub fn tuple_raw_labeled(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRe
         return Ok(Value::unit());
     }
     let lab_len = expect_tuple_view(vm, receiver)?.labeled_len() as u32;
-    crate::product::finish_tuple_slice(vm, *receiver, 0, 0, 0, lab_len)
-        .map_err(|error| crate::product::runtime_error(vm, "Tuple labeled", error).into())
+    crate::product::finish_tuple_slice(vm, *receiver, 0, 0, 0, lab_len).map_err(|error| crate::product::runtime_error(vm, "Tuple labeled", error).into())
 }
 
 #[cfg(test)]
@@ -1243,10 +1241,8 @@ mod tests {
         let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts/universe.telosc"));
-        let universe = crate::modules::canonical_artifact::load_universe_telosc(
-            &path,
-            &telos_compiler_artifact::limits::ValidationLimits::default(),
-        ).expect("load pinned Universe artifact for G7 view witness");
+        let universe = crate::modules::canonical_artifact::load_universe_telosc(&path, &telos_compiler_artifact::limits::ValidationLimits::default())
+            .expect("load pinned Universe artifact for G7 view witness");
         let mut vm = universe.new_vm().expect("create source-free G7 view witness VM");
         let ready = vm.interner.intern("ready");
         let hidden = vm.interner.intern("hidden");

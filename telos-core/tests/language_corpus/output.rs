@@ -2,8 +2,7 @@ use telos_core::vm::{BufferedOutput, VM};
 
 fn run(source: &str) -> Vec<u8> {
     use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into()))
-        .expect("output fixture compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("output fixture compiles");
     let sink = BufferedOutput::new();
     let handle = sink.handle();
     let mut vm = VM::new_with_output(Box::new(sink));
@@ -24,8 +23,7 @@ fn run_project(source: &str) -> Vec<u8> {
     std::fs::create_dir(&sources).expect("source directory");
     std::fs::write(sources.join(".telos"), "expose .main\n").expect("source manifest");
     std::fs::write(sources.join("main.telos"), source).expect("project source");
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("output project compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("output project compiles");
     let sink = BufferedOutput::new();
     let handle = sink.handle();
     let mut vm = VM::new_with_output(Box::new(sink));
@@ -79,8 +77,8 @@ fn separate_vms_have_independent_output_buffers() {
 #[test]
 fn prelude_print_and_eprint_route_independently_without_system_global() {
     use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline("print(\"hi\")\neprint(\"oops\")".into()))
-        .expect("prelude print/eprint compiles");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Inline("print(\"hi\")\neprint(\"oops\")".into())).expect("prelude print/eprint compiles");
     let stdout = BufferedOutput::new();
     let stdout_handle = stdout.handle();
     let stderr = BufferedOutput::new();

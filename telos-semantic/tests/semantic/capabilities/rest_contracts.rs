@@ -35,7 +35,8 @@ class C {
 #[test]
 fn tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once() {
     use telos_semantic::types::store::AnonymousTupleRemainder;
-    let f = Fixture::new(r#"
+    let f = Fixture::new(
+        r#"
 class Capture {
     complete(_ fixed: Int, timeout: Int, ***remaining: Any) -> (***: Any) = remaining
 }
@@ -45,7 +46,8 @@ class Probe {
         let result = Capture().complete(***args)
     }
 }
-"#);
+"#,
+    );
     f.assert_no_error_diagnostics();
     f.assert_no_internal_incidents();
     let body = f.callable("Probe", "run", DispatchSide::Class);
@@ -62,7 +64,8 @@ class Probe {
     assert!(argument.binding_read.is_some());
     assert_eq!(body.expressions.values().filter(|e| e.range == argument.range).count(), 1);
 
-    let bad = Fixture::new(r#"
+    let bad = Fixture::new(
+        r#"
 class Capture {
     complete(_ fixed: Int, timeout: Int, ***remaining: Any) -> (***: Any) = remaining
 }
@@ -72,10 +75,13 @@ class Probe {
         let result = Capture().complete(***wrong)
     }
 }
-"#);
+"#,
+    );
     bad.assert_no_internal_incidents();
-    assert!(!bad.diagnostics(telos_semantic::diagnostic::DiagnosticCode::ArgumentMismatch).is_empty(),
-        "closed expansion cannot bypass fixed parameter checks");
+    assert!(
+        !bad.diagnostics(telos_semantic::diagnostic::DiagnosticCode::ArgumentMismatch).is_empty(),
+        "closed expansion cannot bypass fixed parameter checks"
+    );
 }
 
 #[test]
@@ -516,7 +522,8 @@ class C {
 
 #[test]
 fn rest_whole_pack_declaration_inference_and_forwarding() {
-    let f = Fixture::new(r#"
+    let f = Fixture::new(
+        r#"
 class A {
     Self.a<***P>(***xs: ***P) -> (***P,) { xs }
     Self.fwd<***P>(***xs: ***P) -> (***P,) { A.a(***xs) }
@@ -525,7 +532,8 @@ class A {
             const forwarded = A.fwd(1, debug: true)
     }
 }
-"#);
+"#,
+    );
     f.assert_no_error_diagnostics();
     let run = f.callable("A", "run", DispatchSide::Class);
     let inferred = f.binding(run, "inferred").current.ty().expect("inferred");
@@ -541,7 +549,8 @@ class A {
 
 #[test]
 fn rest_whole_pack_fixed_and_open_receivers() {
-    let f = Fixture::new(r#"
+    let f = Fixture::new(
+        r#"
 class G<***P> {
     Self.of(***xs: ***P) -> (***P,) { xs }
 }
@@ -551,7 +560,8 @@ class Test {
     Self.empty_top() -> (***: Any) { G<***()>.of() }
     Self.forward_top<***P>(***xs: ***P) -> (***P,) { G<***P>.of(***xs) }
 }
-"#);
+"#,
+    );
     f.assert_no_error_diagnostics();
 }
 
@@ -574,7 +584,8 @@ fn rest_whole_pack_rejects_missing_or_invalid_bound_and_mismatches() {
 
 #[test]
 fn rest_empty_pack_and_message_like_contracts() {
-    let f = Fixture::new(r#"
+    let f = Fixture::new(
+        r#"
 class Msg<+A, +R> {
     Self.of<***M>(_ sel: String, ***args: ***M) -> Msg<(***M,), R> {
         Msg<(***M,), R>()
@@ -586,15 +597,21 @@ class Test {
     Self.make_empty() -> Msg<(), Any> { Msg<(), Any>.of<***()>("ping") }
     Self.make_typed() -> Msg<(Int,), Int> { Msg<(), Int>.of<***(Int)>("inc", 1) }
 }
-"#);
+"#,
+    );
     f.assert_no_error_diagnostics();
-    let empty = f.binding(f.callable("Test", "empty_pack", DispatchSide::Class), "ret").current.ty().expect("empty tuple");
+    let empty = f
+        .binding(f.callable("Test", "empty_pack", DispatchSide::Class), "ret")
+        .current
+        .ty()
+        .expect("empty tuple");
     assert_eq!(empty, f.analysis.snapshot.store.unit());
 }
 
 #[test]
 fn tuple_actual_scalar_arguments_are_distinct_from_formal_rest_contract() {
-    let f = Fixture::new(r#"
+    let f = Fixture::new(
+        r#"
 class Capture {
     capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
 }
@@ -604,7 +621,8 @@ class Probe {
         let empty = Capture().capture(1)
     }
 }
-"#);
+"#,
+    );
     f.assert_no_error_diagnostics();
     f.assert_no_internal_incidents();
     let body = f.callable("Probe", "run", DispatchSide::Class);

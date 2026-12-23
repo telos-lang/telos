@@ -190,8 +190,7 @@ mod tests {
         let mut vm = VM::new();
         let recv = Value::nil();
         for invalid in [-1_i64, -128, 256, 1000] {
-            let err = system_exit(&mut vm, &recv, &[Value::int(invalid)])
-                .expect_err("out-of-range status must raise ordinary argument error");
+            let err = system_exit(&mut vm, &recv, &[Value::int(invalid)]).expect_err("out-of-range status must raise ordinary argument error");
             assert!(
                 matches!(err, PhError::Runtime(RuntimeError::Type { .. })),
                 "expected RuntimeError::Type for {invalid}, got {err:?}"
@@ -206,8 +205,7 @@ mod tests {
         for code in [0_u8, 2, 42, 255] {
             let mut vm = VM::new();
             let recv = Value::nil();
-            system_exit(&mut vm, &recv, &[Value::int(i64::from(code))])
-                .expect("valid status in 0..=255 must succeed");
+            system_exit(&mut vm, &recv, &[Value::int(i64::from(code))]).expect("valid status in 0..=255 must succeed");
             assert_eq!(vm.exit_status(), Some(VmExitStatus::new(code)));
             // Idempotent: a second enter_exit preserves the first status.
             let again = vm.enter_exit(VmExitStatus::new(99));
@@ -224,10 +222,7 @@ mod tests {
         let stdout_buf = Arc::new(Mutex::new(Vec::new()));
         let stderr_buf = Arc::new(Mutex::new(Vec::new()));
         let mut vm = VM::new();
-        vm.io = RuntimeIo::new(
-            Box::new(BufferOutput(Arc::clone(&stdout_buf))),
-            Box::new(BufferOutput(Arc::clone(&stderr_buf))),
-        );
+        vm.io = RuntimeIo::new(Box::new(BufferOutput(Arc::clone(&stdout_buf))), Box::new(BufferOutput(Arc::clone(&stderr_buf))));
         let _handle = vm.resources.open(ResourceKind::Custom("file".to_string()), None).unwrap();
         assert_eq!(vm.resources.leaks_detail().len(), 1);
 
@@ -237,7 +232,10 @@ mod tests {
         assert!(vm.resources.leaks_detail().is_empty(), "resources must be drained on exit");
 
         let stderr_first = String::from_utf8(stderr_buf.lock().unwrap().clone()).unwrap();
-        assert!(stderr_first.contains("Unclosed resource kind"), "expected leak report on stderr, got: {stderr_first}");
+        assert!(
+            stderr_first.contains("Unclosed resource kind"),
+            "expected leak report on stderr, got: {stderr_first}"
+        );
 
         // Second enter_exit must not duplicate leak report.
         vm.enter_exit(VmExitStatus::new(7));

@@ -3516,15 +3516,22 @@ fn hash_expression_analysis(
             if let Some(proof) = &slot.proof {
                 "checked-pack-producer-v1".hash(hasher);
                 match proof {
-                    P::Literal(literal) => { 0u8.hash(hasher); literal.hash(hasher); }
+                    P::Literal(literal) => {
+                        0u8.hash(hasher);
+                        literal.hash(hasher);
+                    }
                     P::LocalAlias { initializer } => {
-                        2u8.hash(hasher); initializer.local.hash(hasher);
+                        2u8.hash(hasher);
+                        initializer.local.hash(hasher);
                     }
                     P::Projection { root, steps } => {
                         1u8.hash(hasher);
                         root.local.hash(hasher);
                         steps.len().hash(hasher);
-                        for step in steps { step.expression.local.hash(hasher); step.kind.hash(hasher); }
+                        for step in steps {
+                            step.expression.local.hash(hasher);
+                            step.kind.hash(hasher);
+                        }
                     }
                 }
             }
@@ -3600,7 +3607,12 @@ fn hash_expression_analysis(
                     }
                 }
             }
-            K::RangeConstant { id, value, lower_term, upper_term } => {
+            K::RangeConstant {
+                id,
+                value,
+                lower_term,
+                upper_term,
+            } => {
                 6u8.hash(hasher);
                 id.hash(hasher);
                 value.hash(hasher);

@@ -520,7 +520,8 @@ fn universe_client_fixture(source: &str) -> Fixture {
 
 #[test]
 fn universe_future_preserves_payload_types_through_async_map_then_and_await() {
-    let source = String::from(r#"from universe.concurrency import Future, CompletionSource
+    let source = String::from(
+        r#"from universe.concurrency import Future, CompletionSource
 
 class GenericFutureProbe {
   Self.run() -> Unit {
@@ -541,7 +542,7 @@ class GenericFutureProbe {
     const timedProbe = created.timeout(Duration.milliseconds(100))
   }
 }
-"#
+"#,
     );
     let f = universe_client_fixture(&source);
     let run = f.callable("GenericFutureProbe", "run", DispatchSide::Class);
@@ -577,15 +578,21 @@ class GenericFutureProbe {
         &[telos_semantic::types::store::StaticArgument::Term(f.analysis.snapshot.store.unit())]
     );
     assert!(
-        !f.analysis.snapshot.diagnostics_for(&f.module).unwrap_or(&[]).iter()
+        !f.analysis
+            .snapshot
+            .diagnostics_for(&f.module)
+            .unwrap_or(&[])
+            .iter()
             .any(|diagnostic| diagnostic.severity == telos_semantic::diagnostic::DiagnosticSeverity::Error),
-        "client diagnostics: {:?}", f.analysis.snapshot.diagnostics_for(&f.module)
+        "client diagnostics: {:?}",
+        f.analysis.snapshot.diagnostics_for(&f.module)
     );
 }
 
 #[test]
 fn universe_future_rejects_incompatible_settlement_chaining_and_recovery() {
-    let source = String::from(r#"from universe.concurrency import Future, CompletionSource
+    let source = String::from(
+        r#"from universe.concurrency import Future, CompletionSource
 
 class InvalidFutureProbe {
   Self.run(_ input: Future<Int>, _ cs: CompletionSource<Int>) -> Unit {
@@ -595,7 +602,8 @@ class InvalidFutureProbe {
     cs.tryResolve("wrong")
   }
 }
-"#);
+"#,
+    );
     let f = universe_client_fixture(&source);
     for expression in [
         "input.settleValue(\"wrong\")",
@@ -747,7 +755,11 @@ fn rest_pack_element_contract_is_not_a_whole_lane() {
 #[test]
 fn rest_pack_element_contract_is_not_a_whole_mapped_lane() {
     let f = pack_element_contract_fixture("*(Ts::Map<Wrap>)");
-    assert!(f.analysis.snapshot.has_errors(), "mapped element contract must reject the whole lane: {:?}", f.analysis.snapshot.diagnostics);
+    assert!(
+        f.analysis.snapshot.has_errors(),
+        "mapped element contract must reject the whole lane: {:?}",
+        f.analysis.snapshot.diagnostics
+    );
 }
 
 /// LAW: a bare data component read has the type `self.name` has, so inside

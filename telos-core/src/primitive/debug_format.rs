@@ -3,8 +3,8 @@
 
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::{DebugBuilderKind, DebugBuilderObject, ObjRef, Object};
-use crate::value::pretty::{DebugToken, PrettyDoc, PrettyEntry, build_doc_with_dispatch};
 use crate::value::Value;
+use crate::value::pretty::{DebugToken, PrettyDoc, PrettyEntry, build_doc_with_dispatch};
 use crate::vm::VM;
 
 fn expect_formatter(receiver: &Value) -> PhResult<ObjRef> {
@@ -142,14 +142,7 @@ pub fn debug_formatter_struct(vm: &mut VM, receiver: &Value, args: &[Value]) -> 
 pub fn debug_formatter_tuple(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let fmt_id = expect_formatter(receiver)?;
     let name = args[0].to_string(vm);
-    Ok(alloc_builder(
-        vm,
-        fmt_id,
-        DebugBuilderKind::Tuple,
-        "(",
-        ")",
-        Some((name, DebugToken::TypeName)),
-    ))
+    Ok(alloc_builder(vm, fmt_id, DebugBuilderKind::Tuple, "(", ")", Some((name, DebugToken::TypeName))))
 }
 
 #[telos_native_macros::primitive(DebugFormatter, "list()")]
@@ -297,10 +290,7 @@ pub fn debug_map_entry(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResul
     let formatter = vm.heap.debug_builder(id).formatter;
     let key_doc = format_child_doc(vm, formatter, args[0])?;
     let val_doc = format_child_doc(vm, formatter, args[1])?;
-    vm.heap.debug_builder_mut(id).items.push(PrettyEntry::KeyValue {
-        key: key_doc,
-        value: val_doc,
-    });
+    vm.heap.debug_builder_mut(id).items.push(PrettyEntry::KeyValue { key: key_doc, value: val_doc });
     Ok(*receiver)
 }
 

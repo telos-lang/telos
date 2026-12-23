@@ -124,10 +124,8 @@ fn diff_target(old: &CliTargetSchemaV2, new: &CliTargetSchemaV2, out: &mut Vec<S
             let parent = &path[..path.len().saturating_sub(1)];
             let old_name = *path.last()?;
             new_cmds.iter().find_map(|(new_path, nc)| {
-                (new_path.len() == path.len()
-                    && &new_path[..new_path.len().saturating_sub(1)] == parent
-                    && nc.aliases.iter().any(|a| a.spelling == old_name))
-                .then_some(*nc)
+                (new_path.len() == path.len() && &new_path[..new_path.len().saturating_sub(1)] == parent && nc.aliases.iter().any(|a| a.spelling == old_name))
+                    .then_some(*nc)
             })
         });
         let Some(nc) = matched else {
@@ -494,7 +492,12 @@ mod tests {
         });
         let report = diff_sections(&base, &renamed);
         assert_eq!(report.breaking_count, 0);
-        assert!(report.changes.iter().any(|c| c.severity == ChangeSeverity::Compatible && c.message.contains("renamed command")));
+        assert!(
+            report
+                .changes
+                .iter()
+                .any(|c| c.severity == ChangeSeverity::Compatible && c.message.contains("renamed command"))
+        );
     }
 
     #[test]

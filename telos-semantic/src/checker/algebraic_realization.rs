@@ -508,9 +508,7 @@ fn classify_realization_candidate(
     // A union expectation admits a value through an arm; it does not
     // designate a single class-side construction target. An aggregate
     // contextual realization would require explicit arm-selection authority.
-    if matches!(ctx.store.get(target_type), crate::types::store::TypeData::Union(_))
-        || crate::types::projection::is_protocol_form(ctx.store, target_type)
-    {
+    if matches!(ctx.store.get(target_type), crate::types::store::TypeData::Union(_)) || crate::types::projection::is_protocol_form(ctx.store, target_type) {
         return None;
     }
     if let Some(source) = realization_source(ctx, expression, typed) {
@@ -743,9 +741,7 @@ fn resolve_capability(
 ) -> Option<RealizationCapabilitySelection> {
     // Other entry points (e.g. scalar-times-basis) bypass the classifier.
     // Neither a union nor a protocol surface identifies a concrete class witness.
-    if matches!(ctx.store.get(subject), crate::types::store::TypeData::Union(_))
-        || crate::types::projection::is_protocol_form(ctx.store, subject)
-    {
+    if matches!(ctx.store.get(subject), crate::types::store::TypeData::Union(_)) || crate::types::projection::is_protocol_form(ctx.store, subject) {
         return None;
     }
     if let Some(declaration) = ctx.store.nominal_origin_declaration(subject).cloned() {
@@ -797,7 +793,9 @@ fn resolve_capability(
     // of a query that needs the local inference context.
     if !matches!(
         proof,
-        GenericConformanceProof::Blocked(crate::types::outcome::BlockReason::UnknownType(crate::types::evidence::UnknownReason::InferenceBlocked))
+        GenericConformanceProof::Blocked(crate::types::outcome::BlockReason::UnknownType(
+            crate::types::evidence::UnknownReason::InferenceBlocked
+        ))
     ) {
         ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
     }
@@ -839,9 +837,7 @@ fn evidence_contains_untransported_assumption(evidence: &GenericConformanceEvide
     let mut pending = vec![evidence];
     while let Some(evidence) = pending.pop() {
         match evidence {
-            GenericConformanceEvidence::Assumed(assumed)
-                if !assumed.has_direct_runtime_authority() =>
-            {
+            GenericConformanceEvidence::Assumed(assumed) if !assumed.has_direct_runtime_authority() => {
                 return true;
             }
             GenericConformanceEvidence::Derived(derived) => {
@@ -981,7 +977,10 @@ mod tests {
 
         let union = ctx.store.union(&[int_type, float_type]);
         let candidate = classify_realization_candidate(&mut ctx, &expression, &ExpectedType::proper(union), union, &typed);
-        assert!(candidate.is_none(), "ordinary union admission must not demand a union class-side EmbedReal witness");
+        assert!(
+            candidate.is_none(),
+            "ordinary union admission must not demand a union class-side EmbedReal witness"
+        );
     }
 
     #[test]

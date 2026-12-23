@@ -2745,9 +2745,7 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                     PortableTraitDispatch::AbstractRequirement { requirement } => crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
                         requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
                     },
-                    PortableTraitDispatch::HeaderAssumed { .. } => {
-                        import_callable_trait_dispatch_site(site, &record.conformance_evidence, &mut importer)?
-                    }
+                    PortableTraitDispatch::HeaderAssumed { .. } => import_callable_trait_dispatch_site(site, &record.conformance_evidence, &mut importer)?,
                     PortableTraitDispatch::Assumed {
                         conformance,
                         requirement,
@@ -3287,8 +3285,10 @@ pub(super) fn import_checked_pack_arguments(
             W::ExpandLabels => K::ExpandLabels,
             W::ExpandComplete => K::ExpandComplete,
         };
-        use crate::caller_contract::{CheckedPackProducerProof as P, CheckedPackLiteral as L, CheckedPackProjection, CheckedPackProjectionKind as PK};
-        use telos_compiler_artifact::semantic::world::{CallableCheckedPackProducerProofV1 as WP, CallableCheckedPackLiteralV1 as WL, CallableCheckedPackProjectionKindV1 as WK};
+        use crate::caller_contract::{CheckedPackLiteral as L, CheckedPackProducerProof as P, CheckedPackProjection, CheckedPackProjectionKind as PK};
+        use telos_compiler_artifact::semantic::world::{
+            CallableCheckedPackLiteralV1 as WL, CallableCheckedPackProducerProofV1 as WP, CallableCheckedPackProjectionKindV1 as WK,
+        };
         let expr = |ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal));
         let proof = match &slot.proof.0 {
             Some(WP::Literal { literal }) => Some(P::Literal(match literal {
@@ -3299,20 +3299,33 @@ pub(super) fn import_checked_pack_arguments(
                 WL::String { text } => L::String(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
                 WL::Symbol { text } => L::Symbol(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
             })),
-            Some(WP::LocalAlias { initializer }) => Some(P::LocalAlias { initializer: expr(*initializer) }),
+            Some(WP::LocalAlias { initializer }) => Some(P::LocalAlias {
+                initializer: expr(*initializer),
+            }),
             Some(WP::Projection { root, steps }) => {
                 let mut imported = allocations.vector(steps.len()).map_err(allocation_error)?;
                 for step in steps {
                     imported.push(CheckedPackProjection {
                         expression: expr(step.expression),
-                        kind: match step.kind { WK::Positionals => PK::Positionals, WK::Labeled => PK::Labeled, WK::RangeSlice => PK::RangeSlice },
+                        kind: match step.kind {
+                            WK::Positionals => PK::Positionals,
+                            WK::Labeled => PK::Labeled,
+                            WK::RangeSlice => PK::RangeSlice,
+                        },
                     });
                 }
-                Some(P::Projection { root: expr(*root), steps: allocations.boxed_slice(imported).map_err(allocation_error)? })
+                Some(P::Projection {
+                    root: expr(*root),
+                    steps: allocations.boxed_slice(imported).map_err(allocation_error)?,
+                })
             }
             None => None,
         };
-        contributions.push(CheckedPackContribution { producer: expr(slot.producer), kind, proof });
+        contributions.push(CheckedPackContribution {
+            producer: expr(slot.producer),
+            kind,
+            proof,
+        });
     }
     let target = import_stable_callable_with_allocation_budget(&row.target, allocations)?;
     let contributions = allocations.boxed_slice(contributions).map_err(allocation_error)?;
@@ -3330,7 +3343,12 @@ fn import_actual_scalar_arguments(
     for slot in &row.contributions {
         contributions.push(ActualScalarArgument {
             producer: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(slot.producer)),
-            label: slot.label.as_ref().map(|label| allocations.string(label).map(String::into_boxed_str)).transpose().map_err(allocation_error)?,
+            label: slot
+                .label
+                .as_ref()
+                .map(|label| allocations.string(label).map(String::into_boxed_str))
+                .transpose()
+                .map_err(allocation_error)?,
             ty: slot.ty.map(|ty| relocation.ty(ty)).transpose()?,
         });
     }
@@ -5836,7 +5854,13 @@ fn import_callable_trait_dispatch_site(
         Portable::AbstractRequirement { requirement } => crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
             requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
         },
-        Portable::HeaderAssumed { ordinal, source, instantiated, requirement, signature } => {
+        Portable::HeaderAssumed {
+            ordinal,
+            source,
+            instantiated,
+            requirement,
+            signature,
+        } => {
             use crate::generic_evidence::{HeaderConformanceCoordinate, HeaderWitnessCoordinate};
             crate::trait_dispatch::TraitDispatchSite::HeaderAssumed {
                 coordinate: HeaderWitnessCoordinate {
@@ -5886,7 +5910,13 @@ fn import_callable_iteration_requirement(
             requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
             signature: import_callable_signature(signature, importer.relocation, importer.store, importer.allocations)?,
         },
-        Portable::HeaderAssumed { ordinal, source, instantiated, requirement, signature } => {
+        Portable::HeaderAssumed {
+            ordinal,
+            source,
+            instantiated,
+            requirement,
+            signature,
+        } => {
             use crate::generic_evidence::{HeaderConformanceCoordinate, HeaderWitnessCoordinate};
             Native::HeaderAssumed {
                 coordinate: HeaderWitnessCoordinate {
@@ -6973,13 +7003,18 @@ fn import_tuple_at_observation(
             },
             None,
         ),
-        WK::RangeModuleConstant { symbol, lower, upper, inclusive, lower_term, upper_term } => (
+        WK::RangeModuleConstant {
+            symbol,
+            lower,
+            upper,
+            inclusive,
+            lower_term,
+            upper_term,
+        } => (
             K::RangeConstant {
                 id: crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?),
                 value: {
-                    let range = crate::static_value::artifact::decode_static_range(
-                        lower.as_ref(), upper.as_ref(), *inclusive, limits, allocations,
-                    )?;
+                    let range = crate::static_value::artifact::decode_static_range(lower.as_ref(), upper.as_ref(), *inclusive, limits, allocations)?;
                     allocations.boxed(range).map_err(ArtifactError::Allocation)?
                 },
                 lower_term: lower_term.map(|term| relocation.ty(term)).transpose()?,
@@ -7242,12 +7277,16 @@ fn import_callable_analysis_records_mapped(
                     // call boundary is a lowering-only product.
                     call_boundary: None,
                     caller_surface: None,
-                    checked_pack_arguments: record.checked_pack_arguments.0
+                    checked_pack_arguments: record
+                        .checked_pack_arguments
+                        .0
                         .binary_search_by_key(&wire.ordinal, |row| row.expression)
                         .ok()
                         .map(|index| import_checked_pack_arguments(&record.checked_pack_arguments.0[index], body, &mut child))
                         .transpose()?,
-                    actual_scalar_arguments: record.actual_scalar_arguments.0
+                    actual_scalar_arguments: record
+                        .actual_scalar_arguments
+                        .0
                         .binary_search_by_key(&wire.ordinal, |row| row.expression)
                         .ok()
                         .map(|index| import_actual_scalar_arguments(&record.actual_scalar_arguments.0[index], body, relocation, &mut child))
@@ -12851,7 +12890,8 @@ mod tests {
             .map(|module| ModuleImportPhaseProductV1 {
                 module: module.identity.clone(),
                 bindings: vec![],
-                site_binding_counts: vec![], coverage: PhaseEvidenceCoverageV1::Full,
+                site_binding_counts: vec![],
+                coverage: PhaseEvidenceCoverageV1::Full,
             })
             .collect::<Vec<_>>();
         import_phase_products.sort_unstable_by(|left, right| left.module.cmp(&right.module));
@@ -12924,7 +12964,7 @@ mod tests {
             },
             static_callable_bodies: vec![],
             class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
-        deprecations: Default::default(),
+            deprecations: Default::default(),
         }
     }
 

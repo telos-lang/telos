@@ -437,8 +437,20 @@ class Probe {
         |subject: telos_semantic::types::id::TypeId, trait_ref: &telos_semantic::traits::TraitRef, store: &mut telos_semantic::types::store::TypeStore| {
             let term = telos_semantic::types::parameter::TypeTerm::Canonical(subject);
             telos_semantic::generic_evidence::query_generic_conformance_proof_with_structural(
-                &term, trait_ref, None, None, None, None, None, None, None, Some(store),
-                Some(telos_semantic::generic_evidence::StructuralConformanceContext { classifier, ids: &structural_ids }),
+                &term,
+                trait_ref,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(store),
+                Some(telos_semantic::generic_evidence::StructuralConformanceContext {
+                    classifier,
+                    ids: &structural_ids,
+                }),
             )
         };
 

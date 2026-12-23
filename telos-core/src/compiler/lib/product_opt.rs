@@ -546,8 +546,7 @@ impl<'a> ProductPlanner<'a> {
                                 value,
                                 ..
                             } => value,
-                            telos_ast::ast::TupleLiteralEntry::Labeled { .. }
-                            | telos_ast::ast::TupleLiteralEntry::Expand { .. } => return None,
+                            telos_ast::ast::TupleLiteralEntry::Labeled { .. } | telos_ast::ast::TupleLiteralEntry::Expand { .. } => return None,
                         };
                         if let Some(nested_shape) = self.build_virtual_shape(comp_expr, depth + 1) {
                             let leaf_count = nested_shape.leaf_count;
@@ -1679,9 +1678,7 @@ pub(crate) fn rest_window_index_kind(item: &telos_ast::ast::PackItem) -> Option<
     match expr {
         Expr::Int { .. } => Some(RestWindowIndexKind::Int),
         Expr::Symbol(_) => Some(RestWindowIndexKind::Symbol),
-        Expr::Unary(un) if matches!(un.op, telos_ast::ast::UnaryOp::Minus) => {
-            matches!(&un.expr, Expr::Int { .. }).then_some(RestWindowIndexKind::Int)
-        }
+        Expr::Unary(un) if matches!(un.op, telos_ast::ast::UnaryOp::Minus) => matches!(&un.expr, Expr::Int { .. }).then_some(RestWindowIndexKind::Int),
         _ => None,
     }
 }
@@ -1700,10 +1697,7 @@ pub(crate) fn collect_elided_rest_params(statements: &[Statement], rest_names: &
                 if gp.property_range.is_some()
                     && matches!(gp.property.name(), Some("size" | "positionalSize" | "labeledSize"))
                     && matches!(gp.object.as_ref(), Expr::Var { .. }) => {}
-            Expr::Index(ix)
-                if ix.args.len() == 1
-                    && matches!(ix.object.as_ref(), Expr::Var { .. })
-                    && rest_window_index_kind(&ix.args[0]).is_some() => {}
+            Expr::Index(ix) if ix.args.len() == 1 && matches!(ix.object.as_ref(), Expr::Var { .. }) && rest_window_index_kind(&ix.args[0]).is_some() => {}
             Expr::GetProperty(gp) => scan_expr(&gp.object, eligible),
             Expr::Index(ix) => {
                 scan_expr(&ix.object, eligible);

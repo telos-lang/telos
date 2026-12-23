@@ -79,10 +79,7 @@ fn run_program(src: &str, checks: &[(&str, f64)]) {
     // Keep the final `print(acc)` in the `.telos` files so standalone
     // runs remain human-readable, but remove it from timed Criterion
     // iterations. Printing once per sample would dominate these measurements.
-    let timed_source = src
-        .strip_suffix("print(acc)\n")
-        .or_else(|| src.strip_suffix("print(acc)"))
-        .unwrap_or(src);
+    let timed_source = src.strip_suffix("print(acc)\n").or_else(|| src.strip_suffix("print(acc)")).unwrap_or(src);
     interp.vm.interpret_source(main, timed_source).expect("benchmark program must execute cleanly");
 
     for &(name, expected) in checks {

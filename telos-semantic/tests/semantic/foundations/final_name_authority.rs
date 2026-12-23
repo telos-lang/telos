@@ -24,9 +24,9 @@ fn name_unresolved_diagnostics(fixture: &Fixture) -> Vec<&telos_semantic::diagno
 
 #[test]
 fn reachable_unresolved_local_does_not_survive_as_ready_authority() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/reachable_unresolved_local_does_not_survive_as_ready_authority.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/reachable_unresolved_local_does_not_survive_as_ready_authority.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
 
     assert_eq!(run.status, CallableAnalysisStatus::Complete);
@@ -45,18 +45,18 @@ fn reachable_unresolved_local_does_not_survive_as_ready_authority() {
 
 #[test]
 fn unreachable_unresolved_local_does_not_create_a_final_name_diagnostic() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/unreachable_unresolved_local_does_not_create_a_final_name_diagnostic.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/unreachable_unresolved_local_does_not_create_a_final_name_diagnostic.telos"
+    ));
 
     assert!(name_unresolved_diagnostics(&fixture).is_empty());
 }
 
 #[test]
 fn unresolved_type_annotation_keeps_its_existing_diagnostic_owner() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/unresolved_type_annotation_keeps_its_existing_diagnostic_owner.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/unresolved_type_annotation_keeps_its_existing_diagnostic_owner.telos"
+    ));
 
     assert!(name_unresolved_diagnostics(&fixture).is_empty());
     assert!(
@@ -67,9 +67,9 @@ fn unresolved_type_annotation_keeps_its_existing_diagnostic_owner() {
 
 #[test]
 fn unresolved_operand_and_derived_expression_report_only_the_name_owner() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/unresolved_operand_and_derived_expression_report_only_the_name_owner.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/unresolved_operand_and_derived_expression_report_only_the_name_owner.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let diagnostics = name_unresolved_diagnostics(&fixture);
 
@@ -83,9 +83,9 @@ fn unresolved_operand_and_derived_expression_report_only_the_name_owner() {
 
 #[test]
 fn unresolved_match_branch_invalidates_its_derived_result() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/unresolved_match_branch_invalidates_its_derived_result.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/unresolved_match_branch_invalidates_its_derived_result.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     assert!(
         !run.expressions.values().any(is_ready_unresolved_name),
@@ -98,9 +98,9 @@ fn unresolved_match_branch_invalidates_its_derived_result() {
 
 #[test]
 fn unresolved_unqualified_call_reports_the_written_name_span() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/unresolved_unqualified_call_reports_the_written_name_span.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/unresolved_unqualified_call_reports_the_written_name_span.telos"
+    ));
     let source_start = fixture.source.find("missing").expect("source name");
     let expected = telos_common::range::SourceRange {
         start: source_start,
@@ -113,9 +113,9 @@ fn unresolved_unqualified_call_reports_the_written_name_span() {
 
 #[test]
 fn bare_names_fall_back_to_exact_implicit_self_getters_on_both_sides() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/bare_names_fall_back_to_exact_implicit_self_getters_on_both_sides.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/bare_names_fall_back_to_exact_implicit_self_getters_on_both_sides.telos"
+    ));
     let read = fixture.callable("Probe", "read", DispatchSide::Instance);
     let instance_getter = fixture.callable_id("Probe", "value", DispatchSide::Instance);
     assert_eq!(fixture.expression(read, "value").callable.as_ref(), Some(&instance_getter));
@@ -128,9 +128,7 @@ fn bare_names_fall_back_to_exact_implicit_self_getters_on_both_sides() {
 
 #[test]
 fn lexical_binding_shadows_implicit_self_getter() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/lexical_binding_shadows_implicit_self_getter.telos"),
-    );
+    let fixture = Fixture::new(include_str!("../../fixtures/name_authority/lexical_binding_shadows_implicit_self_getter.telos"));
     let read = fixture.callable("Probe", "read", DispatchSide::Instance);
     let value = fixture.expression(read, "value");
 
@@ -141,9 +139,9 @@ fn lexical_binding_shadows_implicit_self_getter() {
 
 #[test]
 fn invalid_lexical_binding_still_shadows_implicit_self_getter() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/invalid_lexical_binding_still_shadows_implicit_self_getter.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/invalid_lexical_binding_still_shadows_implicit_self_getter.telos"
+    ));
     let read = fixture.callable("Probe", "read", DispatchSide::Instance);
     let unresolved_initializer = fixture.expression(read, "missing");
     let value_read = fixture.expression(read, "value");
@@ -160,9 +158,9 @@ fn invalid_lexical_binding_still_shadows_implicit_self_getter() {
 
 #[test]
 fn implicit_self_bare_name_requires_a_getter_selector() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/implicit_self_bare_name_requires_a_getter_selector.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/implicit_self_bare_name_requires_a_getter_selector.telos"
+    ));
     let read = fixture.callable("Probe", "read", DispatchSide::Instance);
     let work = fixture.expression(read, "work");
     let diagnostics = name_unresolved_diagnostics(&fixture);
@@ -174,9 +172,9 @@ fn implicit_self_bare_name_requires_a_getter_selector() {
 
 #[test]
 fn final_authority_validator_rejects_injected_ready_unresolved_name_but_allows_partial_analysis() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/name_authority/final_authority_validator_rejects_injected_ready_unresolved_name_but_allows_partial_analysis.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/name_authority/final_authority_validator_rejects_injected_ready_unresolved_name_but_allows_partial_analysis.telos"
+    ));
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let mut complete = run.clone();
     let (expression, row) = complete

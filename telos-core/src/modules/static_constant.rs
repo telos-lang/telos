@@ -290,7 +290,9 @@ impl VM {
                 let depth = self.temp_root_depth();
                 let lower = materialize_bound(self, range.lower());
                 let upper = materialize_bound(self, range.upper());
-                let obj = self.heap.alloc(Object::Range(crate::heap::RangeObject::new(lower, upper, range.upper_inclusive())));
+                let obj = self
+                    .heap
+                    .alloc(Object::Range(crate::heap::RangeObject::new(lower, upper, range.upper_inclusive())));
                 self.truncate_temp_roots(depth);
                 Value::obj(obj)
             }
@@ -502,9 +504,12 @@ mod tests {
             Some(StaticRangeBound::Int(StaticInt::new(lower.clone()))),
             Some(StaticRangeBound::Int(StaticInt::new(upper.clone()))),
             true,
-        ).unwrap();
+        )
+        .unwrap();
         let depth = vm.temp_root_depth();
-        let value = vm.materialize_descriptor(&MaterializationDescriptor::Range(payload), &"range kernel witness").unwrap();
+        let value = vm
+            .materialize_descriptor(&MaterializationDescriptor::Range(payload), &"range kernel witness")
+            .unwrap();
         assert_eq!(vm.temp_root_depth(), depth + 1, "descriptor retains only the returned Range root");
         let object = value.as_obj().unwrap();
         let range = *vm.heap.as_range(object).expect("native Range heap identity");
@@ -732,10 +737,17 @@ mod tests {
         };
         let runtime = D::LabeledTuple {
             positionals: Arc::from([D::Materialized(M::Int(StaticInt::Small(7)))]),
-            labeled: Arc::from([(Arc::from("z"), D::Materialized(M::Int(StaticInt::Small(8)))), (Arc::from("a"), D::Materialized(M::Int(StaticInt::Small(9))))]),
+            labeled: Arc::from([
+                (Arc::from("z"), D::Materialized(M::Int(StaticInt::Small(8)))),
+                (Arc::from("a"), D::Materialized(M::Int(StaticInt::Small(9)))),
+            ]),
         };
         for (name, runtime_descriptor) in [("__labeled_tuple_plain", None), ("__labeled_tuple_recursive", Some(Arc::new(runtime)))] {
-            let spec = StaticConstantLoweringSpec { id: StaticConstantId::new(owner.clone(), name), descriptor: descriptor.clone(), runtime_descriptor };
+            let spec = StaticConstantLoweringSpec {
+                id: StaticConstantId::new(owner.clone(), name),
+                descriptor: descriptor.clone(),
+                runtime_descriptor,
+            };
             let reference = vm.ensure_static_constant_materialized(&spec).unwrap();
             let value = vm.resolve_static_constant(reference).unwrap();
             let repeated = vm.ensure_static_constant_materialized(&spec).unwrap();
@@ -743,7 +755,10 @@ mod tests {
             vm.force_gc();
             let view = vm.tuple_view_value(value).unwrap();
             assert_eq!(view.positionals(), vec![Value::int(7)]);
-            assert_eq!(view.labeled_entries(), vec![(vm.interner.find("z").unwrap(), Value::int(8)), (vm.interner.find("a").unwrap(), Value::int(9))]);
+            assert_eq!(
+                view.labeled_entries(),
+                vec![(vm.interner.find("z").unwrap(), Value::int(8)), (vm.interner.find("a").unwrap(), Value::int(9))]
+            );
         }
         assert_eq!(vm.temp_root_depth(), 0);
     }

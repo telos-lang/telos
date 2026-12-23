@@ -230,9 +230,7 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
     for statement in &program.statements {
         if let telos_ast::ast::Statement::Function(function) = statement {
             let name = function.behavior.name();
-            if function.behavior.implementation() == telos_common::modifier::ImplementationKind::Intrinsic
-                && !module.project.is_universe()
-            {
+            if function.behavior.implementation() == telos_common::modifier::ImplementationKind::Intrinsic && !module.project.is_universe() {
                 diagnostics.push(SemanticDiagnostic::error_in(
                     module.clone(),
                     DiagnosticCode::IntrinsicOutsideUniverse,

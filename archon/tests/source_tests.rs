@@ -154,17 +154,17 @@ fn telosdoc_a1_b2_independent_module_semantic_negative_and_controls() {
     let temp = tempfile::tempdir().expect("tempdir");
     let pkg = temp.path().join("neg_pkg");
     std::fs::create_dir_all(pkg.join("src")).unwrap();
-    std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"neg_pkg\"\nnamespace = \"neg_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+    std::fs::write(
+        pkg.join("Archon.toml"),
+        "[package]\nname = \"neg_pkg\"\nnamespace = \"neg_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n",
+    )
+    .unwrap();
     std::fs::write(
         pkg.join("src/.telos"),
         "expose .valid\nexpose .bad_base\nexpose .wrong_code\nexpose .unexpected_ok\n",
     )
     .unwrap();
-    std::fs::write(
-        pkg.join("src/valid.telos"),
-        "/// @expect.type Int\nlet x = 1\n",
-    )
-    .unwrap();
+    std::fs::write(pkg.join("src/valid.telos"), "/// @expect.type Int\nlet x = 1\n").unwrap();
     std::fs::write(
         pkg.join("src/bad_base.telos"),
         "/// @expect.diagnostic \"class.not_base\"\nclass MyNone is None {}\n",
@@ -229,7 +229,9 @@ fn telosdoc_a1_b2_independent_module_semantic_negative_and_controls() {
     assert!(valid.passed(), "expected valid to pass: {:?}", valid.results);
     let discovered_paths: Vec<String> = valid.discovered_modules.iter().map(|m| m.path.to_string()).collect();
     assert!(
-        !discovered_paths.iter().any(|p| p.contains("bad_base") || p.contains("wrong_code") || p.contains("unexpected_ok")),
+        !discovered_paths
+            .iter()
+            .any(|p| p.contains("bad_base") || p.contains("wrong_code") || p.contains("unexpected_ok")),
         "VerifyIndependentModule must not eagerly discover unrelated exposed siblings: {discovered_paths:?}"
     );
 }
@@ -244,22 +246,18 @@ fn telosdoc_b3_to_e2_parse_static_types_and_runtime_expectations() {
     let temp = tempfile::tempdir().expect("tempdir");
     let pkg = temp.path().join("te_pkg");
     std::fs::create_dir_all(pkg.join("src")).unwrap();
-    std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"te_pkg\"\nnamespace = \"te_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+    std::fs::write(
+        pkg.join("Archon.toml"),
+        "[package]\nname = \"te_pkg\"\nnamespace = \"te_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n",
+    )
+    .unwrap();
     std::fs::write(
         pkg.join("src/.telos"),
         "expose .parse_neg\nexpose .broken_header\nexpose .types_static\nexpose .runtime_ok\n",
     )
     .unwrap();
-    std::fs::write(
-        pkg.join("src/parse_neg.telos"),
-        "@!test\n/// @expect.diagnostic \"syntax.\"\nlet x = (\n",
-    )
-    .unwrap();
-    std::fs::write(
-        pkg.join("src/broken_header.telos"),
-        "@!unknown_header(\nlet x = 1\n",
-    )
-    .unwrap();
+    std::fs::write(pkg.join("src/parse_neg.telos"), "@!test\n/// @expect.diagnostic \"syntax.\"\nlet x = (\n").unwrap();
+    std::fs::write(pkg.join("src/broken_header.telos"), "@!unknown_header(\nlet x = 1\n").unwrap();
     std::fs::write(
         pkg.join("src/types_static.telos"),
         "/// @expect.type Int\nlet a = 1\n/// @expect.value.static 42\nconst c = 40 + 2\n",
@@ -268,7 +266,11 @@ fn telosdoc_b3_to_e2_parse_static_types_and_runtime_expectations() {
 
     let pkg_rt = temp.path().join("te_rt_pkg");
     std::fs::create_dir_all(pkg_rt.join("src")).unwrap();
-    std::fs::write(pkg_rt.join("Archon.toml"), "[package]\nname = \"te_rt_pkg\"\nnamespace = \"te_rt_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+    std::fs::write(
+        pkg_rt.join("Archon.toml"),
+        "[package]\nname = \"te_rt_pkg\"\nnamespace = \"te_rt_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n",
+    )
+    .unwrap();
     std::fs::write(pkg_rt.join("src/.telos"), "expose .runtime_ok\n").unwrap();
     std::fs::write(
         pkg_rt.join("src/runtime_ok.telos"),

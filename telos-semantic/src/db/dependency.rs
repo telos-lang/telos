@@ -360,11 +360,9 @@ mod tests {
     fn immutable_leaf_evidence_survives_without_reverse_membership() {
         let (consumer, leaf, live) = (key("consumer"), key("leaf"), key("live"));
         let mut index = DependencyIndex::new();
-        index.replace_dependencies_with_leaves(
-            consumer.clone(),
-            [edge(&consumer, &leaf, 11), edge(&consumer, &live, 22)],
-            |dependency| dependency == &leaf,
-        );
+        index.replace_dependencies_with_leaves(consumer.clone(), [edge(&consumer, &leaf, 11), edge(&consumer, &live, 22)], |dependency| {
+            dependency == &leaf
+        });
         assert_eq!(index.dependencies_of(&consumer).unwrap().len(), 2);
         assert!(index.dependencies_of(&consumer).unwrap().contains(&edge(&consumer, &leaf, 11)));
         assert!(index.dependents_of(&leaf).is_none());
@@ -372,10 +370,7 @@ mod tests {
         assert_eq!(index.reverse_closure([live.clone()]), BTreeSet::from([live.clone(), consumer.clone()]));
 
         index.begin_transaction();
-        index.replace_dependencies(
-            consumer.clone(),
-            [edge(&consumer, &leaf, 11), edge(&consumer, &live, 22)],
-        );
+        index.replace_dependencies(consumer.clone(), [edge(&consumer, &leaf, 11), edge(&consumer, &live, 22)]);
         assert_eq!(index.reverse_closure([leaf.clone()]), BTreeSet::from([leaf.clone(), consumer.clone()]));
         index.rollback_transaction();
         assert!(index.dependents_of(&leaf).is_none());

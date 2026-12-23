@@ -447,14 +447,9 @@ pub(crate) fn specialize_callable_ref_environment(
                             ))
                             .into());
                         }
-                        if let Err(primary_err) = specialize_trait_owner_bindings(
-                            snapshot,
-                            &mut adapter.store,
-                            recv_id,
-                            &target_decl_id,
-                            &mut type_id_bindings,
-                            context_label,
-                        ) {
+                        if let Err(primary_err) =
+                            specialize_trait_owner_bindings(snapshot, &mut adapter.store, recv_id, &target_decl_id, &mut type_id_bindings, context_label)
+                        {
                             let mut resolved_in_loaded_snapshot = false;
                             for alt_snapshot in vm.typing_registry.semantic_snapshots() {
                                 let mut alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
@@ -1285,10 +1280,7 @@ fn resolve_runtime_conformance_environment_impl(
                     &telos_semantic::types::outcome::CancellationToken::new(),
                 ) {
                     for (coordinate, header_slot) in header_layout.slots() {
-                        let key = GenericEvidenceSlotKey::new(
-                            coordinate.header.instantiated.clone(),
-                            coordinate.requirement.clone(),
-                        );
+                        let key = GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone());
                         if let Some(direct_slot) = default_evidence.slot_for(&key)
                             && let Some((_, node)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
                         {
@@ -1405,10 +1397,8 @@ fn resolve_runtime_conformance_environment_impl(
         let self_ty_id = type_env.self_type.and_then(|ty_ref| adapter.ty(ty_ref));
 
         let mut proven_conformances: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = BTreeMap::new();
-        let mut alt_proven_conformances: BTreeMap<
-            GenericConformanceKey,
-            (std::sync::Arc<telos_semantic::SemanticSnapshot>, GenericConformanceEvidence),
-        > = BTreeMap::new();
+        let mut alt_proven_conformances: BTreeMap<GenericConformanceKey, (std::sync::Arc<telos_semantic::SemanticSnapshot>, GenericConformanceEvidence)> =
+            BTreeMap::new();
         let mut fallback_slots: BTreeMap<GenericConformanceKey, bool> = BTreeMap::new();
         let decl_to_class = build_decl_to_class(&mut adapter);
 
@@ -1544,10 +1534,7 @@ fn resolve_runtime_conformance_environment_impl(
                         if has_runtime_slots {
                             alt_proven_conformances.insert(key, (alt_snap, alt_proof));
                         }
-                    } else if is_polymorphic
-                        && has_runtime_slots
-                        && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty())
-                    {
+                    } else if is_polymorphic && has_runtime_slots && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty()) {
                         fallback_slots.insert(key, true);
                     } else {
                         let rendered_subject = match subst_subject {
@@ -1658,11 +1645,7 @@ fn resolve_runtime_conformance_environment_impl(
                     context_label,
                 )?);
             } else if let Some((alt_snap, alt_evidence)) = alt_proven_conformances.get(&slot_key.conformance) {
-                let alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
-                    &vm.runtime_typing_context,
-                    &vm.typing_registry,
-                    Some(alt_snap.as_ref()),
-                );
+                let alt_adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(alt_snap.as_ref()));
                 nodes[idx] = Some(build_slot_node(
                     &alt_adapter,
                     alt_snap,
@@ -1726,10 +1709,7 @@ fn resolve_runtime_conformance_environment_impl(
                     nodes[h_idx] = Some(SlotNode::Ready(projected));
                     continue;
                 }
-                let key = GenericEvidenceSlotKey::new(
-                    coordinate.header.instantiated.clone(),
-                    coordinate.requirement.clone(),
-                );
+                let key = GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone());
                 if let Some(direct_slot) = callee_evidence.slot_for(&key)
                     && let Some(node) = nodes.get(direct_slot as usize).and_then(|n| n.clone())
                 {
@@ -1748,10 +1728,8 @@ fn resolve_runtime_conformance_environment_impl(
                         header_substitution.bind(param, *enum_type);
                     }
                 }
-                let header_source_evidence: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = proven_conformances
-                    .values()
-                    .map(|evidence| (evidence.key(), evidence.clone()))
-                    .collect();
+                let header_source_evidence: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> =
+                    proven_conformances.values().map(|evidence| (evidence.key(), evidence.clone())).collect();
                 let header_plan = callee_evidence
                     .plan_header_witness_entry_with_source_evidence_and_self(
                         &caller_empty,
@@ -1770,47 +1748,47 @@ fn resolve_runtime_conformance_environment_impl(
                         ))
                     })?;
                 for entry in header_plan.entries() {
-                        let h_idx = entry.slot as usize;
-                        if h_idx < nodes.len() && nodes[h_idx].is_some() {
-                            continue;
-                        }
-                        if h_idx >= nodes.len() {
-                            nodes.resize(h_idx + 1, None);
-                        }
-                        let (prerequisite, req_key) = match &entry.source {
-                            telos_semantic::generic_evidence::HeaderWitnessEntrySource::Exact(witness) => (
-                                GenericConformanceEvidence::Exact(witness.prerequisite.clone()),
-                                GenericEvidenceSlotKey::new(
-                                    GenericConformanceKey::new(
-                                        entry.coordinate.header.instantiated.subject.clone(),
-                                        entry.coordinate.header.instantiated.trait_ref.clone(),
-                                    ),
-                                    witness.requirement.clone(),
+                    let h_idx = entry.slot as usize;
+                    if h_idx < nodes.len() && nodes[h_idx].is_some() {
+                        continue;
+                    }
+                    if h_idx >= nodes.len() {
+                        nodes.resize(h_idx + 1, None);
+                    }
+                    let (prerequisite, req_key) = match &entry.source {
+                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Exact(witness) => (
+                            GenericConformanceEvidence::Exact(witness.prerequisite.clone()),
+                            GenericEvidenceSlotKey::new(
+                                GenericConformanceKey::new(
+                                    entry.coordinate.header.instantiated.subject.clone(),
+                                    entry.coordinate.header.instantiated.trait_ref.clone(),
                                 ),
+                                witness.requirement.clone(),
                             ),
-                            telos_semantic::generic_evidence::HeaderWitnessEntrySource::Evidenced(witness) => (
-                                witness.prerequisite.clone(),
-                                GenericEvidenceSlotKey::new(
-                                    GenericConformanceKey::new(
-                                        entry.coordinate.header.instantiated.subject.clone(),
-                                        entry.coordinate.header.instantiated.trait_ref.clone(),
-                                    ),
-                                    witness.requirement.clone(),
+                        ),
+                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Evidenced(witness) => (
+                            witness.prerequisite.clone(),
+                            GenericEvidenceSlotKey::new(
+                                GenericConformanceKey::new(
+                                    entry.coordinate.header.instantiated.subject.clone(),
+                                    entry.coordinate.header.instantiated.trait_ref.clone(),
                                 ),
+                                witness.requirement.clone(),
                             ),
-                            telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded { .. } => continue,
-                        };
-                        nodes[h_idx] = Some(build_slot_node(
-                            &adapter,
-                            &snapshot,
-                            &mut overlay,
-                            &prerequisite,
-                            &req_key,
-                            caller_slots,
-                            receiver_slots,
-                            true,
-                            context_label,
-                        )?);
+                        ),
+                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded { .. } => continue,
+                    };
+                    nodes[h_idx] = Some(build_slot_node(
+                        &adapter,
+                        &snapshot,
+                        &mut overlay,
+                        &prerequisite,
+                        &req_key,
+                        caller_slots,
+                        receiver_slots,
+                        true,
+                        context_label,
+                    )?);
                 }
             }
         }
@@ -1880,11 +1858,8 @@ fn resolve_runtime_conformance_environment_impl(
                             if !alt_snapshot.trait_surfaces.contains(&trait_decl) {
                                 continue;
                             }
-                            let mut alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
-                                &vm.runtime_typing_context,
-                                &vm.typing_registry,
-                                Some(alt_snapshot.as_ref()),
-                            );
+                            let mut alt_adapter =
+                                RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(alt_snapshot.as_ref()));
                             let alt_recv_id = alt_adapter.store.nominal(sub_decl.clone());
                             let alt_trait_ref = TraitRef::new(trait_decl.clone(), Vec::new());
                             let alt_constraint = GenericConstraint::Conforms {

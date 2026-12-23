@@ -121,10 +121,7 @@ fn prove(ctx: &mut CheckingContext<'_>, subject: TypeTerm, trait_ref: &TraitRef)
     proof
 }
 
-fn evidence_requires_missing_runtime_slot(
-    evidence: &GenericConformanceEvidence,
-    requirement: &crate::traits::TraitRequirementId,
-) -> bool {
+fn evidence_requires_missing_runtime_slot(evidence: &GenericConformanceEvidence, requirement: &crate::traits::TraitRequirementId) -> bool {
     // Only the invoked requirement can consume a header slot. Nested
     // antecedents still need their own direct runtime authority.
     if let GenericConformanceEvidence::Assumed(assumed) = evidence
@@ -135,9 +132,7 @@ fn evidence_requires_missing_runtime_slot(
     let mut pending = vec![evidence];
     while let Some(evidence) = pending.pop() {
         match evidence {
-            GenericConformanceEvidence::Assumed(assumed)
-                if !assumed.has_direct_runtime_authority() =>
-            {
+            GenericConformanceEvidence::Assumed(assumed) if !assumed.has_direct_runtime_authority() => {
                 return true;
             }
             GenericConformanceEvidence::Derived(derived) => {
@@ -212,7 +207,10 @@ fn requirement_resolution(
     if let GenericConformanceEvidence::Assumed(assumed) = &evidence
         && let Some(coordinate) = assumed.header_witness_for(&requirement)
     {
-        return ForIterationRequirementResolution::HeaderAssumed { coordinate, signature: fallback_signature };
+        return ForIterationRequirementResolution::HeaderAssumed {
+            coordinate,
+            signature: fallback_signature,
+        };
     }
     let signature = match &evidence {
         GenericConformanceEvidence::Exact(exact) => exact

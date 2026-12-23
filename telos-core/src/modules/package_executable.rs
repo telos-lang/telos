@@ -242,11 +242,7 @@ impl CheckClosure {
             return None;
         }
         let result = self.check_sources(universe, limits, &sources, cancel);
-        if cancel.is_cancelled()
-            || !dependencies_current()
-            || !self.receipts_match(universe)
-            || !self.root.same_raw_sources(&sources)
-            || cancel.is_cancelled()
+        if cancel.is_cancelled() || !dependencies_current() || !self.receipts_match(universe) || !self.root.same_raw_sources(&sources) || cancel.is_cancelled()
         {
             self.revision.working = None;
             return None;
@@ -813,11 +809,19 @@ fn attach_package_executable(
     budget: &mut AllocationBudget,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
-    let registration_entries = if let Some(exec) = attributes.as_ref().filter(|a|a.registrations.iter().any(|r| !r.specs.is_empty())) {
-        let bytes = view.require_section(SectionKind::SemanticWorld).map_err(telos_compiler_artifact::ArtifactError::from)?;
+    let registration_entries = if let Some(exec) = attributes.as_ref().filter(|a| a.registrations.iter().any(|r| !r.specs.is_empty())) {
+        let bytes = view
+            .require_section(SectionKind::SemanticWorld)
+            .map_err(telos_compiler_artifact::ArtifactError::from)?;
         let world = telos_compiler_artifact::semantic::world::SemanticWorldV4::decode_with_allocation_budget(bytes, limits, budget)?;
-        Some(telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1::project(exec,&world,|s|telos_semantic::identity::split_source_callable_selector(s).map(|(_,arm)|arm.0))?)
-    } else { None };
+        Some(telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1::project(
+            exec,
+            &world,
+            |s| telos_semantic::identity::split_source_callable_selector(s).map(|(_, arm)| arm.0),
+        )?)
+    } else {
+        None
+    };
     let existing_attributes = view.get_section(SectionKind::Attributes);
     let merged_attributes_bytes = if let Some(executable_attributes) = attributes {
         let mut attr_section = match existing_attributes {
@@ -888,7 +892,12 @@ fn attach_package_executable(
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
     }
     if let Some(entries) = registration_entries {
-        builder.add_section(SectionKind::RegistrationEntries,telos_compiler_artifact::registration_entries_v1::REGISTRATION_ENTRIES_SCHEMA_V1,SectionFlags::empty(),entries.encode()?);
+        builder.add_section(
+            SectionKind::RegistrationEntries,
+            telos_compiler_artifact::registration_entries_v1::REGISTRATION_ENTRIES_SCHEMA_V1,
+            SectionFlags::empty(),
+            entries.encode()?,
+        );
     }
     if let Some(catalog) = rebound_test_catalog_v2 {
         let schema = catalog.schema_version;
@@ -1678,8 +1687,16 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         }
     }
     vm.materialize_program(&program)?;
-    for id in linked.modules.keys().filter(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project)) {
-        let object = vm.module_registry.get(id).ok_or_else(||crate::error::RuntimeError::Internal("missing package registration owner".into()))?.object;
+    for id in linked
+        .modules
+        .keys()
+        .filter(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project))
+    {
+        let object = vm
+            .module_registry
+            .get(id)
+            .ok_or_else(|| crate::error::RuntimeError::Internal("missing package registration owner".into()))?
+            .object;
         vm.heap.module_mut(object).registration_authority = Some(package.registration_entries.clone());
     }
     vm.typing_registry
@@ -2826,7 +2843,9 @@ fn materialize_static_value_in_vm(
     let data = store.get(value_ref).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
     let val = match data {
         StaticValueData::Tuple(id) => {
-            let elements = store.tuple_positionals(*id).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let elements = store
+                .tuple_positionals(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
             let mut values = Vec::with_capacity(elements.len());
             for element in elements {
                 let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, element)?;
@@ -2834,8 +2853,15 @@ fn materialize_static_value_in_vm(
                 values.push(item);
             }
             let mut labeled = Vec::new();
-            for (label, element) in store.tuple_labeled(*id).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))? {
-                let symbol = vm.interner.intern(store.get_symbol(label).ok_or_else(|| crate::error::RuntimeError::Internal("missing static Tuple label".into()))?);
+            for (label, element) in store
+                .tuple_labeled(*id)
+                .map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?
+            {
+                let symbol = vm.interner.intern(
+                    store
+                        .get_symbol(label)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("missing static Tuple label".into()))?,
+                );
                 let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, element)?;
                 vm.push_temp_root(item);
                 labeled.push((symbol, item));

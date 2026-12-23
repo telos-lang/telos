@@ -1118,8 +1118,7 @@ impl StaticValueGraphV1 {
                     };
                     let lower = lower.as_ref().map(convert_bound).transpose()?;
                     let upper = upper.as_ref().map(convert_bound).transpose()?;
-                    let range = telos_type_meta::range_value::StaticRange::try_new(lower, upper, *inclusive)
-                        .map_err(|err| invalid(err.to_string()))?;
+                    let range = telos_type_meta::range_value::StaticRange::try_new(lower, upper, *inclusive).map_err(|err| invalid(err.to_string()))?;
                     StaticValueNode::Range(Box::new(range))
                 }
                 StaticValueV1::String { id } => {

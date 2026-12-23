@@ -33,8 +33,9 @@ impl StaticRangeBound {
         match (self, other) {
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::FloatBits(a), Self::FloatBits(b)) => f64::from_bits(*a) == f64::from_bits(*b),
-            (Self::Int(int), Self::FloatBits(bits)) | (Self::FloatBits(bits), Self::Int(int)) =>
-                integral_float_coordinate(*bits).is_some_and(|value| int.to_bigint() == value),
+            (Self::Int(int), Self::FloatBits(bits)) | (Self::FloatBits(bits), Self::Int(int)) => {
+                integral_float_coordinate(*bits).is_some_and(|value| int.to_bigint() == value)
+            }
         }
     }
 
@@ -97,8 +98,7 @@ impl<'de> Deserialize<'de> for StaticRange {
 impl BudgetDecode for StaticRange {
     fn decode(json: &mut Decoder<'_, '_>) -> Result<Self, DecodeError> {
         let wire = StaticRangeWire::decode(json)?;
-        Self::try_new(wire.lower, wire.upper, wire.upper_inclusive)
-            .map_err(|_| DecodeError::Syntax("an inclusive Range requires an upper bound"))
+        Self::try_new(wire.lower, wire.upper, wire.upper_inclusive).map_err(|_| DecodeError::Syntax("an inclusive Range requires an upper bound"))
     }
 }
 
@@ -114,11 +114,7 @@ pub enum StaticRangeError {
 }
 
 impl StaticRange {
-    pub fn try_new(
-        lower: Option<StaticRangeBound>,
-        upper: Option<StaticRangeBound>,
-        upper_inclusive: bool,
-    ) -> Result<Self, StaticRangeError> {
+    pub fn try_new(lower: Option<StaticRangeBound>, upper: Option<StaticRangeBound>, upper_inclusive: bool) -> Result<Self, StaticRangeError> {
         if upper_inclusive && upper.is_none() {
             return Err(StaticRangeError::InclusiveWithoutUpper);
         }
@@ -150,9 +146,7 @@ impl StaticRange {
                 _ => false,
             }
         }
-        self.upper_inclusive == other.upper_inclusive
-            && eq(self.lower(), other.lower())
-            && eq(self.upper(), other.upper())
+        self.upper_inclusive == other.upper_inclusive && eq(self.lower(), other.lower()) && eq(self.upper(), other.upper())
     }
 
     /// Hash coherent with semantic_eq, including mixed Int/Float coordinates.
@@ -195,7 +189,11 @@ impl StaticRange {
             None => 0,
         };
         let end = match self.upper() {
-            Some(bound) => normalize_integral_coordinate(&bound.integral_coordinate().ok_or(StaticRangeError::InvalidUpperCoordinate)?, size, self.upper_inclusive),
+            Some(bound) => normalize_integral_coordinate(
+                &bound.integral_coordinate().ok_or(StaticRangeError::InvalidUpperCoordinate)?,
+                size,
+                self.upper_inclusive,
+            ),
             None => size,
         };
         Ok((start, end))
@@ -246,8 +244,7 @@ pub fn integral_boundary(coordinate: &BigInt, size: &BigInt, inclusive: bool) ->
 
 /// Addressable boundary: convert only after clamping.
 pub fn normalize_integral_coordinate(coordinate: &BigInt, size: usize, inclusive: bool) -> usize {
-    usize::try_from(integral_boundary(coordinate, &BigInt::from(size), inclusive))
-        .expect("clamped integral boundary is addressable")
+    usize::try_from(integral_boundary(coordinate, &BigInt::from(size), inclusive)).expect("clamped integral boundary is addressable")
 }
 
 /// Allocation-free immediate coordinate path with the same boundary law.
@@ -348,10 +345,12 @@ mod tests {
     #[test]
     fn static_range_value_immediate_and_bigint_coordinate_parity() {
         for size in [0, 1, 4, 32, usize::MAX] {
-            for coordinate in [i64::MIN, i64::MIN+1, -33, -32, -5, -4, -1, 0, 1, 4, 32, i64::MAX] {
+            for coordinate in [i64::MIN, i64::MIN + 1, -33, -32, -5, -4, -1, 0, 1, 4, 32, i64::MAX] {
                 for inclusive in [false, true] {
-                    assert_eq!(normalize_immediate_coordinate(coordinate, size, inclusive),
-                        normalize_integral_coordinate(&BigInt::from(coordinate), size, inclusive));
+                    assert_eq!(
+                        normalize_immediate_coordinate(coordinate, size, inclusive),
+                        normalize_integral_coordinate(&BigInt::from(coordinate), size, inclusive)
+                    );
                 }
             }
         }

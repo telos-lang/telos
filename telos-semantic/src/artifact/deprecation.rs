@@ -5,7 +5,9 @@
 //! round-trips without depending on source re-parsing.
 
 use crate::deprecation::{DeprecationInfo, DeprecationTable};
-use crate::identity::{CallableId, CallableLocalId, CallableOwnerId, DataComponentId, DeclarationId, DispatchSide, FieldId, ImplId, ImplLocalId, ModuleId, VariantId};
+use crate::identity::{
+    CallableId, CallableLocalId, CallableOwnerId, DataComponentId, DeclarationId, DispatchSide, FieldId, ImplId, ImplLocalId, ModuleId, VariantId,
+};
 use std::io;
 use telos_common::selector::Selector;
 use telos_modules::{ModuleComponent, ModulePath, ProjectIdentity, ResolvedProjectId};
@@ -281,14 +283,20 @@ impl<'a> Reader<'a> {
     }
 
     fn read_u8(&mut self) -> Result<u8, String> {
-        let b = *self.bytes.get(self.pos).ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
+        let b = *self
+            .bytes
+            .get(self.pos)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
         self.pos += 1;
         Ok(b)
     }
 
     fn read_u32(&mut self) -> Result<u32, String> {
         let end = self.pos.checked_add(4).ok_or_else(|| "length overflow".to_string())?;
-        let slice = self.bytes.get(self.pos..end).ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
+        let slice = self
+            .bytes
+            .get(self.pos..end)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
         self.pos = end;
         Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
     }
@@ -296,7 +304,10 @@ impl<'a> Reader<'a> {
     fn read_string(&mut self) -> Result<String, String> {
         let len = self.read_u32()? as usize;
         let end = self.pos.checked_add(len).ok_or_else(|| "string overflow".to_string())?;
-        let slice = self.bytes.get(self.pos..end).ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
+        let slice = self
+            .bytes
+            .get(self.pos..end)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
         self.pos = end;
         std::str::from_utf8(slice).map(str::to_string).map_err(|e| e.to_string())
     }
@@ -341,9 +352,15 @@ mod tests {
             local: CallableLocalId(3),
         };
         table.declarations.insert(decl, DeprecationInfo::new(Some("old type"), Some("NewType")));
-        table.callables.insert(callable, DeprecationInfo::new(Some("use Display"), Some("Display::toString")));
-        table.callables.insert(var_callable, DeprecationInfo::new(Some("old variant method"), None::<&str>));
-        table.callables.insert(conf_callable, DeprecationInfo::new(Some("old impl method"), Some("Debug::debugFormat")));
+        table
+            .callables
+            .insert(callable, DeprecationInfo::new(Some("use Display"), Some("Display::toString")));
+        table
+            .callables
+            .insert(var_callable, DeprecationInfo::new(Some("old variant method"), None::<&str>));
+        table
+            .callables
+            .insert(conf_callable, DeprecationInfo::new(Some("old impl method"), Some("Debug::debugFormat")));
         table.fields.insert(field, DeprecationInfo::new(Some("old field"), None::<&str>));
         table.data_components.insert(comp, DeprecationInfo::default());
 

@@ -744,15 +744,20 @@ fn open_proof_goals_are_preserved_as_typed_proof_residuals() {
 #[test]
 fn static_proof_branch_does_not_select_false_without_conformance_authority() {
     let fixture = WorkspaceFixture::new()
-        .module("main", r#"
+        .module(
+            "main",
+            r#"
 trait Marker {}
 impl Marker for Int {}
 type Choose<T: Type>: Int { if Conforms<T, Marker> { 11 } else { 22 } }
-"#)
+"#,
+        )
         .analyze();
     let snapshot = &fixture.analysis.snapshot;
-    let body = snapshot.static_definition(&fixture.decl("main", "Choose"))
-        .and_then(|product| product.checked_body.as_ref()).expect("checked proof branch");
+    let body = snapshot
+        .static_definition(&fixture.decl("main", "Choose"))
+        .and_then(|product| product.checked_body.as_ref())
+        .expect("checked proof branch");
     let hierarchy = snapshot.hierarchy();
     let core = CoreDeclarationIds::default();
     let int = snapshot.declarations.form(&core.int).unwrap();
@@ -766,23 +771,42 @@ type Choose<T: Type>: Int { if Conforms<T, Marker> { 11 } else { 22 } }
             .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
             .with_hierarchy(hierarchy.as_ref())
             .evaluate();
-        assert_eq!(outcome, StaticEvalOutcome::Blocked(telos_semantic::types::outcome::BlockReason::SuppressedDependency));
+        assert_eq!(
+            outcome,
+            StaticEvalOutcome::Blocked(telos_semantic::types::outcome::BlockReason::SuppressedDependency)
+        );
         let outcome = StaticEvaluator::new(body, &mut values, &mut QueryBudget::default(), &cancellation, &arguments)
             .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
             .with_hierarchy(hierarchy.as_ref())
-            .with_conformance(&snapshot.conformance_index, &snapshot.conformance_witness_plans, &snapshot.trait_surfaces, &snapshot.declarations)
+            .with_conformance(
+                &snapshot.conformance_index,
+                &snapshot.conformance_witness_plans,
+                &snapshot.trait_surfaces,
+                &snapshot.declarations,
+            )
             .evaluate();
-        assert_eq!(outcome, StaticEvalOutcome::Blocked(telos_semantic::types::outcome::BlockReason::SuppressedDependency));
+        assert_eq!(
+            outcome,
+            StaticEvalOutcome::Blocked(telos_semantic::types::outcome::BlockReason::SuppressedDependency)
+        );
         let outcome = StaticEvaluator::new(body, &mut values, &mut QueryBudget::default(), &cancellation, &arguments)
             .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
             .with_hierarchy(hierarchy.as_ref())
-            .with_conformance(&snapshot.conformance_index, &snapshot.conformance_witness_plans, &snapshot.trait_surfaces, &snapshot.declarations)
+            .with_conformance(
+                &snapshot.conformance_index,
+                &snapshot.conformance_witness_plans,
+                &snapshot.trait_surfaces,
+                &snapshot.declarations,
+            )
             .with_derived_rules(&snapshot.derived_conformance_rules)
             .evaluate();
         let StaticEvalOutcome::Reduced(value) = outcome else {
             panic!("complete provider should authorize a branch, got {outcome:?}");
         };
-        assert_eq!(values.get(value).unwrap(), &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(expected)));
+        assert_eq!(
+            values.get(value).unwrap(),
+            &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(expected))
+        );
     }
 }
 
@@ -2126,7 +2150,10 @@ fn partially_known_pack_preserves_ordered_lanes_and_specializes() {
 #[test]
 fn checked_pack_construction_preserves_both_lanes_from_source() {
     let fixture = WorkspaceFixture::new()
-        .module("main", "type MakePack<N: Int>: (Int, Int, other: Int, named: Int) { (N, 4, other: 9, named: 7) }\n")
+        .module(
+            "main",
+            "type MakePack<N: Int>: (Int, Int, other: Int, named: Int) { (N, 4, other: 9, named: 7) }\n",
+        )
         .analyze();
     let product = fixture
         .analysis
@@ -2164,16 +2191,12 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
     let StaticEvalOutcome::Symbolic(pack) = open else {
         panic!("open source Pack must be symbolic: {open:?}");
     };
-    let telos_semantic::static_eval::StaticResidualData::Tuple {
-        entries,
-        result_type,
-    } = residuals.get(pack).unwrap()
-    else {
+    let telos_semantic::static_eval::StaticResidualData::Tuple { entries, result_type } = residuals.get(pack).unwrap() else {
         panic!("checked source Pack must preserve its lanes: {:?}", residuals.get(pack));
     };
     assert_eq!(types.kind_of(*result_type), KindId::TYPE);
-    use telos_semantic::static_eval::residual::StaticResidualTupleEntry as Entry;
     use telos_semantic::static_eval::StaticEvalTerm as Term;
+    use telos_semantic::static_eval::residual::StaticResidualTupleEntry as Entry;
     assert_eq!(entries[0], Entry::Positional(Term::Residual(unknown)));
     assert!(matches!(entries[1], Entry::Positional(Term::Value(_))));
     assert!(matches!(&entries[2], Entry::FixedLabel { label, value: Term::Value(_) } if label.as_ref() == "other"));
@@ -2365,11 +2388,19 @@ fn source_pack_spread_uses_checked_constructor_lanes() {
         panic!("expected tuple residual: {:?}", residuals.get(pack_res));
     };
     use telos_semantic::static_eval::residual::StaticResidualTupleEntry as Entry;
-    assert!(entries.iter().any(|entry| matches!(entry, Entry::Positional(telos_semantic::static_eval::StaticEvalTerm::Residual(id)) if *id == unknown)));
+    assert!(
+        entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Positional(telos_semantic::static_eval::StaticEvalTerm::Residual(id)) if *id == unknown))
+    );
     assert_eq!(entries.len(), 6, "the concrete spread contributes two elements: {entries:?}");
     assert!(entries[..4].iter().all(|entry| matches!(entry, Entry::Positional(_))));
     assert!(matches!(entries[3], Entry::Positional(telos_semantic::static_eval::StaticEvalTerm::Residual(id)) if id == unknown));
-    assert!(entries.iter().any(|entry| matches!(entry, Entry::FixedLabel { label, .. } if label.as_ref() == "a")));
+    assert!(
+        entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::FixedLabel { label, .. } if label.as_ref() == "a"))
+    );
     let ninety_nine = values.intern_int(99);
     let supplied = StaticSpecializationEnvironmentKey::normalized([(formal, StaticSpecializationArgument::Value(ninety_nine))], [], []).unwrap();
     let specialized = specialize_helper(
@@ -2494,10 +2525,9 @@ fn iterative_source_pack_count_specializes_open_value_to_cold_result() {
     let body = product.checked_body.as_ref().expect("checked Pack counter");
     assert!(body.diagnostics.is_empty(), "Pack counter must check: {:?}", body.diagnostics);
     assert!(
-        body.static_iteration_lanes.values().any(|lane| matches!(
-            lane.mode,
-            telos_semantic::checker::static_iteration::StaticIterationMode::TypePackTerms
-        )),
+        body.static_iteration_lanes
+            .values()
+            .any(|lane| matches!(lane.mode, telos_semantic::checker::static_iteration::StaticIterationMode::TypePackTerms)),
         "an open Pack remainder must not publish a finite empty item domain"
     );
     assert!(

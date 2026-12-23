@@ -1222,8 +1222,9 @@ fn deterministic_fresh_store_analysis_matches_structurally() {
 #[test]
 fn workspace_generic_class_and_callable_signature_publication() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> =
-        Arc::from("base class Container<T> {\n  value(_ v: T) -> T { v }\n}\nclass Box<U> is Container<U> {\n  unbox(_ value: U) -> U { self.value(value) }\n}\n");
+    let source: Arc<str> = Arc::from(
+        "base class Container<T> {\n  value(_ v: T) -> T { v }\n}\nclass Box<U> is Container<U> {\n  unbox(_ value: U) -> U { self.value(value) }\n}\n",
+    );
     let parse_res = telos_ast::parse(&source, 0);
     let program = Arc::new(parse_res.program);
 

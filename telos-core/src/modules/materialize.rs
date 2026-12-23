@@ -1477,11 +1477,7 @@ impl VM {
             // their callable metadata is bound after initialization below.
             self.pending_metadata_pool = Some((metadata_pool_id, metadata_bundle.clone()));
             self.pending_metadata_project_universe = Some(program.project_universe.clone());
-            self.pending_route_arm_lowering = program
-                .modules
-                .iter()
-                .map(|(id, compiled)| (id.clone(), compiled.lowering.clone()))
-                .collect();
+            self.pending_route_arm_lowering = program.modules.iter().map(|(id, compiled)| (id.clone(), compiled.lowering.clone())).collect();
         }
 
         Ok(())

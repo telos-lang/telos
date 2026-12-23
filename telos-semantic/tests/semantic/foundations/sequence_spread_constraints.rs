@@ -7,9 +7,9 @@ use telos_semantic::static_value::StaticValueData;
 
 #[test]
 fn spread_constraints_solve_partial_sequence_types_and_reject_contradictions() {
-    let accepted = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_spread_constraints/spread_constraints_solve_partial_sequence_types_and_reject_contradictions.telos"),
-    );
+    let accepted = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_spread_constraints/spread_constraints_solve_partial_sequence_types_and_reject_contradictions.telos"
+    ));
     accepted.assert_no_error_diagnostics();
     let copied_id = StaticConstantId::new(accepted.module.clone(), "copied");
     let copied = accepted.analysis.snapshot.static_constant(&copied_id).expect("copied static constant");
@@ -49,9 +49,9 @@ const mismatch: Vector<String, 2> = [*source]
 
 #[test]
 fn spread_constraint_owner_rejection_discards_only_dependent_sequence() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/sequence_spread_constraints/spread_constraint_owner_rejection_discards_only_dependent_sequence.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/sequence_spread_constraints/spread_constraint_owner_rejection_discards_only_dependent_sequence.telos"
+    ));
     let run = fixture.callable("Consumer", "run", DispatchSide::Class);
     let call = fixture.expression(run, "Consumer.reject([*source])");
     assert!(

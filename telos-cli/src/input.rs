@@ -256,7 +256,10 @@ pub fn run_package(args: &RunArgs) -> Result<u8, CliError> {
     }
     let mut vm = universe.new_vm().map_err(|error| CliError::runtime(format!("{error:?}")))?;
     vm.set_launch_context(telos_core::vm::ProgramLaunchContext::snapshot_host_env(args.program_args.iter().cloned()));
-    match loaded.install_into_execution(&mut vm).map_err(|error| CliError::runtime(format!("{error:?}")))? {
+    match loaded
+        .install_into_execution(&mut vm)
+        .map_err(|error| CliError::runtime(format!("{error:?}")))?
+    {
         telos_core::error::VmExecutionOutcome::Completed(()) => Ok(0),
         telos_core::error::VmExecutionOutcome::Exit(status) => Ok(status.code()),
     }

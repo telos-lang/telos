@@ -20,8 +20,10 @@ fn load_qualification_universe(limits: &ValidationLimits, scratch: &Path) -> Arc
     if let Some(path) = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH").map(PathBuf::from) {
         return load_universe_telosc(&path, limits).expect("load explicit qualification Universe artifact");
     }
-    assert!(std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_none(),
-        "source-denied qualification requires an explicit Universe artifact");
+    assert!(
+        std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_none(),
+        "source-denied qualification requires an explicit Universe artifact"
+    );
     full_universe(limits, scratch)
 }
 
@@ -43,15 +45,17 @@ fn copy_directory(source: &Path, destination: &Path) {
 }
 
 fn run_cold_source_control(entry_project: &Path) -> Vec<u8> {
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(entry_project.to_path_buf()))
-        .expect("cold source control compile");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(entry_project.to_path_buf())).expect("cold source control compile");
     let snapshot = program.semantic_snapshot.as_ref().expect("cold control semantic snapshot");
-    let attached = telos_semantic::expectations::attach_module_expectations(snapshot, &program.entry)
-        .expect("attach package consumer expectations");
+    let attached = telos_semantic::expectations::attach_module_expectations(snapshot, &program.entry).expect("attach package consumer expectations");
     let results = telos_semantic::expectations::evaluate_semantic_expectations(snapshot, &attached);
-    assert!(results.iter().all(|r| !matches!(r.status,
-        telos_semantic::expectations::ExpectationOutcomeStatus::Fail |
-        telos_semantic::expectations::ExpectationOutcomeStatus::Blocked)), "{results:#?}");
+    assert!(
+        results.iter().all(|r| !matches!(
+            r.status,
+            telos_semantic::expectations::ExpectationOutcomeStatus::Fail | telos_semantic::expectations::ExpectationOutcomeStatus::Blocked
+        )),
+        "{results:#?}"
+    );
     let mut vm = VM::new();
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -247,9 +251,12 @@ runSpec41()
     let output = BufferedOutput::new();
     let captured = output.handle();
     vm.set_output(Box::new(output));
-    loaded
-        .install_into(&mut vm)
-        .unwrap_or_else(|e| panic!("execute source-denied tuple_matrix_consumer: {e:?}; output=\n{}", String::from_utf8_lossy(&captured.bytes())));
+    loaded.install_into(&mut vm).unwrap_or_else(|e| {
+        panic!(
+            "execute source-denied tuple_matrix_consumer: {e:?}; output=\n{}",
+            String::from_utf8_lossy(&captured.bytes())
+        )
+    });
 
     let text = String::from_utf8(captured.bytes()).expect("utf8 output");
     let expected_lines = concat!(

@@ -598,9 +598,13 @@ pub fn specialize_declared_rest_domain_arm(
                     let pos_tail = if keep_pos { shape.positional_tail } else { Rem::None };
                     let lab_tail = if keep_lab { shape.labeled_tail } else { Rem::None };
                     residual.ty = if matches!(store.get(p.ty), TypeData::Pack(_)) {
-                        store.open_pack(elements.into_boxed_slice(), pos_tail, lab_tail).map_err(|_| E::InvalidDeclaration)?
+                        store
+                            .open_pack(elements.into_boxed_slice(), pos_tail, lab_tail)
+                            .map_err(|_| E::InvalidDeclaration)?
                     } else {
-                        store.try_open_tuple(elements.into_boxed_slice(), pos_tail, lab_tail).map_err(|_| E::InvalidDeclaration)?
+                        store
+                            .try_open_tuple(elements.into_boxed_slice(), pos_tail, lab_tail)
+                            .map_err(|_| E::InvalidDeclaration)?
                     };
                 }
             }

@@ -2,8 +2,8 @@
 
 use super::canonical_artifact::LoadedUniverseArtifact;
 use super::compile::{
-    DiscoveryPurpose, ProgramCompileError, ProgramSemanticDiagnostics, discover_reachable_dependencies_with_purpose,
-    link_analyze_finalize_for_package_image, link_and_analyze_for_verification,
+    DiscoveryPurpose, ProgramCompileError, ProgramSemanticDiagnostics, discover_reachable_dependencies_with_purpose, link_analyze_finalize_for_package_image,
+    link_and_analyze_for_verification,
 };
 use super::package_identity::package_source_digest;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
@@ -130,7 +130,16 @@ fn discover_package_sources_with_purpose(
     Ok(crate::perf_span_result!(
         telos_observability::PerfPhase::SourceDiscovery,
         || {
-            discover_reachable_dependencies_with_purpose(&mut module_resolver, projects, BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), pending, None, purpose)
+            discover_reachable_dependencies_with_purpose(
+                &mut module_resolver,
+                projects,
+                BTreeMap::new(),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                pending,
+                None,
+                purpose,
+            )
         },
         |_| telos_observability::PerfOutcome::OtherFailure,
     )?)
@@ -143,14 +152,7 @@ fn discover_package_sources(
     source_root: std::path::PathBuf,
     external_modules: Arc<dyn ExternalModuleAuthority>,
 ) -> Result<super::compile::DiscoveredProgramClosure, PackageCompilerImageError> {
-    discover_package_sources_with_purpose(
-        projects,
-        project,
-        entry,
-        source_root,
-        external_modules,
-        DiscoveryPurpose::PublishPackage,
-    )
+    discover_package_sources_with_purpose(projects, project, entry, source_root, external_modules, DiscoveryPurpose::PublishPackage)
 }
 
 impl ResolvedPackageRoot {

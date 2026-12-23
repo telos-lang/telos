@@ -70,13 +70,17 @@ impl AssumedConformanceEvidence {
         let AssumedConformanceOrigin::Header {
             coordinate,
             source: HeaderAssumptionSource::GenericParameter { .. },
-        } = &self.origin else {
+        } = &self.origin
+        else {
             return None;
         };
         if coordinate.instantiated != self.key || requirement.owner != self.key.trait_ref.declaration {
             return None;
         }
-        Some(HeaderWitnessCoordinate { header: (**coordinate).clone(), requirement: requirement.clone() })
+        Some(HeaderWitnessCoordinate {
+            header: (**coordinate).clone(),
+            requirement: requirement.clone(),
+        })
     }
 
     /// A branch-supplied header proof depends on the original branch fact,
@@ -85,7 +89,8 @@ impl AssumedConformanceEvidence {
         match &self.origin {
             AssumedConformanceOrigin::ProofCondition { .. } => Some(&self.key),
             AssumedConformanceOrigin::Header {
-                coordinate, source: HeaderAssumptionSource::ProofCondition { .. },
+                coordinate,
+                source: HeaderAssumptionSource::ProofCondition { .. },
             } => Some(&coordinate.source),
             _ => None,
         }
@@ -389,12 +394,18 @@ pub struct HeaderWitnessLayout {
 }
 
 impl HeaderWitnessLayout {
-    pub fn direct_len(&self) -> usize { self.direct_len }
+    pub fn direct_len(&self) -> usize {
+        self.direct_len
+    }
 
     /// Includes marker implications with no behavioral requirements.
-    pub fn headers(&self) -> &[HeaderConformanceCoordinate] { &self.headers }
+    pub fn headers(&self) -> &[HeaderConformanceCoordinate] {
+        &self.headers
+    }
 
-    pub fn slots(&self) -> &[(HeaderWitnessCoordinate, u16)] { &self.slots }
+    pub fn slots(&self) -> &[(HeaderWitnessCoordinate, u16)] {
+        &self.slots
+    }
 
     pub fn slot_for(&self, coordinate: &HeaderWitnessCoordinate) -> Option<u16> {
         self.slot_map.get(coordinate).copied()
@@ -412,9 +423,13 @@ pub struct HeaderWitnessEntryPlan {
 }
 
 impl HeaderWitnessEntryPlan {
-    pub fn layout(&self) -> &HeaderWitnessLayout { &self.layout }
+    pub fn layout(&self) -> &HeaderWitnessLayout {
+        &self.layout
+    }
 
-    pub fn entries(&self) -> &[HeaderWitnessEntry] { &self.entries }
+    pub fn entries(&self) -> &[HeaderWitnessEntry] {
+        &self.entries
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -505,7 +520,9 @@ pub enum HeaderWitnessMaterializationError {
 }
 
 impl From<HeaderWitnessLayoutError> for HeaderWitnessMaterializationError {
-    fn from(error: HeaderWitnessLayoutError) -> Self { Self::Layout(error) }
+    fn from(error: HeaderWitnessLayoutError) -> Self {
+        Self::Layout(error)
+    }
 }
 
 /// Evidence-backed canonical refinement; unavailable outcomes retain their cause.
@@ -970,9 +987,13 @@ impl GenericEvidenceEnvironment {
         let mut slot_map = BTreeMap::new();
         for constraint in self.constraints.iter() {
             control.step()?;
-            let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
+            let GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+                continue;
+            };
             let source = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-            let assumption = self.conformances.get(&source)
+            let assumption = self
+                .conformances
+                .get(&source)
                 .ok_or_else(|| HeaderWitnessLayoutError::MissingSourceAssumption(source.clone()))?;
             if !matches!(assumption.origin, AssumedConformanceOrigin::GenericParameter { .. }) {
                 continue;
@@ -980,11 +1001,13 @@ impl GenericEvidenceEnvironment {
             if !seen_sources.insert(source.clone()) {
                 continue;
             }
-            let surface = surfaces.get(&trait_ref.declaration)
+            let surface = surfaces
+                .get(&trait_ref.declaration)
                 .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(trait_ref.declaration.clone()))?;
             for header in instantiate_header_coordinates(&source, surface, store, &mut control)? {
                 let instantiated = &header.instantiated;
-                let implied_surface = surfaces.get(&instantiated.trait_ref.declaration)
+                let implied_surface = surfaces
+                    .get(&instantiated.trait_ref.declaration)
                     .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(instantiated.trait_ref.declaration.clone()))?;
                 let implied_arity = implied_surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
                 if implied_arity != instantiated.trait_ref.arguments.len() {
@@ -993,8 +1016,13 @@ impl GenericEvidenceEnvironment {
                 headers.push(header.clone());
                 for requirement in implied_surface.requirement_layout().ordered_requirements() {
                     control.step()?;
-                    let coordinate = HeaderWitnessCoordinate { header: header.clone(), requirement: requirement.clone() };
-                    let index = direct_len.checked_add(slots.len()).ok_or(HeaderWitnessLayoutError::SlotCapacityExceeded(usize::MAX))?;
+                    let coordinate = HeaderWitnessCoordinate {
+                        header: header.clone(),
+                        requirement: requirement.clone(),
+                    };
+                    let index = direct_len
+                        .checked_add(slots.len())
+                        .ok_or(HeaderWitnessLayoutError::SlotCapacityExceeded(usize::MAX))?;
                     let slot = u16::try_from(index).map_err(|_| HeaderWitnessLayoutError::SlotCapacityExceeded(index))?;
                     slot_map.insert(coordinate.clone(), slot);
                     slots.push((coordinate, slot));
@@ -1002,7 +1030,12 @@ impl GenericEvidenceEnvironment {
             }
         }
         control.poll()?;
-        Ok(HeaderWitnessLayout { direct_len, headers: headers.into_boxed_slice(), slots: slots.into_boxed_slice(), slot_map })
+        Ok(HeaderWitnessLayout {
+            direct_len,
+            headers: headers.into_boxed_slice(),
+            slots: slots.into_boxed_slice(),
+            slot_map,
+        })
     }
 
     /// Materialize a one-hop header witness from an exact, independently
@@ -1047,15 +1080,7 @@ impl GenericEvidenceEnvironment {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> Result<HeaderWitnessEntryPlan, HeaderWitnessMaterializationError> {
-        self.plan_header_witness_entry_with_source_evidence(
-            caller,
-            substitution,
-            &BTreeMap::new(),
-            snapshot,
-            store,
-            budget,
-            cancellation,
-        )
+        self.plan_header_witness_entry_with_source_evidence(caller, substitution, &BTreeMap::new(), snapshot, store, budget, cancellation)
     }
 
     /// Build the one-hop suffix using the exact conformance evidence already
@@ -1077,16 +1102,7 @@ impl GenericEvidenceEnvironment {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> Result<HeaderWitnessEntryPlan, HeaderWitnessMaterializationError> {
-        self.plan_header_witness_entry_with_source_evidence_and_self(
-            caller,
-            substitution,
-            None,
-            source_evidence,
-            snapshot,
-            store,
-            budget,
-            cancellation,
-        )
+        self.plan_header_witness_entry_with_source_evidence_and_self(caller, substitution, None, source_evidence, snapshot, store, budget, cancellation)
     }
 
     pub fn plan_header_witness_entry_with_source_evidence_and_self(
@@ -1115,16 +1131,16 @@ impl GenericEvidenceEnvironment {
                 budget,
                 cancellation,
             )?;
-            let source = if caller.assumed_conformance(&specialized.header.source)
+            let source = if caller
+                .assumed_conformance(&specialized.header.source)
                 .is_some_and(AssumedConformanceEvidence::has_direct_runtime_authority)
             {
                 let caller_layout = match &caller_layout {
                     Some(existing) => existing,
-                    None => caller_layout.insert(caller.plan_header_witness_layout(
-                        store, &snapshot.trait_surfaces, budget, cancellation,
-                    )?),
+                    None => caller_layout.insert(caller.plan_header_witness_layout(store, &snapshot.trait_surfaces, budget, cancellation)?),
                 };
-                let caller_slot = caller_layout.slot_for(&specialized)
+                let caller_slot = caller_layout
+                    .slot_for(&specialized)
                     .ok_or_else(|| E::MissingCallerCoordinate(specialized.clone()))?;
                 HeaderWitnessEntrySource::Forwarded {
                     caller_coordinate: specialized,
@@ -1142,9 +1158,7 @@ impl GenericEvidenceEnvironment {
                     cancellation,
                 )?)
             } else {
-                match Self::materialize_planned_exact_header_witness(
-                    &specialized, *slot, snapshot, store, budget, cancellation,
-                ) {
+                match Self::materialize_planned_exact_header_witness(&specialized, *slot, snapshot, store, budget, cancellation) {
                     Ok(witness) => HeaderWitnessEntrySource::Exact(witness),
                     Err(E::UnsupportedSourceEvidence) => {
                         let source_proof = {
@@ -1165,18 +1179,16 @@ impl GenericEvidenceEnvironment {
                         };
                         match source_proof {
                             GenericConformanceProof::Proven(evidence @ GenericConformanceEvidence::Derived(_)) => {
-                                HeaderWitnessEntrySource::Evidenced(
-                                    Self::materialize_planned_evidenced_header_witness(
-                                        &specialized,
-                                        *slot,
-                                        &evidence,
-                                        caller,
-                                        snapshot,
-                                        store,
-                                        budget,
-                                        cancellation,
-                                    )?,
-                                )
+                                HeaderWitnessEntrySource::Evidenced(Self::materialize_planned_evidenced_header_witness(
+                                    &specialized,
+                                    *slot,
+                                    &evidence,
+                                    caller,
+                                    snapshot,
+                                    store,
+                                    budget,
+                                    cancellation,
+                                )?)
                             }
                             GenericConformanceProof::Proven(_) => return Err(E::UnsupportedSourceEvidence),
                             terminal => return Err(E::SourceProof(terminal)),
@@ -1185,11 +1197,19 @@ impl GenericEvidenceEnvironment {
                     Err(err) => return Err(err),
                 }
             };
-            entries.push(HeaderWitnessEntry { coordinate: coordinate.clone(), slot: *slot, source });
+            entries.push(HeaderWitnessEntry {
+                coordinate: coordinate.clone(),
+                slot: *slot,
+                source,
+            });
         }
-        crate::types::outcome::DiscoveryControl::new(budget, cancellation).poll()
+        crate::types::outcome::DiscoveryControl::new(budget, cancellation)
+            .poll()
             .map_err(|stop| E::Layout(stop.into()))?;
-        Ok(HeaderWitnessEntryPlan { layout, entries: entries.into_boxed_slice() })
+        Ok(HeaderWitnessEntryPlan {
+            layout,
+            entries: entries.into_boxed_slice(),
+        })
     }
 
     fn materialize_planned_evidenced_header_witness(
@@ -1202,9 +1222,9 @@ impl GenericEvidenceEnvironment {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> Result<MaterializedEvidencedHeaderWitness, HeaderWitnessMaterializationError> {
-        use HeaderWitnessMaterializationError as E;
         use crate::impls::RequirementSelectionTemplate;
         use crate::types::outcome::DiscoveryControl;
+        use HeaderWitnessMaterializationError as E;
 
         if source_evidence.key() != coordinate.header.source {
             return Err(E::SourceMismatch);
@@ -1221,10 +1241,7 @@ impl GenericEvidenceEnvironment {
                 if exact.conformance_key() != *source_key {
                     return Err(E::SourceMismatch);
                 }
-                (
-                    Some(exact.trait_header_contract.as_ref()),
-                    std::borrow::Cow::Borrowed(&exact.associated_types),
-                )
+                (Some(exact.trait_header_contract.as_ref()), std::borrow::Cow::Borrowed(&exact.associated_types))
             }
             GenericConformanceEvidence::Derived(derived) => match &derived.origin {
                 DerivedConformanceOrigin::ConditionalSource { exact_source } => {
@@ -1240,8 +1257,7 @@ impl GenericEvidenceEnvironment {
                     if derived.key() != *source_key {
                         return Err(E::SourceMismatch);
                     }
-                    let instantiated =
-                        instantiate_guarded_rule_associated_types(store, rule, &derived.impl_bindings);
+                    let instantiated = instantiate_guarded_rule_associated_types(store, rule, &derived.impl_bindings);
                     (None, std::borrow::Cow::Owned(instantiated))
                 }
             },
@@ -1265,12 +1281,7 @@ impl GenericEvidenceEnvironment {
         for _ in signature.constraints.iter() {
             control.step().map_err(|stop| E::Layout(stop.into()))?;
         }
-        let concrete_header = crate::traits::instantiate_trait_generic_contract(
-            store,
-            signature,
-            source_ty,
-            &source_key.trait_ref,
-        );
+        let concrete_header = crate::traits::instantiate_trait_generic_contract(store, signature, source_ty, &source_key.trait_ref);
         let index = coordinate.header.constraint_index;
         let implied_constraint = GenericConstraint::Conforms {
             subject: coordinate.header.instantiated.subject.clone(),
@@ -1286,9 +1297,7 @@ impl GenericEvidenceEnvironment {
                     conformance_index: &snapshot.conformance_index,
                     witness_plans: &snapshot.conformance_witness_plans,
                     trait_surfaces: &snapshot.trait_surfaces,
-                    derived_rules: exact_header_contract
-                        .is_none()
-                        .then_some(&snapshot.derived_conformance_rules),
+                    derived_rules: exact_header_contract.is_none().then_some(&snapshot.derived_conformance_rules),
                     declarations: &snapshot.declarations,
                     hierarchy: snapshot.hierarchy.as_ref(),
                 },
@@ -1296,12 +1305,7 @@ impl GenericEvidenceEnvironment {
                 cancellation,
             )
             .with_current_exact_evidence(source_ty, &source_key.trait_ref, associated_types.as_ref());
-            crate::impls::normalize_exact_trait_contract_constraint(
-                store,
-                implied_constraint,
-                &mut normalization,
-            )
-            .map_err(E::Normalization)?
+            crate::impls::normalize_exact_trait_contract_constraint(store, implied_constraint, &mut normalization).map_err(E::Normalization)?
         };
         if let Some(contract) = exact_header_contract
             && contract.get(index) != Some(&normalized)
@@ -1336,14 +1340,7 @@ impl GenericEvidenceEnvironment {
         // Recursively validate any prerequisite header conformances under shared
         // budget, cancellation, exact census, proof-key identity, and cycle guard.
         let mut active_chain = BTreeSet::from([source_key.clone()]);
-        Self::validate_prerequisite_header_chain(
-            &prerequisite,
-            snapshot,
-            budget,
-            cancellation,
-            &mut active_chain,
-            false,
-        )?;
+        Self::validate_prerequisite_header_chain(&prerequisite, snapshot, budget, cancellation, &mut active_chain, false)?;
 
         let requirement = &coordinate.requirement;
         if requirement.owner != proof_key.trait_ref.declaration
@@ -1372,9 +1369,7 @@ impl GenericEvidenceEnvironment {
         ) {
             return Err(E::UnsupportedRequirementSelection);
         }
-        DiscoveryControl::new(budget, cancellation)
-            .poll()
-            .map_err(|stop| E::Layout(stop.into()))?;
+        DiscoveryControl::new(budget, cancellation).poll().map_err(|stop| E::Layout(stop.into()))?;
         Ok(MaterializedEvidencedHeaderWitness {
             slot,
             source: source_evidence.clone(),
@@ -1393,26 +1388,31 @@ impl GenericEvidenceEnvironment {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> Result<MaterializedHeaderWitness, HeaderWitnessMaterializationError> {
-        use HeaderWitnessMaterializationError as E;
-        use crate::types::outcome::DiscoveryControl;
         use crate::impls::RequirementSelectionTemplate;
+        use crate::types::outcome::DiscoveryControl;
+        use HeaderWitnessMaterializationError as E;
         let source_key = coordinate.header.source.clone();
         let implied_key = coordinate.header.instantiated.clone();
-        let TypeTerm::Canonical(source_ty) = source_key.subject else { return Err(E::UnresolvedSource) };
-        if store.contains_any_type_parameter(source_ty)
-            || source_key.trait_ref.arguments.iter().any(|&arg| store.contains_any_type_parameter(arg))
-        {
+        let TypeTerm::Canonical(source_ty) = source_key.subject else {
+            return Err(E::UnresolvedSource);
+        };
+        if store.contains_any_type_parameter(source_ty) || source_key.trait_ref.arguments.iter().any(|&arg| store.contains_any_type_parameter(arg)) {
             return Err(E::UnresolvedSource);
         }
         let proof = {
             // No lexical facts or caller-supplied proof memo can establish the
             // concrete source. Return the consumed budget even on failure.
             let mut context = ConformanceProofContext::new(
-                None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
-                Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
-                Some(snapshot.hierarchy.as_ref()), Some(store),
-            ).with_derived_rules(Some(&snapshot.derived_conformance_rules))
-                .with_budget_and_cancellation(std::mem::take(budget), cancellation.clone());
+                None,
+                Some(&snapshot.conformance_index),
+                Some(&snapshot.conformance_witness_plans),
+                Some(&snapshot.trait_surfaces),
+                Some(&snapshot.declarations),
+                Some(snapshot.hierarchy.as_ref()),
+                Some(store),
+            )
+            .with_derived_rules(Some(&snapshot.derived_conformance_rules))
+            .with_budget_and_cancellation(std::mem::take(budget), cancellation.clone());
             let proof = prove_conformance_with_context(&source_key, &mut context);
             *budget = context.budget;
             proof
@@ -1428,21 +1428,25 @@ impl GenericEvidenceEnvironment {
         if source.conformance_key() != source_key {
             return Err(E::SourceMismatch);
         }
-        let signature = snapshot.trait_surfaces.get(&source_key.trait_ref.declaration)
-            .and_then(|surface| surface.generic_signature.as_ref()).ok_or(E::HeaderContractMismatch)?;
+        let signature = snapshot
+            .trait_surfaces
+            .get(&source_key.trait_ref.declaration)
+            .and_then(|surface| surface.generic_signature.as_ref())
+            .ok_or(E::HeaderContractMismatch)?;
         if signature.constraints.len() != source.trait_header_contract.len() {
             return Err(E::HeaderContractMismatch);
         }
         // Independently instantiate the same current header for the concrete
         // source. This catches incomplete or incompatible specialization.
         let mut control = DiscoveryControl::new(budget, cancellation);
-        for _ in signature.constraints.iter() { control.step().map_err(|stop| E::Layout(stop.into()))?; }
-        let concrete_header = crate::traits::instantiate_trait_generic_contract(
-            store, signature, source_ty, &source_key.trait_ref,
-        );
+        for _ in signature.constraints.iter() {
+            control.step().map_err(|stop| E::Layout(stop.into()))?;
+        }
+        let concrete_header = crate::traits::instantiate_trait_generic_contract(store, signature, source_ty, &source_key.trait_ref);
         let index = coordinate.header.constraint_index;
         let implied_constraint = GenericConstraint::Conforms {
-            subject: implied_key.subject, trait_ref: implied_key.trait_ref,
+            subject: implied_key.subject,
+            trait_ref: implied_key.trait_ref,
         };
         if concrete_header.get(index) != Some(&implied_constraint) {
             return Err(E::HeaderContractMismatch);
@@ -1456,10 +1460,12 @@ impl GenericEvidenceEnvironment {
                     derived_rules: None,
                     declarations: &snapshot.declarations,
                     hierarchy: snapshot.hierarchy.as_ref(),
-                }, budget, cancellation,
-            ).with_current_exact_evidence(source_ty, &source_key.trait_ref, &source.associated_types);
-            crate::impls::normalize_exact_trait_contract_constraint(store, implied_constraint, &mut normalization)
-                .map_err(E::Normalization)?
+                },
+                budget,
+                cancellation,
+            )
+            .with_current_exact_evidence(source_ty, &source_key.trait_ref, &source.associated_types);
+            crate::impls::normalize_exact_trait_contract_constraint(store, implied_constraint, &mut normalization).map_err(E::Normalization)?
         };
         if source.trait_header_contract.get(index) != Some(&normalized) {
             return Err(E::HeaderContractMismatch);
@@ -1477,7 +1483,9 @@ impl GenericEvidenceEnvironment {
                 expected.insert(GenericConformanceKey::new(subject.clone(), trait_ref.clone()));
             }
         }
-        if expected.len() != proofs.len() { return Err(E::IncompletePrerequisiteCensus); }
+        if expected.len() != proofs.len() {
+            return Err(E::IncompletePrerequisiteCensus);
+        }
         for (key, proof) in proofs.iter() {
             control.step().map_err(|stop| E::Layout(stop.into()))?;
             if !expected.contains(key) || proof.key() != *key {
@@ -1498,21 +1506,33 @@ impl GenericEvidenceEnvironment {
         )?;
         let requirement = &coordinate.requirement;
         if requirement.owner != proof_key.trait_ref.declaration
-            || !snapshot.trait_surfaces.get(&requirement.owner).is_some_and(|surface| surface.get(requirement).is_some())
+            || !snapshot
+                .trait_surfaces
+                .get(&requirement.owner)
+                .is_some_and(|surface| surface.get(requirement).is_some())
         {
             return Err(E::MissingRequirement);
         }
         let selection = prerequisite.requirements.get(requirement).ok_or(E::MissingRequirement)?;
-        if !matches!(selection, RequirementSelectionTemplate::ConformanceCallable { .. }
-            | RequirementSelectionTemplate::TraitDefault { .. }
-            | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, applicability: None, .. })
-        {
+        if !matches!(
+            selection,
+            RequirementSelectionTemplate::ConformanceCallable { .. }
+                | RequirementSelectionTemplate::TraitDefault { .. }
+                | RequirementSelectionTemplate::InherentCallable {
+                    conditional_impl: None,
+                    applicability: None,
+                    ..
+                }
+        ) {
             return Err(E::UnsupportedRequirementSelection);
         }
         DiscoveryControl::new(budget, cancellation).poll().map_err(|stop| E::Layout(stop.into()))?;
         Ok(MaterializedHeaderWitness {
-            slot, source: source.clone(), prerequisite: prerequisite.clone(),
-            requirement: requirement.clone(), selection: selection.clone(),
+            slot,
+            source: source.clone(),
+            prerequisite: prerequisite.clone(),
+            requirement: requirement.clone(),
+            selection: selection.clone(),
         })
     }
 
@@ -1524,8 +1544,8 @@ impl GenericEvidenceEnvironment {
         active: &mut BTreeSet<GenericConformanceKey>,
         require_exact: bool,
     ) -> Result<(), HeaderWitnessMaterializationError> {
-        use HeaderWitnessMaterializationError as E;
         use crate::types::outcome::DiscoveryControl;
+        use HeaderWitnessMaterializationError as E;
         let has_conformance = exact
             .trait_header_contract
             .iter()
@@ -1541,10 +1561,7 @@ impl GenericEvidenceEnvironment {
             }
             return Ok(());
         }
-        let proofs = exact
-            .trait_header_conformance_proofs
-            .as_ref()
-            .ok_or(E::IncompletePrerequisiteCensus)?;
+        let proofs = exact.trait_header_conformance_proofs.as_ref().ok_or(E::IncompletePrerequisiteCensus)?;
         let mut expected = BTreeSet::new();
         {
             let mut control = DiscoveryControl::new(budget, cancellation);
@@ -1568,14 +1585,7 @@ impl GenericEvidenceEnvironment {
             if require_exact && !matches!(child, GenericConformanceEvidence::Exact(_)) {
                 return Err(E::UnsupportedPrerequisiteEvidence);
             }
-            Self::validate_prerequisite_header_chain(
-                child,
-                snapshot,
-                budget,
-                cancellation,
-                active,
-                require_exact,
-            )?;
+            Self::validate_prerequisite_header_chain(child, snapshot, budget, cancellation, active, require_exact)?;
         }
         Ok(())
     }
@@ -1588,34 +1598,20 @@ impl GenericEvidenceEnvironment {
         active: &mut BTreeSet<GenericConformanceKey>,
         require_exact: bool,
     ) -> Result<(), HeaderWitnessMaterializationError> {
-        use HeaderWitnessMaterializationError as E;
         use crate::types::outcome::DiscoveryControl;
-        DiscoveryControl::new(budget, cancellation)
-            .step()
-            .map_err(|stop| E::Layout(stop.into()))?;
+        use HeaderWitnessMaterializationError as E;
+        DiscoveryControl::new(budget, cancellation).step().map_err(|stop| E::Layout(stop.into()))?;
         let key = evidence.key();
         if !active.insert(key.clone()) {
             return Err(E::UnsupportedPrerequisiteEvidence);
         }
         let result = match evidence {
-            GenericConformanceEvidence::Exact(exact) => Self::validate_exact_header_contract_chain(
-                exact,
-                snapshot,
-                budget,
-                cancellation,
-                active,
-                require_exact,
-            ),
+            GenericConformanceEvidence::Exact(exact) => {
+                Self::validate_exact_header_contract_chain(exact, snapshot, budget, cancellation, active, require_exact)
+            }
             GenericConformanceEvidence::Derived(derived) if !require_exact => match &derived.origin {
                 DerivedConformanceOrigin::ConditionalSource { exact_source } => {
-                    Self::validate_exact_header_contract_chain(
-                        exact_source,
-                        snapshot,
-                        budget,
-                        cancellation,
-                        active,
-                        require_exact,
-                    )
+                    Self::validate_exact_header_contract_chain(exact_source, snapshot, budget, cancellation, active, require_exact)
                 }
                 DerivedConformanceOrigin::GuardedRule { exact_trait_ref, .. } => {
                     let has_conformance = snapshot
@@ -1629,11 +1625,7 @@ impl GenericEvidenceEnvironment {
                             })
                         })
                         .ok_or(E::UnsupportedPrerequisiteEvidence)?;
-                    if has_conformance {
-                        Err(E::UnsupportedPrerequisiteEvidence)
-                    } else {
-                        Ok(())
-                    }
+                    if has_conformance { Err(E::UnsupportedPrerequisiteEvidence) } else { Ok(()) }
                 }
             },
             _ => Err(E::UnsupportedPrerequisiteEvidence),
@@ -2053,7 +2045,9 @@ pub(crate) fn instantiate_header_coordinates(
     if source.trait_ref.arguments.len() != arity {
         return Err(E::InvalidTraitArity(source.clone()));
     }
-    let Some(signature) = &surface.generic_signature else { return Ok(Vec::new()); };
+    let Some(signature) = &surface.generic_signature else {
+        return Ok(Vec::new());
+    };
     if matches!(source.subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
         return Err(E::UnresolvedSubject(source.clone()));
     }
@@ -2061,15 +2055,22 @@ pub(crate) fn instantiate_header_coordinates(
         control.step()?;
     }
     let mut headers = Vec::new();
-    for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
-        store, signature, &source.subject, &source.trait_ref,
-    ).into_iter().enumerate() {
-        let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
+    for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &source.subject, &source.trait_ref)
+        .into_iter()
+        .enumerate()
+    {
+        let GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+            continue;
+        };
         let instantiated = GenericConformanceKey::new(subject, trait_ref);
         if matches!(instantiated.subject, TypeTerm::Infer(_)) {
             return Err(E::UnresolvedSubject(instantiated));
         }
-        headers.push(HeaderConformanceCoordinate { source: source.clone(), constraint_index, instantiated });
+        headers.push(HeaderConformanceCoordinate {
+            source: source.clone(),
+            constraint_index,
+            instantiated,
+        });
     }
     control.poll()?;
     Ok(headers)
@@ -2085,26 +2086,28 @@ fn specialize_header_coordinate(
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
 ) -> Result<HeaderWitnessCoordinate, HeaderWitnessMaterializationError> {
-    use HeaderWitnessMaterializationError as E;
     use crate::types::outcome::DiscoveryControl;
     use crate::types::substitution::ControlledSubstitutionError;
+    use HeaderWitnessMaterializationError as E;
     let mut specialize = |key: &GenericConformanceKey| {
-        let constraint = GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() };
-        let specialized = try_substitute_generic_constraint(
-            &constraint, substitution, store, &mut DiscoveryControl::new(budget, cancellation), 0, &mut 0,
-        ).map_err(|error| match error {
-            ControlledSubstitutionError::Formation(error) => E::Substitution(error),
-            ControlledSubstitutionError::Stopped(stop) => E::Layout(stop.into()),
-        })?;
-        let GenericConstraint::Conforms { subject, trait_ref } = specialized else { unreachable!() };
+        let constraint = GenericConstraint::Conforms {
+            subject: key.subject.clone(),
+            trait_ref: key.trait_ref.clone(),
+        };
+        let specialized = try_substitute_generic_constraint(&constraint, substitution, store, &mut DiscoveryControl::new(budget, cancellation), 0, &mut 0)
+            .map_err(|error| match error {
+                ControlledSubstitutionError::Formation(error) => E::Substitution(error),
+                ControlledSubstitutionError::Stopped(stop) => E::Layout(stop.into()),
+            })?;
+        let GenericConstraint::Conforms { subject, trait_ref } = specialized else {
+            unreachable!()
+        };
         let (subject, trait_ref) = if let Some((owner, receiver_term)) = self_binding {
             let subject = match subject {
                 TypeTerm::SelfType(term) if &term.owner == owner => receiver_term.clone(),
                 TypeTerm::Canonical(ty) => match (receiver_term, declarations) {
                     (TypeTerm::Canonical(receiver_ty), Some(decls)) => {
-                        TypeTerm::Canonical(crate::types::substitution::specialize_self_type(
-                            store, decls, *receiver_ty, ty,
-                        ))
+                        TypeTerm::Canonical(crate::types::substitution::specialize_self_type(store, decls, *receiver_ty, ty))
                     }
                     _ => TypeTerm::Canonical(ty),
                 },
@@ -2196,7 +2199,9 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
         Some(GenericConformanceProof::Cancelled)
     } else if depth > u64::from(context.budget.max_type_depth) {
         Some(GenericConformanceProof::BudgetExceeded(BudgetReport::new(
-            crate::types::outcome::BudgetKind::TypeDepth, context.budget.max_type_depth.into(), depth,
+            crate::types::outcome::BudgetKind::TypeDepth,
+            context.budget.max_type_depth.into(),
+            depth,
         )))
     } else {
         context.relation_peak_depth = context.relation_peak_depth.max(depth as u16);
@@ -2205,10 +2210,16 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
     if let Some(stop) = stop {
         return match (constraint, stop) {
             (GenericConstraint::Conforms { .. }, stop) => GenericObligationProof::Conformance(stop),
-            (GenericConstraint::Equivalent { .. }, GenericConformanceProof::Cancelled) => GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled),
-            (GenericConstraint::Equivalent { .. }, GenericConformanceProof::BudgetExceeded(report)) => GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report)),
+            (GenericConstraint::Equivalent { .. }, GenericConformanceProof::Cancelled) => {
+                GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled)
+            }
+            (GenericConstraint::Equivalent { .. }, GenericConformanceProof::BudgetExceeded(report)) => {
+                GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report))
+            }
             (GenericConstraint::Subtype { .. }, GenericConformanceProof::Cancelled) => GenericObligationProof::Subtype(RelationOutcome::Cancelled),
-            (GenericConstraint::Subtype { .. }, GenericConformanceProof::BudgetExceeded(report)) => GenericObligationProof::Subtype(RelationOutcome::BudgetExceeded(report)),
+            (GenericConstraint::Subtype { .. }, GenericConformanceProof::BudgetExceeded(report)) => {
+                GenericObligationProof::Subtype(RelationOutcome::BudgetExceeded(report))
+            }
             _ => unreachable!("constraint entry stop is cancellation or depth exhaustion"),
         };
     }
@@ -2216,13 +2227,19 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
         use crate::types::outcome::{DiscoveryControl, DiscoveryStop};
         use crate::types::substitution::ControlledSubstitutionError;
         match try_substitute_generic_constraint(
-            constraint, substitution, store, &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
-            depth, &mut context.relation_peak_depth,
+            constraint,
+            substitution,
+            store,
+            &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+            depth,
+            &mut context.relation_peak_depth,
         ) {
             Ok(constraint) => constraint,
             Err(error) => {
                 let stop = match error {
-                    ControlledSubstitutionError::Formation(error) => DiscoveryStop::InternalFailure(format!("generic obligation specialization failed: {error}")),
+                    ControlledSubstitutionError::Formation(error) => {
+                        DiscoveryStop::InternalFailure(format!("generic obligation specialization failed: {error}"))
+                    }
                     ControlledSubstitutionError::Stopped(stop) => stop,
                 };
                 return match constraint {
@@ -2354,8 +2371,14 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
                             context.budget.begin_relation_query();
                         }
                         let outcome = crate::types::relation::check_subtype_nested(
-                            store, hierarchy, sub_ty, sup_ty, &mut context.budget,
-                            &context.cancellation, depth as u16, &mut context.relation_peak_depth,
+                            store,
+                            hierarchy,
+                            sub_ty,
+                            sup_ty,
+                            &mut context.budget,
+                            &context.cancellation,
+                            depth as u16,
+                            &mut context.relation_peak_depth,
                         );
                         GenericObligationProof::Subtype(outcome)
                     } else {
@@ -2424,8 +2447,13 @@ pub(crate) fn prove_constraint_conjunction(
             GenericConformanceProof::Blocked(BlockReason::BudgetExceeded(report)) => GenericConformanceProof::BudgetExceeded(report),
             other => other,
         };
-        if matches!(failure, GenericConformanceProof::Missing | GenericConformanceProof::Cancelled
-            | GenericConformanceProof::BudgetExceeded(_) | GenericConformanceProof::InternalFailure(_)) {
+        if matches!(
+            failure,
+            GenericConformanceProof::Missing
+                | GenericConformanceProof::Cancelled
+                | GenericConformanceProof::BudgetExceeded(_)
+                | GenericConformanceProof::InternalFailure(_)
+        ) {
             return Err(failure);
         }
         unresolved.push(failure);
@@ -2554,7 +2582,8 @@ fn lexical_subject_match(env: &GenericEvidenceEnvironment, store: Option<&TypeSt
 fn lexical_trait_match(store: Option<&TypeStore>, left: &TraitRef, right: &TraitRef) -> LexicalMatch {
     if left == right {
         LexicalMatch::Proven
-    } else if left.declaration != right.declaration || left.arguments.len() != right.arguments.len()
+    } else if left.declaration != right.declaration
+        || left.arguments.len() != right.arguments.len()
         || store.is_some_and(|store| crate::impls::trait_applications_definitively_distinct(store, left, right))
     {
         LexicalMatch::Distinct
@@ -2600,8 +2629,13 @@ impl From<crate::types::outcome::DiscoveryStop> for GenericEquivalenceProof {
 /// that implication with direct evidence or supertrait inheritance.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum LexicalConformanceImplication {
-    Direct { source: AssumedConformanceEvidence },
-    Supertrait { source: AssumedConformanceEvidence, instantiated: GenericConformanceKey },
+    Direct {
+        source: AssumedConformanceEvidence,
+    },
+    Supertrait {
+        source: AssumedConformanceEvidence,
+        instantiated: GenericConformanceKey,
+    },
     Header {
         source: AssumedConformanceEvidence,
         coordinate: HeaderConformanceCoordinate,
@@ -2618,13 +2652,18 @@ impl LexicalConformanceImplication {
                 let source = match source.origin {
                     AssumedConformanceOrigin::GenericParameter { owner } => HeaderAssumptionSource::GenericParameter { owner },
                     AssumedConformanceOrigin::ProofCondition { expression } => HeaderAssumptionSource::ProofCondition { expression },
-                    AssumedConformanceOrigin::Header { .. } => return Err(GenericConformanceProof::InternalFailure(
-                        "header implication source must be a direct lexical assumption".into(),
-                    )),
+                    AssumedConformanceOrigin::Header { .. } => {
+                        return Err(GenericConformanceProof::InternalFailure(
+                            "header implication source must be a direct lexical assumption".into(),
+                        ));
+                    }
                 };
                 Ok(AssumedConformanceEvidence {
                     key: coordinate.instantiated.clone(),
-                    origin: AssumedConformanceOrigin::Header { coordinate: Arc::new(coordinate), source },
+                    origin: AssumedConformanceOrigin::Header {
+                        coordinate: Arc::new(coordinate),
+                        source,
+                    },
                 })
             }
         }
@@ -2684,20 +2723,28 @@ pub(crate) fn lexical_conformance_implication(
         }
         if subject != LexicalMatch::Distinct {
             match crate::traits::instantiated_supertrait_closure_controlled(
-                surfaces, &assumed_key.trait_ref, store,
+                surfaces,
+                &assumed_key.trait_ref,
+                store,
                 context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
-                &mut control, depth, &mut context.relation_peak_depth,
+                &mut control,
+                depth,
+                &mut context.relation_peak_depth,
             )? {
-                Some(closure) => for parent in closure {
-                    match subject.and(lexical_trait_match(Some(store), &parent, &key.trait_ref)) {
-                        LexicalMatch::Proven => return Ok(Some(LexicalConformanceImplication::Supertrait {
-                            source: evidence.clone(),
-                            instantiated: GenericConformanceKey::new(assumed_key.subject.clone(), parent),
-                        })),
-                        LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
-                        LexicalMatch::Distinct => {}
+                Some(closure) => {
+                    for parent in closure {
+                        match subject.and(lexical_trait_match(Some(store), &parent, &key.trait_ref)) {
+                            LexicalMatch::Proven => {
+                                return Ok(Some(LexicalConformanceImplication::Supertrait {
+                                    source: evidence.clone(),
+                                    instantiated: GenericConformanceKey::new(assumed_key.subject.clone(), parent),
+                                }));
+                            }
+                            LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
+                            LexicalMatch::Distinct => {}
+                        }
                     }
-                },
+                }
                 None => retain_lexical_block(&mut blocked, BlockReason::SuppressedDependency),
             }
         }
@@ -2711,19 +2758,23 @@ pub(crate) fn lexical_conformance_implication(
             for _ in signature.constraints.iter() {
                 control.step()?;
             }
-            for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
-                store, signature, &assumed_key.subject, &assumed_key.trait_ref,
-            ).into_iter().enumerate() {
+            for (constraint_index, constraint) in
+                crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref)
+                    .into_iter()
+                    .enumerate()
+            {
                 if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
                     match lexical_subject_match(env, Some(store), &subject, &key.subject).and(lexical_trait_match(Some(store), &trait_ref, &key.trait_ref)) {
-                        LexicalMatch::Proven => return Ok(Some(LexicalConformanceImplication::Header {
-                            source: evidence.clone(),
-                            coordinate: HeaderConformanceCoordinate {
-                                source: assumed_key.clone(),
-                                constraint_index,
-                                instantiated: GenericConformanceKey::new(subject, trait_ref),
-                            },
-                        })),
+                        LexicalMatch::Proven => {
+                            return Ok(Some(LexicalConformanceImplication::Header {
+                                source: evidence.clone(),
+                                coordinate: HeaderConformanceCoordinate {
+                                    source: assumed_key.clone(),
+                                    constraint_index,
+                                    instantiated: GenericConformanceKey::new(subject, trait_ref),
+                                },
+                            }));
+                        }
                         LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
                         LexicalMatch::Distinct => {}
                     }
@@ -2744,10 +2795,10 @@ pub(crate) fn lexical_conformance_implication(
 /// This is exposed to checker admission as a proof judgment, not as a Boolean
 /// convenience predicate. Callers must preserve operational terminal states
 /// until they deliberately choose relation or realization policy.
-pub(crate) fn lexical_header_equivalence(
-    left: &TypeTerm, right: &TypeTerm, context: &mut ConformanceProofContext,
-) -> GenericEquivalenceProof {
-    let Some(env) = context.lexical_evidence else { return GenericEquivalenceProof::NotProven };
+pub(crate) fn lexical_header_equivalence(left: &TypeTerm, right: &TypeTerm, context: &mut ConformanceProofContext) -> GenericEquivalenceProof {
+    let Some(env) = context.lexical_evidence else {
+        return GenericEquivalenceProof::NotProven;
+    };
     if env.are_equivalent(left, right).is_proven() {
         return GenericEquivalenceProof::Proven;
     }
@@ -2756,7 +2807,9 @@ pub(crate) fn lexical_header_equivalence(
     let mut proven = false;
     let mut conflicting_endpoint = false;
     for assumed in env.conformances().keys() {
-        if let Err(stop) = control.step() { return stop.into(); }
+        if let Err(stop) = control.step() {
+            return stop.into();
+        }
         if let Some(reads) = &mut context.contextual_reads {
             reads.trait_surfaces.insert(assumed.trait_ref.declaration.clone());
         }
@@ -2779,7 +2832,9 @@ pub(crate) fn lexical_header_equivalence(
             continue;
         }
         for _ in signature.constraints.iter() {
-            if let Err(stop) = control.step() { return stop.into(); }
+            if let Err(stop) = control.step() {
+                return stop.into();
+            }
         }
         for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed.subject, &assumed.trait_ref) {
             if let GenericConstraint::Equivalent { left: cl, right: cr } = constraint {
@@ -2807,7 +2862,9 @@ pub(crate) fn lexical_header_equivalence(
             }
         }
     }
-    if let Err(stop) = control.poll() { return stop.into(); }
+    if let Err(stop) = control.poll() {
+        return stop.into();
+    }
     if proven && conflicting_endpoint {
         GenericEquivalenceProof::Ambiguous
     } else if proven {
@@ -2848,10 +2905,12 @@ fn instantiate_guarded_rule_associated_types(
 
 fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
     let lexical_block = match lexical_conformance_implication(key, context) {
-        Ok(Some(implication)) => return match implication.into_assumed() {
-            Ok(evidence) => GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)),
-            Err(terminal) => terminal,
-        },
+        Ok(Some(implication)) => {
+            return match implication.into_assumed() {
+                Ok(evidence) => GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)),
+                Err(terminal) => terminal,
+            };
+        }
         Ok(None) => None,
         Err(GenericConformanceProof::Blocked(reason)) => Some(reason),
         Err(stop) => return stop,
@@ -2964,9 +3023,14 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
             } else {
                 // Nominal structural classification requires declaration-side
                 // data/enum tables; an empty fallback cannot prove absence.
-                if context.structural.is_none() && matches!(classification, crate::structural::StructuralClassification::Unsupported)
-                    && context.store.as_deref().is_some_and(|store| matches!(store.get(target_type),
-                        crate::types::store::TypeData::Nominal { .. } | crate::types::store::TypeData::Applied { .. }))
+                if context.structural.is_none()
+                    && matches!(classification, crate::structural::StructuralClassification::Unsupported)
+                    && context.store.as_deref().is_some_and(|store| {
+                        matches!(
+                            store.get(target_type),
+                            crate::types::store::TypeData::Nominal { .. } | crate::types::store::TypeData::Applied { .. }
+                        )
+                    })
                 {
                     return GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
                 }
@@ -2987,9 +3051,12 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
     if !matches!(key.subject, TypeTerm::Canonical(_)) {
         return GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::UnderconstrainedTypeVariable));
     }
-    if context.conformance_index.is_none() || context.witness_plans.is_none()
+    if context.conformance_index.is_none()
+        || context.witness_plans.is_none()
         || context.trait_surfaces.is_none_or(|surfaces| !surfaces.contains(&key.trait_ref.declaration))
-        || context.declarations.is_none() || context.hierarchy.is_none() || context.store.is_none()
+        || context.declarations.is_none()
+        || context.hierarchy.is_none()
+        || context.store.is_none()
         || context.derived_rules.is_none()
     {
         failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
@@ -3017,7 +3084,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                         &key.trait_ref,
                         context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
                         &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
-                        discovery_depth, &mut context.relation_peak_depth,
+                        discovery_depth,
+                        &mut context.relation_peak_depth,
                     ) {
                         Ok(discovery) => discovery,
                         Err(stop) => return stop.into(),
@@ -3038,9 +3106,15 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 None => (None, None),
                             };
                             let discovery = match index.query_inherited_target_controlled(
-                                store, target_type, &key.trait_ref.declaration, surfaces, discovery_reads, surface_reads,
+                                store,
+                                target_type,
+                                &key.trait_ref.declaration,
+                                surfaces,
+                                discovery_reads,
+                                surface_reads,
                                 &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
-                                discovery_depth, &mut context.relation_peak_depth,
+                                discovery_depth,
+                                &mut context.relation_peak_depth,
                             ) {
                                 Ok(discovery) => discovery,
                                 Err(stop) => return stop.into(),
@@ -3053,15 +3127,21 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     continue;
                                 }
                                 let closure = match crate::traits::instantiated_supertrait_closure_controlled(
-                                    surfaces, &unresolved, store,
+                                    surfaces,
+                                    &unresolved,
+                                    store,
                                     context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
                                     &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
-                                    discovery_depth, &mut context.relation_peak_depth,
+                                    discovery_depth,
+                                    &mut context.relation_peak_depth,
                                 ) {
                                     Ok(closure) => closure,
                                     Err(stop) => return stop.into(),
                                 };
-                                if closure.as_ref().is_none_or(|closure| closure.iter().any(|parent| parent.declaration == key.trait_ref.declaration)) {
+                                if closure
+                                    .as_ref()
+                                    .is_none_or(|closure| closure.iter().any(|parent| parent.declaration == key.trait_ref.declaration))
+                                {
                                     failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
                                 }
                             }
@@ -3070,10 +3150,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     continue;
                                 }
                                 let closure = match crate::traits::instantiated_supertrait_closure_controlled(
-                                    surfaces, &head.exact_trait_ref, store,
+                                    surfaces,
+                                    &head.exact_trait_ref,
+                                    store,
                                     context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
                                     &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
-                                    discovery_depth, &mut context.relation_peak_depth,
+                                    discovery_depth,
+                                    &mut context.relation_peak_depth,
                                 ) {
                                     Ok(closure) => closure,
                                     Err(stop) => return stop.into(),
@@ -3081,7 +3164,10 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 match closure {
                                     Some(closure) if closure.contains(&key.trait_ref) => child_refs.push(head.exact_trait_ref.clone()),
                                     Some(closure) => {
-                                        if closure.iter().any(|parent| !crate::impls::trait_applications_definitively_distinct(store, parent, &key.trait_ref)) {
+                                        if closure
+                                            .iter()
+                                            .any(|parent| !crate::impls::trait_applications_definitively_distinct(store, parent, &key.trait_ref))
+                                        {
                                             failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
                                         }
                                     }
@@ -3111,8 +3197,11 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     hier,
                                     target_type,
                                     &key.trait_ref,
-                                    &mut context.budget, &context.cancellation,
-                                    context.proof_depth_base + context.stack.len() as u64, &mut context.relation_peak_depth, context.preserve_relation_pairs,
+                                    &mut context.budget,
+                                    &context.cancellation,
+                                    context.proof_depth_base + context.stack.len() as u64,
+                                    &mut context.relation_peak_depth,
+                                    context.preserve_relation_pairs,
                                 ) {
                                     crate::impls::ConformanceResolution::Proven(parent_ev) => {
                                         let source_impl = parent_ev.source_impl.clone();
@@ -3152,8 +3241,11 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                             hier,
                                             target_type,
                                             &key.trait_ref,
-                                            &mut context.budget, &context.cancellation,
-                                            context.proof_depth_base + context.stack.len() as u64, &mut context.relation_peak_depth, context.preserve_relation_pairs,
+                                            &mut context.budget,
+                                            &context.cancellation,
+                                            context.proof_depth_base + context.stack.len() as u64,
+                                            &mut context.relation_peak_depth,
+                                            context.preserve_relation_pairs,
                                         );
                                         match exact_res {
                                             crate::impls::ConformanceResolution::Proven(exact_ev) => {
@@ -3179,11 +3271,10 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                             substitution
                                         };
                                         let constraints_vec = constraints.to_vec();
-                                        let (nested_evidences, failure_proof) =
-                                            match prove_constraint_conjunction(&constraints_vec, &impl_bindings, context) {
-                                                Ok(evidence) => (evidence, None),
-                                                Err(failure) => (Vec::new(), Some(failure)),
-                                            };
+                                        let (nested_evidences, failure_proof) = match prove_constraint_conjunction(&constraints_vec, &impl_bindings, context) {
+                                            Ok(evidence) => (evidence, None),
+                                            Err(failure) => (Vec::new(), Some(failure)),
+                                        };
 
                                         if let Some(failing) = failure_proof {
                                             failure_proofs.push(failing);
@@ -3205,8 +3296,11 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                                 hier,
                                                 target_type,
                                                 &key.trait_ref,
-                                                &mut context.budget, &context.cancellation,
-                                                context.proof_depth_base + context.stack.len() as u64, &mut context.relation_peak_depth, context.preserve_relation_pairs,
+                                                &mut context.budget,
+                                                &context.cancellation,
+                                                context.proof_depth_base + context.stack.len() as u64,
+                                                &mut context.relation_peak_depth,
+                                                context.preserve_relation_pairs,
                                             );
                                             match exact_res {
                                                 crate::impls::ConformanceResolution::Proven(exact_ev) => {
@@ -3256,11 +3350,21 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                         failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
                         continue;
                     };
-                    let arguments = match rule.trait_ref.arguments.iter().map(|&argument| {
-                        impl_bindings.try_apply_controlled(store, argument,
-                            &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
-                            discovery_depth, &mut context.relation_peak_depth)
-                    }).collect::<Result<Vec<_>, _>>() {
+                    let arguments = match rule
+                        .trait_ref
+                        .arguments
+                        .iter()
+                        .map(|&argument| {
+                            impl_bindings.try_apply_controlled(
+                                store,
+                                argument,
+                                &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                                discovery_depth,
+                                &mut context.relation_peak_depth,
+                            )
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                    {
                         Ok(arguments) => arguments,
                         Err(crate::types::substitution::ControlledSubstitutionError::Formation(_)) => {
                             failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
@@ -3278,11 +3382,10 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                     }
                     {
                         let constraints_vec = rule.generic_signature.constraints.to_vec();
-                        let (nested_evidences, mut failure_proof) =
-                            match prove_constraint_conjunction(&constraints_vec, &impl_bindings, context) {
-                                Ok(evidence) => (evidence, None),
-                                Err(failure) => (Vec::new(), Some(failure)),
-                            };
+                        let (nested_evidences, mut failure_proof) = match prove_constraint_conjunction(&constraints_vec, &impl_bindings, context) {
+                            Ok(evidence) => (evidence, None),
+                            Err(failure) => (Vec::new(), Some(failure)),
+                        };
 
                         if failure_proof.is_none()
                             && let Some(reads) = context.contextual_reads.as_mut()
@@ -3339,7 +3442,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                                         N::Unknown(reason) => GenericConformanceProof::Unknown(reason),
                                                         N::Recursive => GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint),
                                                         N::Incomplete => GenericConformanceProof::Incomplete(rule.impl_id.clone()),
-                                                        N::Ambiguous(_) => GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous)),
+                                                        N::Ambiguous(_) => {
+                                                            GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous))
+                                                        }
                                                         N::Normalized(_) | N::Symbolic(_) => unreachable!("successful normalization returned as an error"),
                                                     });
                                                     break;
@@ -3396,9 +3501,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
 
     match classify_conformance_candidates(successes, conflicting_impls, &failure_proofs, &context.cancellation) {
         GenericConformanceProof::Missing => negative(),
-        GenericConformanceProof::Blocked(reason) if lexical_block.is_some() => {
-            GenericConformanceProof::Blocked(reason.join(lexical_block.unwrap()))
-        }
+        GenericConformanceProof::Blocked(reason) if lexical_block.is_some() => GenericConformanceProof::Blocked(reason.join(lexical_block.unwrap())),
         outcome => outcome,
     }
 }
@@ -3444,10 +3547,13 @@ fn classify_conformance_candidates(
             return failure.clone();
         }
     }
-    let blocked = failure_proofs.iter().filter_map(|failure| match failure {
-        GenericConformanceProof::Blocked(reason) => Some(reason.clone()),
-        _ => None,
-    }).reduce(BlockReason::join);
+    let blocked = failure_proofs
+        .iter()
+        .filter_map(|failure| match failure {
+            GenericConformanceProof::Blocked(reason) => Some(reason.clone()),
+            _ => None,
+        })
+        .reduce(BlockReason::join);
     if let Some(reason) = blocked {
         return GenericConformanceProof::Blocked(reason);
     }
@@ -3498,7 +3604,8 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     if let Some(reads) = &mut context.contextual_reads {
         reads.goals.insert(key.clone());
         reads.trait_surfaces.insert(key.trait_ref.declaration.clone());
-        if context.lexical_evidence.is_some() || !key.trait_ref.arguments.is_empty()
+        if context.lexical_evidence.is_some()
+            || !key.trait_ref.arguments.is_empty()
             || !matches!(key.subject, TypeTerm::Canonical(ty) if context.store.as_deref().is_some_and(|store| matches!(store.get(ty), crate::types::store::TypeData::Parameter(_))))
         {
             reads.projection_replay_unsupported = true;
@@ -3530,7 +3637,9 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     let depth = context.proof_depth_base + context.stack.len() as u64;
     if depth > u64::from(context.budget.max_type_depth) {
         return GenericConformanceProof::BudgetExceeded(BudgetReport::new(
-            crate::types::outcome::BudgetKind::TypeDepth, context.budget.max_type_depth.into(), depth,
+            crate::types::outcome::BudgetKind::TypeDepth,
+            context.budget.max_type_depth.into(),
+            depth,
         ));
     }
     context.relation_peak_depth = context.relation_peak_depth.max(depth as u16);
@@ -3567,7 +3676,10 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     } else {
         proof
     };
-    if matches!(proof, GenericConformanceProof::Cancelled | GenericConformanceProof::BudgetExceeded(_) | GenericConformanceProof::InternalFailure(_)) {
+    if matches!(
+        proof,
+        GenericConformanceProof::Cancelled | GenericConformanceProof::BudgetExceeded(_) | GenericConformanceProof::InternalFailure(_)
+    ) {
         context.memo.remove(key);
     } else {
         context.memo.insert(key.clone(), ProofMemoState::Completed(proof.clone()));
@@ -3656,16 +3768,27 @@ mod refinement_tests {
         let mut store = TypeStore::new();
         let ty = store.nominal(declaration("ProofIdentity"));
         let term = TypeTerm::Canonical(ty);
-        let constraint = GenericConstraint::Equivalent { left: term.clone(), right: term };
+        let constraint = GenericConstraint::Equivalent {
+            left: term.clone(),
+            right: term,
+        };
         let cancel = CancellationToken::new();
-        let budget = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        let budget = QueryBudget {
+            max_type_depth: 1,
+            ..QueryBudget::default()
+        };
         let mut context = ConformanceProofContext::new(None, None, None, None, None, None, Some(&mut store))
-            .with_budget_and_cancellation(budget, cancel.clone()).with_proof_depth(2, false);
-        assert_eq!(prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
-            GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 1, 2))));
+            .with_budget_and_cancellation(budget, cancel.clone())
+            .with_proof_depth(2, false);
+        assert_eq!(
+            prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
+            GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 1, 2)))
+        );
         cancel.cancel();
-        assert_eq!(prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
-            GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled));
+        assert_eq!(
+            prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
+            GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled)
+        );
         assert_eq!(context.budget.steps_taken, 0);
     }
 
@@ -3680,9 +3803,13 @@ mod refinement_tests {
         let sub = store.nominal(child);
         let sup = store.nominal(parent);
         let constraint = GenericConstraint::Subtype {
-            lower: TypeTerm::Canonical(sub), upper: TypeTerm::Canonical(sup),
+            lower: TypeTerm::Canonical(sub),
+            upper: TypeTerm::Canonical(sup),
         };
-        let mut budget = QueryBudget { max_relation_pairs: 1, ..QueryBudget::default() };
+        let mut budget = QueryBudget {
+            max_relation_pairs: 1,
+            ..QueryBudget::default()
+        };
         budget.charge_pair().unwrap();
         let mut context = ConformanceProofContext::new(None, None, None, None, None, Some(&hierarchy), Some(&mut store))
             .with_budget_and_cancellation(budget, CancellationToken::new())
@@ -3709,8 +3836,14 @@ mod refinement_tests {
             lower: TypeTerm::Infer(crate::types::id::InferVarId(1)),
             upper: TypeTerm::Infer(crate::types::id::InferVarId(2)),
         };
-        let negative = GenericConstraint::Subtype { lower: TypeTerm::Canonical(actual), upper: TypeTerm::Canonical(expected) };
-        let positive = GenericConstraint::Subtype { lower: TypeTerm::Canonical(actual), upper: TypeTerm::Canonical(actual) };
+        let negative = GenericConstraint::Subtype {
+            lower: TypeTerm::Canonical(actual),
+            upper: TypeTerm::Canonical(expected),
+        };
+        let positive = GenericConstraint::Subtype {
+            lower: TypeTerm::Canonical(actual),
+            upper: TypeTerm::Canonical(actual),
+        };
         let hierarchy = MapTypeHierarchy::new();
         let mut run = |constraints: &[GenericConstraint], budget| {
             let mut context = ConformanceProofContext::new(None, None, None, None, None, Some(&hierarchy), Some(&mut store))
@@ -3720,10 +3853,18 @@ mod refinement_tests {
         for constraints in [vec![open.clone(), negative.clone()], vec![negative.clone(), open.clone()]] {
             assert_eq!(run(&constraints, QueryBudget::default()), Err(GenericConformanceProof::Missing));
         }
-        assert!(matches!(run(&[open.clone(), positive.clone()], QueryBudget::default()), Err(GenericConformanceProof::Blocked(_))));
-        assert_eq!(run(&[open, negative], QueryBudget::new(0)),
-            Err(GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 0, 1))));
-        assert_eq!(run(&[positive.clone(), positive], QueryBudget::default()), Ok(vec![NestedGenericEvidence::Subtype, NestedGenericEvidence::Subtype]));
+        assert!(matches!(
+            run(&[open.clone(), positive.clone()], QueryBudget::default()),
+            Err(GenericConformanceProof::Blocked(_))
+        ));
+        assert_eq!(
+            run(&[open, negative], QueryBudget::new(0)),
+            Err(GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 0, 1)))
+        );
+        assert_eq!(
+            run(&[positive.clone(), positive], QueryBudget::default()),
+            Ok(vec![NestedGenericEvidence::Subtype, NestedGenericEvidence::Subtype])
+        );
     }
 
     #[test]
@@ -3759,10 +3900,7 @@ mod refinement_tests {
         let t = parameter(&mut store, "ControlledObligation", 0);
         let TypeData::Parameter(p) = *store.get(t) else { unreachable!() };
         let concrete = store.nominal(declaration("ControlledObligationValue"));
-        let pair = |store: &mut TypeStore, ty| store.tuple(Box::new([
-            TupleTypeElement { label: None, ty },
-            TupleTypeElement { label: None, ty },
-        ]));
+        let pair = |store: &mut TypeStore, ty| store.tuple(Box::new([TupleTypeElement { label: None, ty }, TupleTypeElement { label: None, ty }]));
         let pattern = pair(&mut store, t);
         let pattern = pair(&mut store, pattern);
         let expected = pair(&mut store, concrete);
@@ -3775,8 +3913,8 @@ mod refinement_tests {
         subst.bind(p, concrete);
         let cancel = CancellationToken::new();
         let mut run = |budget| {
-            let mut context = ConformanceProofContext::new(None, None, None, None, None, None, Some(&mut store))
-                .with_budget_and_cancellation(budget, cancel.clone());
+            let mut context =
+                ConformanceProofContext::new(None, None, None, None, None, None, Some(&mut store)).with_budget_and_cancellation(budget, cancel.clone());
             let proof = prove_constraint(&constraint, &subst, &mut context);
             (proof, context.budget.steps_taken)
         };
@@ -3785,8 +3923,10 @@ mod refinement_tests {
         assert!(consumed > 1);
         for limit in 0..consumed {
             let (proof, steps) = run(QueryBudget::new(limit));
-            assert!(matches!(proof, GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report))
-                if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+            assert!(
+                matches!(proof, GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report))
+                if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1))
+            );
             assert_eq!(steps, limit + 1);
         }
         cancel.cancel();
@@ -3810,17 +3950,34 @@ mod refinement_tests {
         surfaces.insert(Arc::new(TraitSurface::new(parent.clone(), None)));
         surfaces.insert(Arc::new(surface));
         let cancel = CancellationToken::new();
-        let mut budget = QueryBudget { max_type_depth: 2, ..QueryBudget::default() };
+        let mut budget = QueryBudget {
+            max_type_depth: 2,
+            ..QueryBudget::default()
+        };
         let mut peak = 0;
-        assert_eq!(crate::traits::instantiated_supertrait_closure_controlled(
-            &surfaces, &child_ref, &mut store, None, &mut DiscoveryControl::new(&mut budget, &cancel), 2, &mut peak,
-        ), Err(DiscoveryStop::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 2, 3))));
+        assert_eq!(
+            crate::traits::instantiated_supertrait_closure_controlled(
+                &surfaces,
+                &child_ref,
+                &mut store,
+                None,
+                &mut DiscoveryControl::new(&mut budget, &cancel),
+                2,
+                &mut peak,
+            ),
+            Err(DiscoveryStop::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 2, 3)))
+        );
         assert_eq!(peak, 2);
         assert_eq!(budget.steps_taken, 2);
         let env = GenericEvidenceEnvironment::try_from_constraints(
-            &[GenericConstraint::Conforms { subject: TypeTerm::Canonical(ty), trait_ref: child_ref.clone() }],
-            TypeParameterOwner::Declaration(declaration("ControlledLexicalScope")), &surfaces,
-        ).unwrap();
+            &[GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(ty),
+                trait_ref: child_ref.clone(),
+            }],
+            TypeParameterOwner::Declaration(declaration("ControlledLexicalScope")),
+            &surfaces,
+        )
+        .unwrap();
         let goal = GenericConformanceKey::new(TypeTerm::Canonical(ty), parent_ref);
         let mut run = |limit| {
             let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store))
@@ -3833,7 +3990,14 @@ mod refinement_tests {
         assert!(memoized);
         assert!(consumed >= 5);
         for limit in 1..consumed {
-            assert_eq!(run(limit), (GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)), limit + 1, false));
+            assert_eq!(
+                run(limit),
+                (
+                    GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)),
+                    limit + 1,
+                    false
+                )
+            );
         }
     }
 
@@ -3852,15 +4016,23 @@ mod refinement_tests {
         let unrelated = declaration("LexicalUnrelated");
         let missing = declaration("LexicalMissingSurface");
         let owner = TypeParameterOwner::Declaration(parent.clone());
-        let params = (0..2).map(|i| store.intern_type_parameter(TypeParameterData::new(owner.clone(), i, format!("T{i}"), KindId::TYPE))).collect::<Vec<_>>();
+        let params = (0..2)
+            .map(|i| store.intern_type_parameter(TypeParameterData::new(owner.clone(), i, format!("T{i}"), KindId::TYPE)))
+            .collect::<Vec<_>>();
         let parent_ref = TraitRef::new(parent.clone(), vec![a, a]);
         let mut child_surface = TraitSurface::new(child.clone(), None);
         child_surface.direct_supertraits = Box::new([parent_ref.clone()]);
         let mut surfaces = TraitSurfaceTable::new();
-        surfaces.insert(Arc::new(TraitSurface::new(parent.clone(), Some(GenericSignature::new(owner, params.into_boxed_slice())))));
+        surfaces.insert(Arc::new(TraitSurface::new(
+            parent.clone(),
+            Some(GenericSignature::new(owner, params.into_boxed_slice())),
+        )));
         surfaces.insert(Arc::new(child_surface));
         surfaces.insert(Arc::new(TraitSurface::new(unrelated.clone(), None)));
-        let constraint = |subject, trait_ref| GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref };
+        let constraint = |subject, trait_ref| GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(subject),
+            trait_ref,
+        };
         let child_assumption = constraint(subject, TraitRef::new(child.clone(), vec![]));
         let missing_assumption = constraint(subject, TraitRef::new(missing.clone(), vec![]));
         let index = ConformanceIndex::new();
@@ -3869,10 +4041,19 @@ mod refinement_tests {
         let declarations = DeclarationTypeTable::new();
         let hierarchy = crate::types::relation::MapTypeHierarchy::new();
         let mut run = |constraints: &[GenericConstraint], goal_subject, goal_trait| {
-            let env = GenericEvidenceEnvironment::try_from_constraints(constraints, TypeParameterOwner::Declaration(declaration("LexicalScope")), &surfaces).unwrap();
+            let env =
+                GenericEvidenceEnvironment::try_from_constraints(constraints, TypeParameterOwner::Declaration(declaration("LexicalScope")), &surfaces).unwrap();
             let key = GenericConformanceKey::new(TypeTerm::Canonical(goal_subject), goal_trait);
-            let mut context = ConformanceProofContext::new(Some(&env), Some(&index), Some(&plans), Some(&surfaces), Some(&declarations), Some(&hierarchy), Some(&mut store))
-                .with_derived_rules(Some(&rules));
+            let mut context = ConformanceProofContext::new(
+                Some(&env),
+                Some(&index),
+                Some(&plans),
+                Some(&surfaces),
+                Some(&declarations),
+                Some(&hierarchy),
+                Some(&mut store),
+            )
+            .with_derived_rules(Some(&rules));
             context.contextual_reads = Some(ContextualProofReads::default());
             let proof = prove_conformance_with_context(&key, &mut context);
             (proof, context.contextual_reads.take().unwrap().trait_surfaces)
@@ -3886,10 +4067,21 @@ mod refinement_tests {
         assert_eq!(run(&[direct.clone()], subject, goal(vec![open_arg, a])).0, blocked);
         assert_eq!(run(&[direct.clone()], open_subject, parent_ref.clone()).0, blocked);
         assert_eq!(run(&[constraint(open_subject, parent_ref.clone())], subject, parent_ref.clone()).0, absent);
-        assert!(run(&[
-            constraint(open_subject, parent_ref.clone()),
-            GenericConstraint::Equivalent { left: TypeTerm::Canonical(open_subject), right: TypeTerm::Canonical(subject) },
-        ], subject, parent_ref.clone()).0.is_proven());
+        assert!(
+            run(
+                &[
+                    constraint(open_subject, parent_ref.clone()),
+                    GenericConstraint::Equivalent {
+                        left: TypeTerm::Canonical(open_subject),
+                        right: TypeTerm::Canonical(subject)
+                    },
+                ],
+                subject,
+                parent_ref.clone()
+            )
+            .0
+            .is_proven()
+        );
         assert_eq!(run(&[direct.clone()], subject, goal(vec![open_arg, b])).0, absent);
         assert_eq!(run(&[direct], other, parent_ref.clone()).0, absent);
         // The inherited path follows the same rules.
@@ -3919,15 +4111,18 @@ mod refinement_tests {
         let item_param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "Item", KindId::TYPE));
         let item_form = store.parameter_form(item_param);
         let self_ty = store.self_type(SelfTypeTerm {
-            owner: iterable.clone(), side: crate::identity::DispatchSide::Instance, role: SelfRole::InstanceType,
+            owner: iterable.clone(),
+            side: crate::identity::DispatchSide::Instance,
+            role: SelfRole::InstanceType,
         });
         let cursor_requirement = AssociatedTypeRequirementId::new(iterable.clone(), 0);
-        let declared_cursor = store.associated_projection(
-            self_ty, TraitRef::new(iterable.clone(), vec![item_form]), cursor_requirement.clone(),
-        );
+        let declared_cursor = store.associated_projection(self_ty, TraitRef::new(iterable.clone(), vec![item_form]), cursor_requirement.clone());
         let mut signature = GenericSignature::new(owner, Box::new([item_param]));
         signature.constraints = Box::new([
-            GenericConstraint::Equivalent { left: TypeTerm::Canonical(item_form), right: TypeTerm::Canonical(item_form) },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(item_form),
+                right: TypeTerm::Canonical(item_form),
+            },
             GenericConstraint::Conforms {
                 subject: TypeTerm::Canonical(declared_cursor),
                 trait_ref: TraitRef::new(iterator.clone(), vec![item_form]),
@@ -3940,7 +4135,10 @@ mod refinement_tests {
         let iterator_param = store.intern_type_parameter(TypeParameterData::new(iterator_owner.clone(), 0, "Item", KindId::TYPE));
         let mut surfaces = TraitSurfaceTable::new();
         surfaces.insert(Arc::new(iterable_surface));
-        surfaces.insert(Arc::new(TraitSurface::new(iterator.clone(), Some(GenericSignature::new(iterator_owner, Box::new([iterator_param]))))));
+        surfaces.insert(Arc::new(TraitSurface::new(
+            iterator.clone(),
+            Some(GenericSignature::new(iterator_owner, Box::new([iterator_param]))),
+        )));
         surfaces.insert(Arc::new(TraitSurface::new(parent, None)));
         surfaces.insert(Arc::new(TraitSurface::new(irrelevant.clone(), None)));
         let subject = parameter(&mut store, "HeaderScope", 0);
@@ -3949,10 +4147,12 @@ mod refinement_tests {
         let source_key = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(iterable.clone(), vec![item]));
         let cursor = store.associated_projection(subject, source_key.trait_ref.clone(), cursor_requirement);
         let goal = GenericConformanceKey::new(TypeTerm::Canonical(cursor), TraitRef::new(iterator.clone(), vec![item]));
-        let constraint = GenericConstraint::Conforms { subject: source_key.subject.clone(), trait_ref: source_key.trait_ref.clone() };
-        let env = GenericEvidenceEnvironment::try_from_constraints(
-            &[constraint], TypeParameterOwner::Declaration(declaration("HeaderScope")), &surfaces,
-        ).unwrap();
+        let constraint = GenericConstraint::Conforms {
+            subject: source_key.subject.clone(),
+            trait_ref: source_key.trait_ref.clone(),
+        };
+        let env =
+            GenericEvidenceEnvironment::try_from_constraints(&[constraint], TypeParameterOwner::Declaration(declaration("HeaderScope")), &surfaces).unwrap();
         let source = env.assumed_conformance(&source_key).unwrap().clone();
         // The header proposition is logically available but not a direct
         // lexical evidence-layout entry. Discovery must not mutate the layout.
@@ -3966,23 +4166,38 @@ mod refinement_tests {
             (result, context.contextual_reads.take().unwrap().trait_surfaces)
         };
         let (result, reads) = run(&goal, QueryBudget::default(), CancellationToken::new());
-        assert_eq!(result, Ok(Some(LexicalConformanceImplication::Header {
-            source: source.clone(), coordinate: HeaderConformanceCoordinate {
-                source: source_key.clone(), constraint_index: 1, instantiated: goal.clone(),
-            },
-        })));
+        assert_eq!(
+            result,
+            Ok(Some(LexicalConformanceImplication::Header {
+                source: source.clone(),
+                coordinate: HeaderConformanceCoordinate {
+                    source: source_key.clone(),
+                    constraint_index: 1,
+                    instantiated: goal.clone(),
+                },
+            }))
+        );
         assert!(reads.contains(&iterable));
-        assert_eq!(run(&source_key, QueryBudget::default(), CancellationToken::new()).0,
-            Ok(Some(LexicalConformanceImplication::Direct { source: source.clone() })));
+        assert_eq!(
+            run(&source_key, QueryBudget::default(), CancellationToken::new()).0,
+            Ok(Some(LexicalConformanceImplication::Direct { source: source.clone() }))
+        );
         let parent_goal = GenericConformanceKey::new(source_key.subject.clone(), parent_ref);
-        assert_eq!(run(&parent_goal, QueryBudget::default(), CancellationToken::new()).0,
-            Ok(Some(LexicalConformanceImplication::Supertrait { source: source.clone(), instantiated: parent_goal.clone() })));
+        assert_eq!(
+            run(&parent_goal, QueryBudget::default(), CancellationToken::new()).0,
+            Ok(Some(LexicalConformanceImplication::Supertrait {
+                source: source.clone(),
+                instantiated: parent_goal.clone()
+            }))
+        );
         let wrong = GenericConformanceKey::new(goal.subject.clone(), TraitRef::new(iterator, vec![wrong_item]));
         assert_eq!(run(&wrong, QueryBudget::default(), CancellationToken::new()).0, Ok(None));
         let absent = GenericConformanceKey::new(goal.subject.clone(), TraitRef::new(irrelevant, vec![]));
         assert_eq!(run(&absent, QueryBudget::default(), CancellationToken::new()).0, Ok(None));
-        assert!(matches!(run(&goal, QueryBudget::new(0), CancellationToken::new()).0,
-            Err(GenericConformanceProof::BudgetExceeded(_))));
+        assert!(matches!(
+            run(&goal, QueryBudget::new(0), CancellationToken::new()).0,
+            Err(GenericConformanceProof::BudgetExceeded(_))
+        ));
         let cancelled = CancellationToken::new();
         cancelled.cancel();
         assert_eq!(run(&goal, QueryBudget::default(), cancelled).0, Err(GenericConformanceProof::Cancelled));
@@ -3992,7 +4207,9 @@ mod refinement_tests {
         // The public proof product, including memo hits, retains the exact
         // header path, rather than returning the originating Stream bound.
         let expected_coordinate = HeaderConformanceCoordinate {
-            source: source_key.clone(), constraint_index: 1, instantiated: goal.clone(),
+            source: source_key.clone(),
+            constraint_index: 1,
+            instantiated: goal.clone(),
         };
         let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store));
         let proof = prove_conformance_with_context(&goal, &mut context);
@@ -4001,22 +4218,26 @@ mod refinement_tests {
             panic!("expected published header assumption");
         };
         assert_eq!(published.key, goal);
-        assert_eq!(published.origin, AssumedConformanceOrigin::Header {
-            coordinate: Arc::new(expected_coordinate.clone()),
-            source: HeaderAssumptionSource::GenericParameter {
-                owner: TypeParameterOwner::Declaration(declaration("HeaderScope")),
-            },
-        });
+        assert_eq!(
+            published.origin,
+            AssumedConformanceOrigin::Header {
+                coordinate: Arc::new(expected_coordinate.clone()),
+                source: HeaderAssumptionSource::GenericParameter {
+                    owner: TypeParameterOwner::Declaration(declaration("HeaderScope")),
+                },
+            }
+        );
         assert!(!published.has_direct_runtime_authority());
         assert!(published.branch_dependency().is_none());
         assert_eq!(GenericConformanceEvidence::Assumed(published.clone()).key(), goal);
-        let fingerprint = |assumed| crate::db::fingerprint::generic_conformance_evidence_fingerprint(
-            &GenericConformanceEvidence::Assumed(assumed), &store,
-        );
+        let fingerprint = |assumed| crate::db::fingerprint::generic_conformance_evidence_fingerprint(&GenericConformanceEvidence::Assumed(assumed), &store);
         let forged = AssumedConformanceEvidence {
             key: goal.clone(),
             origin: AssumedConformanceOrigin::Header {
-                coordinate: Arc::new(HeaderConformanceCoordinate { constraint_index: 0, ..expected_coordinate.clone() }),
+                coordinate: Arc::new(HeaderConformanceCoordinate {
+                    constraint_index: 0,
+                    ..expected_coordinate.clone()
+                }),
                 source: HeaderAssumptionSource::GenericParameter {
                     owner: TypeParameterOwner::Declaration(declaration("HeaderScope")),
                 },
@@ -4036,10 +4257,13 @@ mod refinement_tests {
             panic!("expected branch header proof");
         };
         assert_eq!(branch.key, goal);
-        assert_eq!(branch.origin, AssumedConformanceOrigin::Header {
-            coordinate: Arc::new(expected_coordinate),
-            source: HeaderAssumptionSource::ProofCondition { expression },
-        });
+        assert_eq!(
+            branch.origin,
+            AssumedConformanceOrigin::Header {
+                coordinate: Arc::new(expected_coordinate),
+                source: HeaderAssumptionSource::ProofCondition { expression },
+            }
+        );
         assert_eq!(branch.branch_dependency(), Some(&source_key));
         assert!(!branch.has_direct_runtime_authority());
         assert!(flow.layout().is_empty());
@@ -4060,7 +4284,10 @@ mod refinement_tests {
         let param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
         let param_form = store.parameter_form(param);
         let mut signature = GenericSignature::new(owner, Box::new([param]));
-        signature.constraints = Box::new([GenericConstraint::Equivalent { left: TypeTerm::Canonical(param_form), right: TypeTerm::Canonical(b) }]);
+        signature.constraints = Box::new([GenericConstraint::Equivalent {
+            left: TypeTerm::Canonical(param_form),
+            right: TypeTerm::Canonical(b),
+        }]);
         let mut surfaces = TraitSurfaceTable::new();
         surfaces.insert(Arc::new(TraitSurface::new(trait_decl.clone(), Some(signature))));
 
@@ -4070,12 +4297,21 @@ mod refinement_tests {
         let conflict_form = store.parameter_form(conflict_param);
         let mut conflict_signature = GenericSignature::new(conflict_owner, Box::new([conflict_param]));
         conflict_signature.constraints = Box::new([
-            GenericConstraint::Equivalent { left: TypeTerm::Canonical(conflict_form), right: TypeTerm::Canonical(b) },
-            GenericConstraint::Equivalent { left: TypeTerm::Canonical(conflict_form), right: TypeTerm::Canonical(c) },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(conflict_form),
+                right: TypeTerm::Canonical(b),
+            },
+            GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(conflict_form),
+                right: TypeTerm::Canonical(c),
+            },
         ]);
         surfaces.insert(Arc::new(TraitSurface::new(conflict_trait.clone(), Some(conflict_signature))));
 
-        let assume = |trait_ref| GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref };
+        let assume = |trait_ref| GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(subject),
+            trait_ref,
+        };
         let valid = assume(TraitRef::new(trait_decl.clone(), vec![a]));
         let conflicting = assume(TraitRef::new(conflict_trait, vec![a]));
         let malformed = assume(TraitRef::new(trait_decl.clone(), vec![]));
@@ -4083,18 +4319,36 @@ mod refinement_tests {
         let mut run = |constraints: &[GenericConstraint], left, right, budget: QueryBudget, cancellation: CancellationToken| {
             // Build the source assumptions explicitly to exercise malformed
             // authority without relying on parser/checker recovery.
-            let conformances = constraints.iter().map(|constraint| {
-                let GenericConstraint::Conforms { subject, trait_ref } = constraint else { unreachable!() };
-                let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                (key.clone(), AssumedConformanceEvidence {
-                    key, origin: AssumedConformanceOrigin::GenericParameter { owner: TypeParameterOwner::Declaration(declaration("LexicalEqScope")) },
+            let conformances = constraints
+                .iter()
+                .map(|constraint| {
+                    let GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+                        unreachable!()
+                    };
+                    let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                    (
+                        key.clone(),
+                        AssumedConformanceEvidence {
+                            key,
+                            origin: AssumedConformanceOrigin::GenericParameter {
+                                owner: TypeParameterOwner::Declaration(declaration("LexicalEqScope")),
+                            },
+                        },
+                    )
                 })
-            }).collect();
+                .collect();
             let env = GenericEvidenceEnvironment::new(constraints.into(), conformances, GenericEvidenceLayout::empty());
             let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store))
                 .with_budget_and_cancellation(budget, cancellation);
             context.contextual_reads = Some(ContextualProofReads::default());
-            let proof = prove_constraint(&GenericConstraint::Equivalent { left: TypeTerm::Canonical(left), right: TypeTerm::Canonical(right) }, &TypeSubstitution::new(), &mut context);
+            let proof = prove_constraint(
+                &GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(left),
+                    right: TypeTerm::Canonical(right),
+                },
+                &TypeSubstitution::new(),
+                &mut context,
+            );
             let GenericObligationProof::Equivalent(proof) = proof else { unreachable!() };
             (proof, context.contextual_reads.take().unwrap().trait_surfaces)
         };
@@ -4102,17 +4356,26 @@ mod refinement_tests {
         let (budget, cancel) = default();
         assert_eq!(run(&[valid.clone()], a, b, budget, cancel).0, GenericEquivalenceProof::Proven);
         let (budget, cancel) = default();
-        assert_eq!(run(&[valid.clone()], open, b, budget, cancel).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        assert_eq!(
+            run(&[valid.clone()], open, b, budget, cancel).0,
+            GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
+        );
         let (budget, cancel) = default();
         assert_eq!(run(&[valid.clone()], c, b, budget, cancel).0, GenericEquivalenceProof::NotProven);
         let (budget, cancel) = default();
-        assert_eq!(run(&[malformed], a, b, budget, cancel).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        assert_eq!(
+            run(&[malformed], a, b, budget, cancel).0,
+            GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
+        );
         let (budget, cancel) = default();
         let (proof, reads) = run(&[missing_assumption.clone()], a, b, budget, cancel);
         assert_eq!(proof, GenericEquivalenceProof::Blocked(BlockReason::SuppressedDependency));
         assert!(reads.contains(&missing));
         let (budget, cancel) = default();
-        assert_eq!(run(&[missing_assumption, valid.clone()], b, a, budget, cancel).0, GenericEquivalenceProof::Proven);
+        assert_eq!(
+            run(&[missing_assumption, valid.clone()], b, a, budget, cancel).0,
+            GenericEquivalenceProof::Proven
+        );
         let (budget, cancel) = default();
         assert_eq!(
             run(&[conflicting], a, b, budget, cancel).0,
@@ -4126,10 +4389,7 @@ mod refinement_tests {
         ));
         let cancelled = CancellationToken::new();
         cancelled.cancel();
-        assert_eq!(
-            run(&[valid], a, b, QueryBudget::default(), cancelled).0,
-            GenericEquivalenceProof::Cancelled
-        );
+        assert_eq!(run(&[valid], a, b, QueryBudget::default(), cancelled).0, GenericEquivalenceProof::Cancelled);
     }
 
     #[test]
@@ -4146,9 +4406,14 @@ mod refinement_tests {
         let open = parameter(&mut store, "DirectionalOpen", 0);
         let trait_decl = declaration("DirectionalTrait");
         let owner = TypeParameterOwner::Declaration(trait_decl.clone());
-        let parameters: Vec<_> = (0..2).map(|index| store.intern_type_parameter(TypeParameterData::new(owner.clone(), index, format!("T{index}"), KindId::TYPE))).collect();
+        let parameters: Vec<_> = (0..2)
+            .map(|index| store.intern_type_parameter(TypeParameterData::new(owner.clone(), index, format!("T{index}"), KindId::TYPE)))
+            .collect();
         let mut surfaces = TraitSurfaceTable::new();
-        surfaces.insert(Arc::new(TraitSurface::new(trait_decl.clone(), Some(GenericSignature::new(owner, parameters.into_boxed_slice())))));
+        surfaces.insert(Arc::new(TraitSurface::new(
+            trait_decl.clone(),
+            Some(GenericSignature::new(owner, parameters.into_boxed_slice())),
+        )));
         let module = ModuleId::universe_root();
         let impl_id = ImplId::new(module.clone(), ImplLocalId(74));
         let mut index = ConformanceIndex::new();
@@ -4169,13 +4434,27 @@ mod refinement_tests {
         let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
         let declarations = DeclarationTypeTable::new();
         let hierarchy = crate::types::relation::MapTypeHierarchy::new();
-        let mut context = ConformanceProofContext::new(None, Some(&index), Some(&plans), Some(&surfaces), Some(&declarations), Some(&hierarchy), Some(&mut store))
-            .with_derived_rules(Some(&rules));
+        let mut context = ConformanceProofContext::new(
+            None,
+            Some(&index),
+            Some(&plans),
+            Some(&surfaces),
+            Some(&declarations),
+            Some(&hierarchy),
+            Some(&mut store),
+        )
+        .with_derived_rules(Some(&rules));
         let key = |args| GenericConformanceKey::new(TypeTerm::Canonical(target), TraitRef::new(trait_decl.clone(), args));
         let blocked = GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
         assert_eq!(prove_conformance_with_context(&key(vec![open, a]), &mut context), blocked);
-        assert_eq!(prove_conformance_with_context(&key(vec![open, b]), &mut context), GenericConformanceProof::Missing);
-        assert_eq!(prove_conformance_with_context(&key(vec![b, open]), &mut context), GenericConformanceProof::Missing);
+        assert_eq!(
+            prove_conformance_with_context(&key(vec![open, b]), &mut context),
+            GenericConformanceProof::Missing
+        );
+        assert_eq!(
+            prove_conformance_with_context(&key(vec![b, open]), &mut context),
+            GenericConformanceProof::Missing
+        );
     }
 
     #[test]
@@ -4226,12 +4505,25 @@ mod refinement_tests {
         let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
         let declarations = DeclarationTypeTable::new();
         let hierarchy = crate::types::relation::MapTypeHierarchy::new();
-        let mut context = ConformanceProofContext::new(None, Some(&index), Some(&plans), Some(&surfaces), Some(&declarations), Some(&hierarchy), Some(&mut store))
-            .with_derived_rules(Some(&rules));
+        let mut context = ConformanceProofContext::new(
+            None,
+            Some(&index),
+            Some(&plans),
+            Some(&surfaces),
+            Some(&declarations),
+            Some(&hierarchy),
+            Some(&mut store),
+        )
+        .with_derived_rules(Some(&rules));
         let goal = |trait_ref| GenericConformanceKey::new(TypeTerm::Canonical(target), trait_ref);
-        assert_eq!(prove_conformance_with_context(&goal(parent_ref), &mut context),
-            GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
-        assert_eq!(prove_conformance_with_context(&goal(unrelated_ref), &mut context), GenericConformanceProof::Missing);
+        assert_eq!(
+            prove_conformance_with_context(&goal(parent_ref), &mut context),
+            GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
+        );
+        assert_eq!(
+            prove_conformance_with_context(&goal(unrelated_ref), &mut context),
+            GenericConformanceProof::Missing
+        );
     }
 
     #[test]
@@ -4243,9 +4535,14 @@ mod refinement_tests {
         let key = GenericConformanceKey::new(TypeTerm::Canonical(ty), TraitRef::new(declaration("SelectionTrait"), vec![]));
         let evidence = GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
             key,
-            origin: AssumedConformanceOrigin::GenericParameter { owner: TypeParameterOwner::Declaration(declaration("SelectionOwner")) },
+            origin: AssumedConformanceOrigin::GenericParameter {
+                owner: TypeParameterOwner::Declaration(declaration("SelectionOwner")),
+            },
         });
-        let ids = vec![ImplId::new(ModuleId::universe_root(), ImplLocalId(0)), ImplId::new(ModuleId::universe_root(), ImplLocalId(1))];
+        let ids = vec![
+            ImplId::new(ModuleId::universe_root(), ImplLocalId(0)),
+            ImplId::new(ModuleId::universe_root(), ImplLocalId(1)),
+        ];
         let active = CancellationToken::new();
         use GenericConformanceProof as P;
         let run = |failures: &[P]| classify_conformance_candidates(vec![evidence.clone()], ids[..1].to_vec(), failures, &active);
@@ -4263,12 +4560,23 @@ mod refinement_tests {
         ] {
             assert_eq!(run(&[P::Missing, failure.clone()]), failure);
         }
-        assert_eq!(classify_conformance_candidates(vec![evidence.clone(), evidence.clone()], ids.clone(), &[P::Blocked(BlockReason::RecursiveFixpoint)], &active),
-            P::CoherenceConflict(ids.into_boxed_slice()));
-        assert_eq!(map_equivalence_proof_to_conformance_proof(GenericEquivalenceProof::NotProven),
-            P::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
-        assert_eq!(map_equivalence_proof_to_conformance_proof(GenericEquivalenceProof::Ambiguous),
-            P::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous)));
+        assert_eq!(
+            classify_conformance_candidates(
+                vec![evidence.clone(), evidence.clone()],
+                ids.clone(),
+                &[P::Blocked(BlockReason::RecursiveFixpoint)],
+                &active
+            ),
+            P::CoherenceConflict(ids.into_boxed_slice())
+        );
+        assert_eq!(
+            map_equivalence_proof_to_conformance_proof(GenericEquivalenceProof::NotProven),
+            P::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
+        );
+        assert_eq!(
+            map_equivalence_proof_to_conformance_proof(GenericEquivalenceProof::Ambiguous),
+            P::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous))
+        );
     }
 
     #[test]
@@ -4281,8 +4589,10 @@ mod refinement_tests {
         let result = prove_constraint(&constraint, &TypeSubstitution::new(), &mut context);
         assert!(matches!(result, GenericObligationProof::Subtype(RelationOutcome::Blocked(_))), "{result:?}");
         let failure = crate::types::outcome::RelationFailure::Custom("unresolved".into());
-        assert_eq!(map_subtype_outcome_to_conformance_proof(RelationOutcome::Refuted(failure)),
-            GenericConformanceProof::Blocked(BlockReason::OpaqueNative("unresolved".into())));
+        assert_eq!(
+            map_subtype_outcome_to_conformance_proof(RelationOutcome::Refuted(failure)),
+            GenericConformanceProof::Blocked(BlockReason::OpaqueNative("unresolved".into()))
+        );
     }
 
     #[test]
@@ -4603,16 +4913,20 @@ mod refinement_tests {
         let required_ref = TraitRef::new(requirement_owner, vec![]);
         let marker = declaration("CompositionMarker");
         let self_ty = store.self_type(SelfTypeTerm {
-            owner: marker.clone(), side: crate::identity::DispatchSide::Instance, role: SelfRole::InstanceType,
+            owner: marker.clone(),
+            side: crate::identity::DispatchSide::Instance,
+            role: SelfRole::InstanceType,
         });
         let mut header = GenericSignature::new(TypeParameterOwner::Declaration(marker.clone()), Box::new([]));
         header.constraints = Box::new([GenericConstraint::Conforms {
-            subject: TypeTerm::Canonical(self_ty), trait_ref: required_ref.clone(),
+            subject: TypeTerm::Canonical(self_ty),
+            trait_ref: required_ref.clone(),
         }]);
         surfaces.insert(Arc::new(TraitSurface::new(marker.clone(), Some(header))));
         let marker_ref = TraitRef::new(marker, vec![]);
         let bound = |index: usize, trait_ref: &TraitRef| GenericConstraint::Conforms {
-            subject: TypeTerm::Canonical(subjects[index]), trait_ref: trait_ref.clone(),
+            subject: TypeTerm::Canonical(subjects[index]),
+            trait_ref: trait_ref.clone(),
         };
         let part = |name: &str, index: usize| {
             let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(declaration(name)), Box::new([]));
@@ -4628,10 +4942,15 @@ mod refinement_tests {
         let mut method_constraints = method.constraints.to_vec();
         method_constraints.extend(domain.constraints.iter().cloned());
         method.constraints = method_constraints.into_boxed_slice();
-        let receiver = GenericEvidenceEnvironment::try_from_constraints(&receiver_sig.constraints,
-            receiver_sig.owner.clone(), &surfaces).unwrap();
-        let env = GenericEvidenceEnvironment::try_for_callable_parts(Some(&owner), Some(receiver),
-            Some((&domain.constraints, domain.owner.clone())), Some(&method), &surfaces).unwrap();
+        let receiver = GenericEvidenceEnvironment::try_from_constraints(&receiver_sig.constraints, receiver_sig.owner.clone(), &surfaces).unwrap();
+        let env = GenericEvidenceEnvironment::try_for_callable_parts(
+            Some(&owner),
+            Some(receiver),
+            Some((&domain.constraints, domain.owner.clone())),
+            Some(&method),
+            &surfaces,
+        )
+        .unwrap();
         assert_eq!(env.constraints().len(), 8);
         assert_eq!(env.len(), 8);
         for (index, (key, slot)) in env.layout().slots.iter().enumerate() {
@@ -4639,8 +4958,9 @@ mod refinement_tests {
             assert_eq!(key.conformance.trait_ref, required_ref);
             assert_eq!(*slot as usize, index);
         }
-        let layout = env.plan_header_witness_layout(&mut store, &surfaces,
-            &mut QueryBudget::default(), &CancellationToken::new()).unwrap();
+        let layout = env
+            .plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new())
+            .unwrap();
         assert_eq!(layout.direct_len(), 8);
         assert_eq!(layout.slots().len(), 8);
         for (index, (coordinate, slot)) in layout.slots().iter().enumerate() {
@@ -4650,15 +4970,17 @@ mod refinement_tests {
             assert_eq!(*slot as usize, 8 + index);
         }
         let repeated = GenericConformanceKey::new(TypeTerm::Canonical(subjects[2]), marker_ref);
-        assert_eq!(env.assumed_conformance(&repeated).unwrap().origin,
-            AssumedConformanceOrigin::GenericParameter { owner: domain.owner });
+        assert_eq!(
+            env.assumed_conformance(&repeated).unwrap().origin,
+            AssumedConformanceOrigin::GenericParameter { owner: domain.owner }
+        );
     }
 
     #[test]
     fn header_witness_layout_preserves_direct_prefix_and_distinct_paths() {
+        use crate::proof_fact::{ProofFact, ProofFactSet};
         use crate::traits::AssociatedTypeRequirementId;
         use crate::types::parameter::GenericSignature;
-        use crate::proof_fact::{ProofFact, ProofFactSet};
 
         // Allocate lexical subjects in opposite orders to prove numbering
         // follows the contract sequence rather than arena identity ordering.
@@ -4678,25 +5000,39 @@ mod refinement_tests {
             let marker_ref = TraitRef::new(marker.clone(), vec![]);
             let required_ref = TraitRef::new(requirement_owner, vec![]);
             let self_ty = store.self_type(SelfTypeTerm {
-                owner: marker.clone(), side: crate::identity::DispatchSide::Instance, role: SelfRole::InstanceType,
+                owner: marker.clone(),
+                side: crate::identity::DispatchSide::Instance,
+                role: SelfRole::InstanceType,
             });
             let associated = AssociatedTypeRequirementId::new(marker.clone(), 0);
             let projection = store.associated_projection(self_ty, marker_ref.clone(), associated.clone());
             let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(marker.clone()), Box::new([]));
-            let header = GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: required_ref.clone() };
+            let header = GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(projection),
+                trait_ref: required_ref.clone(),
+            };
             let empty_marker = declaration("EmptyHeaderMarker");
             surfaces.insert(Arc::new(TraitSurface::new(empty_marker.clone(), None)));
             let empty_ref = TraitRef::new(empty_marker, vec![]);
             signature.constraints = Box::new([
-                GenericConstraint::Equivalent { left: TypeTerm::Canonical(self_ty), right: TypeTerm::Canonical(self_ty) },
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(self_ty),
+                    right: TypeTerm::Canonical(self_ty),
+                },
                 header.clone(),
                 header,
-                GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: empty_ref.clone() },
+                GenericConstraint::Conforms {
+                    subject: TypeTerm::Canonical(projection),
+                    trait_ref: empty_ref.clone(),
+                },
             ]);
             surfaces.insert(Arc::new(TraitSurface::new(marker.clone(), Some(signature))));
             let source = |ty| GenericConformanceKey::new(TypeTerm::Canonical(ty), marker_ref.clone());
             let direct = GenericConformanceKey::new(TypeTerm::Canonical(first), required_ref.clone());
-            let bound = |key: &GenericConformanceKey| GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() };
+            let bound = |key: &GenericConformanceKey| GenericConstraint::Conforms {
+                subject: key.subject.clone(),
+                trait_ref: key.trait_ref.clone(),
+            };
             let first_source = source(first);
             let second_source = source(second);
             let constraints = [bound(&direct), bound(&second_source), bound(&first_source), bound(&second_source)];
@@ -4709,7 +5045,9 @@ mod refinement_tests {
             facts.insert_positive(ProofFact::Conforms { key: source(branch_subject) }, proof_expression(9));
             let flow = env.with_branch_assumptions(&facts);
             let plan = |environment: &GenericEvidenceEnvironment, store: &mut TypeStore| {
-                environment.plan_header_witness_layout(store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new()).unwrap()
+                environment
+                    .plan_header_witness_layout(store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new())
+                    .unwrap()
             };
             let layout = plan(&env, &mut store);
             assert_eq!(layout, plan(&flow, &mut store), "flow facts never allocate frame slots");
@@ -4729,11 +5067,25 @@ mod refinement_tests {
                 let expected_projection = store.associated_projection(subject, marker_ref.clone(), associated.clone());
                 assert_eq!(coordinate.header.source, expected_source);
                 assert_eq!(coordinate.header.constraint_index, 1 + (index % 4) / 2);
-                assert_eq!(coordinate.header.instantiated, GenericConformanceKey::new(TypeTerm::Canonical(expected_projection), required_ref.clone()));
+                assert_eq!(
+                    coordinate.header.instantiated,
+                    GenericConformanceKey::new(TypeTerm::Canonical(expected_projection), required_ref.clone())
+                );
                 assert_eq!(*slot, 2 + index as u16);
                 assert_eq!(layout.slot_for(coordinate), Some(*slot));
-                assert!(env.slot_for(&GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone())).is_none());
-                logical.push((if subject == second { 1 } else { 0 }, coordinate.header.constraint_index, coordinate.requirement.selector.encode(), *slot));
+                assert!(
+                    env.slot_for(&GenericEvidenceSlotKey::new(
+                        coordinate.header.instantiated.clone(),
+                        coordinate.requirement.clone()
+                    ))
+                    .is_none()
+                );
+                logical.push((
+                    if subject == second { 1 } else { 0 },
+                    coordinate.header.constraint_index,
+                    coordinate.requirement.selector.encode(),
+                    *slot,
+                ));
             }
             let mut forged = layout.slots()[0].0.clone();
             forged.header.constraint_index = 0; // equality, not conformance
@@ -4743,19 +5095,27 @@ mod refinement_tests {
             assert_eq!(layout.slot_for(&forged), None);
 
             let empty = TraitSurfaceTable::new();
-            assert!(matches!(env.plan_header_witness_layout(&mut store, &empty, &mut QueryBudget::default(), &CancellationToken::new()),
-                Err(HeaderWitnessLayoutError::MissingSurface(_))));
-            assert!(matches!(env.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::new(0), &CancellationToken::new()),
-                Err(HeaderWitnessLayoutError::BudgetExceeded(_))));
+            assert!(matches!(
+                env.plan_header_witness_layout(&mut store, &empty, &mut QueryBudget::default(), &CancellationToken::new()),
+                Err(HeaderWitnessLayoutError::MissingSurface(_))
+            ));
+            assert!(matches!(
+                env.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::new(0), &CancellationToken::new()),
+                Err(HeaderWitnessLayoutError::BudgetExceeded(_))
+            ));
             let cancellation = CancellationToken::new();
             cancellation.cancel();
-            assert_eq!(env.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &cancellation),
-                Err(HeaderWitnessLayoutError::Cancelled));
+            assert_eq!(
+                env.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &cancellation),
+                Err(HeaderWitnessLayoutError::Cancelled)
+            );
 
             let wrong_arity = GenericConformanceKey::new(TypeTerm::Canonical(first), TraitRef::new(marker.clone(), vec![first]));
             let invalid = GenericEvidenceEnvironment::try_from_constraints(&[bound(&wrong_arity)], owner, &surfaces).unwrap();
-            assert_eq!(invalid.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new()),
-                Err(HeaderWitnessLayoutError::InvalidTraitArity(wrong_arity)));
+            assert_eq!(
+                invalid.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new()),
+                Err(HeaderWitnessLayoutError::InvalidTraitArity(wrong_arity))
+            );
 
             logical
         };
@@ -5138,7 +5498,10 @@ mod refinement_tests {
         assert!(budget.steps_taken > 0, "recursive validation must consume shared budget");
 
         // Negative: budget exhaustion stops cleanly.
-        let mut tiny_budget = QueryBudget { max_steps: 1, ..QueryBudget::default() };
+        let mut tiny_budget = QueryBudget {
+            max_steps: 1,
+            ..QueryBudget::default()
+        };
         let mut active = BTreeSet::from([key_a.clone()]);
         assert!(matches!(
             GenericEvidenceEnvironment::validate_prerequisite_header_chain(
@@ -5224,17 +5587,15 @@ mod refinement_tests {
         let mut active = BTreeSet::new();
         assert_eq!(
             GenericEvidenceEnvironment::validate_prerequisite_header_chain(
-                &GenericConformanceEvidence::Exact(
-                    exact_evidence(
-                        subject,
-                        declaration("TraitB2"),
-                        vec![GenericConstraint::Conforms {
-                            subject: TypeTerm::Canonical(subject),
-                            trait_ref: TraitRef::new(declaration("TraitC2"), Vec::<TypeId>::new()),
-                        }],
-                        Some(Default::default()),
-                    )
-                ),
+                &GenericConformanceEvidence::Exact(exact_evidence(
+                    subject,
+                    declaration("TraitB2"),
+                    vec![GenericConstraint::Conforms {
+                        subject: TypeTerm::Canonical(subject),
+                        trait_ref: TraitRef::new(declaration("TraitC2"), Vec::<TypeId>::new()),
+                    }],
+                    Some(Default::default()),
+                )),
                 &snapshot,
                 &mut budget,
                 &cancel,

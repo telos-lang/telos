@@ -707,7 +707,7 @@ impl<'store> PortableIdentity<'store> {
                     }
                     sequence(entries.into_iter()).hash(&mut hasher);
                 }
-            },
+            }
             StaticValueData::Data(did) => match self.store.values().get_data(*did) {
                 Ok(data) => {
                     9u8.hash(&mut hasher);

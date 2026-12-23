@@ -22,7 +22,9 @@ use crate::types::environment::TypeEnvironment;
 use crate::types::evidence::{TypeKnowledge, UnknownReason};
 use crate::types::id::{KindId, RecordRowId, TypeId, TypeParameterId};
 use crate::types::instantiation::{GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type};
-use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, DynamicBoundaryObligation, QueryBudget, RelationOutcome};
+use crate::types::outcome::{
+    BlockReason, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, DynamicBoundaryObligation, QueryBudget, RelationOutcome,
+};
 use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSignature, TypeParameterOwner, TypeTerm};
 use crate::types::row::RecordRowTail;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
@@ -1269,8 +1271,21 @@ fn normalize_exact_requirement_signature(
     let mut budget = QueryBudget::default();
     let cancellation = CancellationToken::new();
     normalize_exact_requirement_signature_with_control(
-        store, trait_ref, target, associated_types, index, plans, trait_surfaces,
-        declarations, hierarchy, signature, &mut budget, &cancellation, 0, &mut 0, false,
+        store,
+        trait_ref,
+        target,
+        associated_types,
+        index,
+        plans,
+        trait_surfaces,
+        declarations,
+        hierarchy,
+        signature,
+        &mut budget,
+        &cancellation,
+        0,
+        &mut 0,
+        false,
     )
 }
 
@@ -3018,10 +3033,7 @@ pub(crate) fn normalize_exact_trait_contract_constraint(
 /// Reduces raw exact witness candidates without treating an unresolved
 /// competitor as excluded. This mirrors the generic proof selection order,
 /// but does not discharge conditional guards or trait-header contracts.
-fn classify_raw_conformance_candidates(
-    mut successes: Vec<Arc<ConformanceEvidence>>,
-    failures: Vec<ConformanceResolution>,
-) -> ConformanceResolution {
+fn classify_raw_conformance_candidates(mut successes: Vec<Arc<ConformanceEvidence>>, failures: Vec<ConformanceResolution>) -> ConformanceResolution {
     use ConformanceResolution as R;
     for failure in &failures {
         if matches!(failure, R::InternalFailure(_)) {
@@ -3040,8 +3052,13 @@ fn classify_raw_conformance_candidates(
         }
     }
     if successes.len() > 1 {
-        let implementations = successes.iter().map(|evidence| evidence.source_impl.clone())
-            .collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().into_boxed_slice();
+        let implementations = successes
+            .iter()
+            .map(|evidence| evidence.source_impl.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
         return R::CoherenceConflict(implementations);
     }
     for failure in &failures {
@@ -3049,10 +3066,14 @@ fn classify_raw_conformance_candidates(
             return failure.clone();
         }
     }
-    if let Some(reason) = failures.iter().filter_map(|failure| match failure {
-        R::Blocked(reason) => Some(reason.clone()),
-        _ => None,
-    }).reduce(BlockReason::join) {
+    if let Some(reason) = failures
+        .iter()
+        .filter_map(|failure| match failure {
+            R::Blocked(reason) => Some(reason.clone()),
+            _ => None,
+        })
+        .reduce(BlockReason::join)
+    {
         return R::Blocked(reason);
     }
     for failure in &failures {
@@ -3107,8 +3128,19 @@ pub fn resolve_conformance_evidence_with_surfaces(
     let mut budget = QueryBudget::default();
     let cancellation = CancellationToken::new();
     resolve_conformance_evidence_with_control(
-        index, plans, trait_surfaces, declarations, store, hierarchy, target, trait_ref,
-        &mut budget, &cancellation, 0, &mut 0, false,
+        index,
+        plans,
+        trait_surfaces,
+        declarations,
+        store,
+        hierarchy,
+        target,
+        trait_ref,
+        &mut budget,
+        &cancellation,
+        0,
+        &mut 0,
+        false,
     )
 }
 
@@ -3134,7 +3166,9 @@ pub(crate) fn resolve_conformance_evidence_with_control(
     }
     if depth > u64::from(budget.max_type_depth) {
         return ConformanceResolution::BudgetExceeded(BudgetReport::new(
-            crate::types::outcome::BudgetKind::TypeDepth, budget.max_type_depth.into(), depth,
+            crate::types::outcome::BudgetKind::TypeDepth,
+            budget.max_type_depth.into(),
+            depth,
         ));
     }
     *peak = (*peak).max(depth as u16);
@@ -3142,8 +3176,19 @@ pub(crate) fn resolve_conformance_evidence_with_control(
         return ConformanceResolution::BudgetExceeded(report);
     }
     let result = resolve_conformance_evidence_inner(
-        index, plans, trait_surfaces, declarations, store, hierarchy, target, trait_ref,
-        budget, cancellation, depth, peak, preserve_relation_pairs,
+        index,
+        plans,
+        trait_surfaces,
+        declarations,
+        store,
+        hierarchy,
+        target,
+        trait_ref,
+        budget,
+        cancellation,
+        depth,
+        peak,
+        preserve_relation_pairs,
     );
     if cancellation.is_cancelled() && !matches!(result, ConformanceResolution::InternalFailure(_)) {
         ConformanceResolution::Cancelled
@@ -3193,8 +3238,15 @@ fn resolve_conformance_evidence_inner(
         }
         use crate::types::fits::{Fit, FitStop, value_bindings_fit_with_control};
         match value_bindings_fit_with_control(
-            store, hierarchy, &signature.parameters, &substitution, budget, cancellation,
-            depth + 1, peak, preserve_relation_pairs,
+            store,
+            hierarchy,
+            &signature.parameters,
+            &substitution,
+            budget,
+            cancellation,
+            depth + 1,
+            peak,
+            preserve_relation_pairs,
         ) {
             Ok(Fit::Yes) => {}
             Ok(Fit::No(_)) => return ConformanceResolution::NotDeclared,
@@ -3205,7 +3257,8 @@ fn resolve_conformance_evidence_inner(
         }
     }
     let discovery = match index.query_exact_controlled(store, target, trait_ref, None, &mut DiscoveryControl::new(budget, cancellation), depth, peak) {
-        Ok(discovery) => discovery, Err(stop) => return stop.into(),
+        Ok(discovery) => discovery,
+        Err(stop) => return stop.into(),
     };
     let exact_unresolved = !discovery.unresolved.is_empty();
     let matches = discovery.matches;
@@ -3216,8 +3269,19 @@ fn resolve_conformance_evidence_inner(
         if exact_unresolved {
             return unresolved_match();
         }
-        let discovery = match index.query_inherited_target_controlled(store, target, &trait_ref.declaration, trait_surfaces, None, None, &mut DiscoveryControl::new(budget, cancellation), depth, peak) {
-            Ok(discovery) => discovery, Err(stop) => return stop.into(),
+        let discovery = match index.query_inherited_target_controlled(
+            store,
+            target,
+            &trait_ref.declaration,
+            trait_surfaces,
+            None,
+            None,
+            &mut DiscoveryControl::new(budget, cancellation),
+            depth,
+            peak,
+        ) {
+            Ok(discovery) => discovery,
+            Err(stop) => return stop.into(),
         };
         let mut derived = Vec::new();
         let mut failures = Vec::new();
@@ -3229,7 +3293,13 @@ fn resolve_conformance_evidence_inner(
                 continue;
             }
             let closure = match crate::traits::instantiated_supertrait_closure_controlled(
-                trait_surfaces, &unresolved, store, None, &mut DiscoveryControl::new(budget, cancellation), depth + 1, peak,
+                trait_surfaces,
+                &unresolved,
+                store,
+                None,
+                &mut DiscoveryControl::new(budget, cancellation),
+                depth + 1,
+                peak,
             ) {
                 Ok(closure) => closure,
                 Err(stop) => return stop.into(),
@@ -3248,7 +3318,13 @@ fn resolve_conformance_evidence_inner(
                 continue;
             }
             let implied = match crate::traits::instantiated_supertrait_closure_controlled(
-                trait_surfaces, &head.exact_trait_ref, store, None, &mut DiscoveryControl::new(budget, cancellation), depth + 1, peak,
+                trait_surfaces,
+                &head.exact_trait_ref,
+                store,
+                None,
+                &mut DiscoveryControl::new(budget, cancellation),
+                depth + 1,
+                peak,
             ) {
                 Ok(Some(implied)) => implied,
                 Ok(None) => {
@@ -3265,8 +3341,19 @@ fn resolve_conformance_evidence_inner(
             }
 
             match resolve_conformance_evidence_with_control(
-                index, plans, trait_surfaces, declarations, store, hierarchy, target,
-                &head.exact_trait_ref, budget, cancellation, depth + 1, peak, preserve_relation_pairs,
+                index,
+                plans,
+                trait_surfaces,
+                declarations,
+                store,
+                hierarchy,
+                target,
+                &head.exact_trait_ref,
+                budget,
+                cancellation,
+                depth + 1,
+                peak,
+                preserve_relation_pairs,
             ) {
                 ConformanceResolution::Proven(child_evidence) => {
                     let parent_environment = conformance_environment(store, Some(declarations), trait_surface, trait_ref, target, &head.impl_bindings);
@@ -3339,8 +3426,9 @@ fn resolve_conformance_evidence_inner(
                     derived.push(parent_evidence);
                 }
                 ConformanceResolution::NotDeclared => {}
-                terminal @ (ConformanceResolution::Cancelled
-                | ConformanceResolution::BudgetExceeded(_) | ConformanceResolution::InternalFailure(_)) => return terminal,
+                terminal @ (ConformanceResolution::Cancelled | ConformanceResolution::BudgetExceeded(_) | ConformanceResolution::InternalFailure(_)) => {
+                    return terminal;
+                }
                 other => failures.push(other),
             }
         }
@@ -3350,8 +3438,21 @@ fn resolve_conformance_evidence_inner(
         return ConformanceResolution::CoherenceConflict(matches.into_iter().map(|item| item.impl_id).collect::<Vec<_>>().into_boxed_slice());
     }
     let result = instantiate_exact_conformance_head(
-        index, plans, trait_surfaces, trait_surface, declarations, store, hierarchy,
-        target, trait_ref, &matches[0], budget, cancellation, depth, peak, preserve_relation_pairs,
+        index,
+        plans,
+        trait_surfaces,
+        trait_surface,
+        declarations,
+        store,
+        hierarchy,
+        target,
+        trait_ref,
+        &matches[0],
+        budget,
+        cancellation,
+        depth,
+        peak,
+        preserve_relation_pairs,
     );
     if !exact_unresolved {
         return result;
@@ -3406,8 +3507,15 @@ fn instantiate_exact_conformance_head(
         }
         use crate::types::fits::{Fit, FitStop, value_bindings_fit_with_control};
         match value_bindings_fit_with_control(
-            store, hierarchy, &signature.parameters, &substitution, budget, cancellation,
-            depth + 1, peak, preserve_relation_pairs,
+            store,
+            hierarchy,
+            &signature.parameters,
+            &substitution,
+            budget,
+            cancellation,
+            depth + 1,
+            peak,
+            preserve_relation_pairs,
         ) {
             Ok(Fit::Yes) => {}
             Ok(Fit::No(_)) => return ConformanceResolution::NotDeclared,
@@ -3429,32 +3537,40 @@ fn instantiate_exact_conformance_head(
                 let control = CheckerControl::new(*budget, cancellation);
                 let specialization = crate::types::specialization::specialize_receiver_to_owner(store, hierarchy, target, &candidate.owner, &control);
                 *budget = *control.budget.borrow();
-                let owner_specialization =
-                    match specialization {
-                        Ok(specialization) => specialization,
-                        Err(error) => {
-                            let state = match error {
-                                crate::types::specialization::ReceiverSpecializationFailure::Blocked(reason) => ConformanceCompleteness::Blocked(reason),
-                                crate::types::specialization::ReceiverSpecializationFailure::Cancelled => ConformanceCompleteness::Cancelled,
-                                crate::types::specialization::ReceiverSpecializationFailure::BudgetExceeded(report) => {
-                                    ConformanceCompleteness::BudgetExceeded(report)
-                                }
-                                other => ConformanceCompleteness::InternalFailure(
-                                    format!("deferred inherent witness specialization failed: {other:?}").into_boxed_str(),
-                                ),
-                            };
-                            return state
-                                .into_resolution(head.impl_id.clone())
-                                .expect("terminal specialization state must produce a resolution");
-                        }
-                    };
+                let owner_specialization = match specialization {
+                    Ok(specialization) => specialization,
+                    Err(error) => {
+                        let state = match error {
+                            crate::types::specialization::ReceiverSpecializationFailure::Blocked(reason) => ConformanceCompleteness::Blocked(reason),
+                            crate::types::specialization::ReceiverSpecializationFailure::Cancelled => ConformanceCompleteness::Cancelled,
+                            crate::types::specialization::ReceiverSpecializationFailure::BudgetExceeded(report) => {
+                                ConformanceCompleteness::BudgetExceeded(report)
+                            }
+                            other => {
+                                ConformanceCompleteness::InternalFailure(format!("deferred inherent witness specialization failed: {other:?}").into_boxed_str())
+                            }
+                        };
+                        return state
+                            .into_resolution(head.impl_id.clone())
+                            .expect("terminal specialization state must produce a resolution");
+                    }
+                };
                 let owner_view = owner_specialization.path.last().map(|step| step.specialized_form).unwrap_or(target);
                 let Some(domain) = candidate.conditional_domain.as_ref() else {
                     return ConformanceResolution::InternalFailure("deferred inherent witness has no retained applicability domain".into());
                 };
                 match check_impl_domain_applicability_at_depth(
-                    store, hierarchy, domain, target, owner_view, &[], budget, cancellation,
-                    depth + 1, peak, preserve_relation_pairs,
+                    store,
+                    hierarchy,
+                    domain,
+                    target,
+                    owner_view,
+                    &[],
+                    budget,
+                    cancellation,
+                    depth + 1,
+                    peak,
+                    preserve_relation_pairs,
                 ) {
                     ImplApplicabilityResult::Applicable(applicability) => RequirementSelectionTemplate::InherentCallable {
                         callable: candidate.callable.clone(),
@@ -3521,7 +3637,7 @@ fn instantiate_exact_conformance_head(
             cancellation,
         )
         .with_current_exact_evidence(target, trait_ref, &associated_types)
-            .with_proof_depth(depth + 1, preserve_relation_pairs);
+        .with_proof_depth(depth + 1, preserve_relation_pairs);
         let result = crate::types::normalize_type(store, value, &mut normalization_context);
         *peak = (*peak).max(normalization_context.peak_depth);
         let value = match result {
@@ -3565,8 +3681,17 @@ fn instantiate_exact_conformance_head(
                     subject: TypeTerm::Canonical(target_ty),
                     trait_ref: prerequisite_trait,
                 } => {
-                    let discovery = match index.query_exact_controlled(store, *target_ty, prerequisite_trait, None, &mut DiscoveryControl::new(budget, cancellation), depth, peak) {
-                        Ok(discovery) => discovery, Err(stop) => return stop.into(),
+                    let discovery = match index.query_exact_controlled(
+                        store,
+                        *target_ty,
+                        prerequisite_trait,
+                        None,
+                        &mut DiscoveryControl::new(budget, cancellation),
+                        depth,
+                        peak,
+                    ) {
+                        Ok(discovery) => discovery,
+                        Err(stop) => return stop.into(),
                     };
                     if discovery.matches.is_empty() {
                         if !discovery.unresolved.is_empty() {
@@ -3599,7 +3724,11 @@ fn instantiate_exact_conformance_head(
             declarations,
             hierarchy,
             view.signature.clone(),
-            budget, cancellation, depth + 1, peak, preserve_relation_pairs,
+            budget,
+            cancellation,
+            depth + 1,
+            peak,
+            preserve_relation_pairs,
         ) {
             Ok(signature) => signature,
             Err(result) => return projection_result_to_conformance_resolution(result, head.impl_id.clone()),
@@ -4090,7 +4219,8 @@ impl ConformanceIndex {
     }
 
     fn discovered_bindings_complete(
-        contribution: &ConformanceContribution, bindings: &HashMap<TypeParameterId, TypeId>,
+        contribution: &ConformanceContribution,
+        bindings: &HashMap<TypeParameterId, TypeId>,
         control: &mut DiscoveryControl<'_>,
     ) -> Result<bool, DiscoveryStop> {
         if let Some(signature) = &contribution.generic_signature {
@@ -4173,7 +4303,8 @@ impl ConformanceIndex {
         trait_ref: &TraitRef,
         reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
     ) -> ConformanceDiscovery {
-        self.query_exact_controlled(store, target, trait_ref, reads, &mut DiscoveryControl::unbounded(), 0, &mut 0).expect("unbounded discovery cannot stop")
+        self.query_exact_controlled(store, target, trait_ref, reads, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+            .expect("unbounded discovery cannot stop")
     }
 
     pub(crate) fn query_exact_controlled(
@@ -4303,7 +4434,8 @@ impl ConformanceIndex {
         target: TypeId,
         reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
     ) -> ConformanceDiscovery {
-        self.query_target_controlled(store, target, reads, &mut DiscoveryControl::unbounded(), 0, &mut 0).expect("unbounded discovery cannot stop")
+        self.query_target_controlled(store, target, reads, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+            .expect("unbounded discovery cannot stop")
     }
 
     pub(crate) fn query_target_controlled(
@@ -4336,9 +4468,7 @@ impl ConformanceIndex {
         depth: u64,
         peak: &mut u16,
     ) -> Result<ConformanceDiscovery, DiscoveryStop> {
-        self.query_target_filtered_controlled(
-            store, target, reads, Some((requested, surfaces, surface_reads)), control, depth, peak,
-        )
+        self.query_target_filtered_controlled(store, target, reads, Some((requested, surfaces, surface_reads)), control, depth, peak)
     }
 
     fn query_target_filtered_controlled(
@@ -4378,15 +4508,21 @@ impl ConformanceIndex {
                 }
                 if surfaces.get(declaration).is_some_and(|surface| {
                     surface.direct_supertraits.is_empty()
-                        && surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len())
-                            == contribution.trait_ref.arguments.len()
+                        && surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len()) == contribution.trait_ref.arguments.len()
                 }) {
                     continue;
                 }
             }
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
-            let bindings = match match_directional_discovery_controlled(store, &contribution.impl_id, std::iter::once((contribution.target_head, target)), control, depth, peak)? {
+            let bindings = match match_directional_discovery_controlled(
+                store,
+                &contribution.impl_id,
+                std::iter::once((contribution.target_head, target)),
+                control,
+                depth,
+                peak,
+            )? {
                 DirectionalDiscoveryMatch::Matched(bindings) => bindings,
                 DirectionalDiscoveryMatch::Excluded => continue,
                 DirectionalDiscoveryMatch::Unresolved => {
@@ -4436,7 +4572,9 @@ impl ConformanceIndex {
     }
 
     pub(crate) fn discovery_fingerprint_controlled(
-        &self, key: &ConformanceDiscoveryKey, control: &mut DiscoveryControl<'_>,
+        &self,
+        key: &ConformanceDiscoveryKey,
+        control: &mut DiscoveryControl<'_>,
     ) -> Result<ProductFingerprint, DiscoveryStop> {
         control.poll()?;
         let mut hasher = StableHasher::new();
@@ -4534,8 +4672,13 @@ trait DiscoveryIteratorExt: Iterator + Sized {
 impl<I: Iterator> DiscoveryIteratorExt for I {}
 
 fn occurs_in_conformance_binding(
-    store: &TypeStore, parameter: TypeParameterId, ty: TypeId, bindings: &HashMap<TypeParameterId, TypeId>,
-    control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+    store: &TypeStore,
+    parameter: TypeParameterId,
+    ty: TypeId,
+    bindings: &HashMap<TypeParameterId, TypeId>,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
 ) -> Result<bool, DiscoveryStop> {
     control.enter(depth, peak)?;
     let mut occurs = |ty| occurs_in_conformance_binding(store, parameter, ty, bindings, control, depth + 1, peak);
@@ -4558,23 +4701,29 @@ fn occurs_in_conformance_binding(
         TypeData::Record(row) => store.record_row(*row).fields.iter().map(|field| field.ty).discovery_any(&mut occurs)?,
         TypeData::TypePack(elements) => elements.iter().copied().discovery_any(&mut occurs)?,
         TypeData::LabeledTypePack(elements) => elements.iter().map(|element| element.element).discovery_any(&mut occurs)?,
-        TypeData::TupleFromPacks { positionals, labeled } | TypeData::PackFromPacks { positionals, labeled }
+        TypeData::TupleFromPacks { positionals, labeled }
+        | TypeData::PackFromPacks { positionals, labeled }
         | TypeData::CompleteTypePack { positionals, labeled } => occurs(*positionals)? || occurs(*labeled)?,
         TypeData::Pack(pack) => pack.elements.iter().map(|element| element.ty).discovery_any(&mut occurs)?,
-        TypeData::CallableFromPacks { positionals, labeled, return_type } => {
-            occurs(*positionals)? || occurs(*labeled)? || occurs(*return_type)?
-        }
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => occurs(*positionals)? || occurs(*labeled)? || occurs(*return_type)?,
         TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => segments.iter().copied().discovery_any(&mut occurs)?,
-        TypeData::Callable(callable) => {
-            callable.parameters.iter().map(|parameter| parameter.ty).discovery_any(&mut occurs)? || occurs(callable.return_type)?
-        }
+        TypeData::Callable(callable) => callable.parameters.iter().map(|parameter| parameter.ty).discovery_any(&mut occurs)? || occurs(callable.return_type)?,
         _ => false,
     })
 }
 
 fn bind_conformance_parameter(
-    store: &mut TypeStore, parameter: TypeParameterId, ty: TypeId, bindings: &mut HashMap<TypeParameterId, TypeId>,
-    control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+    store: &mut TypeStore,
+    parameter: TypeParameterId,
+    ty: TypeId,
+    bindings: &mut HashMap<TypeParameterId, TypeId>,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
 ) -> Result<bool, DiscoveryStop> {
     // Value and type binders cannot unify merely because they share a TypeId
     // carrier. Two value classifiers may still overlap; defer that question
@@ -4594,7 +4743,9 @@ fn bind_conformance_parameter(
 // Resolve both sides before comparing them or checking for a recursive binding.
 // The occurs check keeps these chains acyclic, even across target and trait heads.
 fn resolve_overlap_binding(
-    store: &TypeStore, mut ty: TypeId, bindings: &HashMap<TypeParameterId, TypeId>,
+    store: &TypeStore,
+    mut ty: TypeId,
+    bindings: &HashMap<TypeParameterId, TypeId>,
     control: &mut DiscoveryControl<'_>,
 ) -> Result<TypeId, DiscoveryStop> {
     while let Some(replacement) = impl_parameter(store, ty).and_then(|parameter| bindings.get(&parameter)) {
@@ -4606,7 +4757,10 @@ fn resolve_overlap_binding(
 
 #[derive(Clone, Copy, Debug)]
 enum ConformanceMatchMode<'a> {
-    Directional { impl_id: &'a ImplId, rigid_captures: bool },
+    Directional {
+        impl_id: &'a ImplId,
+        rigid_captures: bool,
+    },
     /// Both operands belong to the request after a directional capture.
     Rigid,
     Overlap,
@@ -4614,7 +4768,10 @@ enum ConformanceMatchMode<'a> {
 
 /// Compatibility matcher for coherence and inherent-domain callers.
 fn match_conformance_head_with_mode(
-    store: &mut TypeStore, left: TypeId, right: TypeId, mode: ConformanceMatchMode<'_>,
+    store: &mut TypeStore,
+    left: TypeId,
+    right: TypeId,
+    mode: ConformanceMatchMode<'_>,
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
     match_conformance_head_controlled(store, left, right, mode, bindings, &mut DiscoveryControl::unbounded(), 0, &mut 0)
@@ -4635,7 +4792,9 @@ fn match_conformance_argument(
 ) -> Result<bool, DiscoveryStop> {
     control.enter(depth, peak)?;
     Ok(match (left, right) {
-        (StaticArgument::Term(left), StaticArgument::Term(right)) => match_conformance_head_controlled(store, left, right, mode, bindings, control, depth, peak)?,
+        (StaticArgument::Term(left), StaticArgument::Term(right)) => {
+            match_conformance_head_controlled(store, left, right, mode, bindings, control, depth, peak)?
+        }
         (StaticArgument::Term(term), StaticArgument::Value(value)) => {
             let TypeData::Parameter(parameter) = *store.get(term) else {
                 return Ok(matches!(store.get(term), TypeData::Exact(actual) if *actual == value));
@@ -4650,7 +4809,16 @@ fn match_conformance_argument(
         }
         (StaticArgument::Value(value), StaticArgument::Term(term)) => {
             if matches!(mode, ConformanceMatchMode::Overlap) {
-                match_conformance_argument(store, StaticArgument::Term(term), StaticArgument::Value(value), mode, bindings, control, depth, peak)?
+                match_conformance_argument(
+                    store,
+                    StaticArgument::Term(term),
+                    StaticArgument::Value(value),
+                    mode,
+                    bindings,
+                    control,
+                    depth,
+                    peak,
+                )?
             } else {
                 matches!(store.get(term), TypeData::Exact(actual) if *actual == value)
             }
@@ -4671,7 +4839,10 @@ fn match_conformance_head_controlled(
 ) -> Result<bool, DiscoveryStop> {
     control.enter(depth, peak)?;
     let (left, right) = match mode {
-        ConformanceMatchMode::Overlap => (resolve_overlap_binding(store, left, bindings, control)?, resolve_overlap_binding(store, right, bindings, control)?),
+        ConformanceMatchMode::Overlap => (
+            resolve_overlap_binding(store, left, bindings, control)?,
+            resolve_overlap_binding(store, right, bindings, control)?,
+        ),
         ConformanceMatchMode::Directional { .. } | ConformanceMatchMode::Rigid => (left, right),
     };
     if left == right {
@@ -4718,7 +4889,13 @@ fn match_conformance_head_controlled(
                         };
                         if matches!(
                             crate::types::fits::argument_fits_for_discovery(
-                                store, &crate::types::fits::NoHierarchy, argument, classifier, control, depth + 1, peak,
+                                store,
+                                &crate::types::fits::NoHierarchy,
+                                argument,
+                                classifier,
+                                control,
+                                depth + 1,
+                                peak,
                             )?,
                             crate::types::fits::Fit::No(_)
                         ) {
@@ -4789,11 +4966,9 @@ fn match_conformance_head_controlled(
         ) => left_variant == right_variant && match_conformance_head_controlled(store, left_enum, right_enum, mode, bindings, control, depth + 1, peak)?,
         (TypeData::Tuple(left), TypeData::Tuple(right)) => {
             left.elements.len() == right.elements.len()
-                && left
-                    .elements
-                    .iter()
-                    .zip(right.elements.iter())
-                    .discovery_all(|(left, right)| Ok(left.label == right.label && match_conformance_head_controlled(store, left.ty, right.ty, mode, bindings, control, depth + 1, peak)?))?
+                && left.elements.iter().zip(right.elements.iter()).discovery_all(|(left, right)| {
+                    Ok(left.label == right.label && match_conformance_head_controlled(store, left.ty, right.ty, mode, bindings, control, depth + 1, peak)?)
+                })?
         }
         (TypeData::TypePack(left), TypeData::TypePack(right)) => {
             left.len() == right.len()
@@ -4804,10 +4979,10 @@ fn match_conformance_head_controlled(
         }
         (TypeData::LabeledTypePack(left), TypeData::LabeledTypePack(right)) => {
             left.len() == right.len()
-                && left
-                    .iter()
-                    .zip(right.iter())
-                    .discovery_all(|(left, right)| Ok(left.label == right.label && match_conformance_head_controlled(store, left.element, right.element, mode, bindings, control, depth + 1, peak)?))?
+                && left.iter().zip(right.iter()).discovery_all(|(left, right)| {
+                    Ok(left.label == right.label
+                        && match_conformance_head_controlled(store, left.element, right.element, mode, bindings, control, depth + 1, peak)?)
+                })?
         }
         (
             TypeData::TupleFromPacks {
@@ -4836,13 +5011,19 @@ fn match_conformance_head_controlled(
             TypeData::Tuple(_) | TypeData::Unit,
         ) => {
             if let Some(subject) = store.canonical_complete_pack_subject(left_pos, left_lab) {
-                if let Ok(right_complete) = crate::types::store::ControlledPackError::separate(store.project_complete_controlled(right, control, depth, peak))? {
+                if let Ok(right_complete) = crate::types::store::ControlledPackError::separate(store.project_complete_controlled(right, control, depth, peak))?
+                {
                     return match_conformance_head_controlled(store, subject, right_complete, mode, bindings, control, depth + 1, peak);
                 }
             }
-            if let (Ok(right_pos), Ok(right_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(right, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(right, control, depth, peak))?) {
-                return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
-                    && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
+            if let (Ok(right_pos), Ok(right_lab)) = (
+                crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(right, control, depth, peak))?,
+                crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(right, control, depth, peak))?,
+            ) {
+                return Ok(
+                    match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
+                        && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?,
+                );
             }
             false
         }
@@ -4858,9 +5039,14 @@ fn match_conformance_head_controlled(
                     return match_conformance_head_controlled(store, left_complete, subject, mode, bindings, control, depth + 1, peak);
                 }
             }
-            if let (Ok(left_pos), Ok(left_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(left, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(left, control, depth, peak))?) {
-                return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
-                    && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
+            if let (Ok(left_pos), Ok(left_lab)) = (
+                crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(left, control, depth, peak))?,
+                crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(left, control, depth, peak))?,
+            ) {
+                return Ok(
+                    match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
+                        && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?,
+                );
             }
             false
         }
@@ -4915,9 +5101,14 @@ fn match_conformance_head_controlled(
             if let Some(subject) = store.canonical_complete_pack_subject(left_pos, left_lab) {
                 return match_conformance_head_controlled(store, subject, right, mode, bindings, control, depth + 1, peak);
             }
-            if let (Ok(right_pos), Ok(right_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(right, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(right, control, depth, peak))?) {
-                return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
-                    && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
+            if let (Ok(right_pos), Ok(right_lab)) = (
+                crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(right, control, depth, peak))?,
+                crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(right, control, depth, peak))?,
+            ) {
+                return Ok(
+                    match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
+                        && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?,
+                );
             }
             false
         }
@@ -4931,9 +5122,14 @@ fn match_conformance_head_controlled(
             if let Some(subject) = store.canonical_complete_pack_subject(right_pos, right_lab) {
                 return match_conformance_head_controlled(store, left, subject, mode, bindings, control, depth + 1, peak);
             }
-            if let (Ok(left_pos), Ok(left_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(left, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(left, control, depth, peak))?) {
-                return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
-                    && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
+            if let (Ok(left_pos), Ok(left_lab)) = (
+                crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(left, control, depth, peak))?,
+                crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(left, control, depth, peak))?,
+            ) {
+                return Ok(
+                    match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
+                        && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?,
+                );
             }
             false
         }
@@ -4948,15 +5144,15 @@ fn match_conformance_head_controlled(
             let left = store.record_row(left).clone();
             let right = store.record_row(right).clone();
             left.fields.len() == right.fields.len()
-                && left
-                    .fields
-                    .iter()
-                    .zip(right.fields.iter())
-                    .discovery_all(|(left, right)| Ok(left.key == right.key && match_conformance_head_controlled(store, left.ty, right.ty, mode, bindings, control, depth + 1, peak)?))?
+                && left.fields.iter().zip(right.fields.iter()).discovery_all(|(left, right)| {
+                    Ok(left.key == right.key && match_conformance_head_controlled(store, left.ty, right.ty, mode, bindings, control, depth + 1, peak)?)
+                })?
                 && match (left.tail, right.tail) {
                     (RecordRowTail::Closed, RecordRowTail::Closed) => true,
                     (RecordRowTail::Parameter(p1), RecordRowTail::Parameter(p2)) => p1 == p2,
-                    (RecordRowTail::Projection(t1), RecordRowTail::Projection(t2)) => match_conformance_head_controlled(store, t1, t2, mode, bindings, control, depth + 1, peak)?,
+                    (RecordRowTail::Projection(t1), RecordRowTail::Projection(t2)) => {
+                        match_conformance_head_controlled(store, t1, t2, mode, bindings, control, depth + 1, peak)?
+                    }
                     _ => false,
                 }
         }
@@ -4970,12 +5166,14 @@ fn match_conformance_head_controlled(
                     (ls, rs) => ls == rs,
                 };
                 if subject_ok
-                    && left_proj.arguments.iter().zip(right_proj.arguments.iter()).discovery_all(|(la, ra)| Ok(match (la, ra) {
-                        (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
-                            match_conformance_head_controlled(store, *lt, *rt, mode, &mut saved, control, depth + 1, peak)?
-                        }
-                        (la, ra) => la == ra,
-                    }))?
+                    && left_proj.arguments.iter().zip(right_proj.arguments.iter()).discovery_all(|(la, ra)| {
+                        Ok(match (la, ra) {
+                            (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
+                                match_conformance_head_controlled(store, *lt, *rt, mode, &mut saved, control, depth + 1, peak)?
+                            }
+                            (la, ra) => la == ra,
+                        })
+                    })?
                 {
                     *bindings = saved;
                     return Ok(true);
@@ -5029,7 +5227,11 @@ pub(crate) fn collapse_idempotent_behavioral_surface(store: &mut TypeStore, ty: 
 }
 
 fn collapse_idempotent_behavioral_surface_controlled(
-    store: &mut TypeStore, ty: TypeId, control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+    store: &mut TypeStore,
+    ty: TypeId,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
 ) -> Result<TypeId, DiscoveryStop> {
     control.enter(depth, peak)?;
     let kind = store.kind_of(ty);
@@ -5047,10 +5249,10 @@ fn collapse_idempotent_behavioral_surface_controlled(
                 .map(|arg| {
                     control.step()?;
                     Ok(match arg {
-                    crate::types::type_member::TypeMemberArgument::Type(arg_ty) => {
-                        crate::types::type_member::TypeMemberArgument::Type(collapse_idempotent_behavioral_surface_controlled(store, *arg_ty, control, depth + 1, peak)?)
-                    }
-                    other => other.clone(),
+                        crate::types::type_member::TypeMemberArgument::Type(arg_ty) => crate::types::type_member::TypeMemberArgument::Type(
+                            collapse_idempotent_behavioral_surface_controlled(store, *arg_ty, control, depth + 1, peak)?,
+                        ),
+                        other => other.clone(),
                     })
                 })
                 .collect::<Result<Vec<_>, DiscoveryStop>>()?
@@ -6445,8 +6647,13 @@ pub fn collect_impl_params_in_type(store: &TypeStore, ty: TypeId, impl_id: &Impl
 }
 
 fn collect_impl_params_in_type_controlled(
-    store: &TypeStore, ty: TypeId, impl_id: &ImplId, out: &mut HashSet<TypeParameterId>,
-    control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+    store: &TypeStore,
+    ty: TypeId,
+    impl_id: &ImplId,
+    out: &mut HashSet<TypeParameterId>,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
 ) -> Result<(), DiscoveryStop> {
     control.enter(depth, peak)?;
     match store.get(ty) {
@@ -6521,13 +6728,21 @@ fn collect_impl_params_in_type_controlled(
         }
         TypeData::TypeMemberProjection(projection) => {
             match &projection.subject {
-                crate::types::type_member::ProjectionSubject::Type(subject) => collect_impl_params_in_type_controlled(store, *subject, impl_id, out, control, depth + 1, peak)?,
-                crate::types::type_member::ProjectionSubject::RecordRow(row) => collect_impl_params_in_row_controlled(store, *row, impl_id, out, control, depth + 1, peak)?,
+                crate::types::type_member::ProjectionSubject::Type(subject) => {
+                    collect_impl_params_in_type_controlled(store, *subject, impl_id, out, control, depth + 1, peak)?
+                }
+                crate::types::type_member::ProjectionSubject::RecordRow(row) => {
+                    collect_impl_params_in_row_controlled(store, *row, impl_id, out, control, depth + 1, peak)?
+                }
             }
             for argument in projection.arguments.iter() {
                 match argument {
-                    crate::types::type_member::TypeMemberArgument::Type(argument) => collect_impl_params_in_type_controlled(store, *argument, impl_id, out, control, depth + 1, peak)?,
-                    crate::types::type_member::TypeMemberArgument::RecordRow(row) => collect_impl_params_in_row_controlled(store, *row, impl_id, out, control, depth + 1, peak)?,
+                    crate::types::type_member::TypeMemberArgument::Type(argument) => {
+                        collect_impl_params_in_type_controlled(store, *argument, impl_id, out, control, depth + 1, peak)?
+                    }
+                    crate::types::type_member::TypeMemberArgument::RecordRow(row) => {
+                        collect_impl_params_in_row_controlled(store, *row, impl_id, out, control, depth + 1, peak)?
+                    }
                     crate::types::type_member::TypeMemberArgument::Const(_) => {}
                 }
             }
@@ -6554,8 +6769,13 @@ fn collect_impl_params_in_type_controlled(
 }
 
 fn collect_impl_params_in_static_argument_controlled(
-    store: &TypeStore, argument: StaticArgument, impl_id: &ImplId, out: &mut HashSet<TypeParameterId>,
-    control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+    store: &TypeStore,
+    argument: StaticArgument,
+    impl_id: &ImplId,
+    out: &mut HashSet<TypeParameterId>,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
 ) -> Result<(), DiscoveryStop> {
     control.enter(depth, peak)?;
     match argument {
@@ -6567,8 +6787,13 @@ fn collect_impl_params_in_static_argument_controlled(
 }
 
 fn collect_impl_params_in_row_controlled(
-    store: &TypeStore, row: RecordRowId, impl_id: &ImplId, out: &mut HashSet<TypeParameterId>,
-    control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+    store: &TypeStore,
+    row: RecordRowId,
+    impl_id: &ImplId,
+    out: &mut HashSet<TypeParameterId>,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
 ) -> Result<(), DiscoveryStop> {
     control.enter(depth, peak)?;
     let row_data = store.record_row(row);
@@ -6637,7 +6862,16 @@ pub fn match_impl_domain_head(
         receiver_form = *enum_type;
     }
     let mut candidate = bindings.clone();
-    if match_conformance_head_with_mode(store, domain_head, receiver_form, ConformanceMatchMode::Directional { impl_id, rigid_captures: false }, &mut candidate) {
+    if match_conformance_head_with_mode(
+        store,
+        domain_head,
+        receiver_form,
+        ConformanceMatchMode::Directional {
+            impl_id,
+            rigid_captures: false,
+        },
+        &mut candidate,
+    ) {
         *bindings = candidate;
         true
     } else {
@@ -6657,13 +6891,8 @@ enum DirectionalDiscoveryMatch {
 }
 
 #[cfg(test)]
-fn match_directional_discovery(
-    store: &mut TypeStore,
-    impl_id: &ImplId,
-    pairs: impl Iterator<Item = (TypeId, TypeId)> + Clone,
-) -> DirectionalDiscoveryMatch {
-    match_directional_discovery_controlled(store, impl_id, pairs, &mut DiscoveryControl::unbounded(), 0, &mut 0)
-        .expect("unbounded discovery cannot stop")
+fn match_directional_discovery(store: &mut TypeStore, impl_id: &ImplId, pairs: impl Iterator<Item = (TypeId, TypeId)> + Clone) -> DirectionalDiscoveryMatch {
+    match_directional_discovery_controlled(store, impl_id, pairs, &mut DiscoveryControl::unbounded(), 0, &mut 0).expect("unbounded discovery cannot stop")
 }
 
 fn match_directional_discovery_controlled(
@@ -6699,13 +6928,8 @@ fn match_directional_discovery_controlled(
 /// An unsupported equation is not a contradiction, and does not prevent a
 /// later rigid equation from excluding the candidate. Captured request
 /// terms are never reinterpreted as fresh impl binders.
-fn certify_directional_disagreement(
-    store: &TypeStore,
-    impl_id: Option<&ImplId>,
-    pairs: impl Iterator<Item = (TypeId, TypeId)>,
-) -> bool {
-    certify_directional_disagreement_controlled(store, impl_id, pairs, &mut DiscoveryControl::unbounded())
-        .expect("unbounded discovery cannot stop")
+fn certify_directional_disagreement(store: &TypeStore, impl_id: Option<&ImplId>, pairs: impl Iterator<Item = (TypeId, TypeId)>) -> bool {
+    certify_directional_disagreement_controlled(store, impl_id, pairs, &mut DiscoveryControl::unbounded()).expect("unbounded discovery cannot stop")
 }
 
 fn certify_directional_disagreement_controlled(
@@ -6724,7 +6948,8 @@ fn certify_directional_disagreement_controlled(
         if !seen.insert((left, right, bind)) {
             continue;
         }
-        if bind && let Term(ty) = left
+        if bind
+            && let Term(ty) = left
             && let TypeData::Parameter(parameter) = store.get(ty)
             && impl_id.is_some_and(|id| store.type_parameter(*parameter).owner == TypeParameterOwner::Impl(id.clone()))
         {
@@ -6763,41 +6988,61 @@ fn certify_directional_disagreement_controlled(
             (TypeData::Nominal { declaration: a }, TypeData::Nominal { declaration: b }) if a != b => return Ok(true),
             (TypeData::ConstInt(a), TypeData::ConstInt(b)) if a != b => return Ok(true),
             (TypeData::ExactCase { variant: a, enum_type: at }, TypeData::ExactCase { variant: b, enum_type: bt }) => {
-                if a != b { return Ok(true); }
+                if a != b {
+                    return Ok(true);
+                }
                 push(&mut pending, *at, *bt);
             }
             (TypeData::Applied { origin: a, arguments: aa }, TypeData::Applied { origin: b, arguments: ba }) => {
                 // Constructor injectivity is available for fixed nominal
                 // applications, not for arbitrary type-level functions.
                 if let (TypeData::Nominal { declaration: ad }, TypeData::Nominal { declaration: bd }) = (store.get(*a), store.get(*b)) {
-                    if ad != bd || aa.len() != ba.len() { return Ok(true); }
+                    if ad != bd || aa.len() != ba.len() {
+                        return Ok(true);
+                    }
                     pending.extend(aa.iter().zip(ba.iter()).map(|(&a, &b)| (a, b, bind)));
                 }
             }
             (TypeData::Tuple(a), TypeData::Tuple(b)) if a.is_closed() && b.is_closed() => {
-                if a.elements.len() != b.elements.len() { return Ok(true); }
+                if a.elements.len() != b.elements.len() {
+                    return Ok(true);
+                }
                 for (a, b) in a.elements.iter().zip(b.elements.iter()) {
-                    if a.label != b.label { return Ok(true); }
+                    if a.label != b.label {
+                        return Ok(true);
+                    }
                     push(&mut pending, a.ty, b.ty);
                 }
             }
             (TypeData::TypePack(a), TypeData::TypePack(b)) => {
-                if a.len() != b.len() { return Ok(true); }
-                for (&a, &b) in a.iter().zip(b.iter()) { push(&mut pending, a, b); }
+                if a.len() != b.len() {
+                    return Ok(true);
+                }
+                for (&a, &b) in a.iter().zip(b.iter()) {
+                    push(&mut pending, a, b);
+                }
             }
             (TypeData::LabeledTypePack(a), TypeData::LabeledTypePack(b)) => {
-                if a.len() != b.len() { return Ok(true); }
+                if a.len() != b.len() {
+                    return Ok(true);
+                }
                 for (a, b) in a.iter().zip(b.iter()) {
-                    if a.label != b.label { return Ok(true); }
+                    if a.label != b.label {
+                        return Ok(true);
+                    }
                     push(&mut pending, a.element, b.element);
                 }
             }
             (TypeData::Record(a), TypeData::Record(b)) => {
                 let (a, b) = (store.record_row(*a), store.record_row(*b));
                 if matches!(a.tail, RecordRowTail::Closed) && matches!(b.tail, RecordRowTail::Closed) {
-                    if a.fields.len() != b.fields.len() { return Ok(true); }
+                    if a.fields.len() != b.fields.len() {
+                        return Ok(true);
+                    }
                     for (a, b) in a.fields.iter().zip(b.fields.iter()) {
-                        if a.key != b.key { return Ok(true); }
+                        if a.key != b.key {
+                            return Ok(true);
+                        }
                         push(&mut pending, a.ty, b.ty);
                     }
                 }
@@ -6818,7 +7063,8 @@ pub(crate) fn type_terms_definitively_distinct(store: &TypeStore, left: TypeId, 
 /// canonical IDs alone do not refute an implication involving a projection
 /// or an open argument.
 pub(crate) fn trait_applications_definitively_distinct(store: &TypeStore, left: &TraitRef, right: &TraitRef) -> bool {
-    left.declaration != right.declaration || left.arguments.len() != right.arguments.len()
+    left.declaration != right.declaration
+        || left.arguments.len() != right.arguments.len()
         || certify_directional_disagreement(store, None, left.arguments.iter().copied().zip(right.arguments.iter().copied()))
 }
 
@@ -6927,9 +7173,7 @@ pub fn check_impl_domain_constraints_with_control(
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
 ) -> ImplConstraintResult {
-    check_impl_domain_constraints_at_depth(
-        store, hierarchy, domain, bindings, ambient_constraints, budget, cancellation, 0, &mut 0, false,
-    )
+    check_impl_domain_constraints_at_depth(store, hierarchy, domain, bindings, ambient_constraints, budget, cancellation, 0, &mut 0, false)
 }
 
 fn check_impl_domain_constraints_at_depth(
@@ -6949,7 +7193,9 @@ fn check_impl_domain_constraints_at_depth(
     }
     if depth > u64::from(budget.max_type_depth) {
         return ImplConstraintResult::BudgetExceeded(BudgetReport::new(
-            crate::types::outcome::BudgetKind::TypeDepth, budget.max_type_depth.into(), depth,
+            crate::types::outcome::BudgetKind::TypeDepth,
+            budget.max_type_depth.into(),
+            depth,
         ));
     }
     *peak = (*peak).max(depth as u16);
@@ -6960,8 +7206,15 @@ fn check_impl_domain_constraints_at_depth(
     if let Some(signature) = &domain.generic_signature {
         use crate::types::fits::{Fit, FitStop, value_bindings_fit_with_control};
         match value_bindings_fit_with_control(
-            store, hierarchy, &signature.parameters, &subst, budget, cancellation,
-            depth + 1, peak, preserve_relation_pairs,
+            store,
+            hierarchy,
+            &signature.parameters,
+            &subst,
+            budget,
+            cancellation,
+            depth + 1,
+            peak,
+            preserve_relation_pairs,
         ) {
             Ok(Fit::Yes) => {}
             Ok(Fit::No(_)) => return ImplConstraintResult::NotApplicable,
@@ -6997,7 +7250,9 @@ fn check_impl_domain_constraints_at_depth(
                     upper_ty,
                     budget,
                     cancellation,
-                    depth, peak, preserve_relation_pairs,
+                    depth,
+                    peak,
+                    preserve_relation_pairs,
                 )) {
                     ImplConstraintResult::Satisfied => continue,
                     terminal @ (ImplConstraintResult::Dynamic(_)
@@ -7026,7 +7281,9 @@ fn check_impl_domain_constraints_at_depth(
                                         upper_ty,
                                         budget,
                                         cancellation,
-                                        depth, peak, preserve_relation_pairs,
+                                        depth,
+                                        peak,
+                                        preserve_relation_pairs,
                                     )) {
                                         ImplConstraintResult::Satisfied => {
                                             proven = true;
@@ -7055,7 +7312,9 @@ fn check_impl_domain_constraints_at_depth(
                                             upper_ty,
                                             budget,
                                             cancellation,
-                                            depth, peak, preserve_relation_pairs,
+                                            depth,
+                                            peak,
+                                            preserve_relation_pairs,
                                         )) {
                                             ImplConstraintResult::Satisfied => {
                                                 proven = true;
@@ -7155,17 +7414,21 @@ fn check_impl_domain_constraints_at_depth(
 }
 
 fn check_impl_constraint_relation(
-    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, lower: TypeId, upper: TypeId,
-    budget: &mut QueryBudget, cancellation: &CancellationToken, depth: u64,
-    peak: &mut u16, preserve_relation_pairs: bool,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    lower: TypeId,
+    upper: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
 ) -> RelationOutcome {
     if !preserve_relation_pairs {
         budget.begin_relation_query();
     }
     // The domain entry already checked this coordinate.
-    crate::types::relation::check_subtype_nested(
-        store, hierarchy, lower, upper, budget, cancellation, depth as u16, peak,
-    )
+    crate::types::relation::check_subtype_nested(store, hierarchy, lower, upper, budget, cancellation, depth as u16, peak)
 }
 
 /// Checks applicability of an inherent impl domain to a receiver and owner view.
@@ -7194,8 +7457,17 @@ pub fn check_impl_domain_applicability_with_control(
     cancellation: &CancellationToken,
 ) -> ImplApplicabilityResult {
     check_impl_domain_applicability_at_depth(
-        store, hierarchy, domain, receiver, owner_view, ambient_constraints,
-        budget, cancellation, 0, &mut 0, false,
+        store,
+        hierarchy,
+        domain,
+        receiver,
+        owner_view,
+        ambient_constraints,
+        budget,
+        cancellation,
+        0,
+        &mut 0,
+        false,
     )
 }
 
@@ -7218,8 +7490,16 @@ fn check_impl_domain_applicability_at_depth(
     }
 
     match check_impl_domain_constraints_at_depth(
-        store, hierarchy, domain, &bindings, ambient_constraints, budget, cancellation,
-        depth, peak, preserve_relation_pairs,
+        store,
+        hierarchy,
+        domain,
+        &bindings,
+        ambient_constraints,
+        budget,
+        cancellation,
+        depth,
+        peak,
+        preserve_relation_pairs,
     ) {
         ImplConstraintResult::Satisfied => {}
         ImplConstraintResult::NotApplicable => return ImplApplicabilityResult::NotApplicable,
@@ -9342,18 +9622,30 @@ mod completeness_tests {
         for failures in [vec![blocked.clone(), unknown.clone()], vec![unknown.clone(), blocked.clone()]] {
             assert_eq!(classify_raw_conformance_candidates(Vec::new(), failures), blocked);
         }
-        assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![blocked.clone(), R::BudgetExceeded(report.clone())]), R::BudgetExceeded(report.clone()));
-        assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![R::Blocked(BlockReason::BudgetExceeded(report.clone())), R::Cancelled]), R::Cancelled);
-        assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![R::Cancelled, R::InternalFailure("test".into())]), R::InternalFailure("test".into()));
-        assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![blocked, R::CoherenceConflict(Box::new([impl_id()]))]), R::CoherenceConflict(Box::new([impl_id()])));
+        assert_eq!(
+            classify_raw_conformance_candidates(Vec::new(), vec![blocked.clone(), R::BudgetExceeded(report.clone())]),
+            R::BudgetExceeded(report.clone())
+        );
+        assert_eq!(
+            classify_raw_conformance_candidates(Vec::new(), vec![R::Blocked(BlockReason::BudgetExceeded(report.clone())), R::Cancelled]),
+            R::Cancelled
+        );
+        assert_eq!(
+            classify_raw_conformance_candidates(Vec::new(), vec![R::Cancelled, R::InternalFailure("test".into())]),
+            R::InternalFailure("test".into())
+        );
+        assert_eq!(
+            classify_raw_conformance_candidates(Vec::new(), vec![blocked, R::CoherenceConflict(Box::new([impl_id()]))]),
+            R::CoherenceConflict(Box::new([impl_id()]))
+        );
         assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![R::NotDeclared]), R::NotDeclared);
     }
 
     #[test]
     fn controlled_discovery_does_not_publish_partial_candidate_inventory() {
         use super::{ConformanceContribution, ConformanceIndex, ConformanceTarget, match_directional_discovery_controlled};
-        use crate::identity::ConformanceHeadId;
         use crate::diagnostic::SemanticSourceSpan;
+        use crate::identity::ConformanceHeadId;
         use crate::traits::TraitRef;
         use crate::types::outcome::{CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
         use crate::types::store::TypeStore;
@@ -9368,11 +9660,17 @@ mod completeness_tests {
         for local in [4, 5] {
             let id = ImplId::new(base.module.clone(), ImplLocalId(local));
             index.insert(ConformanceContribution {
-                head_id: ConformanceHeadId::new(id.clone(), 0), impl_id: id,
-                source_module: base.module.clone(), trait_ref: tr.clone(),
-                target: ConformanceTarget::Declaration(target_decl.clone()), target_head: target,
-                generic_signature: None, authorized: true, eligible: true,
-                source: SemanticSourceSpan::new(base.module.clone(), SourceRange::default()), diagnostics: Box::new([]),
+                head_id: ConformanceHeadId::new(id.clone(), 0),
+                impl_id: id,
+                source_module: base.module.clone(),
+                trait_ref: tr.clone(),
+                target: ConformanceTarget::Declaration(target_decl.clone()),
+                target_head: target,
+                generic_signature: None,
+                authorized: true,
+                eligible: true,
+                source: SemanticSourceSpan::new(base.module.clone(), SourceRange::default()),
+                diagnostics: Box::new([]),
             });
         }
         let cancellation = CancellationToken::new();
@@ -9405,7 +9703,10 @@ mod completeness_tests {
         ));
         cancellation.cancel();
         let mut budget = QueryBudget::default();
-        assert!(matches!(index.query_exact_controlled(&mut store, target, &tr, None, &mut DiscoveryControl::new(&mut budget, &cancellation), 0, &mut 0), Err(DiscoveryStop::Cancelled)));
+        assert!(matches!(
+            index.query_exact_controlled(&mut store, target, &tr, None, &mut DiscoveryControl::new(&mut budget, &cancellation), 0, &mut 0),
+            Err(DiscoveryStop::Cancelled)
+        ));
         assert_eq!(budget.steps_taken, 0);
     }
 
@@ -9444,39 +9745,69 @@ mod completeness_tests {
             let id = ImplId::new(base.module.clone(), ImplLocalId(local as u32));
             let arguments = if declaration == &malformed { vec![target] } else { vec![] };
             index.insert(ConformanceContribution {
-                head_id: ConformanceHeadId::new(id.clone(), 0), impl_id: id,
-                source_module: base.module.clone(), trait_ref: TraitRef::new(declaration.clone(), arguments),
-                target: ConformanceTarget::Declaration(target_decl.clone()), target_head: target,
-                generic_signature: None, authorized: true, eligible: true,
-                source: SemanticSourceSpan::new(base.module.clone(), SourceRange::default()), diagnostics: Box::new([]),
+                head_id: ConformanceHeadId::new(id.clone(), 0),
+                impl_id: id,
+                source_module: base.module.clone(),
+                trait_ref: TraitRef::new(declaration.clone(), arguments),
+                target: ConformanceTarget::Declaration(target_decl.clone()),
+                target_head: target,
+                generic_signature: None,
+                authorized: true,
+                eligible: true,
+                source: SemanticSourceSpan::new(base.module.clone(), SourceRange::default()),
+                diagnostics: Box::new([]),
             });
         }
         let cancellation = CancellationToken::new();
         let mut reference_budget = QueryBudget::default();
-        let reference = index.query_target_controlled(&mut store, target, None,
-            &mut DiscoveryControl::new(&mut reference_budget, &cancellation), 0, &mut 0).unwrap();
+        let reference = index
+            .query_target_controlled(
+                &mut store,
+                target,
+                None,
+                &mut DiscoveryControl::new(&mut reference_budget, &cancellation),
+                0,
+                &mut 0,
+            )
+            .unwrap();
         assert_eq!(reference.matches.len(), 5);
 
         let mut run = |target, surfaces: &TraitSurfaceTable, budget: &mut QueryBudget, cancel: &CancellationToken| {
             let mut partitions = BTreeSet::new();
             let mut reads = BTreeSet::new();
             let result = index.query_inherited_target_controlled(
-                &mut store, target, &requested, surfaces, Some(&mut partitions), Some(&mut reads),
-                &mut DiscoveryControl::new(budget, cancel), 0, &mut 0,
+                &mut store,
+                target,
+                &requested,
+                surfaces,
+                Some(&mut partitions),
+                Some(&mut reads),
+                &mut DiscoveryControl::new(budget, cancel),
+                0,
+                &mut 0,
             );
             (result, partitions, reads)
         };
         let mut budget = QueryBudget::default();
         let (result, partitions, reads) = run(target, &surfaces, &mut budget, &cancellation);
         let result = result.unwrap();
-        assert_eq!(result.matches.iter().map(|head| head.exact_trait_ref.declaration.clone()).collect::<BTreeSet<_>>(),
-            BTreeSet::from([child.clone(), missing.clone(), malformed.clone()]));
+        assert_eq!(
+            result
+                .matches
+                .iter()
+                .map(|head| head.exact_trait_ref.declaration.clone())
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from([child.clone(), missing.clone(), malformed.clone()])
+        );
         assert!(result.unresolved.is_empty());
         assert!(budget.steps_taken < reference_budget.steps_taken);
         assert!(reads.contains(&leaf), "the exclusion must observe the leaf surface");
-        assert_eq!(partitions, BTreeSet::from([ConformanceDiscoveryKey::Target {
-            targets: Some(vec![ConformanceTarget::Declaration(target_decl.clone())]),
-        }]));
+        assert_eq!(
+            partitions,
+            BTreeSet::from([ConformanceDiscoveryKey::Target {
+                targets: Some(vec![ConformanceTarget::Declaration(target_decl.clone())]),
+            }])
+        );
         // The exact same source-head inventory must admit the former leaf
         // after its trait acquires a parent edge.
         let mut edited = TraitSurface::new(leaf.clone(), None);
@@ -9572,8 +9903,12 @@ mod completeness_tests {
         let cancel = CancellationToken::new();
         let mut run = |left, right, budget: &mut QueryBudget, peak: &mut u16| {
             match_directional_discovery_controlled(
-                &mut store, &id, std::iter::once((left, right)),
-                &mut DiscoveryControl::new(budget, &cancel), 5, peak,
+                &mut store,
+                &id,
+                std::iter::once((left, right)),
+                &mut DiscoveryControl::new(budget, &cancel),
+                5,
+                peak,
             )
         };
         // Unequal structural matching, identical-composite parameter
@@ -9591,14 +9926,20 @@ mod completeness_tests {
                     if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
                 assert_eq!(budget.steps_taken, limit + 1);
             }
-            let mut budget = QueryBudget { max_type_depth: peak - 1, ..QueryBudget::default() };
+            let mut budget = QueryBudget {
+                max_type_depth: peak - 1,
+                ..QueryBudget::default()
+            };
             assert!(matches!(run(left, right, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report))
                 if report == BudgetReport::new(BudgetKind::TypeDepth, u64::from(peak - 1), u64::from(peak))));
         }
         // A stopped positive traversal must not fall through into a rigid
         // negative certificate. With sufficient allowance the same pair is
         // definitively excluded.
-        let mut budget = QueryBudget { max_type_depth: 7, ..QueryBudget::default() };
+        let mut budget = QueryBudget {
+            max_type_depth: 7,
+            ..QueryBudget::default()
+        };
         assert!(matches!(run(request, distinct, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report))
             if report == BudgetReport::new(BudgetKind::TypeDepth, 7, 8)));
         assert!(matches!(run(request, distinct, &mut QueryBudget::default(), &mut 0), Ok(M::Excluded)));
@@ -9624,7 +9965,10 @@ mod completeness_tests {
         let sibling = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 1, "V", KindId::TYPE));
         let v = store.parameter_form(sibling);
         let external = store.intern_type_parameter(TypeParameterData::new(
-            TypeParameterOwner::Declaration(DeclarationId::new(id.module.clone(), "External".into())), 0, "U", KindId::TYPE,
+            TypeParameterOwner::Declaration(DeclarationId::new(id.module.clone(), "External".into())),
+            0,
+            "U",
+            KindId::TYPE,
         ));
         let u = store.parameter_form(external);
         let projection = store.associated_projection(
@@ -9632,10 +9976,15 @@ mod completeness_tests {
             crate::traits::TraitRef::new(DeclarationId::new(id.module.clone(), "Family".into()), vec![]),
             crate::traits::AssociatedTypeRequirementId::new(DeclarationId::new(id.module.clone(), "Family".into()), 0),
         );
-        let mut decide = |equations: &[(crate::types::id::TypeId, crate::types::id::TypeId)]| {
-            match_directional_discovery(&mut store, &id, equations.iter().copied())
-        };
-        for equations in [vec![(a, u)], vec![(projection, a)], vec![(t, u), (t, a)], vec![(t, t), (t, a)], vec![(t, v), (t, a)]] {
+        let mut decide =
+            |equations: &[(crate::types::id::TypeId, crate::types::id::TypeId)]| match_directional_discovery(&mut store, &id, equations.iter().copied());
+        for equations in [
+            vec![(a, u)],
+            vec![(projection, a)],
+            vec![(t, u), (t, a)],
+            vec![(t, t), (t, a)],
+            vec![(t, v), (t, a)],
+        ] {
             assert!(matches!(decide(&equations), M::Unresolved), "{equations:?}");
         }
         for equations in [vec![(a, b)], vec![(t, a), (t, b)], vec![(projection, a), (a, b)], vec![(a, b), (projection, a)]] {
@@ -9657,11 +10006,19 @@ mod completeness_tests {
         let four = store.exact_int(4);
         let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
         let classifier = store.intersection(&[three, int]);
-        let p = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "N", KindId::TYPE).with_value_classifier(classifier));
+        let p =
+            store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "N", KindId::TYPE).with_value_classifier(classifier));
         let n = store.parameter_form(p);
         let cancel = CancellationToken::new();
         let mut run = |actual, budget: &mut QueryBudget, peak: &mut u16| {
-            match_directional_discovery_controlled(&mut store, &id, std::iter::once((n, actual)), &mut DiscoveryControl::new(budget, &cancel), 4, peak)
+            match_directional_discovery_controlled(
+                &mut store,
+                &id,
+                std::iter::once((n, actual)),
+                &mut DiscoveryControl::new(budget, &cancel),
+                4,
+                peak,
+            )
         };
         let mut budget = QueryBudget::default();
         let mut peak = 0;
@@ -9671,12 +10028,19 @@ mod completeness_tests {
         assert!(peak >= 6);
         for limit in 0..consumed {
             let mut budget = QueryBudget::new(limit);
-            assert!(matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+            assert!(
+                matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1))
+            );
             assert_eq!(budget.steps_taken, limit + 1);
         }
         // The fit's own depth is part of the caller's absolute coordinate.
-        let mut budget = QueryBudget { max_type_depth: 5, ..QueryBudget::default() };
-        assert!(matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::TypeDepth, 5, 6)));
+        let mut budget = QueryBudget {
+            max_type_depth: 5,
+            ..QueryBudget::default()
+        };
+        assert!(
+            matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::TypeDepth, 5, 6))
+        );
         // An exhausted fit does not fall through to ordinary candidate
         // mismatch or retain a value binding, even for a mismatching value.
         let mut budget = QueryBudget::new(1);
@@ -9725,7 +10089,10 @@ mod completeness_tests {
         assert!(super::match_impl_domain_head(&mut store, n_form, three, &id, &mut concrete));
         assert!(!super::match_impl_domain_head(&mut store, n_form, four, &id, &mut concrete));
         assert_eq!(concrete.get(&n), Some(&three));
-        let substitution = super::ConformanceMatchMode::Directional { impl_id: &id, rigid_captures: false };
+        let substitution = super::ConformanceMatchMode::Directional {
+            impl_id: &id,
+            rigid_captures: false,
+        };
         assert!(!super::match_conformance_head_with_mode(
             &mut store,
             three,

@@ -46,9 +46,9 @@ fn contains_type_member_projection(store: &TypeStore, ty: TypeId) -> bool {
 
 #[test]
 fn tuple_slice_narrowing_and_observations() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/tuple_slice/tuple_slice_narrowing_and_observations.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/tuple_slice/tuple_slice_narrowing_and_observations.telos"
+    ));
     assert!(
         !fixture.analysis.snapshot.has_errors(),
         "unexpected semantic diagnostics: {:#?}",
@@ -192,9 +192,9 @@ class Probe {
 
 #[test]
 fn tuple_open_tail_generic_calculus_and_projection() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/tuple_slice/tuple_open_tail_generic_calculus_and_projection.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/tuple_slice/tuple_open_tail_generic_calculus_and_projection.telos"
+    ));
     assert!(
         !fixture.analysis.snapshot.has_errors(),
         "unexpected semantic diagnostics for open-tail calculus: {:#?}",
@@ -218,9 +218,9 @@ fn tuple_open_tail_generic_calculus_and_projection() {
 
 #[test]
 fn tuple_static_tuple_slicing_and_indexing() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/tuple_slice/tuple_static_tuple_slicing_and_indexing.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/tuple_slice/tuple_static_tuple_slicing_and_indexing.telos"
+    ));
     assert!(
         !fixture.analysis.snapshot.has_errors(),
         "unexpected diagnostics for static Tuple slicing and indexing: {:#?}",

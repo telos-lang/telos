@@ -95,10 +95,13 @@ impl<'vm> Compiler<'vm> {
                     .and_then(|lowering| lowering.for_iteration_lanes.get(&range))
                     .cloned()
                     .ok_or_else(|| {
-                        CompilerError::Message(format!(
-                            "missing required canonical for-iteration lowering spec in {} at {range:?}",
-                            self.vm.heap.module(self.module).id,
-                        ).into())
+                        CompilerError::Message(
+                            format!(
+                                "missing required canonical for-iteration lowering spec in {} at {range:?}",
+                                self.vm.heap.module(self.module).id,
+                            )
+                            .into(),
+                        )
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -124,7 +127,10 @@ impl<'vm> Compiler<'vm> {
             .into_iter()
             .next()
             .ok_or_else(|| CompilerError::Message("for requires at least one lane".into()))?;
-        let Pattern::Name { name, range: binding_range, .. } = lane.pattern else {
+        let Pattern::Name {
+            name, range: binding_range, ..
+        } = lane.pattern
+        else {
             return Err(CompilerError::Message("canonical single-lane lowering requires a name pattern".into()));
         };
 

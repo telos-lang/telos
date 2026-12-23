@@ -3167,10 +3167,7 @@ fn cv12_to_cv14_knowledge_bearing_use_site_materialization() {
     assert_eq!(fixed_ev.ty(), int_form);
 }
 
-fn tuple_remainder(
-    mode: telos_ast::ast::RemainderLaneMode,
-    remainder: telos_ast::ast::AnonymousRemainderSyntax,
-) -> TypeAnnotation {
+fn tuple_remainder(mode: telos_ast::ast::RemainderLaneMode, remainder: telos_ast::ast::AnonymousRemainderSyntax) -> TypeAnnotation {
     TypeAnnotation {
         expr: TypeAnnotationExpr::Tuple {
             elements: vec![telos_ast::ast::TypeTupleItem::Remainder(telos_ast::ast::TupleRemainderSyntax {
@@ -3199,10 +3196,13 @@ fn tuple_remainders_form_canonical_types() {
         (RemainderLaneMode::Labeled, "String", Remainder::None, Remainder::Typed(string)),
         (RemainderLaneMode::Complete, "Bool", Remainder::Typed(bool_ty), Remainder::Typed(bool_ty)),
     ] {
-        let annotation = tuple_remainder(mode, AnonymousRemainderSyntax::Typed {
-            constraint: Box::new(reference(name)),
-            range: RANGE,
-        });
+        let annotation = tuple_remainder(
+            mode,
+            AnonymousRemainderSyntax::Typed {
+                constraint: Box::new(reference(name)),
+                range: RANGE,
+            },
+        );
         let (knowledge, diagnostics) = resolve(&mut env, &annotation);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         let expected = env.store.open_tuple(Box::new([]), positional, labeled);
@@ -3216,10 +3216,13 @@ fn tuple_remainder_constraints_substitute_through_type_lambdas() {
     use telos_semantic::types::store::AnonymousTupleRemainder as Remainder;
 
     let mut env = setup();
-    let body = tuple_remainder(RemainderLaneMode::Positional, AnonymousRemainderSyntax::Typed {
-        constraint: Box::new(reference("T")),
-        range: RANGE,
-    });
+    let body = tuple_remainder(
+        RemainderLaneMode::Positional,
+        AnonymousRemainderSyntax::Typed {
+            constraint: Box::new(reference("T")),
+            range: RANGE,
+        },
+    );
     let lambda = typed_type_lambda(vec![("T", ClassifierSyntax::named("Type", RANGE))], body);
     let mut diagnostics = Vec::new();
     let TypeFormResolution::Ready(lambda_ty) =
@@ -3265,20 +3268,25 @@ fn tuple_unconstrained_remainders_are_retained_and_other_constructors_reject_the
     let unsupported = TypeAnnotation {
         expr: TypeAnnotationExpr::Application {
             origin: Box::new(reference("List")),
-            arguments: vec![pack_remainder(ExpansionMode::Positional, AnonymousRemainderSyntax::Typed {
-                constraint: Box::new(reference("Int")),
-                range: RANGE,
-            })],
+            arguments: vec![pack_remainder(
+                ExpansionMode::Positional,
+                AnonymousRemainderSyntax::Typed {
+                    constraint: Box::new(reference("Int")),
+                    range: RANGE,
+                },
+            )],
             range: RANGE,
         },
         range: RANGE,
     };
     let mut diagnostics = Vec::new();
-    let result = telos_semantic::types::annotation::resolve_type_form(
-        &mut env.store, &env.declarations, &env.resolver, &env.site, &unsupported, &mut diagnostics,
-    );
+    let result =
+        telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &unsupported, &mut diagnostics);
     assert!(matches!(result, TypeFormResolution::Invalid(_)));
-    assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported), "{diagnostics:?}");
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]
@@ -3287,9 +3295,9 @@ fn rest_parameter_lane_projection_and_kind_enforcement() {
     use telos_semantic::diagnostic::DiagnosticCode;
 
     // 1. Explicit lane *P lowers to Lane(P)
-    let f1 = Fixture::new(
-        include_str!("../../fixtures/sequences/type_annotations/rest_parameter_lane_projection_and_kind_enforcement.telos"),
-    );
+    let f1 = Fixture::new(include_str!(
+        "../../fixtures/sequences/type_annotations/rest_parameter_lane_projection_and_kind_enforcement.telos"
+    ));
     f1.assert_no_error_diagnostics();
 
     // 2. Bare *args: P where P: TypePack is rejected with KindExpectedType

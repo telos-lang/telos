@@ -77,12 +77,7 @@ impl ProgramCompilationSession {
         source_text: &str,
         compile_mode: crate::compiler::attributes::CompileMode,
     ) -> Result<CompiledProgram, ProgramCompileError> {
-        self.compile_fixture_with_mode_and_options(
-            path,
-            source_text,
-            compile_mode,
-            &super::compile::ProgramCompilationOptions::default(),
-        )
+        self.compile_fixture_with_mode_and_options(path, source_text, compile_mode, &super::compile::ProgramCompilationOptions::default())
     }
 
     /// Replaces a fixture with explicit compilation options (such as `observe_expectations`).

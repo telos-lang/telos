@@ -19,12 +19,11 @@ use crate::db::query::{
     CallableBodyQuery, DeclarationSurfaceQuery, FieldInitializerInferenceContext, FieldSignatureQueryInputs, FormalQueryInputs, HierarchyEdgeQueryInputs,
     SignatureQueryInputs, bootstrap_advisory_callable, query_advisory_callable, query_advisory_module, query_associated_surface,
     query_bootstrap_callable_signature, query_bootstrap_callable_signature_ref, query_bootstrap_declaration_surface, query_bootstrap_hierarchy_edge,
-    query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs,
-    query_constructor_initialization_owner, query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell,
-    query_declaration_surface, query_enum_declaration, query_enum_declaration_with_dependencies, query_enum_requirements,
-    query_hierarchy_edge, query_linked_interface, query_source_formal_attachment, query_source_structure, query_static_case_signature,
-    query_static_definition_with_dependencies, query_static_domain_case_catalog, query_type_member_declaration,
-    query_type_member_declaration_with_dependencies, query_unlinked_interface,
+    query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs, query_constructor_initialization_owner,
+    query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell, query_declaration_surface, query_enum_declaration,
+    query_enum_declaration_with_dependencies, query_enum_requirements, query_hierarchy_edge, query_linked_interface, query_source_formal_attachment,
+    query_source_structure, query_static_case_signature, query_static_definition_with_dependencies, query_static_domain_case_catalog,
+    query_type_member_declaration, query_type_member_declaration_with_dependencies, query_unlinked_interface,
 };
 use crate::db::state::QueryOutcome;
 use crate::declarations::{DeclarationTypeInfo, DeclarationTypeTable, GenericSupertypeTemplate, NominalDeclarationHeader, TypeDeclarationShell};
@@ -8259,8 +8258,13 @@ impl SemanticWorkspaceSession {
                 let initializer_selector = Selector::method(initializer_name, factory.selector.slots.to_vec())
                     .expect("a valid generated factory selector remains valid with an initializer name");
                 let initializer = CallableId::new(owner.clone(), initializer_selector, DispatchSide::Instance);
-                let (factory_signature, initializer_signature, parameter_bindings) =
-                    generated_constructor_signatures(&owner, factory.clone(), initializer.clone(), parameter_fields.clone(), Arc::make_mut(&mut self.store));
+                let (factory_signature, initializer_signature, parameter_bindings) = generated_constructor_signatures(
+                    &owner,
+                    factory.clone(),
+                    initializer.clone(),
+                    parameter_fields.clone(),
+                    Arc::make_mut(&mut self.store),
+                );
                 callable_signatures.insert(factory_signature);
                 callable_signatures.insert(initializer_signature);
                 if has_data_attribute {
@@ -15777,19 +15781,13 @@ impl SemanticWorkspaceSession {
             Arc::new(crate::documentation::DocumentationIndex::new())
         };
         snapshot_obj = snapshot_obj.with_documentation(documentation_index);
-        let deprecations = if let Some(prev) = previous_snapshot
-            .filter(|_| changed_modules.is_empty() && removed_modules.is_empty())
-        {
+        let deprecations = if let Some(prev) = previous_snapshot.filter(|_| changed_modules.is_empty() && removed_modules.is_empty()) {
             Arc::clone(&prev.deprecations)
         } else {
             let mut dep_diags = BTreeMap::new();
-            let mut table = crate::deprecation::DeprecationTable::build_from_sources(
-                retained_sources.iter().map(|(m, unit)| (m, &*unit.program)),
-                &mut dep_diags,
-            );
-            if previous_snapshot_is_immutable_base
-                && let Some(prev) = self.last_snapshot.as_ref()
-            {
+            let mut table =
+                crate::deprecation::DeprecationTable::build_from_sources(retained_sources.iter().map(|(m, unit)| (m, &*unit.program)), &mut dep_diags);
+            if previous_snapshot_is_immutable_base && let Some(prev) = self.last_snapshot.as_ref() {
                 let mut merged = (*prev.deprecations).clone();
                 merged.merge_from(&table);
                 table = merged;
@@ -15928,8 +15926,7 @@ impl SemanticWorkspaceSession {
                     },
                 };
                 let already_covered = generated_runtime_requirements.iter().any(|existing| {
-                    existing.obligation_key() == req.obligation_key()
-                        || (existing.importer == req.importer && existing.read_target == req.read_target)
+                    existing.obligation_key() == req.obligation_key() || (existing.importer == req.importer && existing.read_target == req.read_target)
                 });
                 if !already_covered {
                     generated_runtime_requirements.push(req);
@@ -21367,11 +21364,7 @@ fn refresh_settled_instance_field_lifecycle(
             if !unsettled && awaiting_revalidation {
                 continue;
             }
-            let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(
-                defaults,
-                &owner,
-                if unsettled { Vec::new() } else { ready },
-            );
+            let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(defaults, &owner, if unsettled { Vec::new() } else { ready });
             for (field, fact) in finalized.fields {
                 if lifecycle.fields.get(&field) != Some(&fact) {
                     changed.insert(owner.clone());

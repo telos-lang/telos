@@ -80,8 +80,13 @@ fn main() {
     });
     let n = if counters { 1000 } else { 20_000 };
     for name in ["ordinary(_)", "positional(_)", "mixed(_)", "rest(_)"] {
-        let id = &program.modules[&program.entry].lowering.detached_methods.values()
-            .find(|method| method.callable.selector.encode() == name).unwrap().callable;
+        let id = &program.modules[&program.entry]
+            .lowering
+            .detached_methods
+            .values()
+            .find(|method| method.callable.selector.encode() == name)
+            .unwrap()
+            .callable;
         for round in 0..if counters { 2 } else { 10 } {
             for index in [round % 2, 1 - round % 2] {
                 let vm = &mut vms[index];
@@ -92,14 +97,22 @@ fn main() {
                 let elapsed = start.elapsed();
                 assert_eq!(result.as_int(), Some(n * 2));
                 let mode = vm.product_optimization_mode;
-                let phase = match round { 0 => "first", 1 | 2 => "warmup", _ => "warm" };
+                let phase = match round {
+                    0 => "first",
+                    1 | 2 => "warmup",
+                    _ => "warm",
+                };
                 if !counters {
                     println!("{name} {mode:?} {phase} {round} {n} {}", elapsed.as_nanos());
                 }
                 #[cfg(feature = "runtime-counters")]
                 {
                     let after = vm.heap.allocation_totals();
-                    println!("{name} {mode:?} round={round} n={n} allocations={} estimated_bytes={}", after.0 - before.0, after.1 - before.1);
+                    println!(
+                        "{name} {mode:?} round={round} n={n} allocations={} estimated_bytes={}",
+                        after.0 - before.0,
+                        after.1 - before.1
+                    );
                 }
             }
         }

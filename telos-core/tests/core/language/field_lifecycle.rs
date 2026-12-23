@@ -82,8 +82,7 @@ let result = open_states and reader_handle_preserved and writer_handle_preserved
     std::fs::create_dir_all(&src_dir).expect("src dir");
     std::fs::write(src_dir.join(".telos"), "expose .main\n").expect(".telos");
     std::fs::write(src_dir.join("main.telos"), source).expect("main.telos");
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf()))
-        .expect("Resource probe project should compile");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("Resource probe project should compile");
     let mut vm = VM::new();
     vm.run_compiled(&program)
         .expect("Resource subclasses must preserve slot 0 handle across field writes");
@@ -100,8 +99,6 @@ let result = open_states and reader_handle_preserved and writer_handle_preserved
             "{name} must retain ResourceHandle in slots[0]"
         );
     }
-    let result = mod_obj
-        .get(vm.interner.find("result").expect("result binding"))
-        .expect("result value");
+    let result = mod_obj.get(vm.interner.find("result").expect("result binding")).expect("result value");
     assert_eq!(result.to_string(&vm), "true");
 }

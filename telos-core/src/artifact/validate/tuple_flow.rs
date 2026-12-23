@@ -82,21 +82,29 @@ fn has_scalar_site(prototype: &PortablePrototypeV1) -> bool {
 /// An ordinary rest send uses the invocation's full selector, not just the
 /// declared fixed prefix. Resolve the extension through the independently
 /// checked signature and actual contribution census.
-pub(super) fn scalar_selector_matches(
-    snapshot: &telos_semantic::SemanticSnapshot,
-    expression: &ExpressionAnalysis,
-    selector: &str,
-) -> bool {
+pub(super) fn scalar_selector_matches(snapshot: &telos_semantic::SemanticSnapshot, expression: &ExpressionAnalysis, selector: &str) -> bool {
     use telos_ast::ast::RestMode;
     use telos_common::selector::{Selector, SelectorDomain, SelectorSlot};
-    let Some(candidate) = expression.actual_scalar_arguments.as_deref() else { return false };
-    if expression.callable.as_ref() != Some(&candidate.target) { return false; }
-    let Some(signature) = snapshot.callable_signatures.get(&candidate.target) else { return false };
-    if !candidate.matches_module_lane(&snapshot.store, signature, expression.call_specialization.as_ref()) { return false; }
+    let Some(candidate) = expression.actual_scalar_arguments.as_deref() else {
+        return false;
+    };
+    if expression.callable.as_ref() != Some(&candidate.target) {
+        return false;
+    }
+    let Some(signature) = snapshot.callable_signatures.get(&candidate.target) else {
+        return false;
+    };
+    if !candidate.matches_module_lane(&snapshot.store, signature, expression.call_specialization.as_ref()) {
+        return false;
+    }
     let positional = signature.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
     let labeled = signature.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
-    if !(positional || labeled) { return false; }
-    let Ok(domain) = SelectorDomain::try_with_rest(signature.selector.clone(), positional, labeled) else { return false };
+    if !(positional || labeled) {
+        return false;
+    }
+    let Ok(domain) = SelectorDomain::try_with_rest(signature.selector.clone(), positional, labeled) else {
+        return false;
+    };
     let Ok(actual) = Selector::try_decode_exact(selector) else { return false };
     domain.contains(&actual)
         && actual.slots.len() == candidate.contributions.len()
@@ -109,18 +117,25 @@ pub(super) fn scalar_selector_matches(
 /// A primitive syntax fact records a broad proper type, not the exact
 /// source payload. This profile is intentionally independent of the formal
 /// rest parameter type and does not widen singleton types.
-pub(super) fn scalar_literal_source_key(
-    store: &telos_semantic::types::store::TypeStore,
-    expr: &ExpressionAnalysis,
-) -> Option<telos_native_meta::UniverseKey> {
+pub(super) fn scalar_literal_source_key(store: &telos_semantic::types::store::TypeStore, expr: &ExpressionAnalysis) -> Option<telos_native_meta::UniverseKey> {
     use telos_native_meta::UniverseKey as K;
-    use telos_semantic::types::{evidence::{EvidenceOrigin, EvidenceStatus}, store::TypeData};
-    if expr.binding_read.is_some() || expr.callable.is_some() || expr.denotation.is_some()
+    use telos_semantic::types::{
+        evidence::{EvidenceOrigin, EvidenceStatus},
+        store::TypeData,
+    };
+    if expr.binding_read.is_some()
+        || expr.callable.is_some()
+        || expr.denotation.is_some()
         || expr.knowledge.origin() != Some(EvidenceOrigin::Syntax)
         || expr.knowledge.status() != Some(EvidenceStatus::Established)
-    { return None; }
-    let TypeData::Nominal { declaration } = store.get(expr.knowledge.ty()?) else { return None };
-    [K::Bool, K::Int, K::Float, K::Char, K::String, K::Symbol].into_iter()
+    {
+        return None;
+    }
+    let TypeData::Nominal { declaration } = store.get(expr.knowledge.ty()?) else {
+        return None;
+    };
+    [K::Bool, K::Int, K::Float, K::Char, K::String, K::Symbol]
+        .into_iter()
         .find(|key| declaration == &telos_semantic::core_surface::universe_declaration(*key))
 }
 
@@ -150,15 +165,17 @@ fn scalar_literal_type(
     scalar_literal_source_key(store, expr) == Some(key)
 }
 
-pub(super) fn scalar_parameter_source_matches(
-    analysis: &CallableAnalysis,
-    signature: Option<&CallableSemanticSignature>,
-    expr: &ExpressionAnalysis,
-) -> bool {
-    let Some(binding) = expr.binding_read.and_then(|id| analysis.bindings.get(&id)) else { return false };
+pub(super) fn scalar_parameter_source_matches(analysis: &CallableAnalysis, signature: Option<&CallableSemanticSignature>, expr: &ExpressionAnalysis) -> bool {
+    let Some(binding) = expr.binding_read.and_then(|id| analysis.bindings.get(&id)) else {
+        return false;
+    };
     let Some(parameter) = binding.parameter.as_ref() else { return false };
-    let Some(formal) = signature.and_then(|signature| signature.parameters.get(parameter.index as usize)) else { return false };
-    !binding.mutable && parameter.callable == analysis.callable && formal.id == *parameter
+    let Some(formal) = signature.and_then(|signature| signature.parameters.get(parameter.index as usize)) else {
+        return false;
+    };
+    !binding.mutable
+        && parameter.callable == analysis.callable
+        && formal.id == *parameter
         && formal.rest == telos_ast::ast::RestMode::None
         && binding.declared_type().is_some()
         && binding.declared_type() == formal.declared_type.canonical_type()
@@ -166,31 +183,49 @@ pub(super) fn scalar_parameter_source_matches(
 }
 
 fn canonical_pack_lane_getter(signature: &CallableSemanticSignature, callable: &CallableId, name: &str) -> bool {
-    use telos_native_meta::{UniverseKey, NativeDispatch, NativeSignatureMode};
-    signature.callable == *callable && signature.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Tuple)
-        && signature.selector.encode() == name && callable.side == telos_semantic::identity::DispatchSide::Instance
-        && signature.parameters.is_empty() && signature.implementation == telos_common::modifier::ImplementationKind::Native
-        && telos_native_surface::NATIVE_SURFACES.iter().any(|row| row.owner() == UniverseKey::Tuple
-            && row.side() == NativeDispatch::Instance && row.selector() == name && row.surface.key.arm.is_empty()
-            && row.surface.signature_mode == NativeSignatureMode::Exact && signature.native_id == Some(row.id()))
+    use telos_native_meta::{NativeDispatch, NativeSignatureMode, UniverseKey};
+    signature.callable == *callable
+        && signature.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Tuple)
+        && signature.selector.encode() == name
+        && callable.side == telos_semantic::identity::DispatchSide::Instance
+        && signature.parameters.is_empty()
+        && signature.implementation == telos_common::modifier::ImplementationKind::Native
+        && telos_native_surface::NATIVE_SURFACES.iter().any(|row| {
+            row.owner() == UniverseKey::Tuple
+                && row.side() == NativeDispatch::Instance
+                && row.selector() == name
+                && row.surface.key.arm.is_empty()
+                && row.surface.signature_mode == NativeSignatureMode::Exact
+                && signature.native_id == Some(row.id())
+        })
 }
 
-fn exact_pack_literal(image: &ExecutableImageV1, prototype: &PortablePrototypeV1, ip: usize,
-    literal: &telos_semantic::caller_contract::CheckedPackLiteral) -> bool {
+fn exact_pack_literal(
+    image: &ExecutableImageV1,
+    prototype: &PortablePrototypeV1,
+    ip: usize,
+    literal: &telos_semantic::caller_contract::CheckedPackLiteral,
+) -> bool {
     use telos_semantic::caller_contract::CheckedPackLiteral as L;
     match prototype.code.get(ip) {
         Some(Op::True {}) => *literal == L::Bool(true),
         Some(Op::False {}) => *literal == L::Bool(false),
         Some(Op::Constant { operand0 }) => {
-            let Some(constant) = local_constant_index(prototype, *operand0).and_then(|index| image.constants.get(index)) else { return false; };
+            let Some(constant) = local_constant_index(prototype, *operand0).and_then(|index| image.constants.get(index)) else {
+                return false;
+            };
             match (literal, constant) {
                 (L::Bool(expected), ConstantRecipeV1::Boolean { value }) => expected == value,
                 (L::Int(expected), ConstantRecipeV1::Integer { bits }) => expected.as_ref() == (*bits as i64).to_string(),
-                (L::Int(expected), ConstantRecipeV1::BigInteger { negative, magnitude }) => expected.as_ref()
-                    == num_bigint::BigInt::from_bytes_le(if *negative { num_bigint::Sign::Minus } else { num_bigint::Sign::Plus }, magnitude).to_string(),
+                (L::Int(expected), ConstantRecipeV1::BigInteger { negative, magnitude }) => {
+                    expected.as_ref()
+                        == num_bigint::BigInt::from_bytes_le(if *negative { num_bigint::Sign::Minus } else { num_bigint::Sign::Plus }, magnitude).to_string()
+                }
                 (L::Float(expected), ConstantRecipeV1::Float { bits }) => expected == bits,
                 (L::Char(expected), ConstantRecipeV1::Character { scalar }) => expected == scalar,
-                (L::String(expected), ConstantRecipeV1::String { text }) | (L::Symbol(expected), ConstantRecipeV1::Symbol { text }) => expected.as_ref() == text,
+                (L::String(expected), ConstantRecipeV1::String { text }) | (L::Symbol(expected), ConstantRecipeV1::Symbol { text }) => {
+                    expected.as_ref() == text
+                }
                 _ => false,
             }
         }
@@ -212,8 +247,10 @@ impl TupleFlows {
         // the same frame.
         let mut needed = vec![false; image.prototypes.len()];
         for (index, prototype) in image.prototypes.iter().enumerate() {
-            let has_tuple_site =
-                has_scalar_site(prototype) || prototype.has_checked_pack_call_environments() || prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+            let has_tuple_site = has_scalar_site(prototype)
+                || prototype.has_checked_pack_call_environments()
+                || prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
+                || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
             if !has_tuple_site {
                 continue;
             }
@@ -290,8 +327,10 @@ impl TupleFlows {
         }
 
         for (index, prototype) in image.prototypes.iter().enumerate() {
-            let has_tuple_site =
-                has_scalar_site(prototype) || prototype.has_checked_pack_call_environments() || prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+            let has_tuple_site = has_scalar_site(prototype)
+                || prototype.has_checked_pack_call_environments()
+                || prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
+                || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
             if has_tuple_site && flows[index].is_none() {
                 return Err(ExecutableValidationError::InvalidInstruction {
                     prototype: index,
@@ -328,9 +367,7 @@ fn merge_tuple_activation(
             pending.push_back(child);
         }
         Some(existing) => {
-            if existing.upvalues.len() != incoming.upvalues.len()
-                || existing.parameters.len() != incoming.parameters.len()
-            {
+            if existing.upvalues.len() != incoming.upvalues.len() || existing.parameters.len() != incoming.parameters.len() {
                 return Err(ExecutableValidationError::InvalidClosureCapture {
                     child,
                     parent: child,
@@ -402,10 +439,17 @@ impl TupleFlow {
         id: ExpressionId,
     ) -> bool {
         let Some(producer) = self.producer(ip, depth) else { return false };
-        if self.expression(producer) != Some(id) { return false; }
+        if self.expression(producer) != Some(id) {
+            return false;
+        }
         let Some(expr) = body.analysis.expressions.get(&id) else { return false };
-        if scalar_literal_type(image, prototype, producer, &snapshot.store, expr) { return true; }
-        if !matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. })) {
+        if scalar_literal_type(image, prototype, producer, &snapshot.store, expr) {
+            return true;
+        }
+        if !matches!(
+            prototype.code.get(producer),
+            Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. })
+        ) {
             return false;
         }
         scalar_parameter_source_matches(body.analysis, body.signature, expr)
@@ -422,26 +466,41 @@ impl TupleFlow {
         target: &CallableId,
         operands: usize,
     ) -> bool {
-        let Some(producer) = self.producer(ip, operands) else { return false; };
-        let Some(source) = image.source_maps.get(prototype.source.0 as usize) else { return false; };
-        if source.module != to_stable_module(body.callable.module()) { return false; }
+        let Some(producer) = self.producer(ip, operands) else {
+            return false;
+        };
+        let Some(source) = image.source_maps.get(prototype.source.0 as usize) else {
+            return false;
+        };
+        if source.module != to_stable_module(body.callable.module()) {
+            return false;
+        }
         match prototype.code.get(producer) {
             // The compiler lowers CurrentModule in a module function to
             // the hidden receiver slot, not a global lookup. Only the
             // direct lexical callable activation may supply this fact.
             // The installation pass separately authenticates that root.
-            Some(Op::GetLocal { operand0: 0 }) => target.module() == body.callable.module()
-                && body.callable.is_module_function()
-                && matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable == &body.stable)
-                && self.states.get(producer).and_then(|state| state.as_ref())
-                    .and_then(|state| state.values.first()) == Some(&Exact(Origin::Receiver)),
-            Some(Op::GetGlobal { operand0 }) => target.module() == body.callable.module()
-                && local_symbol(prototype, image, *operand0) == Some("__module__"),
-            Some(Op::GetLinked { operand0 }) => image.modules.iter()
+            Some(Op::GetLocal { operand0: 0 }) => {
+                target.module() == body.callable.module()
+                    && body.callable.is_module_function()
+                    && matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable == &body.stable)
+                    && self
+                        .states
+                        .get(producer)
+                        .and_then(|state| state.as_ref())
+                        .and_then(|state| state.values.first())
+                        == Some(&Exact(Origin::Receiver))
+            }
+            Some(Op::GetGlobal { operand0 }) => target.module() == body.callable.module() && local_symbol(prototype, image, *operand0) == Some("__module__"),
+            Some(Op::GetLinked { operand0 }) => image
+                .modules
+                .iter()
                 .find(|module| module.identity == source.module)
                 .and_then(|module| module.linked_reads.get(*operand0 as usize))
-                .is_some_and(|read| matches!(read, PortableLinkedReadV1::Module { module }
-                    if *module == to_stable_module(target.module()))),
+                .is_some_and(|read| {
+                    matches!(read, PortableLinkedReadV1::Module { module }
+                    if *module == to_stable_module(target.module()))
+                }),
             _ => false,
         }
     }
@@ -459,93 +518,165 @@ impl TupleFlow {
         contribution: &telos_semantic::caller_contract::CheckedPackContribution,
     ) -> bool {
         use telos_semantic::caller_contract::{CheckedPackProducerProof as P, CheckedPackProjectionKind as K};
-        let Some(mut producer) = self.producer(ip, depth) else { return false; };
-        if self.expression(producer) != Some(contribution.producer) { return false; }
+        let Some(mut producer) = self.producer(ip, depth) else {
+            return false;
+        };
+        if self.expression(producer) != Some(contribution.producer) {
+            return false;
+        }
         let mut root = contribution.producer;
         match &contribution.proof {
             Some(P::Literal(literal)) => {
-                let Some(expr) = body.analysis.expressions.get(&root) else { return false; };
-                return scalar_literal_type(image, prototype, producer, &snapshot.store, expr)
-                    && exact_pack_literal(image, prototype, producer, literal);
+                let Some(expr) = body.analysis.expressions.get(&root) else {
+                    return false;
+                };
+                return scalar_literal_type(image, prototype, producer, &snapshot.store, expr) && exact_pack_literal(image, prototype, producer, literal);
             }
             Some(P::LocalAlias { initializer }) => {
-                let Some(read) = body.analysis.expressions.get(&root) else { return false; };
-                let Some(binding) = read.binding_read.and_then(|id| body.analysis.bindings.get(&id)) else { return false; };
-                let Some(init) = body.analysis.expressions.get(initializer) else { return false; };
-                let Some(Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. }) = prototype.code.get(producer) else { return false; };
-                let Some(Exact(Origin::LocalAlias(actual, init_ip))) = self.states.get(producer).and_then(|s| s.as_ref())
-                    .and_then(|s| s.values.get(*operand0 as usize)) else { return false; };
+                let Some(read) = body.analysis.expressions.get(&root) else {
+                    return false;
+                };
+                let Some(binding) = read.binding_read.and_then(|id| body.analysis.bindings.get(&id)) else {
+                    return false;
+                };
+                let Some(init) = body.analysis.expressions.get(initializer) else {
+                    return false;
+                };
+                let Some(Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. }) = prototype.code.get(producer) else {
+                    return false;
+                };
+                let Some(Exact(Origin::LocalAlias(actual, init_ip))) = self
+                    .states
+                    .get(producer)
+                    .and_then(|s| s.as_ref())
+                    .and_then(|s| s.values.get(*operand0 as usize))
+                else {
+                    return false;
+                };
                 return *actual == binding.binding
-                    && !binding.mutable && binding.parameter.is_none() && binding.version == 0
+                    && !binding.mutable
+                    && binding.parameter.is_none()
+                    && binding.version == 0
                     && binding.initialization == telos_semantic::checker::flow::InitializationState::DefinitelyInitialized
                     && binding.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
-                    && matches!(body.analysis.binding_origins.get(&binding.binding), Some(telos_semantic::checker::analysis::CallableBindingOrigin::BodyLocal))
-                    && binding.range.end <= init.range.start && init.range.end <= read.range.start
+                    && matches!(
+                        body.analysis.binding_origins.get(&binding.binding),
+                        Some(telos_semantic::checker::analysis::CallableBindingOrigin::BodyLocal)
+                    )
+                    && binding.range.end <= init.range.start
+                    && init.range.end <= read.range.start
                     && binding.current.ty() == read.knowledge.ty()
                     && init.knowledge.ty() == read.knowledge.ty()
                     && self.expression(*init_ip) == Some(*initializer)
                     && scalar_parameter_source_matches(body.analysis, body.signature, init);
             }
             Some(P::Projection { root: leaf, steps }) => {
-                if steps.is_empty() || steps.len() > telos_semantic::caller_contract::MAX_CHECKED_PACK_PROJECTION_DEPTH { return false; }
+                if steps.is_empty() || steps.len() > telos_semantic::caller_contract::MAX_CHECKED_PACK_PROJECTION_DEPTH {
+                    return false;
+                }
                 for (index, step) in steps.iter().enumerate().rev() {
-                    if self.expression(producer) != Some(step.expression) { return false; }
+                    if self.expression(producer) != Some(step.expression) {
+                        return false;
+                    }
                     let inner = if index == 0 { *leaf } else { steps[index - 1].expression };
-                    let Some(outer) = body.analysis.expressions.get(&step.expression) else { return false; };
-                    let Some(receiver) = body.analysis.expressions.get(&inner) else { return false; };
-                    let Some(callable) = outer.callable.as_ref() else { return false; };
-                    let Some(signature) = snapshot.callable_signatures.get(callable) else { return false; };
+                    let Some(outer) = body.analysis.expressions.get(&step.expression) else {
+                        return false;
+                    };
+                    let Some(receiver) = body.analysis.expressions.get(&inner) else {
+                        return false;
+                    };
+                    let Some(callable) = outer.callable.as_ref() else {
+                        return false;
+                    };
+                    let Some(signature) = snapshot.callable_signatures.get(callable) else {
+                        return false;
+                    };
                     let (arity, selector) = match prototype.code.get(producer) {
-                        Some(Op::Invoke { operand0, operand1 } | Op::InvokeSpecialized { operand0, operand1, .. }) =>
-                            (*operand0, local_symbol(prototype, image, *operand1)),
+                        Some(Op::Invoke { operand0, operand1 } | Op::InvokeSpecialized { operand0, operand1, .. }) => {
+                            (*operand0, local_symbol(prototype, image, *operand1))
+                        }
                         _ => return false,
                     };
                     let receiver_depth = match step.kind {
                         K::Positionals | K::Labeled => {
                             let name = if step.kind == K::Positionals { "positionals" } else { "labeled" };
-                            if arity != 0 || selector != Some(name) || !canonical_pack_lane_getter(signature, callable, name) { return false; }
-                            let (Some(input), Some(output)) = (receiver.knowledge.ty().and_then(|ty| snapshot.store.tuple_shape(ty)),
-                                outer.knowledge.ty().and_then(|ty| snapshot.store.tuple_shape(ty))) else { return false; };
-                            if !input.is_closed() || !output.is_closed() { return false; }
+                            if arity != 0 || selector != Some(name) || !canonical_pack_lane_getter(signature, callable, name) {
+                                return false;
+                            }
+                            let (Some(input), Some(output)) = (
+                                receiver.knowledge.ty().and_then(|ty| snapshot.store.tuple_shape(ty)),
+                                outer.knowledge.ty().and_then(|ty| snapshot.store.tuple_shape(ty)),
+                            ) else {
+                                return false;
+                            };
+                            if !input.is_closed() || !output.is_closed() {
+                                return false;
+                            }
                             let matches = if step.kind == K::Positionals {
                                 input.positional_fixed == output.positional_fixed && output.labeled_fixed.is_empty()
                             } else {
                                 input.labeled_fixed == output.labeled_fixed && output.positional_fixed.is_empty()
                             };
-                            if !matches { return false; }
+                            if !matches {
+                                return false;
+                            }
                             0
                         }
                         K::RangeSlice => {
                             // The package validation pipeline has already
                             // authenticated the mandatory slice descriptor,
                             // native arm, endpoint values, and key producer.
-                            let Some(observation) = outer.tuple_at_source_observation.as_ref() else { return false; };
-                            if arity != 1 || selector != Some("[_]") || !observation.requires_executable_result()
+                            let Some(observation) = outer.tuple_at_source_observation.as_ref() else {
+                                return false;
+                            };
+                            if arity != 1
+                                || selector != Some("[_]")
+                                || !observation.requires_executable_result()
                                 || observation.contract().operation() != telos_semantic::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice
                                 || observation.contract().callable() != callable
                                 || observation.receiver_expression() != inner
                                 || !self.proves(producer, 0, observation.key_expression())
-                            { return false; }
-                            let Ok(ordinals) = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&body.callable, body.analysis) else { return false; };
-                            let Some(ordinal) = ordinals.expression(step.expression) else { return false; };
-                            if !prototype.send_sites.iter().any(|site| site.instruction as usize == producer
-                                && site.tuple_at.as_ref().is_some_and(|at| at.expression == ordinal
-                                    && at.operation == telos_compiler_artifact::executable::prototype::PortableTupleOperationV1::RangeSlice))
-                            { return false; }
+                            {
+                                return false;
+                            }
+                            let Ok(ordinals) = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&body.callable, body.analysis) else {
+                                return false;
+                            };
+                            let Some(ordinal) = ordinals.expression(step.expression) else {
+                                return false;
+                            };
+                            if !prototype.send_sites.iter().any(|site| {
+                                site.instruction as usize == producer
+                                    && site.tuple_at.as_ref().is_some_and(|at| {
+                                        at.expression == ordinal
+                                            && at.operation == telos_compiler_artifact::executable::prototype::PortableTupleOperationV1::RangeSlice
+                                    })
+                            }) {
+                                return false;
+                            }
                             1
                         }
                     };
-                    let Some(next) = self.producer(producer, receiver_depth) else { return false; };
-                    if self.expression(next) != Some(inner) { return false; }
+                    let Some(next) = self.producer(producer, receiver_depth) else {
+                        return false;
+                    };
+                    if self.expression(next) != Some(inner) {
+                        return false;
+                    }
                     producer = next;
                 }
                 root = *leaf;
             }
             None => {}
         }
-        let Some(expr) = body.analysis.expressions.get(&root) else { return false; };
+        let Some(expr) = body.analysis.expressions.get(&root) else {
+            return false;
+        };
         self.expression(producer) == Some(root)
-            && matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. }))
+            && matches!(
+                prototype.code.get(producer),
+                Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. })
+            )
             && scalar_parameter_source_matches(body.analysis, body.signature, expr)
     }
 
@@ -614,7 +745,9 @@ impl TupleFlow {
                             continue;
                         }
                         let n = parameter.index as usize;
-                        if has_pack_envs && captured_slots.contains(&(n + 1)) { continue; }
+                        if has_pack_envs && captured_slots.contains(&(n + 1)) {
+                            continue;
+                        }
                         if let Some(slot) = entry.get_mut(n + 1)
                             && let Some(formal) = signature.parameters.get(n)
                             && formal.id == *parameter
@@ -748,14 +881,15 @@ impl TupleFlow {
                     .associated_resolutions
                     .get(&expr.id)
                     .is_some_and(|row| matches!(row.kind, telos_semantic::checker::AssociatedResolutionKind::TupleProjection { .. })),
-                Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } => {
-                    local_symbol(prototype, image, *operand1).is_some_and(|selector| {
-                        expr.callable.as_ref().is_some_and(|id| selector == id.selector.encode())
-                            || (prototype.send_sites.binary_search_by_key(&(ip as u32), |site| site.instruction).ok()
-                                .is_some_and(|index| prototype.send_sites[index].actual_scalar_arguments.is_some())
-                                && scalar_selector_matches(snapshot, expr, selector))
-                    })
-                }
+                Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } => local_symbol(prototype, image, *operand1).is_some_and(|selector| {
+                    expr.callable.as_ref().is_some_and(|id| selector == id.selector.encode())
+                        || (prototype
+                            .send_sites
+                            .binary_search_by_key(&(ip as u32), |site| site.instruction)
+                            .ok()
+                            .is_some_and(|index| prototype.send_sites[index].actual_scalar_arguments.is_some())
+                            && scalar_selector_matches(snapshot, expr, selector))
+                }),
                 Op::True {} | Op::False {} => scalar_literal_type(image, prototype, ip, &snapshot.store, expr),
                 Op::InvokeLocal {
                     operand1: arity,
@@ -789,13 +923,22 @@ impl TupleFlow {
                         })
                 }
                 Op::GetLinked { operand0 } => expr.binding_read.is_some_and(|binding| {
-                    let Some(telos_semantic::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. }) =
-                        analysis.binding_origins.get(&binding) else { return false; };
-                    let Ok(owner) = prototype_module(image, index) else { return false; };
-                    image.modules.iter().find(|module| &module.identity == owner)
+                    let Some(telos_semantic::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. }) = analysis.binding_origins.get(&binding)
+                    else {
+                        return false;
+                    };
+                    let Ok(owner) = prototype_module(image, index) else {
+                        return false;
+                    };
+                    image
+                        .modules
+                        .iter()
+                        .find(|module| &module.identity == owner)
                         .and_then(|module| module.linked_reads.get(*operand0 as usize))
-                        .is_some_and(|read| matches!(read, PortableLinkedReadV1::StaticConstant { module, name }
-                            if *module == to_stable_module(&symbol.module) && name == symbol.name.as_ref()))
+                        .is_some_and(|read| {
+                            matches!(read, PortableLinkedReadV1::StaticConstant { module, name }
+                            if *module == to_stable_module(&symbol.module) && name == symbol.name.as_ref())
+                        })
                 }),
                 Op::Constant { .. } | Op::LoadStaticConstant { .. } | Op::LoadTypeParameterClass { .. } => true,
                 _ => false,
@@ -817,10 +960,7 @@ impl TupleFlow {
                         None
                     } else if let Some(expr_id) = by_span.get(&(span.start, span.end)).copied().flatten()
                         && analysis.expressions.get(&expr_id).is_some_and(|expr| {
-                            expr.callable.is_none()
-                                && expr.binding_read.is_none()
-                                && expr.denotation.is_none()
-                                && expr.knowledge.ty().is_some()
+                            expr.callable.is_none() && expr.binding_read.is_none() && expr.denotation.is_none() && expr.knowledge.ty().is_some()
                         })
                     {
                         Some(Exact(Origin::MatchScratch(expr_id, false)))
@@ -882,15 +1022,16 @@ impl TupleFlow {
                                 ProvenanceFact::Conflict
                             }
                         }
-                        (Exact(Origin::Scratch | Origin::ScratchValue(_)), _, Some(Exact(Origin::Produced(producer)))) =>
-                            Exact(Origin::ScratchValue(producer)),
+                        (Exact(Origin::Scratch | Origin::ScratchValue(_)), _, Some(Exact(Origin::Produced(producer)))) => Exact(Origin::ScratchValue(producer)),
                         (Exact(Origin::Reserved(expected)), Some(actual), Some(Exact(Origin::Produced(producer)))) if *expected == actual => {
                             let binding = analysis.bindings.get(&actual).ok_or_else(|| fail(ip, "missing binding"))?;
                             if expression(producer).is_some_and(|init| {
                                 init.range.start >= binding.range.end && binding.declared_type().is_none_or(|ty| init.knowledge.ty() == Some(ty))
                             }) {
                                 if has_pack_envs
-                                    && !captured_slots.contains(&slot) && !binding.mutable && binding.parameter.is_none()
+                                    && !captured_slots.contains(&slot)
+                                    && !binding.mutable
+                                    && binding.parameter.is_none()
                                     && expression(producer).is_some_and(|init| scalar_parameter_source_matches(analysis, signature, init))
                                     && matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. }))
                                 {
@@ -938,7 +1079,9 @@ impl TupleFlow {
                         (ProvenanceFact::Conflict, _, _) if pattern_binding().is_some() => Exact(Origin::Binding(pattern_binding().unwrap())),
                         (Exact(Origin::Binding(actual)), _, _) if pattern_binding() == Some(*actual) => Exact(Origin::Binding(*actual)),
                         (Exact(Origin::Receiver), _, _) if strict_reads => return Err(fail(ip, "immutable slot overwritten")),
-                        (Exact(Origin::Binding(id) | Origin::LocalAlias(id, _)), _, _) if strict_reads && analysis.bindings.get(id).is_some_and(|b| !b.mutable) => {
+                        (Exact(Origin::Binding(id) | Origin::LocalAlias(id, _)), _, _)
+                            if strict_reads && analysis.bindings.get(id).is_some_and(|b| !b.mutable) =>
+                        {
                             return Err(fail(ip, "immutable slot overwritten"));
                         }
                         _ => Unknown,
@@ -948,16 +1091,16 @@ impl TupleFlow {
                 Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. } => {
                     let slot = state.values.get(usize::from(operand0));
                     match (expression(ip).and_then(|e| e.binding_read), slot) {
-                        (None, Some(Exact(Origin::Receiver))) if operand0 == 0
-                            && (has_pack_envs || has_scalar_site(prototype))
-                            && matches!(prototype.code[ip], Op::GetLocal { .. })
-                            && matches!(prototype.owner, PrototypeOwnerV1::Callable { .. })
-                            && analysis.callable.is_module_function() =>
+                        (None, Some(Exact(Origin::Receiver)))
+                            if operand0 == 0
+                                && (has_pack_envs || has_scalar_site(prototype))
+                                && matches!(prototype.code[ip], Op::GetLocal { .. })
+                                && matches!(prototype.owner, PrototypeOwnerV1::Callable { .. })
+                                && analysis.callable.is_module_function() =>
                         {
                             Some(Exact(Origin::Produced(ip)))
                         }
-                        (None, Some(Exact(Origin::ScratchValue(producer)))) if has_pack_envs =>
-                            Some(Exact(Origin::Produced(*producer))),
+                        (None, Some(Exact(Origin::ScratchValue(producer)))) if has_pack_envs => Some(Exact(Origin::Produced(*producer))),
                         (None, Some(Exact(Origin::MatchScratch(expr_id, true))))
                             if matches!(prototype.code[ip], Op::GetLocal { .. })
                                 && by_span.get(&(span.start, span.end)).copied().flatten() == Some(*expr_id) =>
@@ -1063,13 +1206,16 @@ impl TupleFlow {
                                         && binding.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
                                         && binding.declared_type().is_some()
                                         && binding.contract.as_ref().is_some_and(|contract| {
-                                            matches!(contract.origin, telos_semantic::checker::binding::BindingContractOrigin::ContextualBlockParameter)
+                                            matches!(
+                                                contract.origin,
+                                                telos_semantic::checker::binding::BindingContractOrigin::ContextualBlockParameter
+                                            )
                                         })
                                         && span.start <= binding.range.start as u64
                                         && binding.range.end as u64 <= span.end
-                                        && !inner_closure_spans.iter().any(|&(inner_start, inner_end)| {
-                                            inner_start <= binding.range.start as u64 && binding.range.end as u64 <= inner_end
-                                        })
+                                        && !inner_closure_spans
+                                            .iter()
+                                            .any(|&(inner_start, inner_end)| inner_start <= binding.range.start as u64 && binding.range.end as u64 <= inner_end)
                                 })
                                 .collect();
                             direct_params.sort_by_key(|binding| (binding.range.start, binding.range.end));
@@ -1082,15 +1228,25 @@ impl TupleFlow {
                         } else {
                             vec![Unknown; child_prototype.arity as usize]
                         };
-                        effects.push((child, TupleActivation { upvalues: captures, parameters }));
+                        effects.push((
+                            child,
+                            TupleActivation {
+                                upvalues: captures,
+                                parameters,
+                            },
+                        ));
                     }
                     Some(Exact(Origin::Produced(ip)))
                 }
                 Op::Dup {} => state.values.last().cloned(),
                 // These origins are not expression authority by themselves;
                 // the checked-pack receiver verifier checks the exact target.
-                Op::GetGlobal { operand0 } if (prototype.has_checked_pack_call_environments() || has_scalar_site(prototype))
-                    && local_symbol(prototype, image, operand0) == Some("__module__") => Some(Exact(Origin::Produced(ip))),
+                Op::GetGlobal { operand0 }
+                    if (prototype.has_checked_pack_call_environments() || has_scalar_site(prototype))
+                        && local_symbol(prototype, image, operand0) == Some("__module__") =>
+                {
+                    Some(Exact(Origin::Produced(ip)))
+                }
                 Op::GetLinked { .. } if prototype.has_checked_pack_call_environments() => Some(Exact(Origin::Produced(ip))),
                 Op::Invoke { .. } | Op::InvokeSpecialized { .. } | Op::Constant { .. } => Some(Exact(Origin::Produced(ip))),
                 _ if expression(ip).is_some() => Some(Exact(Origin::Produced(ip))),

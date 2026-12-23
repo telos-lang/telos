@@ -56,10 +56,7 @@ impl VM {
 
     /// Creates a fully bootstrapped VM with explicit stdout and stderr sinks
     /// without panicking on bootstrap failure.
-    pub fn try_new_with_io(
-        stdout: Box<dyn RuntimeOutput>,
-        stderr: Box<dyn RuntimeOutput>,
-    ) -> Result<Self, crate::error::VmBootstrapError> {
+    pub fn try_new_with_io(stdout: Box<dyn RuntimeOutput>, stderr: Box<dyn RuntimeOutput>) -> Result<Self, crate::error::VmBootstrapError> {
         let mut vm = Self::try_new_with_output(stdout)?;
         vm.set_stderr(stderr);
         Ok(vm)

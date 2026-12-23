@@ -4,8 +4,8 @@
 //! can round-trip deterministically across `.telosc` artifacts.
 
 use crate::vm::console_intrinsic::{
-    ArgFormatDispatch, DebugSiteMetadata, ExecutableColorMode, ExecutableIntrinsicSpec, ExecutablePrettyConfig,
-    FormatAlign, FormatSign, FormatSpec, FormatType, IoStreamTarget,
+    ArgFormatDispatch, DebugSiteMetadata, ExecutableColorMode, ExecutableIntrinsicSpec, ExecutablePrettyConfig, FormatAlign, FormatSign, FormatSpec,
+    FormatType, IoStreamTarget,
 };
 use std::io;
 
@@ -83,11 +83,7 @@ fn write_spec(out: &mut Vec<u8>, spec: &ExecutableIntrinsicSpec) {
             write_str_slice(out, literals);
             write_holes(out, holes);
         }
-        ExecutableIntrinsicSpec::Dbg {
-            site,
-            has_label,
-            arg_plans,
-        } => {
+        ExecutableIntrinsicSpec::Dbg { site, has_label, arg_plans } => {
             out.push(3);
             write_str(out, &site.file);
             write_u32(out, site.line);
@@ -431,7 +427,10 @@ impl<'a> Reader<'a> {
     }
 
     fn read_u8(&mut self) -> Result<u8, String> {
-        let b = *self.bytes.get(self.pos).ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
+        let b = *self
+            .bytes
+            .get(self.pos)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
         self.pos += 1;
         Ok(b)
     }
@@ -454,7 +453,10 @@ impl<'a> Reader<'a> {
 
     fn read_u32(&mut self) -> Result<u32, String> {
         let end = self.pos.checked_add(4).ok_or_else(|| "length overflow".to_string())?;
-        let slice = self.bytes.get(self.pos..end).ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
+        let slice = self
+            .bytes
+            .get(self.pos..end)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
         self.pos = end;
         Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
     }
@@ -470,7 +472,10 @@ impl<'a> Reader<'a> {
     fn read_string(&mut self) -> Result<String, String> {
         let len = self.read_u32()? as usize;
         let end = self.pos.checked_add(len).ok_or_else(|| "string overflow".to_string())?;
-        let slice = self.bytes.get(self.pos..end).ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
+        let slice = self
+            .bytes
+            .get(self.pos..end)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof).to_string())?;
         self.pos = end;
         std::str::from_utf8(slice).map(str::to_string).map_err(|e| e.to_string())
     }

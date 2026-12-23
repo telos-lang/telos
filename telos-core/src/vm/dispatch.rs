@@ -118,10 +118,7 @@ impl VM {
             crate::heap::PackBuilderError::DuplicateLabel(label) => {
                 let label = self.resolve_symbol(label).to_owned();
                 match kind {
-                    crate::heap::PackBuilderKind::Tuple => RuntimeError::DuplicateProductLabel {
-                        product: "Tuple label",
-                        label,
-                    },
+                    crate::heap::PackBuilderKind::Tuple => RuntimeError::DuplicateProductLabel { product: "Tuple label", label },
                     crate::heap::PackBuilderKind::Argument => RuntimeError::DuplicateArgumentLabel { label },
                 }
             }
@@ -3579,11 +3576,7 @@ impl VM {
             ) if &variant.owner == decl
         ) && actual.callable.side == recipe.callable.side
             && actual.callable.selector == recipe.callable.selector;
-        if actual.callable != recipe.callable
-            && !is_function_call_trampoline
-            && !is_route_arm_of_entry
-            && !is_inherited_data_impl_method
-        {
+        if actual.callable != recipe.callable && !is_function_call_trampoline && !is_route_arm_of_entry && !is_inherited_data_impl_method {
             return Err(RuntimeError::Internal(format!(
                 "specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}",
                 actual.callable, recipe.callable
@@ -3665,31 +3658,46 @@ impl VM {
         use telos_type_meta::type_node::TypeNode as N;
         let (positionals, labeled) = match ty {
             R::Base { pool, node } => {
-                let N::CompleteTypePack { positionals, labeled } = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else { return None; };
+                let N::CompleteTypePack { positionals, labeled } = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else {
+                    return None;
+                };
                 (R::Base { pool, node: *positionals }, R::Base { pool, node: *labeled })
             }
             R::Overlay(id) => {
-                let O::CompleteTypePack { positionals, labeled } = self.runtime_typing_context.overlay.type_node(id)? else { return None; };
+                let O::CompleteTypePack { positionals, labeled } = self.runtime_typing_context.overlay.type_node(id)? else {
+                    return None;
+                };
                 (*positionals, *labeled)
             }
         };
         let positionals = match positionals {
             R::Base { pool, node } => {
-                let N::TypePack(elements) = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else { return None; };
+                let N::TypePack(elements) = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else {
+                    return None;
+                };
                 elements.iter().map(|node| R::Base { pool, node: *node }).collect()
             }
             R::Overlay(id) => {
-                let O::TypePack(elements) = self.runtime_typing_context.overlay.type_node(id)? else { return None; };
+                let O::TypePack(elements) = self.runtime_typing_context.overlay.type_node(id)? else {
+                    return None;
+                };
                 elements.to_vec()
             }
         };
         let labeled = match labeled {
             R::Base { pool, node } => {
-                let N::LabeledTypePack(elements) = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else { return None; };
-                elements.iter().map(|entry| (entry.label.clone(), R::Base { pool, node: entry.element })).collect()
+                let N::LabeledTypePack(elements) = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else {
+                    return None;
+                };
+                elements
+                    .iter()
+                    .map(|entry| (entry.label.clone(), R::Base { pool, node: entry.element }))
+                    .collect()
             }
             R::Overlay(id) => {
-                let O::LabeledTypePack(elements) = self.runtime_typing_context.overlay.type_node(id)? else { return None; };
+                let O::LabeledTypePack(elements) = self.runtime_typing_context.overlay.type_node(id)? else {
+                    return None;
+                };
                 elements.iter().map(|entry| (entry.label.clone(), entry.element)).collect()
             }
         };
@@ -3712,20 +3720,27 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
     ) -> VmDriveResult<()> {
-        use telos_type_meta::identity::{StableCallableOwnerRef, StableDispatchSide};
         use telos_type_meta::generic::StableTypeParameterOwnerRef;
+        use telos_type_meta::identity::{StableCallableOwnerRef, StableDispatchSide};
         let fail = |detail: &str| RuntimeError::Internal(format!("checked module pack call: {detail}"));
         let receiver = self.stack[receiver_idx];
-        if self.frames.last().is_none() { return Err(fail("no caller frame").into()); }
-        let [binding] = recipe.bindings.as_ref() else { return Err(fail("expected one generic lane binding").into()); };
+        if self.frames.last().is_none() {
+            return Err(fail("no caller frame").into());
+        }
+        let [binding] = recipe.bindings.as_ref() else {
+            return Err(fail("expected one generic lane binding").into());
+        };
         let StableCallableOwnerRef::Declaration(owner) = &recipe.callable.owner else {
             return Err(fail("invalid module callable owner").into());
         };
         // A foreign provider must resolve through the registered, complete
         // stable module identity and the canonical live module registry.
         // Never trust a receiver's name, class, or an import alias.
-        let canonical_provider = self.typing_registry.runtime_module_identity(&owner.module)
-            .and_then(|id| self.module_registry.get(id)).map(|record| record.object)
+        let canonical_provider = self
+            .typing_registry
+            .runtime_module_identity(&owner.module)
+            .and_then(|id| self.module_registry.get(id))
+            .map(|record| record.object)
             .ok_or_else(|| fail("canonical provider module is not registered"))?;
         if receiver != Value::obj(canonical_provider)
             || !owner.is_module_behavior()
@@ -3738,7 +3753,9 @@ impl VM {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let capture = self.capture_dispatch_world_for_send_site(source_range);
         let class = receiver.class(self);
-        let world_binding = capture.world().lookup_method(&self.heap, class, selector)
+        let world_binding = capture
+            .world()
+            .lookup_method(&self.heap, class, selector)
             .or_else(|| capture.world().lookup_rest_method(&self.heap, class, base))
             .ok_or_else(|| fail("selected rest binding is absent"))?;
         let super::dispatch_world::WorldMethodBinding::Direct(method) = world_binding else {
@@ -3747,35 +3764,46 @@ impl VM {
         let object = self.heap.method(method);
         if !matches!(object.kind, MethodKind::Closure(body) if Value::obj(self.heap.closure(body).module) == receiver)
             || object.route.is_some()
-            || object.attribute_chain.is_some() || object.inherited_alias.is_some()
-            || !object.signature.rest.as_ref().is_some_and(|rest|
-                rest.fixed_positionals() == 0 && rest.fixed_labels().is_empty()
-                && matches!(rest.mode(), crate::method::RestMode::Complete { .. }))
+            || object.attribute_chain.is_some()
+            || object.inherited_alias.is_some()
+            || !object.signature.rest.as_ref().is_some_and(|rest| {
+                rest.fixed_positionals() == 0 && rest.fixed_labels().is_empty() && matches!(rest.mode(), crate::method::RestMode::Complete { .. })
+            })
         {
             return Err(fail("selected method is not an ordinary complete-rest closure").into());
         }
         self.validate_specialized_call(recipe, method)?;
         // Unlike the general gateway, require exact retained metadata even
         // for builtin project identities.
-        let metadata = self.typing_registry.method_semantics.get(method)
+        let metadata = self
+            .typing_registry
+            .method_semantics
+            .get(method)
             .and_then(|call| self.typing_registry.get_pool(call.pool)?.bundle.callables.get(call.record.0 as usize))
             .ok_or_else(|| fail("selected method has no retained callable metadata"))?;
         if metadata.callable != recipe.callable {
             return Err(fail("selected method identity differs from checked recipe").into());
         }
         let caller_id = self.active_caller_type_environment()?;
-        let caller = self.runtime_type_environments.get(caller_id).cloned()
+        let caller = self
+            .runtime_type_environments
+            .get(caller_id)
+            .cloned()
             .ok_or_else(|| fail("caller environment is unavailable"))?;
-        let ty = crate::typing::instantiate_ground_type_recipe(
-            binding.1, &caller, &mut self.runtime_typing_context, &self.typing_registry,
-        ).ok_or_else(|| fail("generic lane has no ground instantiated witness"))?;
-        let environment = self.runtime_type_environments.intern(
-            crate::typing::RuntimeTypeEnvironment::new(vec![(binding.0.clone(), ty)]),
-        );
-        let (positionals, labeled) = self.checked_complete_pack_entries(ty)
+        let ty = crate::typing::instantiate_ground_type_recipe(binding.1, &caller, &mut self.runtime_typing_context, &self.typing_registry)
+            .ok_or_else(|| fail("generic lane has no ground instantiated witness"))?;
+        let environment = self
+            .runtime_type_environments
+            .intern(crate::typing::RuntimeTypeEnvironment::new(vec![(binding.0.clone(), ty)]));
+        let (positionals, labeled) = self
+            .checked_complete_pack_entries(ty)
             .ok_or_else(|| fail("generic lane is not a closed complete type pack"))?;
-        if positionals.len() != layout.structural_positionals() || labeled.len() != layout.labeled_count()
-            || labeled.iter().zip(layout.labels()).any(|((label, _), symbol)| label.as_ref() != self.resolve_symbol(*symbol))
+        if positionals.len() != layout.structural_positionals()
+            || labeled.len() != layout.labeled_count()
+            || labeled
+                .iter()
+                .zip(layout.labels())
+                .any(|((label, _), symbol)| label.as_ref() != self.resolve_symbol(*symbol))
         {
             return Err(fail("expanded physical lanes disagree with checked type pack").into());
         }
@@ -3797,9 +3825,15 @@ impl VM {
             if source.positional_start != 0 || source.labeled_start != 0 || types.is_empty() {
                 return false;
             }
-            let elements = positionals.iter().map(|ty| RuntimeTupleElement { label: None, ty: *ty })
-                .chain(labeled.iter().map(|(label, ty)| RuntimeTupleElement { label: Some(label.clone()), ty: *ty }))
-                .collect::<Vec<_>>().into_boxed_slice();
+            let elements = positionals
+                .iter()
+                .map(|ty| RuntimeTupleElement { label: None, ty: *ty })
+                .chain(labeled.iter().map(|(label, ty)| RuntimeTupleElement {
+                    label: Some(label.clone()),
+                    ty: *ty,
+                }))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
             let expected = self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements));
             let actual = crate::typing::reify::runtime_type_of_value(self, source.value);
             crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, actual, expected)
@@ -3807,13 +3841,25 @@ impl VM {
         let component_types = ScalarRestArgumentTypes(types.into_iter().map(Some).collect::<Vec<_>>().into_boxed_slice());
         let typed_capture = complete_tuple_source.is_none().then_some(&component_types);
         crate::method::InvocationLayout::validate_signature_shape(
-            &self.heap.method(method).signature, layout.structural_positionals(), layout.labels(), false,
+            &self.heap.method(method).signature,
+            layout.structural_positionals(),
+            layout.labels(),
+            false,
         )?;
         self.call_rest_method_as_with_environments_at_site(
-            &receiver, method, receiver_idx,
-            layout.structural_positionals(), layout.labels(), selector, source_range,
-            self.current_caller_authority(), environment, crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-            send_site, complete_tuple_source, typed_capture,
+            &receiver,
+            method,
+            receiver_idx,
+            layout.structural_positionals(),
+            layout.labels(),
+            selector,
+            source_range,
+            self.current_caller_authority(),
+            environment,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            send_site,
+            complete_tuple_source,
+            typed_capture,
         )
     }
 
@@ -6121,11 +6167,7 @@ impl VM {
                             .start
                             .checked_add(index as u32)
                             .ok_or_else(|| crate::error::RuntimeError::Internal("MetadataTuple index overflow".into()))?;
-                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(
-                            self,
-                            &meta.sequence,
-                            abs_index,
-                        )?;
+                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(self, &meta.sequence, abs_index)?;
                         self.stack.push(value);
                     } else {
                         let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
@@ -7034,7 +7076,9 @@ impl VM {
                     self.stack.push(Value::obj(id));
                 }
                 Bytecode::NewTuplePack => {
-                    let id = self.heap.alloc(Object::PackBuilder(Box::new(crate::heap::ArgumentPackBuilderObject::new_tuple())));
+                    let id = self
+                        .heap
+                        .alloc(Object::PackBuilder(Box::new(crate::heap::ArgumentPackBuilderObject::new_tuple())));
                     self.stack.push(Value::obj(id));
                 }
                 Bytecode::InvokeIntrinsic { spec, arity } => {
@@ -7174,7 +7218,11 @@ impl VM {
                     if kind != crate::heap::PackBuilderKind::Tuple {
                         return Err(RuntimeError::Internal("FinishTuplePack requires a Tuple pack builder".into()).into());
                     }
-                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(kind, error))?;
+                    let completed = self
+                        .heap
+                        .pack_builder_mut(id)
+                        .complete()
+                        .map_err(|error| self.pack_builder_error(kind, error))?;
                     let tuple = crate::product::finish_tuple_from_completed(self, completed)
                         .map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
                     self.stack.push(tuple);
@@ -7251,9 +7299,7 @@ impl VM {
                         crate::bytecode::PackSendKind::Method | crate::bytecode::PackSendKind::SubscriptGet => {
                             InvocationLayout::ordinary(pos_len, labels_small)
                         }
-                        crate::bytecode::PackSendKind::SubscriptSet => {
-                            InvocationLayout::setter(pos_len.saturating_sub(1), labels_small)
-                        }
+                        crate::bytecode::PackSendKind::SubscriptSet => InvocationLayout::setter(pos_len.saturating_sub(1), labels_small),
                     };
                     self.stack.extend(completed.positionals);
                     self.stack.extend(completed.labeled_values);
@@ -7273,7 +7319,13 @@ impl VM {
                             self.push_temp_root(source.value);
                         }
                         let result = self.invoke_checked_module_rest_pack(
-                            receiver_idx, selector, base, layout, range, &recipe, send_site,
+                            receiver_idx,
+                            selector,
+                            base,
+                            layout,
+                            range,
+                            &recipe,
+                            send_site,
                             completed.complete_tuple_source,
                         );
                         self.truncate_temp_roots(depth);
@@ -7522,8 +7574,8 @@ impl VM {
                         .len()
                         .checked_sub(count)
                         .ok_or_else(|| RuntimeError::Internal("BuildStaticTuple stack underflow".into()))?;
-                    let product = crate::product::finish_tuple_from_spec_stack(self, spec, base)
-                        .map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
+                    let product =
+                        crate::product::finish_tuple_from_spec_stack(self, spec, base).map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
                     self.stack.push(product);
                 }
                 Bytecode::BuildStaticRecord { spec } => {
@@ -9110,10 +9162,7 @@ mod tests {
         vm.push_frame(frame).expect("root frame should push");
         vm.run().expect("observer failure must stay isolated");
 
-        assert!(
-            stdout_handle.bytes().is_empty(),
-            "unhandled scheduler failure must not write to stdout"
-        );
+        assert!(stdout_handle.bytes().is_empty(), "unhandled scheduler failure must not write to stdout");
         assert_eq!(
             String::from_utf8(stderr_handle.bytes()).expect("runtime stderr should be UTF-8"),
             "Unhandled scheduled Fiber failure:\nobserver boom\n"

@@ -215,8 +215,8 @@ let arraySize = array.size
 "#,
     )
     .expect("package source");
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Package(package.path().to_path_buf()))
-    .expect("blanket Iterate spreads should compile");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Package(package.path().to_path_buf())).expect("blanket Iterate spreads should compile");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("blanket Iterate spreads should execute");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;

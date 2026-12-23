@@ -15,7 +15,6 @@ fn eval_int(source: &str, binding: &str) -> i64 {
     value.as_int().unwrap_or_else(|| panic!("fixture binding `{binding}` is not Int: {value:?}"))
 }
 
-
 #[test]
 fn exact_before_rest_agrees_between_direct_and_dynamic_send() {
     use telos_core::value::Value;

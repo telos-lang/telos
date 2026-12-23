@@ -702,9 +702,14 @@ fn build_container(
     if let Some(bytes) = projection.test_entry_authority_bytes {
         builder.add_section(SectionKind::TestEntries, TEST_ENTRIES_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
-    let cli_schema_bytes = projection.cli_schema_bytes.as_ref().map_or(0,Vec::len);
+    let cli_schema_bytes = projection.cli_schema_bytes.as_ref().map_or(0, Vec::len);
     if let Some(bytes) = projection.cli_schema_bytes {
-        builder.add_section(SectionKind::CliSchema, telos_compiler_artifact::cli_schema::CLI_SCHEMA_SCHEMA_V2, SectionFlags::empty(), bytes);
+        builder.add_section(
+            SectionKind::CliSchema,
+            telos_compiler_artifact::cli_schema::CLI_SCHEMA_SCHEMA_V2,
+            SectionFlags::empty(),
+            bytes,
+        );
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;

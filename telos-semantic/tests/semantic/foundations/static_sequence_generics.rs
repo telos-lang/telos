@@ -2,9 +2,9 @@ use crate::semantic::support::Fixture;
 
 #[test]
 fn static_generic_argument_is_a_canonical_static_integer_term() {
-    let fixture = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/static_sequence_generics/static_generic_argument_is_a_canonical_static_integer_term.telos"),
-    );
+    let fixture = Fixture::new_allowing_internal_incidents(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/static_generic_argument_is_a_canonical_static_integer_term.telos"
+    ));
 
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let binding = callable.bindings.values().find(|binding| binding.name == "value").expect("value binding");
@@ -22,9 +22,9 @@ fn static_generic_argument_is_a_canonical_static_integer_term() {
 
 #[test]
 fn static_generic_application_preserves_distinct_integer_identity() {
-    let fixture = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/static_sequence_generics/static_generic_application_preserves_distinct_integer_identity.telos"),
-    );
+    let fixture = Fixture::new_allowing_internal_incidents(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/static_generic_application_preserves_distinct_integer_identity.telos"
+    ));
 
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let mut bindings = callable.bindings.values().filter(|binding| binding.name == "first" || binding.name == "second");
@@ -35,9 +35,9 @@ fn static_generic_application_preserves_distinct_integer_identity() {
 
 #[test]
 fn static_value_generic_binder_is_published_with_int_classifier() {
-    let fixture = Fixture::new_allowing_internal_incidents(
-        include_str!("../../fixtures/sequences/static_sequence_generics/static_value_generic_binder_is_published_with_int_classifier.telos"),
-    );
+    let fixture = Fixture::new_allowing_internal_incidents(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/static_value_generic_binder_is_published_with_int_classifier.telos"
+    ));
     let sized = fixture.decl("Sized");
     let signature = fixture
         .analysis
@@ -56,9 +56,9 @@ fn static_value_generic_binder_is_published_with_int_classifier() {
 
 #[test]
 fn partial_static_generic_annotations_solve_both_parameter_domains() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/static_sequence_generics/partial_static_generic_annotations_solve_both_parameter_domains.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/partial_static_generic_annotations_solve_both_parameter_domains.telos"
+    ));
     fixture.assert_no_error_diagnostics();
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let source_type = fixture.binding(callable, "source").current.ty().expect("source type");
@@ -69,9 +69,9 @@ fn partial_static_generic_annotations_solve_both_parameter_domains() {
 
 #[test]
 fn symbolic_static_generic_arguments_keep_the_parameter_identity() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/static_sequence_generics/symbolic_static_generic_arguments_keep_the_parameter_identity.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/symbolic_static_generic_arguments_keep_the_parameter_identity.telos"
+    ));
     fixture.assert_no_error_diagnostics();
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Instance);
     let source_type = fixture.binding(callable, "source").current.ty().expect("source type");
@@ -84,9 +84,9 @@ fn symbolic_static_generic_arguments_keep_the_parameter_identity() {
 
 #[test]
 fn signed_large_static_generic_arguments_are_exact() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/static_sequence_generics/signed_large_static_generic_arguments_are_exact.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/signed_large_static_generic_arguments_are_exact.telos"
+    ));
     fixture.assert_no_error_diagnostics();
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     for (name, expected) in [("first", "100000000000000000000"), ("second", "-100000000000000000000")] {
@@ -100,9 +100,9 @@ fn signed_large_static_generic_arguments_are_exact() {
 
 #[test]
 fn vector_literal_explicit_and_contextual_holes_have_the_same_identity() {
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/static_sequence_generics/vector_literal_explicit_and_contextual_holes_have_the_same_identity.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/static_sequence_generics/vector_literal_explicit_and_contextual_holes_have_the_same_identity.telos"
+    ));
     fixture.assert_no_error_diagnostics();
     let callable = fixture.callable("Container", "test", telos_semantic::DispatchSide::Class);
     let first = fixture.binding(callable, "a").current.ty().expect("Vector type");

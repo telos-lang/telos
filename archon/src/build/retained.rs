@@ -100,8 +100,8 @@ impl ResidentToolchain {
     pub fn load(directory: &Path) -> Result<Self, ArchonError> {
         let canonical = directory.canonicalize().map_err(|error| ArchonError::Run(error.to_string()))?;
         let (toolchain, definition, universe) = Toolchain::load_inner(directory)?;
-        let universe_witness = FileWitness::from_path_and_bytes(&toolchain.universe_authority.path, &universe)
-            .map_err(|error| ArchonError::Run(error.to_string()))?;
+        let universe_witness =
+            FileWitness::from_path_and_bytes(&toolchain.universe_authority.path, &universe).map_err(|error| ArchonError::Run(error.to_string()))?;
         Ok(Self {
             toolchain,
             canonical,

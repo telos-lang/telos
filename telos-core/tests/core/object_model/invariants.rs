@@ -196,7 +196,9 @@ fn expression_result_absence_surfaces_to_none() {
     // The prelude print expression must return Unit at the surface.
     let mut print_vm = VM::new();
     let print_module = print_vm.create_module("print", "print_returns_unit");
-    print_vm.interpret_source(print_module, "let probe = || { print(1) }\n").expect("print probe should compile");
+    print_vm
+        .interpret_source(print_module, "let probe = || { print(1) }\n")
+        .expect("print probe should compile");
     let probe_symbol = print_vm.interner.intern("probe");
     let probe = print_vm.heap.module(print_module).get(probe_symbol).expect("print probe must exist");
     let print_res = block_call(&mut print_vm, &probe, &[]).expect("print probe should run");

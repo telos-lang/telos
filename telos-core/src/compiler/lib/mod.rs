@@ -657,11 +657,7 @@ impl<'vm> Compiler<'vm> {
             self.add_local(param_sym, false)?;
             if elided_rest_names.contains(param_name) {
                 let slot = (self.functions.last().expect("active function").locals.len() - 1) as u16;
-                self.functions
-                    .last_mut()
-                    .expect("active function")
-                    .elided_rest_slots
-                    .insert(param_sym, slot);
+                self.functions.last_mut().expect("active function").elided_rest_slots.insert(param_sym, slot);
             }
         }
 

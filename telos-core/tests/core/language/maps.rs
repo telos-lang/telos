@@ -54,8 +54,7 @@ let result = boxed.x == 42 and empty.isEmpty and empty.size == 0
     std::fs::create_dir_all(&src_dir).expect("src dir");
     std::fs::write(src_dir.join(".telos"), "expose .main\n").expect(".telos");
     std::fs::write(src_dir.join("main.telos"), source).expect("main.telos");
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf()))
-        .expect("RangeMap probe project should compile");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("RangeMap probe project should compile");
     let mut vm = VM::new();
     vm.run_compiled(&program)
         .expect("Value-subclass super() and RangeMap init Self must construct cleanly");

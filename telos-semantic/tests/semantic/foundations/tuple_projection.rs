@@ -194,9 +194,9 @@ class Probe {
 #[test]
 fn tuple_ambiguous_getter_blocks_named_projection() {
     use crate::semantic::support::Fixture;
-    let fixture = Fixture::new(
-        include_str!("../../fixtures/sequences/tuple_projection/tuple_ambiguous_getter_blocks_named_projection.telos"),
-    );
+    let fixture = Fixture::new(include_str!(
+        "../../fixtures/sequences/tuple_projection/tuple_ambiguous_getter_blocks_named_projection.telos"
+    ));
     let snapshot = &fixture.analysis.snapshot;
     let (_, named) = snapshot
         .executable_analyses()
@@ -281,7 +281,8 @@ class Probe {
 
 #[test]
 fn structural_tuple_self_preserves_receiver_for_generic_argument_inference() {
-    let snapshot = analyze(r#"
+    let snapshot = analyze(
+        r#"
 class Probe {
     Self.pair<C>(_ a: C, _ b: C) -> (C, C) { (a, b) }
     Self.first<C>(_ a: C) -> C { a }
@@ -291,18 +292,29 @@ class Probe {
     Self.runtimeKey(_ t: (Int, Bool), _ i: Int) -> Int | Bool { Probe.first(t[i]) }
     Self.hetero(_ t: (Int, Bool)) -> Int { Probe.first(t[0]) }
 }
-"#);
+"#,
+    );
     assert!(!snapshot.has_errors(), "tuple receiver specialization diagnostics: {:#?}", snapshot.diagnostics);
     let store = &snapshot.store;
     let mut checked = 0;
     for (id, body) in snapshot.executable_analyses() {
-        if matches!(id.selector.encode().as_str(), "nominal(_)" | "rigid(_)" | "nested(_)" | "runtimeKey(_,_)" | "hetero(_)") {
+        if matches!(
+            id.selector.encode().as_str(),
+            "nominal(_)" | "rigid(_)" | "nested(_)" | "runtimeKey(_,_)" | "hetero(_)"
+        ) {
             checked += 1;
-            let indexes: Vec<_> = body.expressions.values().filter(|row| row.callable.as_ref().is_some_and(|id| id.selector.encode() == "[_]")).collect();
+            let indexes: Vec<_> = body
+                .expressions
+                .values()
+                .filter(|row| row.callable.as_ref().is_some_and(|id| id.selector.encode() == "[_]"))
+                .collect();
             assert!(!indexes.is_empty(), "missing checked Tuple indexing in {id:?}");
             for row in indexes {
                 let ty = row.knowledge.ty().expect("specialized Tuple result");
-                assert!(!matches!(store.get(ty), telos_semantic::types::store::TypeData::TypeMemberProjection(_)), "unspecialized Tuple result in {id:?}");
+                assert!(
+                    !matches!(store.get(ty), telos_semantic::types::store::TypeData::TypeMemberProjection(_)),
+                    "unspecialized Tuple result in {id:?}"
+                );
                 assert!(row.status.is_ready());
                 if id.selector.encode() == "hetero(_)" {
                     let observation = row.tuple_at_source_observation.as_ref().expect("accepted owner publishes exact lookup");
@@ -313,14 +325,18 @@ class Probe {
         }
     }
     assert_eq!(checked, 5);
-    let rejected = analyze(r#"
+    let rejected = analyze(
+        r#"
 class Probe {
     Self.same<C>(_ a: C, _ b: C) -> C { a }
     Self.bad(_ t: (Int, Bool)) -> String { Probe.same(t[0], true) }
 }
-"#);
+"#,
+    );
     assert!(rejected.has_errors(), "incompatible enclosing result must be rejected");
     let (_, body) = rejected.executable_analyses().find(|(id, _)| id.selector.encode() == "bad(_)").unwrap();
-    assert!(body.expressions.values().all(|row| row.tuple_at_source_observation.is_none()),
-        "rejected inference owner must not publish exact lookup authority");
+    assert!(
+        body.expressions.values().all(|row| row.tuple_at_source_observation.is_none()),
+        "rejected inference owner must not publish exact lookup authority"
+    );
 }

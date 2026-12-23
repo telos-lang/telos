@@ -103,12 +103,21 @@ impl ActualScalarArguments {
         let Some(spec) = specialization else { return false };
         let Some(header) = &signature.generics else { return false };
         let [formal] = signature.parameters.as_ref() else { return false };
-        let ParameterContract::Rest { mode, contract: RestValueContract::Lane(lane) } = &formal.contract else { return false };
+        let ParameterContract::Rest {
+            mode,
+            contract: RestValueContract::Lane(lane),
+        } = &formal.contract
+        else {
+            return false;
+        };
         let [(parameter, argument)] = spec.bindings.as_ref() else { return false };
         let Some(pack) = argument.as_type_id() else { return false };
-        if spec.callable != self.target || signature.callable != self.target
-            || header.parameters.as_ref() != [*parameter] || !header.constraints.is_empty()
-            || !spec.conformances.is_empty() || !matches!(store.get(*lane), TypeData::Parameter(p) if p == parameter)
+        if spec.callable != self.target
+            || signature.callable != self.target
+            || header.parameters.as_ref() != [*parameter]
+            || !header.constraints.is_empty()
+            || !spec.conformances.is_empty()
+            || !matches!(store.get(*lane), TypeData::Parameter(p) if p == parameter)
         {
             return false;
         }
@@ -124,10 +133,15 @@ impl ActualScalarArguments {
             _ => return false,
         };
         self.contributions.len() == pos.len() + lab.len()
-            && self.contributions.iter().zip(pos).all(|(slot, ty)| slot.label.is_none() && slot.ty == Some(*ty))
-            && self.contributions[pos.len()..].iter().zip(lab).all(|(slot, entry)| {
-                slot.label.as_deref() == Some(entry.label.as_ref()) && slot.ty == Some(entry.element)
-            })
+            && self
+                .contributions
+                .iter()
+                .zip(pos)
+                .all(|(slot, ty)| slot.label.is_none() && slot.ty == Some(*ty))
+            && self.contributions[pos.len()..]
+                .iter()
+                .zip(lab)
+                .all(|(slot, entry)| slot.label.as_deref() == Some(entry.label.as_ref()) && slot.ty == Some(entry.element))
     }
 
     /// Revalidate against the owning expression table before any lowering.
@@ -148,18 +162,19 @@ impl ActualScalarArguments {
                 return false;
             }
             let Some(producer) = expressions.get(&slot.producer) else { return false };
-            if !range.contains_range(&producer.range) || producer.range.start < previous_end
-                || producer.range.is_empty() || producer.range == range
-            {
+            if !range.contains_range(&producer.range) || producer.range.start < previous_end || producer.range.is_empty() || producer.range == range {
                 return false;
             }
             previous_end = producer.range.end;
             if let Some(label) = &slot.label {
                 saw_label = true;
-                if label.is_empty() || !labels.insert(label.as_ref()) { return false; }
-            } else if saw_label { return false; }
-            producer.status.is_ready() && producer.causal_invalidity == CausalInvalidity::Clean
-                && slot.ty.is_none_or(|ty| producer.knowledge.ty() == Some(ty))
+                if label.is_empty() || !labels.insert(label.as_ref()) {
+                    return false;
+                }
+            } else if saw_label {
+                return false;
+            }
+            producer.status.is_ready() && producer.causal_invalidity == CausalInvalidity::Clean && slot.ty.is_none_or(|ty| producer.knowledge.ty() == Some(ty))
         })
     }
 }
@@ -203,9 +218,14 @@ pub struct CheckedPackProjection {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CheckedPackProducerProof {
     Literal(CheckedPackLiteral),
-    Projection { root: ExpressionId, steps: Box<[CheckedPackProjection]> },
+    Projection {
+        root: ExpressionId,
+        steps: Box<[CheckedPackProjection]>,
+    },
     /// The actual initializer is a checked read of an immutable entry formal.
-    LocalAlias { initializer: ExpressionId },
+    LocalAlias {
+        initializer: ExpressionId,
+    },
 }
 
 pub const MAX_CHECKED_PACK_PROJECTION_DEPTH: usize = 16;
@@ -234,40 +254,62 @@ impl CheckedPackArguments {
         let mut labels = std::collections::BTreeSet::new();
         let mut has_expansion = false;
         for slot in &self.contributions {
-            let Some(producer) = expressions.get(&slot.producer) else { return false; };
-            if slot.producer.owner != call.owner || slot.producer == call
-                || producer.range.start < previous_end || producer.range.is_empty()
-                || !range.contains_range(&producer.range) || producer.range == range
+            let Some(producer) = expressions.get(&slot.producer) else {
+                return false;
+            };
+            if slot.producer.owner != call.owner
+                || slot.producer == call
+                || producer.range.start < previous_end
+                || producer.range.is_empty()
+                || !range.contains_range(&producer.range)
+                || producer.range == range
                 || !producer.status.is_ready()
                 || producer.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
                 || producer.knowledge.ty().is_none()
-            { return false; }
+            {
+                return false;
+            }
             previous_end = producer.range.end;
             if let Some(CheckedPackProducerProof::Projection { root, steps }) = &slot.proof {
-                if steps.is_empty() || steps.len() > MAX_CHECKED_PACK_PROJECTION_DEPTH
-                    || steps.last().map(|step| step.expression) != Some(slot.producer)
-                { return false; }
+                if steps.is_empty() || steps.len() > MAX_CHECKED_PACK_PROJECTION_DEPTH || steps.last().map(|step| step.expression) != Some(slot.producer) {
+                    return false;
+                }
                 let mut child = *root;
                 for step in steps {
-                    let (Some(inner), Some(outer)) = (expressions.get(&child), expressions.get(&step.expression)) else { return false; };
-                    if child.owner != call.owner || step.expression.owner != call.owner
-                        || inner.range == outer.range || !outer.range.contains_range(&inner.range)
-                        || !inner.status.is_ready() || !outer.status.is_ready()
+                    let (Some(inner), Some(outer)) = (expressions.get(&child), expressions.get(&step.expression)) else {
+                        return false;
+                    };
+                    if child.owner != call.owner
+                        || step.expression.owner != call.owner
+                        || inner.range == outer.range
+                        || !outer.range.contains_range(&inner.range)
+                        || !inner.status.is_ready()
+                        || !outer.status.is_ready()
                         || inner.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
                         || outer.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
-                        || inner.knowledge.ty().is_none() || outer.knowledge.ty().is_none()
-                    { return false; }
+                        || inner.knowledge.ty().is_none()
+                        || outer.knowledge.ty().is_none()
+                    {
+                        return false;
+                    }
                     child = step.expression;
                 }
             }
             if let Some(CheckedPackProducerProof::LocalAlias { initializer }) = &slot.proof {
-                let Some(init) = expressions.get(initializer) else { return false; };
-                if initializer.owner != call.owner || init.range.end > producer.range.start
-                    || !init.status.is_ready() || init.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+                let Some(init) = expressions.get(initializer) else {
+                    return false;
+                };
+                if initializer.owner != call.owner
+                    || init.range.end > producer.range.start
+                    || !init.status.is_ready()
+                    || init.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
                     || init.knowledge.ty() != producer.knowledge.ty()
-                    || init.binding_read.is_none() || producer.binding_read.is_none()
+                    || init.binding_read.is_none()
+                    || producer.binding_read.is_none()
                     || init.binding_read == producer.binding_read
-                { return false; }
+                {
+                    return false;
+                }
             }
             match &slot.kind {
                 K::Labeled(label) if label.is_empty() || !labels.insert(label.as_ref()) => return false,
@@ -287,14 +329,26 @@ pub fn checked_complete_rest_parameter(
     use crate::signature::{ParameterContract, RestValueContract};
     use crate::types::{id::KindId, store::TypeData};
     use telos_ast::ast::RestMode;
-    let [formal] = signature.parameters.as_ref() else { return None; };
-    let ParameterContract::Rest { mode: RestMode::Complete, contract: RestValueContract::Lane(lane) } = &formal.contract else { return None; };
+    let [formal] = signature.parameters.as_ref() else {
+        return None;
+    };
+    let ParameterContract::Rest {
+        mode: RestMode::Complete,
+        contract: RestValueContract::Lane(lane),
+    } = &formal.contract
+    else {
+        return None;
+    };
     let generics = signature.generics.as_ref()?;
-    let [parameter] = generics.parameters.as_ref() else { return None; };
-    (signature.callable.is_module_function() && signature.selector.slots.is_empty()
+    let [parameter] = generics.parameters.as_ref() else {
+        return None;
+    };
+    (signature.callable.is_module_function()
+        && signature.selector.slots.is_empty()
         && generics.constraints.is_empty()
         && matches!(store.get(*lane), TypeData::Parameter(p) if p == parameter)
-        && store.type_parameter(*parameter).kind == KindId::COMPLETE_TYPE_PACK).then_some(*parameter)
+        && store.type_parameter(*parameter).kind == KindId::COMPLETE_TYPE_PACK)
+        .then_some(*parameter)
 }
 
 /// Compiler-proven site contract established against the static receiver surface `S`.

@@ -295,8 +295,7 @@ fn parse_positive_duration(arg: &ModuleHeaderArgument) -> Option<u64> {
 pub fn is_valid_group_namespace(value: &str) -> bool {
     value.split('.').all(|segment| {
         let mut bytes = segment.bytes();
-        bytes.next().is_some_and(|b| b.is_ascii_lowercase())
-            && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        bytes.next().is_some_and(|b| b.is_ascii_lowercase()) && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     })
 }
 

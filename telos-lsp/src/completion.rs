@@ -177,8 +177,7 @@ fn compiler_type_kind_completions(db: &telos_semantic::SemanticSnapshot, module:
                 .target_documentation(&symbol.target)
                 .and_then(|doc| doc.summary.as_ref())
                 .map(|s| Documentation::String(s.to_string()));
-            let tags = is_deprecated_target(db, &symbol.target)
-                .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
+            let tags = is_deprecated_target(db, &symbol.target).then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
             CompletionItem {
                 label: symbol.name.to_string(),
                 kind: Some(CompletionItemKind::TYPE_PARAMETER),
@@ -203,8 +202,7 @@ fn compiler_value_completions(db: &telos_semantic::SemanticSnapshot, module: &te
                 .target_documentation(&symbol.target)
                 .and_then(|doc| doc.summary.as_ref())
                 .map(|s| Documentation::String(s.to_string()));
-            let tags = is_deprecated_target(db, &symbol.target)
-                .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
+            let tags = is_deprecated_target(db, &symbol.target).then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
             CompletionItem {
                 label: symbol.name.to_string(),
                 kind: Some(CompletionItemKind::VARIABLE),
@@ -359,7 +357,9 @@ fn compiler_class_completions(
                     .field_documentation(&field)
                     .and_then(|doc| doc.summary.as_ref())
                     .map(|s| Documentation::String(s.to_string()));
-                let tags = db.deprecations.field(&field)
+                let tags = db
+                    .deprecations
+                    .field(&field)
                     .is_some()
                     .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
                 items.push(CompletionItem {
@@ -386,7 +386,9 @@ fn compiler_class_completions(
                     .documentation(&telos_semantic::documentation::DocumentationOwnerId::DataComponent(component.id.clone()))
                     .and_then(|doc| doc.summary.as_ref())
                     .map(|s| Documentation::String(s.to_string()));
-                let tags = db.deprecations.data_component(&component.id)
+                let tags = db
+                    .deprecations
+                    .data_component(&component.id)
                     .is_some()
                     .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
                 items.push(CompletionItem {
@@ -414,7 +416,9 @@ fn compiler_class_completions(
                     .callable_documentation(&callable)
                     .and_then(|doc| doc.summary.as_ref())
                     .map(|s| Documentation::String(s.to_string()));
-                let tags = db.deprecations.callable(&callable)
+                let tags = db
+                    .deprecations
+                    .callable(&callable)
                     .is_some()
                     .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
                 items.push(CompletionItem {
@@ -431,8 +435,14 @@ fn compiler_class_completions(
         }
     }
     items.sort_by(|left, right| {
-        let left_dep = left.tags.as_ref().is_some_and(|t| t.contains(&tower_lsp::lsp_types::CompletionItemTag::DEPRECATED));
-        let right_dep = right.tags.as_ref().is_some_and(|t| t.contains(&tower_lsp::lsp_types::CompletionItemTag::DEPRECATED));
+        let left_dep = left
+            .tags
+            .as_ref()
+            .is_some_and(|t| t.contains(&tower_lsp::lsp_types::CompletionItemTag::DEPRECATED));
+        let right_dep = right
+            .tags
+            .as_ref()
+            .is_some_and(|t| t.contains(&tower_lsp::lsp_types::CompletionItemTag::DEPRECATED));
         left_dep.cmp(&right_dep).then_with(|| left.label.cmp(&right.label))
     });
     items.dedup_by(|left, right| left.label == right.label);

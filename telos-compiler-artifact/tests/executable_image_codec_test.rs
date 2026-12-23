@@ -2571,7 +2571,9 @@ fn executable_v46_scalar_argument_candidates_roundtrip_and_structural_controls()
     use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
     let mut image = image();
     image.compatibility = ExecutableCompatibilityV1::current_v46(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    image.constants.push(ConstantRecipeV1::Symbol { text: "capture(_,ready)".into() });
+    image.constants.push(ConstantRecipeV1::Symbol {
+        text: "capture(_,ready)".into(),
+    });
     let prototype = &mut image.prototypes[0];
     prototype.constants = vec![ConstantId(0)];
     prototype.code = vec![
@@ -2587,8 +2589,16 @@ fn executable_v46_scalar_argument_candidates_roundtrip_and_structural_controls()
         actual_scalar_arguments: Some(PortableActualScalarArgumentsV1 {
             expression: 12,
             contributions: vec![
-                PortableActualScalarArgumentV1 { producer: 3, label: None, recipe: None },
-                PortableActualScalarArgumentV1 { producer: 8, label: Some("ready".into()), recipe: Some(0) },
+                PortableActualScalarArgumentV1 {
+                    producer: 3,
+                    label: None,
+                    recipe: None,
+                },
+                PortableActualScalarArgumentV1 {
+                    producer: 8,
+                    label: Some("ready".into()),
+                    recipe: Some(0),
+                },
             ],
         }),
         ..proven_site(3)
@@ -2617,7 +2627,9 @@ fn executable_v46_scalar_argument_candidates_roundtrip_and_structural_controls()
             1 => row.contributions[0].producer = row.expression,
             2 => row.contributions[1].label = Some("wrong".into()),
             3 => row.contributions[1].recipe = Some(u32::MAX),
-            4 => { row.contributions.pop(); }
+            4 => {
+                row.contributions.pop();
+            }
             5 => site.kind = PortableSendSiteKindV1::Checked { construction: 0 },
             6 => row.contributions.swap(0, 1),
             _ => unreachable!(),
@@ -2630,8 +2642,8 @@ fn checked_pack_codec_image() -> ExecutableImageV1 {
     use telos_compiler_artifact::executable::instruction::{PortableAccessV1, PortableSendKindV1};
     use telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1;
     use telos_compiler_artifact::executable::semantic::{
-        PortableRuntimeTypeRecipeV1, PortableTypeBindingV1, PortableTypeParameterOwnerV1, PortableTypeParameterRefV1,
-        PortableTypeRecipeId, PortableTypeRecipeV1,
+        PortableRuntimeTypeRecipeV1, PortableTypeBindingV1, PortableTypeParameterOwnerV1, PortableTypeParameterRefV1, PortableTypeRecipeId,
+        PortableTypeRecipeV1,
     };
     let mut image = image();
     image.compatibility = ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &[], &[]).unwrap();
@@ -2649,18 +2661,28 @@ fn checked_pack_codec_image() -> ExecutableImageV1 {
     prototype.code = vec![
         PortableInstructionV1::Nil {},
         PortableInstructionV1::NewArgumentPack {},
-        PortableInstructionV1::InvokePack { base_name: 0, kind: PortableSendKindV1::Method, access: PortableAccessV1::Ordinary },
+        PortableInstructionV1::InvokePack {
+            base_name: 0,
+            kind: PortableSendKindV1::Method,
+            access: PortableAccessV1::Ordinary,
+        },
         PortableInstructionV1::Return {},
     ];
     prototype.spans = vec![SpanV1 { start: 0, end: 0 }; 4];
     prototype.max_slots = 2;
-    prototype.resolved_call_environments = vec![PortableResolvedCallEnvironmentSiteV1 { instruction: 2, environment: 0 }];
+    prototype.resolved_call_environments = vec![PortableResolvedCallEnvironmentSiteV1 {
+        instruction: 2,
+        environment: 0,
+    }];
     let pool = &mut image.semantic_pools[0];
     pool.type_recipes.push(PortableTypeRecipeV1::Canonical { digest: [19; 32] });
     pool.call_environments.push(PortableCallEnvironmentV1 {
         callable: callable.clone(),
         bindings: vec![PortableTypeBindingV1 {
-            parameter: PortableTypeParameterRefV1 { owner: PortableTypeParameterOwnerV1::Callable { owner: callable }, index: 0 },
+            parameter: PortableTypeParameterRefV1 {
+                owner: PortableTypeParameterOwnerV1::Callable { owner: callable },
+                index: 0,
+            },
             recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
         }],
         conformance_slots: Vec::new(),
@@ -2692,8 +2714,20 @@ fn v47_checked_pack_environment_roundtrip_and_hostile_controls() {
             1 => environment.bindings.clear(),
             2 => environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable { owner: dependency_callable() },
             3 => hostile.constants[0] = ConstantRecipeV1::Symbol { text: "different".into() },
-            4 => hostile.prototypes[0].code[2] = PortableInstructionV1::InvokePack { base_name: 0, kind: PortableSendKindV1::SubscriptGet, access: PortableAccessV1::Ordinary },
-            5 => hostile.prototypes[0].code[2] = PortableInstructionV1::InvokePack { base_name: 0, kind: PortableSendKindV1::Method, access: PortableAccessV1::CompilerInternal },
+            4 => {
+                hostile.prototypes[0].code[2] = PortableInstructionV1::InvokePack {
+                    base_name: 0,
+                    kind: PortableSendKindV1::SubscriptGet,
+                    access: PortableAccessV1::Ordinary,
+                }
+            }
+            5 => {
+                hostile.prototypes[0].code[2] = PortableInstructionV1::InvokePack {
+                    base_name: 0,
+                    kind: PortableSendKindV1::Method,
+                    access: PortableAccessV1::CompilerInternal,
+                }
+            }
             6 => hostile.prototypes[0].resolved_call_environments[0].environment = u32::MAX,
             _ => unreachable!(),
         }
@@ -2716,20 +2750,29 @@ fn v48_checked_foreign_provider_roundtrip_and_hostile_controls() {
     image.prototypes.push(provider_initializer);
     image.semantic_pools.push(empty_semantic_pool());
     image.source_maps.push(PortableSourceMapV1 {
-        logical_uri: "universe://zz_provider.telos".into(), module: provider.clone(),
-        line_starts: vec![0], source_span: None,
+        logical_uri: "universe://zz_provider.telos".into(),
+        module: provider.clone(),
+        line_starts: vec![0],
+        source_span: None,
     });
     image.modules.push(PortableModuleV1 {
-        identity: provider.clone(), initializer: PrototypeId(1), linked_reads: vec![],
-        source: SourceMapId(1), eager: false,
+        identity: provider.clone(),
+        initializer: PrototypeId(1),
+        linked_reads: vec![],
+        source: SourceMapId(1),
+        eager: false,
     });
     image.bootstrap.deferred_modules.push(provider.clone());
     image.modules[0].linked_reads.push(PortableLinkedReadV1::Module { module: provider.clone() });
     image.prototypes[0].code[0] = PortableInstructionV1::GetLinked { operand0: 0 };
     let environment = &mut image.semantic_pools[0].call_environments[0];
-    let StableCallableOwnerRef::Declaration(owner) = &mut environment.callable.owner else { unreachable!() };
+    let StableCallableOwnerRef::Declaration(owner) = &mut environment.callable.owner else {
+        unreachable!()
+    };
     owner.module = provider.clone();
-    environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable { owner: environment.callable.clone() };
+    environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable {
+        owner: environment.callable.clone(),
+    };
     assert!(image.requires_executable_schema_v48());
     assert!(image.encode().is_err(), "V47 must retain its local-only profile");
     image.compatibility = ExecutableCompatibilityV1::current_v48(CompilationProfileV1::Debug, &[], &[]).unwrap();
@@ -2743,24 +2786,36 @@ fn v48_checked_foreign_provider_roundtrip_and_hostile_controls() {
         match mutation {
             0 => changed.modules[0].linked_reads.clear(),
             1 => changed.modules[0].linked_reads[0] = PortableLinkedReadV1::Module { module: module_ref() },
-            2 => changed.modules[0].linked_reads[0] = PortableLinkedReadV1::Binding { module: provider.clone(), name: "__module__".into() },
+            2 => {
+                changed.modules[0].linked_reads[0] = PortableLinkedReadV1::Binding {
+                    module: provider.clone(),
+                    name: "__module__".into(),
+                }
+            }
             3 => changed.compatibility = ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &[], &[]).unwrap(),
             4 => changed.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20,
             5 => {
                 let environment = &mut changed.semantic_pools[0].call_environments[0];
                 environment.callable.selector = "other()".into();
-                environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable { owner: environment.callable.clone() };
+                environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable {
+                    owner: environment.callable.clone(),
+                };
             }
             _ => unreachable!(),
         }
         assert!(changed.encode().is_err(), "invalid foreign provider profile {mutation}");
-        assert!(decode(&changed.encode_unchecked().unwrap()).is_err(), "decoder accepted foreign provider profile {mutation}");
+        assert!(
+            decode(&changed.encode_unchecked().unwrap()).is_err(),
+            "decoder accepted foreign provider profile {mutation}"
+        );
     }
     // Prefix composition independently authenticates the foreign project.
     let mut upstream = checked_pack_codec_image();
     upstream.compatibility = image.compatibility.clone();
     let mut prefix = self::image();
-    let StableCallableOwnerRef::Declaration(dependency) = dependency_callable().owner else { unreachable!() };
+    let StableCallableOwnerRef::Declaration(dependency) = dependency_callable().owner else {
+        unreachable!()
+    };
     let external = dependency.module;
     prefix.modules[0].identity = external.clone();
     prefix.prototypes[0].owner = PrototypeOwnerV1::ModuleInitializer { module: external.clone() };
@@ -2769,9 +2824,13 @@ fn v48_checked_foreign_provider_roundtrip_and_hostile_controls() {
     upstream.modules[0].linked_reads = vec![PortableLinkedReadV1::Module { module: external.clone() }];
     upstream.prototypes[0].code[0] = PortableInstructionV1::GetLinked { operand0: 0 };
     let environment = &mut upstream.semantic_pools[0].call_environments[0];
-    let StableCallableOwnerRef::Declaration(owner) = &mut environment.callable.owner else { unreachable!() };
+    let StableCallableOwnerRef::Declaration(owner) = &mut environment.callable.owner else {
+        unreachable!()
+    };
     owner.module = external;
-    environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable { owner: environment.callable.clone() };
+    environment.bindings[0].parameter.owner = PortableTypeParameterOwnerV1::Callable {
+        owner: environment.callable.clone(),
+    };
     assert_eq!(decode(&upstream.encode().unwrap()).unwrap(), upstream);
     assert!(upstream.validate_upstream_over(&[]).is_err());
     assert!(upstream.validate_upstream_over(&[&self::image()]).is_err());
@@ -2780,8 +2839,18 @@ fn v48_checked_foreign_provider_roundtrip_and_hostile_controls() {
     let staged = StagedExecutableSectionV1::from_image(&upstream).unwrap();
     assert_eq!(staged.schema_version(), telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V48);
     let mut builder = TeloscContainerBuilder::new(container_header(TeloscCapabilities::empty()));
-    builder.add_section(SectionKind::ModuleWorld, telos_compiler_artifact::module_world::MODULE_WORLD_SCHEMA_V2, SectionFlags::REQUIRED, Vec::new());
-    builder.add_section(SectionKind::SemanticWorld, telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V74, SectionFlags::REQUIRED, Vec::new());
+    builder.add_section(
+        SectionKind::ModuleWorld,
+        telos_compiler_artifact::module_world::MODULE_WORLD_SCHEMA_V2,
+        SectionFlags::REQUIRED,
+        Vec::new(),
+    );
+    builder.add_section(
+        SectionKind::SemanticWorld,
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V74,
+        SectionFlags::REQUIRED,
+        Vec::new(),
+    );
     builder.stage_executable_section(staged).unwrap();
     let bytes = builder.build().unwrap();
     let view = TeloscContainerView::parse(&bytes, &ValidationLimits::default()).unwrap();

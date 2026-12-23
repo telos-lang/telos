@@ -16,12 +16,8 @@ use telos_core::error::{IoError, PhError, VmBootstrapError, VmDriveError};
 use telos_core::instrumentation::FixtureTiming;
 use telos_core::modules::compile::{ProgramCompilationOptions, ProgramCompileError, ProgramSemanticDiagnostics};
 use telos_core::modules::compile_session::ProgramCompilationSession;
-use telos_core::modules::testing_policy_authority::{
-    AuthenticatedModuleTestPolicy, authenticate_module_test_policy,
-};
-use telos_core::vm::expectation_observer::{
-    ExpectationObserver, RegisteredObservationSite, RuntimeExpectationOracle,
-};
+use telos_core::modules::testing_policy_authority::{AuthenticatedModuleTestPolicy, authenticate_module_test_policy};
+use telos_core::vm::expectation_observer::{ExpectationObserver, RegisteredObservationSite, RuntimeExpectationOracle};
 use telos_core::vm::{BufferedOutput, VM};
 use telos_doc::directive::{DocDirectiveSyntax, ExpectationNamespace};
 use telos_doc::{decode_expectation_string_payload, form_doc_blocks, parse_documentation};
@@ -30,10 +26,8 @@ use telos_modules::session::SourceRevision;
 use telos_modules::testing_header::{RecoveredModuleTestPolicyRequest, RequestedPhase, RequestedRegistration};
 use telos_modules::{ModulePath, ResolvedProjectId};
 use telos_semantic::expectations::{
-    AttachedExpectation, ExpectValuePattern, ExpectationOutcomeStatus, ExpectationResult,
-    ExpectationTargetKind, attach_module_expectations, evaluate_semantic_expectations,
-    matches_expected_stdout, parse_expect_tolerance, parse_expect_value_pattern,
-    resolve_expected_type_in_isolated_store,
+    AttachedExpectation, ExpectValuePattern, ExpectationOutcomeStatus, ExpectationResult, ExpectationTargetKind, attach_module_expectations,
+    evaluate_semantic_expectations, matches_expected_stdout, parse_expect_tolerance, parse_expect_value_pattern, resolve_expected_type_in_isolated_store,
 };
 
 /// Compiles the fixture with its checked lowering and without expectation instrumentation.
@@ -64,13 +58,13 @@ fn disassemble_fixture(rel_path: &str, path: &Path) -> String {
         }
     }
 
-    let source = fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read disasm fixture {rel_path}: {error}"));
+    let source = fs::read_to_string(path).unwrap_or_else(|error| panic!("read disasm fixture {rel_path}: {error}"));
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Module(path.to_path_buf()))
         .unwrap_or_else(|error| panic!("check disasm fixture {rel_path}: {error}"));
     let mut vm = VM::new();
     vm.materialize_program(&program).expect("materialize disasm fixture");
-    let closure = vm.compile_program_module_closure(&program.entry, &source, &program)
+    let closure = vm
+        .compile_program_module_closure(&program.entry, &source, &program)
         .unwrap_or_else(|error| panic!("compile disasm fixture {rel_path}: {error}"));
     let mut out = String::new();
     collect(&vm, closure, &mut HashSet::new(), &mut out);
@@ -109,13 +103,9 @@ impl ExpectedFailurePhase {
             Self::Any => !matches!(outcome, CorpusOutcome::Success),
             Self::Parse => matches!(
                 outcome,
-                CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Parse(_))
-                    | CorpusOutcome::BytecodeParseFailure(_)
+                CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Parse(_)) | CorpusOutcome::BytecodeParseFailure(_)
             ),
-            Self::Semantic => matches!(
-                outcome,
-                CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Semantic(_))
-            ),
+            Self::Semantic => matches!(outcome, CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Semantic(_))),
             Self::Compile => {
                 matches!(
                     outcome,
@@ -146,27 +136,16 @@ fn corpus_root() -> PathBuf {
 }
 
 fn case_name(path: &Path) -> String {
-    path.strip_prefix(corpus_root())
-        .unwrap_or(path)
-        .display()
-        .to_string()
+    path.strip_prefix(corpus_root()).unwrap_or(path).display().to_string()
 }
-
 
 fn authenticate_fixture_header(case_label: &str, path: &Path, source: &str) -> AuthenticatedModuleTestPolicy {
     let module = ModuleId::resolved(ResolvedProjectId::ephemeral(1), ModulePath::root());
     let source_id = SourceId(path.to_string_lossy().into());
     let rev = SourceRevision(1);
     let arc_source: Arc<str> = Arc::from(source);
-    let recovered = RecoveredModuleTestPolicyRequest::recover(
-        module.clone(),
-        source_id.clone(),
-        rev,
-        Arc::clone(&arc_source),
-    )
-    .unwrap_or_else(|err| {
-        panic!("[{case_label}] invalid module test header: {} (at {:?})", err.reason, err.range)
-    });
+    let recovered = RecoveredModuleTestPolicyRequest::recover(module.clone(), source_id.clone(), rev, Arc::clone(&arc_source))
+        .unwrap_or_else(|err| panic!("[{case_label}] invalid module test header: {} (at {:?})", err.reason, err.range));
     authenticate_module_test_policy(&recovered, &module, &source_id, rev, source, true)
         .unwrap_or_else(|err| panic!("[{case_label}] failed to authenticate test policy: {err}"))
 }
@@ -205,8 +184,7 @@ fn extract_raw_directives(case_label: &str, source: &str) -> (Vec<DiagnosticDire
                     break;
                 }
             }
-            telos_ast::scan_comment_trivia(&source[..prefix_end])
-                .unwrap_or_else(|err| panic!("[{case_label}] header comment trivia scan failed: {err:?}"))
+            telos_ast::scan_comment_trivia(&source[..prefix_end]).unwrap_or_else(|err| panic!("[{case_label}] header comment trivia scan failed: {err:?}"))
         }
     };
     let mut diagnostics = Vec::new();
@@ -278,17 +256,12 @@ fn extract_raw_directives(case_label: &str, source: &str) -> (Vec<DiagnosticDire
 
 fn target_range(target: &ExpectationTargetKind) -> Option<SourceRange> {
     match target {
-        ExpectationTargetKind::Initializer { range, .. }
-        | ExpectationTargetKind::Expression { range, .. } => Some(*range),
+        ExpectationTargetKind::Initializer { range, .. } | ExpectationTargetKind::Expression { range, .. } => Some(*range),
         ExpectationTargetKind::Module | ExpectationTargetKind::Declaration { .. } => None,
     }
 }
 
-fn build_observation_sites(
-    case_label: &str,
-    attached: &[AttachedExpectation],
-    snapshot: &telos_semantic::SemanticSnapshot,
-) -> (ExpectationObserver, usize) {
+fn build_observation_sites(case_label: &str, attached: &[AttachedExpectation], snapshot: &telos_semantic::SemanticSnapshot) -> (ExpectationObserver, usize) {
     let mut by_range: BTreeMap<SourceRange, Vec<RuntimeExpectationOracle>> = BTreeMap::new();
     let mut count = 0usize;
     for exp in attached {
@@ -298,15 +271,9 @@ fn build_observation_sites(
         match exp.namespace {
             ExpectationNamespace::Value => {
                 let pattern: ExpectValuePattern = parse_expect_value_pattern(&exp.payload)
-                    .unwrap_or_else(|err| {
-                        panic!("[{case_label}] invalid @expect value pattern `{}`: {err}", exp.payload)
-                    });
-                let tolerance = parse_expect_tolerance(&exp.options)
-                    .unwrap_or_else(|err| panic!("[{case_label}] invalid @expect tolerance: {err}"));
-                by_range
-                    .entry(range)
-                    .or_default()
-                    .push(RuntimeExpectationOracle::Value { pattern, tolerance });
+                    .unwrap_or_else(|err| panic!("[{case_label}] invalid @expect value pattern `{}`: {err}", exp.payload));
+                let tolerance = parse_expect_tolerance(&exp.options).unwrap_or_else(|err| panic!("[{case_label}] invalid @expect tolerance: {err}"));
+                by_range.entry(range).or_default().push(RuntimeExpectationOracle::Value { pattern, tolerance });
                 count += 1;
             }
             ExpectationNamespace::Class => {
@@ -316,47 +283,30 @@ fn build_observation_sites(
                 } else {
                     exp.payload.trim().to_string()
                 };
-                by_range
-                    .entry(range)
-                    .or_default()
-                    .push(RuntimeExpectationOracle::Class {
-                        expected_name: expected_name.into(),
-                    });
+                by_range.entry(range).or_default().push(RuntimeExpectationOracle::Class {
+                    expected_name: expected_name.into(),
+                });
                 count += 1;
             }
             ExpectationNamespace::TypeRuntime => {
                 let callable = match &exp.target {
-                    ExpectationTargetKind::Initializer { callable, .. }
-                    | ExpectationTargetKind::Expression { callable, .. } => callable,
+                    ExpectationTargetKind::Initializer { callable, .. } | ExpectationTargetKind::Expression { callable, .. } => callable,
                     _ => panic!("[{case_label}] runtime type target must be an expression or initializer"),
                 };
-                let (store, ty) = resolve_expected_type_in_isolated_store(
-                    snapshot, &exp.module, callable, &exp.payload,
-                )
-                .unwrap_or_else(|err| panic!("[{case_label}] runtime type oracle: {err}"));
-                let bundle = telos_semantic::metadata::MetadataExporter::new(
-                    &store,
-                    None,
-                    None,
-                    None,
-                    telos_type_meta::header::MetadataProfile::RuntimeMinimal,
-                )
-                .with_project_universe(&snapshot.module_products.universe)
-                .build_bundle(&[(&exp.module, "expectation", ty)])
-                .unwrap_or_else(|err| panic!("[{case_label}] runtime type export: {err}"));
-                telos_type_meta::validate::validate_metadata_bundle(
-                    &bundle,
-                    &telos_type_meta::validate::ValidationLimits::default(),
-                )
-                .unwrap_or_else(|err| panic!("[{case_label}] invalid runtime type metadata: {err}"));
+                let (store, ty) = resolve_expected_type_in_isolated_store(snapshot, &exp.module, callable, &exp.payload)
+                    .unwrap_or_else(|err| panic!("[{case_label}] runtime type oracle: {err}"));
+                let bundle =
+                    telos_semantic::metadata::MetadataExporter::new(&store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimeMinimal)
+                        .with_project_universe(&snapshot.module_products.universe)
+                        .build_bundle(&[(&exp.module, "expectation", ty)])
+                        .unwrap_or_else(|err| panic!("[{case_label}] runtime type export: {err}"));
+                telos_type_meta::validate::validate_metadata_bundle(&bundle, &telos_type_meta::validate::ValidationLimits::default())
+                    .unwrap_or_else(|err| panic!("[{case_label}] invalid runtime type metadata: {err}"));
                 let form = bundle.runtime_roots.first().expect("expectation root").form;
-                by_range
-                    .entry(range)
-                    .or_default()
-                    .push(RuntimeExpectationOracle::IsolatedTypeRuntime {
-                        bundle: Arc::new(bundle),
-                        form,
-                    });
+                by_range.entry(range).or_default().push(RuntimeExpectationOracle::IsolatedTypeRuntime {
+                    bundle: Arc::new(bundle),
+                    form,
+                });
                 count += 1;
             }
             _ => {}
@@ -379,10 +329,7 @@ fn assert_semantic_results_pass(case_label: &str, results: &[ExpectationResult])
         .iter()
         .filter(|r| matches!(r.status, ExpectationOutcomeStatus::Fail | ExpectationOutcomeStatus::Blocked))
         .collect();
-    assert!(
-        failures.is_empty(),
-        "[{case_label}] semantic expectations failed: {failures:#?}"
-    );
+    assert!(failures.is_empty(), "[{case_label}] semantic expectations failed: {failures:#?}");
 }
 
 fn semantic_diagnostic_lines(diagnostics: &ProgramSemanticDiagnostics) -> Vec<String> {
@@ -421,15 +368,9 @@ fn run_parse_negative_case(case_label: &str, source: &str) {
         header.errors
     );
     let parse = telos_ast::parser::parse(source, 0);
-    assert!(
-        !parse.errors.is_empty(),
-        "[{case_label}] expected parse failure, but parsing succeeded"
-    );
+    assert!(!parse.errors.is_empty(), "[{case_label}] expected parse failure, but parsing succeeded");
     let (diag_dirs, _, _) = extract_raw_directives(case_label, source);
-    let parse_dirs: Vec<_> = diag_dirs
-        .into_iter()
-        .filter(|d| d.phase.as_deref() == Some("parse"))
-        .collect();
+    let parse_dirs: Vec<_> = diag_dirs.into_iter().filter(|d| d.phase.as_deref() == Some("parse")).collect();
     assert!(
         !parse_dirs.is_empty(),
         "[{case_label}] parse-negative fixture requires `@expect.diagnostic(phase: parse)`"
@@ -505,12 +446,7 @@ fn run_positive_or_runtime_negative(
 
     #[cfg(feature = "test-timings")]
     let compile_started = Instant::now();
-    let compile_res = compilation_session.compile_fixture_with_options(
-        path,
-        source,
-        policy.compile_mode,
-        &options,
-    );
+    let compile_res = compilation_session.compile_fixture_with_options(path, source, policy.compile_mode, &options);
     #[cfg(feature = "test-timings")]
     {
         let mut timing = compilation_session.last_fixture_timing().clone();
@@ -527,24 +463,23 @@ fn run_positive_or_runtime_negative(
         }
         Err(ProgramCompileError::Semantic(sem_err)) => {
             if !negative || policy.phase != RequestedPhase::Check {
-                let summary = outcome_summary(&CorpusOutcome::ProgramCompileFailure(
-                    ProgramCompileError::Semantic(sem_err),
-                ));
+                let summary = outcome_summary(&CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Semantic(sem_err)));
                 panic!("[{case_label}] unexpected semantic failure: {summary}");
             }
             let snapshot = sem_err
                 .snapshot
                 .as_ref()
                 .unwrap_or_else(|| panic!("[{case_label}] semantic error lacked SemanticSnapshot"));
-            let mut entries = snapshot.sources.iter().filter(|(_, unit)| {
-                unit.text.as_ref() == source &&
-                    unit.source.as_ref().is_some_and(|location| location.display_path == path)
-            });
-            let (entry, _) = entries.next()
+            let mut entries = snapshot
+                .sources
+                .iter()
+                .filter(|(_, unit)| unit.text.as_ref() == source && unit.source.as_ref().is_some_and(|location| location.display_path == path));
+            let (entry, _) = entries
+                .next()
                 .unwrap_or_else(|| panic!("[{case_label}] semantic snapshot lacks the authenticated fixture source"));
             assert!(entries.next().is_none(), "[{case_label}] ambiguous fixture identity");
-            let attached = attach_module_expectations(snapshot, entry)
-                .unwrap_or_else(|err| panic!("[{case_label}] attach expectations failed: {}", err.message));
+            let attached =
+                attach_module_expectations(snapshot, entry).unwrap_or_else(|err| panic!("[{case_label}] attach expectations failed: {}", err.message));
             let results = evaluate_semantic_expectations(snapshot, &attached);
             assert_semantic_results_pass(case_label, &results);
             assert!(
@@ -566,11 +501,7 @@ fn run_positive_or_runtime_negative(
                 );
                 let rendered = other.to_string();
                 for expected in &diag_dirs {
-                    let matched = rendered.contains(&expected.code)
-                        && expected
-                            .message
-                            .as_ref()
-                            .is_none_or(|msg| rendered.contains(msg));
+                    let matched = rendered.contains(&expected.code) && expected.message.as_ref().is_none_or(|msg| rendered.contains(msg));
                     assert!(
                         matched,
                         "[{case_label}] compile failure `{rendered}` did not match `{}` (msg: {:?})",
@@ -583,12 +514,9 @@ fn run_positive_or_runtime_negative(
         }
     };
 
-    let snapshot = program
-        .semantic_snapshot
-        .as_ref()
-        .expect("compiled program retains semantic snapshot");
-    let attached = attach_module_expectations(snapshot, &program.entry)
-        .unwrap_or_else(|err| panic!("[{case_label}] attach expectations failed: {}", err.message));
+    let snapshot = program.semantic_snapshot.as_ref().expect("compiled program retains semantic snapshot");
+    let attached =
+        attach_module_expectations(snapshot, &program.entry).unwrap_or_else(|err| panic!("[{case_label}] attach expectations failed: {}", err.message));
     let sem_results = evaluate_semantic_expectations(snapshot, &attached);
     assert_semantic_results_pass(case_label, &sem_results);
 
@@ -603,8 +531,7 @@ fn run_positive_or_runtime_negative(
     let (observer, runtime_site_count) = build_observation_sites(case_label, &attached, snapshot);
     let sink = BufferedOutput::new();
     let handle = sink.handle();
-    let mut vm = VM::try_new_with_output(Box::new(sink))
-        .unwrap_or_else(|err| panic!("[{case_label}] VM bootstrap failed: {err}"));
+    let mut vm = VM::try_new_with_output(Box::new(sink)).unwrap_or_else(|err| panic!("[{case_label}] VM bootstrap failed: {err}"));
     vm.product_optimization_mode = product_mode;
     vm.compile_mode = policy.compile_mode;
     vm.strip_contract_metadata = policy.retain_contract_metadata == Some(false);
@@ -624,17 +551,21 @@ fn run_positive_or_runtime_negative(
             ),
             Err(err) => err,
         };
-        assert!(matches!(err, VmDriveError::Guest(_)),
-            "[{case_label}] expected a guest error, got {err:?}");
+        assert!(matches!(err, VmDriveError::Guest(_)), "[{case_label}] expected a guest error, got {err:?}");
         let err_display = err.to_string();
         let err_debug = format!("{err:?}");
         if let Some(expected_type) = &expected_err.error_type {
-            if expected_type == "DuplicateProductLabel" && matches!(case_label,
-                "tuples/negative/duplicate_computed_label.telos" | "tuples/negative/duplicate_expansion_label.telos") {
+            if expected_type == "DuplicateProductLabel"
+                && matches!(
+                    case_label,
+                    "tuples/negative/duplicate_computed_label.telos" | "tuples/negative/duplicate_expansion_label.telos"
+                )
+            {
                 fn tuple_duplicate(error: &PhError) -> bool {
                     match error {
-                        PhError::Runtime(telos_core::error::RuntimeError::DuplicateProductLabel { product, label }) =>
-                            product.starts_with("Tuple") && label == "name",
+                        PhError::Runtime(telos_core::error::RuntimeError::DuplicateProductLabel { product, label }) => {
+                            product.starts_with("Tuple") && label == "name"
+                        }
                         PhError::NativeOrigin { source, .. } => tuple_duplicate(source),
                         PhError::ModuleInitialization(init) => match init.failure.as_ref() {
                             telos_core::modules::ModuleFailure::Initializer { cause } => tuple_duplicate(cause),
@@ -643,8 +574,10 @@ fn run_positive_or_runtime_negative(
                         _ => false,
                     }
                 }
-                assert!(matches!(&err, VmDriveError::Guest(error) if tuple_duplicate(error)),
-                    "[{case_label}] expected duplicate Tuple label name, got {err_debug}");
+                assert!(
+                    matches!(&err, VmDriveError::Guest(error) if tuple_duplicate(error)),
+                    "[{case_label}] expected duplicate Tuple label name, got {err_debug}"
+                );
             }
             let is_guest_compile = matches!(err, VmDriveError::Guest(PhError::Compile(_)));
             assert!(
@@ -670,23 +603,16 @@ fn run_positive_or_runtime_negative(
         panic!("[{case_label}] execution failed: {err}");
     }
 
-    let observer = vm
-        .expectation_observer
-        .take()
-        .expect("expectation observer preserved after run_compiled");
+    let observer = vm.expectation_observer.take().expect("expectation observer preserved after run_compiled");
     if let Err(errors) = observer.verify_all_non_vacuous() {
         panic!("[{case_label}] runtime expectations failed: {errors:#?}");
     }
 
     if let Some(stdout_exp) = &stdout_dir {
-        matches_expected_stdout(&stdout_bytes, &stdout_exp.expected, stdout_exp.exact)
-            .unwrap_or_else(|e| panic!("[{case_label}] {e}"));
+        matches_expected_stdout(&stdout_bytes, &stdout_exp.expected, stdout_exp.exact).unwrap_or_else(|e| panic!("[{case_label}] {e}"));
     }
 
-    let sem_evaluated_count = sem_results
-        .iter()
-        .filter(|r| r.status == ExpectationOutcomeStatus::Pass)
-        .count();
+    let sem_evaluated_count = sem_results.iter().filter(|r| r.status == ExpectationOutcomeStatus::Pass).count();
     assert!(
         stdout_dir.is_some() || runtime_site_count > 0 || sem_evaluated_count > 0,
         "[{case_label}] fixture has no active TelosDoc expectations"
@@ -753,25 +679,33 @@ fn discover_cases() -> Vec<(String, PathBuf)> {
     let mut files = Vec::new();
     visit(&corpus_root(), &mut files);
     files.sort();
-    files.into_iter().filter_map(|path| {
-        let name = case_name(&path).replace('\\', "/");
-        if HELPERS.contains(&name.as_str()) {
-            let source = fs::read_to_string(&path).expect("read corpus helper");
-            assert!(!source.lines().any(|line| line.trim() == "@!test"), "helper {name} declares a test");
-            return None;
-        }
-        assert!(!name.split('/').any(|part| part == "lib"), "unregistered corpus helper {name}");
-        let group = GROUPS.iter().filter(|g| name.strip_prefix(**g).is_some_and(|tail| tail.starts_with('/')))
-            .max_by_key(|g| g.len()).unwrap_or_else(|| panic!("unregistered corpus source {name}"));
-        Some(((*group).to_string(), path))
-    }).collect()
+    files
+        .into_iter()
+        .filter_map(|path| {
+            let name = case_name(&path).replace('\\', "/");
+            if HELPERS.contains(&name.as_str()) {
+                let source = fs::read_to_string(&path).expect("read corpus helper");
+                assert!(!source.lines().any(|line| line.trim() == "@!test"), "helper {name} declares a test");
+                return None;
+            }
+            assert!(!name.split('/').any(|part| part == "lib"), "unregistered corpus helper {name}");
+            let group = GROUPS
+                .iter()
+                .filter(|g| name.strip_prefix(**g).is_some_and(|tail| tail.starts_with('/')))
+                .max_by_key(|g| g.len())
+                .unwrap_or_else(|| panic!("unregistered corpus source {name}"));
+            Some(((*group).to_string(), path))
+        })
+        .collect()
 }
 
 fn normalize_selector(selector: &str) -> String {
     let selector = selector.trim().replace('\\', "/");
     let selector = selector.trim_start_matches("./").trim_end_matches('/');
-    assert!(!selector.is_empty() && !selector.split('/').any(|part| part == "." || part == ".." || part.is_empty()),
-        "invalid corpus selector {selector:?}");
+    assert!(
+        !selector.is_empty() && !selector.split('/').any(|part| part == "." || part == ".." || part.is_empty()),
+        "invalid corpus selector {selector:?}"
+    );
     selector.to_string()
 }
 
@@ -781,57 +715,77 @@ pub fn group_matches(prefix: &str, group: &str) -> bool {
 
 fn selected_cases() -> Vec<(String, PathBuf)> {
     static SELECTED: std::sync::OnceLock<Vec<(String, PathBuf)>> = std::sync::OnceLock::new();
-    SELECTED.get_or_init(|| {
-        let cases = discover_cases();
-        let case_selectors = std::env::var("TELOS_CORPUS_CASE").ok().map(|filter| {
-            let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(normalize_selector).collect();
-            assert!(!selectors.is_empty(), "empty TELOS_CORPUS_CASE");
-            for selector in &selectors {
-                let matches: Vec<_> = cases.iter().filter(|(_, path)| selector_matches(selector, &case_name(path).replace('\\', "/"))).collect();
-                assert!(!matches.is_empty(), "unknown corpus selector {selector:?}");
-                if !selector.contains('/') {
-                    let exact_stems = matches.iter().filter(|(_, p)| p.file_stem().and_then(|s| s.to_str()) == Some(selector.as_str())).count();
-                    assert!(exact_stems <= 1, "ambiguous corpus stem {selector:?}; use a relative path");
+    SELECTED
+        .get_or_init(|| {
+            let cases = discover_cases();
+            let case_selectors = std::env::var("TELOS_CORPUS_CASE").ok().map(|filter| {
+                let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(normalize_selector).collect();
+                assert!(!selectors.is_empty(), "empty TELOS_CORPUS_CASE");
+                for selector in &selectors {
+                    let matches: Vec<_> = cases
+                        .iter()
+                        .filter(|(_, path)| selector_matches(selector, &case_name(path).replace('\\', "/")))
+                        .collect();
+                    assert!(!matches.is_empty(), "unknown corpus selector {selector:?}");
+                    if !selector.contains('/') {
+                        let exact_stems = matches
+                            .iter()
+                            .filter(|(_, p)| p.file_stem().and_then(|s| s.to_str()) == Some(selector.as_str()))
+                            .count();
+                        assert!(exact_stems <= 1, "ambiguous corpus stem {selector:?}; use a relative path");
+                    }
+                }
+                selectors
+            });
+            let group_selectors = std::env::var("TELOS_CORPUS_GROUP").ok().map(|filter| {
+                let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
+                assert!(!selectors.is_empty(), "empty TELOS_CORPUS_GROUP");
+                for selector in &selectors {
+                    assert!(
+                        telos_modules::testing_header::is_valid_group_namespace(selector),
+                        "invalid corpus group selector {selector:?}"
+                    );
+                }
+                selectors
+            });
+            let mut found_groups = std::collections::BTreeSet::new();
+            let selected: Vec<_> = cases
+                .into_iter()
+                .filter(|(_, path)| {
+                    let group_selected = if let Some(selectors) = &group_selectors {
+                        let name = case_name(path);
+                        let source = fs::read_to_string(path).expect("read corpus source");
+                        let policy = authenticate_fixture_header(&name, path, &source);
+                        if let Some(group) = policy.group.as_deref() {
+                            let mut matched = false;
+                            for selector in selectors {
+                                if group_matches(selector, group) {
+                                    found_groups.insert(selector.clone());
+                                    matched = true;
+                                }
+                            }
+                            matched
+                        } else {
+                            false
+                        }
+                    } else {
+                        true
+                    };
+                    group_selected
+                        && case_selectors
+                            .as_ref()
+                            .is_none_or(|selectors| selectors.iter().any(|s| selector_matches(s, &case_name(path).replace('\\', "/"))))
+                })
+                .collect();
+            if let Some(selectors) = group_selectors {
+                for selector in selectors {
+                    assert!(found_groups.contains(&selector), "unknown corpus group selector {selector:?}");
                 }
             }
-            selectors
-        });
-        let group_selectors = std::env::var("TELOS_CORPUS_GROUP").ok().map(|filter| {
-            let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
-            assert!(!selectors.is_empty(), "empty TELOS_CORPUS_GROUP");
-            for selector in &selectors {
-                assert!(telos_modules::testing_header::is_valid_group_namespace(selector), "invalid corpus group selector {selector:?}");
-            }
-            selectors
-        });
-        let mut found_groups = std::collections::BTreeSet::new();
-        let selected: Vec<_> = cases.into_iter().filter(|(_, path)| {
-            let group_selected = if let Some(selectors) = &group_selectors {
-                let name = case_name(path);
-                let source = fs::read_to_string(path).expect("read corpus source");
-                let policy = authenticate_fixture_header(&name, path, &source);
-                if let Some(group) = policy.group.as_deref() {
-                    let mut matched = false;
-                    for selector in selectors {
-                        if group_matches(selector, group) {
-                            found_groups.insert(selector.clone());
-                            matched = true;
-                        }
-                    }
-                    matched
-                } else { false }
-            } else { true };
-            group_selected && case_selectors.as_ref().is_none_or(|selectors|
-                selectors.iter().any(|s| selector_matches(s, &case_name(path).replace('\\', "/"))))
-        }).collect();
-        if let Some(selectors) = group_selectors {
-            for selector in selectors {
-                assert!(found_groups.contains(&selector), "unknown corpus group selector {selector:?}");
-            }
-        }
-        assert!(!selected.is_empty(), "corpus selectors matched no drivers");
-        selected
-    }).clone()
+            assert!(!selected.is_empty(), "corpus selectors matched no drivers");
+            selected
+        })
+        .clone()
 }
 
 pub fn selector_matches(selector: &str, name: &str) -> bool {
@@ -858,7 +812,10 @@ fn check_cases(label: &str, pending: bool, negative: bool, expected_phase: Expec
     let group = if pending { format!("{label}/pending") } else { label.to_string() };
     let cases: Vec<_> = selected_cases().into_iter().filter(|(owner, _)| owner == &group).collect();
     if cases.is_empty() {
-        assert!((std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some()), "empty corpus group {group}");
+        assert!(
+            (std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some()),
+            "empty corpus group {group}"
+        );
         return;
     }
     execute_cases(cases, label == "tuples", negative, expected_phase, modes(label == "tuples"));
@@ -875,12 +832,13 @@ pub fn check_subject(label: &str) {
         .filter(|(owner, path)| owner == label && !case_name(path).split('/').any(|part| part == "pending"))
         .collect();
     if cases.is_empty() {
-        assert!(std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some(),
-            "empty corpus group {label}");
+        assert!(
+            std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some(),
+            "empty corpus group {label}"
+        );
         return;
     }
-    let (negative, positive): (Vec<_>, Vec<_>) = cases.into_iter()
-        .partition(|(_, path)| is_negative_case(&case_name(path)));
+    let (negative, positive): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(_, path)| is_negative_case(&case_name(path)));
     if !positive.is_empty() {
         execute_cases(positive, false, false, ExpectedFailurePhase::Any, modes(false));
     }
@@ -889,16 +847,14 @@ pub fn check_subject(label: &str) {
     }
 }
 
-fn execute_cases(
-    cases: Vec<(String, PathBuf)>,
-    tuple: bool,
-    negative: bool,
-    expected_phase: ExpectedFailurePhase,
-    modes: Vec<ProductOptimizationMode>,
-) {
+fn execute_cases(cases: Vec<(String, PathBuf)>, tuple: bool, negative: bool, expected_phase: ExpectedFailurePhase, modes: Vec<ProductOptimizationMode>) {
     let group = &cases.first().expect("nonempty corpus selection").0;
-    eprintln!("CORPUS GROUP {group}: {} drivers, {} modes, {} outcomes",
-        cases.len(), modes.len(), cases.len() * modes.len());
+    eprintln!(
+        "CORPUS GROUP {group}: {} drivers, {} modes, {} outcomes",
+        cases.len(),
+        modes.len(),
+        cases.len() * modes.len()
+    );
     for (_, path) in &cases {
         eprintln!("CORPUS SELECT {}", case_name(path));
     }
@@ -912,16 +868,16 @@ fn execute_cases(
         for &mode in &modes {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 if negative && policy.phase == RequestedPhase::Parse {
-                    assert!(matches!(expected_phase, ExpectedFailurePhase::Any | ExpectedFailurePhase::Parse),
-                        "[{case_label}] lane expects {expected_phase}, fixture declares @!phase.parse");
+                    assert!(
+                        matches!(expected_phase, ExpectedFailurePhase::Any | ExpectedFailurePhase::Parse),
+                        "[{case_label}] lane expects {expected_phase}, fixture declares @!phase.parse"
+                    );
                     run_parse_negative_case(&case_label, &source);
                 } else {
                     // Each mode starts from the same canonical image. A previous
                     // fixture's overlay must never become the next mode's parent.
-                    let mut session = ProgramCompilationSession::standalone()
-                        .expect("standalone corpus compilation session");
-                    run_positive_or_runtime_negative(&case_label, &case_path, &source, &policy, negative,
-                        expected_phase, &mut session, mode);
+                    let mut session = ProgramCompilationSession::standalone().expect("standalone corpus compilation session");
+                    run_positive_or_runtime_negative(&case_label, &case_path, &source, &policy, negative, expected_phase, &mut session, mode);
                 }
             }));
             match result {
@@ -930,8 +886,11 @@ fn execute_cases(
                     eprintln!("CORPUS PASS {case_label} {mode:?}");
                 }
                 Err(payload) => {
-                    let detail = payload.downcast_ref::<String>().map(String::as_str)
-                        .or_else(|| payload.downcast_ref::<&str>().copied()).unwrap_or("non-string panic");
+                    let detail = payload
+                        .downcast_ref::<String>()
+                        .map(String::as_str)
+                        .or_else(|| payload.downcast_ref::<&str>().copied())
+                        .unwrap_or("non-string panic");
                     failures.push(format!("{case_label} {mode:?}: {detail}"));
                     eprintln!("CORPUS FAIL {case_label} {mode:?}");
                 }
@@ -951,18 +910,24 @@ pub fn check_tuple_cases() {
 pub fn check_tuple_mixed_expansion() {
     let name = "tuples/construction/mixed_expansion.telos";
     let cases: Vec<_> = selected_cases().into_iter().filter(|(_, p)| case_name(p) == name).collect();
-    if cases.is_empty() && (std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some()) { return; }
+    if cases.is_empty() && (std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some()) {
+        return;
+    }
     assert_eq!(cases.len(), 1, "missing mixed expansion regression");
     execute_cases(cases, true, false, ExpectedFailurePhase::Any, modes(true));
 }
 
 /// Runs exactly one relative driver when selected by the dedicated Cargo test.
 pub fn check_single_case() {
-    if std::env::var_os("TELOS_CORPUS_SINGLE").is_none() { return; }
+    if std::env::var_os("TELOS_CORPUS_SINGLE").is_none() {
+        return;
+    }
     let selector = std::env::var_os("TELOS_CORPUS_CASE").expect("single case requires TELOS_CORPUS_CASE");
     let selector = normalize_selector(selector.to_str().expect("UTF-8 corpus path"));
-    assert!(selector.ends_with(".telos") && selector.contains('/'),
-        "single-case execution requires a relative .telos path");
+    assert!(
+        selector.ends_with(".telos") && selector.contains('/'),
+        "single-case execution requires a relative .telos path"
+    );
     let cases: Vec<_> = discover_cases().into_iter().filter(|(_, p)| case_name(p) == selector).collect();
     assert_eq!(cases.len(), 1, "unknown or duplicate corpus path {selector}");
     let group = &cases[0].0;
@@ -994,33 +959,38 @@ pub fn check_inventory() {
         if policy.group.is_some() {
             for line in source.lines() {
                 let line = line.trim_start();
-                let Some(doc) = line.strip_prefix("//!").or_else(|| line.strip_prefix("///")) else { continue };
+                let Some(doc) = line.strip_prefix("//!").or_else(|| line.strip_prefix("///")) else {
+                    continue;
+                };
                 let doc = doc.trim_start();
-                assert!(!["area:", "spec:", "status:"].iter().any(|field| doc.starts_with(field)),
-                    "[{name}] forbidden header field: {line}");
+                assert!(
+                    !["area:", "spec:", "status:"].iter().any(|field| doc.starts_with(field)),
+                    "[{name}] forbidden header field: {line}"
+                );
                 let words = doc.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty());
                 let internal_id = words.into_iter().any(|word| {
-                    ["CV", "H", "COLL", "LANG", "ACQ", "BIL", "SE", "ORD", "T"]
-                        .iter().any(|prefix| word.strip_prefix(prefix).is_some_and(|n|
-                            !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+                    ["CV", "H", "COLL", "LANG", "ACQ", "BIL", "SE", "ORD", "T"].iter().any(|prefix| {
+                        word.strip_prefix(prefix)
+                            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                    })
                 });
-                let record_id = ["ADR-", "PDR-", "TDR-", "BIL-", "SE-", "ORD-", "ACQ-"]
-                    .iter().any(|prefix| doc.match_indices(prefix).any(|(index, _)| {
+                let record_id = ["ADR-", "PDR-", "TDR-", "BIL-", "SE-", "ORD-", "ACQ-"].iter().any(|prefix| {
+                    doc.match_indices(prefix).any(|(index, _)| {
                         let tail = &doc[index + prefix.len()..];
                         tail.as_bytes().first().is_some_and(u8::is_ascii_digit)
-                    }));
+                    })
+                });
                 let spec_section = doc.match_indices(".md").any(|(index, _)| doc[index + 3..].trim_start().starts_with('§'));
                 assert!(!internal_id && !record_id && !spec_section, "[{name}] internal documentation marker: {line}");
             }
         }
         let (diagnostics, error, stdout) = extract_raw_directives(&name, &source);
-        let has_expectation = source.lines().any(|l| l.trim_start().starts_with("/// @expect"))
-            || !diagnostics.is_empty() || error.is_some() || stdout.is_some();
+        let has_expectation =
+            source.lines().any(|l| l.trim_start().starts_with("/// @expect")) || !diagnostics.is_empty() || error.is_some() || stdout.is_some();
         assert!(has_expectation, "[{name}] no expectations");
         if name.contains("/negative/") || name.starts_with("syntax-errors/") || name.starts_with("compile-errors/") || name.starts_with("runtime-errors/") {
             match policy.phase {
-                RequestedPhase::Parse | RequestedPhase::Check | RequestedPhase::Compile =>
-                    assert!(!diagnostics.is_empty(), "[{name}] missing diagnostic"),
+                RequestedPhase::Parse | RequestedPhase::Check | RequestedPhase::Compile => assert!(!diagnostics.is_empty(), "[{name}] missing diagnostic"),
                 RequestedPhase::Run => assert!(error.is_some(), "[{name}] missing runtime error"),
                 RequestedPhase::Auto => unreachable!(),
             }
@@ -1077,10 +1047,7 @@ pub fn check_for_zero_alloc_loop(rel_path: &str) {
         text.contains("JumpIfNone("),
         "{rel_path}: expected `JumpIfNone(` in the disassembly, got:\n{text}"
     );
-    assert!(
-        !text.contains("isSome"),
-        "{rel_path}: expected NO `isSome` in the disassembly, got:\n{text}"
-    );
+    assert!(!text.contains("isSome"), "{rel_path}: expected NO `isSome` in the disassembly, got:\n{text}");
     assert!(
         !text.contains("unwrapOr"),
         "{rel_path}: expected NO `unwrapOr` in the disassembly, got:\n{text}"
@@ -1110,8 +1077,13 @@ mod tests {
     #[should_panic(expected = "lane expects runtime")]
     fn wrong_phase_cannot_satisfy_a_negative_case() {
         let path = corpus_root().join("tuples/negative/immutable_ordinal.telos");
-        execute_cases(vec![("tuples".into(), path)], true, true, ExpectedFailurePhase::Runtime,
-            vec![ProductOptimizationMode::Disabled]);
+        execute_cases(
+            vec![("tuples".into(), path)],
+            true,
+            true,
+            ExpectedFailurePhase::Runtime,
+            vec![ProductOptimizationMode::Disabled],
+        );
     }
 
     #[test]
@@ -1123,19 +1095,15 @@ mod tests {
 
     #[test]
     fn expected_failure_phase_matches_structured_outcomes() {
-        let runtime = CorpusOutcome::RuntimeFailure(VmDriveError::Guest(PhError::Runtime(
-            telos_core::error::RuntimeError::AbstractClass { class: "Bool" },
-        )));
-        let semantic = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Semantic(
-            ProgramSemanticDiagnostics::default(),
-        ));
+        let runtime = CorpusOutcome::RuntimeFailure(VmDriveError::Guest(PhError::Runtime(telos_core::error::RuntimeError::AbstractClass {
+            class: "Bool",
+        })));
+        let semantic = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::default()));
         let parse = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Parse(SyntaxError {
             kind: telos_ast::error::SyntaxErrorKind::InvalidToken,
             range: 0..0,
         }));
-        let compile = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Io(
-            "compiler failure".into(),
-        ));
+        let compile = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Io("compiler failure".into()));
 
         assert!(ExpectedFailurePhase::Any.matches(&runtime));
         assert!(ExpectedFailurePhase::Runtime.matches(&runtime));

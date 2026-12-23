@@ -2648,7 +2648,9 @@ impl Wire for CallableTupleAtV1 {
         self.declaration_revision.write(out)?;
         let schema = out.tuple_fixture_schema.unwrap_or(SEMANTIC_WORLD_SCHEMA_CURRENT);
         if schema < SEMANTIC_WORLD_SCHEMA_V67 {
-            self.option_origin.ok_or_else(|| invalid("pre-V67 Tuple lookup requires Option origin"))?.write(out)?;
+            self.option_origin
+                .ok_or_else(|| invalid("pre-V67 Tuple lookup requires Option origin"))?
+                .write(out)?;
         } else {
             self.option_origin.write(out)?;
         }
@@ -2835,7 +2837,9 @@ pub struct CallableCheckedPackProducerEvidenceV1(pub Option<CallableCheckedPackP
 impl Wire for CallableCheckedPackProducerEvidenceV1 {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
         if out.legacy_pre_v74_world {
-            if self.0.is_some() { return Err(invalid("checked pack producer evidence requires V74")); }
+            if self.0.is_some() {
+                return Err(invalid("checked pack producer evidence requires V74"));
+            }
             return Ok(());
         }
         self.0.write(out)
@@ -5021,7 +5025,12 @@ impl SemanticWorldValidationView<'_> {
                 }
                 for requirement in [&lane.iterator, &lane.next] {
                     match requirement {
-                        CallableForIterationRequirementV1::HeaderAssumed { instantiated, requirement, signature, .. } => {
+                        CallableForIterationRequirementV1::HeaderAssumed {
+                            instantiated,
+                            requirement,
+                            signature,
+                            ..
+                        } => {
                             if instantiated.trait_ref.declaration != requirement.owner || !is_canonical_requirement_selector(&requirement.selector) {
                                 return Err(invalid("invalid header iteration requirement"));
                             }
@@ -6299,7 +6308,12 @@ impl SemanticWorldValidationView<'_> {
         };
         match site {
             CallableTraitDispatchSiteV1::AbstractRequirement { requirement } => validate_requirement(requirement)?,
-            CallableTraitDispatchSiteV1::HeaderAssumed { instantiated: conformance, requirement, signature, .. }
+            CallableTraitDispatchSiteV1::HeaderAssumed {
+                instantiated: conformance,
+                requirement,
+                signature,
+                ..
+            }
             | CallableTraitDispatchSiteV1::Assumed {
                 conformance,
                 requirement,
@@ -7079,8 +7093,15 @@ impl SemanticWorldV4 {
     /// when `schema < SEMANTIC_WORLD_SCHEMA_V58`.
     #[doc(hidden)]
     pub fn encode_for_legacy_schema_fixture(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
-        if schema < SEMANTIC_WORLD_SCHEMA_V72 && self.callable_analyses.iter().any(|analysis| analysis.tuple_at.0.iter()
-            .any(|row| matches!(row.key, CallableTupleAtKeyV1::RangeModuleConstant { .. }))) {
+        if schema < SEMANTIC_WORLD_SCHEMA_V72
+            && self.callable_analyses.iter().any(|analysis| {
+                analysis
+                    .tuple_at
+                    .0
+                    .iter()
+                    .any(|row| matches!(row.key, CallableTupleAtKeyV1::RangeModuleConstant { .. }))
+            })
+        {
             return Err(invalid("whole-constant Range keys require semantic world schema V72"));
         }
         if schema < SEMANTIC_WORLD_SCHEMA_V71 && (self.static_values.uses_range() || self.type_graph.values.uses_range()) {
@@ -7762,19 +7783,26 @@ fn validate_callable_tuple_at(
         };
         match &binding.authority {
             CallableBindingAuthorityV1::ModuleValue { module, name, .. } => module == &symbol.module && name == symbol.name.as_ref(),
-            CallableBindingAuthorityV1::BodyLocalSource { site_owner: CallableAnalysisSourceOwnerV1::Module { module }, .. }
-                if module == &symbol.module => {
-                world.module_static_bindings
-                    .binary_search_by(|index| index.module.cmp(&symbol.module)).ok()
-                    .and_then(|i| {
-                        let index = &world.module_static_bindings[i];
-                        index.bindings.binary_search_by(|row| (&row.symbol.module, &row.symbol.name).cmp(&(&symbol.module, &symbol.name)))
-                            .ok().map(|j| &index.bindings[j])
-                    })
-                    .is_some_and(|fact| fact.source_body == *analysis.callable
+            CallableBindingAuthorityV1::BodyLocalSource {
+                site_owner: CallableAnalysisSourceOwnerV1::Module { module },
+                ..
+            } if module == &symbol.module => world
+                .module_static_bindings
+                .binary_search_by(|index| index.module.cmp(&symbol.module))
+                .ok()
+                .and_then(|i| {
+                    let index = &world.module_static_bindings[i];
+                    index
+                        .bindings
+                        .binary_search_by(|row| (&row.symbol.module, &row.symbol.name).cmp(&(&symbol.module, &symbol.name)))
+                        .ok()
+                        .map(|j| &index.bindings[j])
+                })
+                .is_some_and(|fact| {
+                    fact.source_body == *analysis.callable
                         && fact.source_binding_ordinal == ordinal
-                        && matches!(fact.phase, ModuleStaticBindingPhaseV1::StaticConstant))
-            }
+                        && matches!(fact.phase, ModuleStaticBindingPhaseV1::StaticConstant)
+                }),
             _ => false,
         }
     };
@@ -7806,7 +7834,10 @@ fn validate_callable_tuple_at(
                 row.key,
                 K::SymbolLiteral { .. } | K::SymbolModuleConstant { .. } | K::SymbolRuntime | K::SymbolUnavailableStatic
             ),
-            O::RangeSlice => matches!(row.key, K::RangeExact { .. } | K::RangeModuleConstant { .. } | K::RangeRuntime | K::RangeUnavailableStatic),
+            O::RangeSlice => matches!(
+                row.key,
+                K::RangeExact { .. } | K::RangeModuleConstant { .. } | K::RangeRuntime | K::RangeUnavailableStatic
+            ),
         };
         let callable_matches = if is_subscript {
             matches!(&row.callable.owner, StableCallableOwnerRef::Declaration(declaration) if canonical(declaration, &["tuple"], "Tuple"))
@@ -7874,10 +7905,11 @@ fn validate_callable_tuple_at(
                 let Some(decimal) = exact(*term) else {
                     return Err(invalid("Tuple at module constant is not exact Int"));
                 };
-                if !exact_constant_binding(key.binding_read, symbol) || !analysis
-                    .semantic_dependencies
-                    .iter()
-                    .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
+                if !exact_constant_binding(key.binding_read, symbol)
+                    || !analysis
+                        .semantic_dependencies
+                        .iter()
+                        .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
                 {
                     return Err(invalid("Tuple at constant key lacks selected storage and dependency"));
                 }
@@ -7911,10 +7943,11 @@ fn validate_callable_tuple_at(
                 if value.is_empty() {
                     return Err(invalid("Tuple get module constant has empty Symbol spelling"));
                 }
-                if !exact_constant_binding(key.binding_read, symbol) || !analysis
-                    .semantic_dependencies
-                    .iter()
-                    .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
+                if !exact_constant_binding(key.binding_read, symbol)
+                    || !analysis
+                        .semantic_dependencies
+                        .iter()
+                        .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
                 {
                     return Err(invalid("Tuple get constant key lacks selected storage and dependency"));
                 }
@@ -7929,11 +7962,21 @@ fn validate_callable_tuple_at(
                 }
                 None
             }
-            K::RangeModuleConstant { symbol, lower, upper, inclusive, lower_term, upper_term } => {
-                if (*inclusive && upper.is_none()) || key.callable.is_some()
+            K::RangeModuleConstant {
+                symbol,
+                lower,
+                upper,
+                inclusive,
+                lower_term,
+                upper_term,
+            } => {
+                if (*inclusive && upper.is_none())
+                    || key.callable.is_some()
                     || !exact_constant_binding(key.binding_read, symbol)
-                    || !analysis.semantic_dependencies.iter().any(|dependency|
-                        matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
+                    || !analysis
+                        .semantic_dependencies
+                        .iter()
+                        .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
                 {
                     return Err(invalid("whole-constant Range key lacks selected storage and dependency"));
                 }
@@ -7947,9 +7990,9 @@ fn validate_callable_tuple_at(
                             crate::semantic::static_value::validate_decimal(decimal)?;
                             exact(term) == Some(decimal.as_str())
                         }
-                        (Some(StaticRangeBoundV1::Float { bits }), Some(term)) =>
-                            telos_type_meta::range_value::integral_float_coordinate(*bits)
-                                .is_some_and(|value| exact(term) == Some(value.to_string().as_str())),
+                        (Some(StaticRangeBoundV1::Float { bits }), Some(term)) => {
+                            telos_type_meta::range_value::integral_float_coordinate(*bits).is_some_and(|value| exact(term) == Some(value.to_string().as_str()))
+                        }
                         _ => false,
                     })
                 };
@@ -7960,7 +8003,8 @@ fn validate_callable_tuple_at(
                     let StaticConstantOutcomeV1::Reduced { value } = constant.outcome;
                     if !matches!(world.static_values.values.get(value.0 as usize),
                         Some(StaticValueV1::Range { lower: actual_lower, upper: actual_upper, inclusive: actual_inclusive })
-                            if actual_lower == lower && actual_upper == upper && actual_inclusive == inclusive) {
+                            if actual_lower == lower && actual_upper == upper && actual_inclusive == inclusive)
+                    {
                         return Err(invalid("whole-constant Range key differs from reduced owner value"));
                     }
                 }
@@ -8126,23 +8170,24 @@ fn validate_callable_tuple_at(
     Ok(())
 }
 
-fn validate_callable_checked_pack_arguments(
-    analysis: CallableAnalysisValidationView<'_>,
-    limits: &ValidationLimits,
-) -> Result<(), ArtifactError> {
+fn validate_callable_checked_pack_arguments(analysis: CallableAnalysisValidationView<'_>, limits: &ValidationLimits) -> Result<(), ArtifactError> {
     use CallableCheckedPackContributionKindV1 as K;
     let rows = analysis.checked_pack_arguments;
-    if rows.len() > limits.max_semantic_entries_per_family
-        || rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
-    { return Err(invalid("checked pack obligations are not canonical")); }
+    if rows.len() > limits.max_semantic_entries_per_family || rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression) {
+        return Err(invalid("checked pack obligations are not canonical"));
+    }
     let checked = |ordinal: u32| -> Result<&CallableExpressionRowV1, ArtifactError> {
-        let expression = analysis.expressions.get(ordinal as usize)
+        let expression = analysis
+            .expressions
+            .get(ordinal as usize)
             .ok_or_else(|| invalid("checked pack obligation references absent expression"))?;
         if expression.ordinal != ordinal
             || !matches!(expression.status, CallableExpressionStatusV1::Ready)
             || !matches!(expression.causal_invalidity, CallableCausalInvalidityV1::Clean)
             || !matches!(expression.knowledge, TypeKnowledgeV1::Known { .. })
-        { return Err(invalid("checked pack obligation expression is not ready, clean and typed")); }
+        {
+            return Err(invalid("checked pack obligation expression is not ready, clean and typed"));
+        }
         Ok(expression)
     };
     for row in rows {
@@ -8151,32 +8196,55 @@ fn validate_callable_checked_pack_arguments(
             || !matches!(&call.call_specialization, Some(spec) if spec.callable == row.target && spec.bindings.len() == 1 && spec.conformances.is_empty())
             || !matches!(&row.target.owner, StableCallableOwnerRef::Declaration(owner) if owner.is_module_behavior())
             || row.contributions.len() > limits.max_semantic_entries_per_family
-        { return Err(invalid("checked pack call specialization disagrees")); }
+        {
+            return Err(invalid("checked pack call specialization disagrees"));
+        }
         let mut previous_end = call.range.start;
         let mut labels = std::collections::BTreeSet::new();
         let mut expansion = false;
         for slot in &row.contributions {
             let producer = checked(slot.producer)?;
-            if slot.producer == row.expression || producer.range.start < previous_end
-                || producer.range.start >= producer.range.end || producer.range.end > call.range.end
+            if slot.producer == row.expression
+                || producer.range.start < previous_end
+                || producer.range.start >= producer.range.end
+                || producer.range.end > call.range.end
                 || producer.range == call.range
-            { return Err(invalid("checked pack contribution order or containment disagrees")); }
+            {
+                return Err(invalid("checked pack contribution order or containment disagrees"));
+            }
             previous_end = producer.range.end;
-            use CallableCheckedPackProducerProofV1 as P;
             use CallableCheckedPackLiteralV1 as L;
+            use CallableCheckedPackProducerProofV1 as P;
             match &slot.proof.0 {
                 Some(P::Literal { literal }) => {
-                    if producer.binding_read.is_some() || producer.callable.is_some() || producer.denotation.is_some()
-                        || !matches!(producer.knowledge, TypeKnowledgeV1::Known { status: EvidenceStatusV1::Established, origin: EvidenceOriginV1::Syntax, .. })
-                    { return Err(invalid("detached checked literal producer")); }
+                    if producer.binding_read.is_some()
+                        || producer.callable.is_some()
+                        || producer.denotation.is_some()
+                        || !matches!(
+                            producer.knowledge,
+                            TypeKnowledgeV1::Known {
+                                status: EvidenceStatusV1::Established,
+                                origin: EvidenceOriginV1::Syntax,
+                                ..
+                            }
+                        )
+                    {
+                        return Err(invalid("detached checked literal producer"));
+                    }
                     let valid = match literal {
-                        L::Int { decimal } => !decimal.is_empty() && decimal.len() <= limits.max_string_bytes
-                            && decimal.bytes().all(|b| b.is_ascii_digit()) && (decimal.len() == 1 || !decimal.starts_with('0')),
+                        L::Int { decimal } => {
+                            !decimal.is_empty()
+                                && decimal.len() <= limits.max_string_bytes
+                                && decimal.bytes().all(|b| b.is_ascii_digit())
+                                && (decimal.len() == 1 || !decimal.starts_with('0'))
+                        }
                         L::Char { scalar } => char::from_u32(*scalar).is_some(),
                         L::String { text } | L::Symbol { text } => text.len() <= limits.max_string_bytes,
                         _ => true,
                     };
-                    if !valid { return Err(invalid("noncanonical checked literal payload")); }
+                    if !valid {
+                        return Err(invalid("noncanonical checked literal payload"));
+                    }
                 }
                 Some(P::LocalAlias { initializer }) => {
                     let init = checked(*initializer)?;
@@ -8185,46 +8253,67 @@ fn validate_callable_checked_pack_arguments(
                     let (Some(binding), Some(source)) = (binding, source) else {
                         return Err(invalid("checked pack alias lacks binding identity"));
                     };
-                    let TypeKnowledgeV1::Known { ty, .. } = producer.knowledge else { unreachable!("checked knowledge"); };
-                    if binding.mutable || binding.parameter.is_some() || binding.version != 0
+                    let TypeKnowledgeV1::Known { ty, .. } = producer.knowledge else {
+                        unreachable!("checked knowledge");
+                    };
+                    if binding.mutable
+                        || binding.parameter.is_some()
+                        || binding.version != 0
                         || !matches!(binding.authority, CallableBindingAuthorityV1::BodyLocalSource { .. })
                         || !matches!(binding.initialization, CallableInitializationStateV1::DefinitelyInitialized)
                         || !matches!(binding.causal_invalidity, CallableCausalInvalidityV1::Clean)
-                        || source.mutable || source.parameter.as_ref().is_none_or(|p| p.callable != *analysis.callable)
+                        || source.mutable
+                        || source.parameter.as_ref().is_none_or(|p| p.callable != *analysis.callable)
                         || source.ordinal == binding.ordinal
-                        || binding.range.end > init.range.start || init.range.end > producer.range.start
+                        || binding.range.end > init.range.start
+                        || init.range.end > producer.range.start
                         || !matches!(init.knowledge, TypeKnowledgeV1::Known { ty: actual, .. } if actual == ty)
                         || !matches!(binding.current, TypeKnowledgeV1::Known { ty: actual, .. } if actual == ty)
                         || source.contract.as_ref().is_none_or(|contract| contract.ty != ty)
-                    { return Err(invalid("invalid checked pack local alias")); }
+                    {
+                        return Err(invalid("invalid checked pack local alias"));
+                    }
                 }
                 Some(P::Projection { root, steps }) => {
-                    if steps.is_empty() || steps.len() > 16 || steps.last().map(|step| step.expression) != Some(slot.producer)
+                    if steps.is_empty()
+                        || steps.len() > 16
+                        || steps.last().map(|step| step.expression) != Some(slot.producer)
                         || checked(*root)?.binding_read.is_none()
-                    { return Err(invalid("invalid checked pack projection chain")); }
+                    {
+                        return Err(invalid("invalid checked pack projection chain"));
+                    }
                     let mut inner = checked(*root)?;
                     for step in steps {
                         let outer = checked(step.expression)?;
-                        if inner.range == outer.range || inner.range.start < outer.range.start || inner.range.end > outer.range.end
-                            || outer.callable.is_none()
-                        { return Err(invalid("detached checked pack projection receiver")); }
+                        if inner.range == outer.range || inner.range.start < outer.range.start || inner.range.end > outer.range.end || outer.callable.is_none()
+                        {
+                            return Err(invalid("detached checked pack projection receiver"));
+                        }
                         if matches!(step.kind, CallableCheckedPackProjectionKindV1::RangeSlice)
-                            && !analysis.tuple_at.iter().any(|row| row.expression == step.expression
-                                && row.receiver_expression == inner.ordinal && row.operation == CallableTupleOperationV1::RangeSlice)
-                        { return Err(invalid("checked pack Range slice observation absent")); }
+                            && !analysis.tuple_at.iter().any(|row| {
+                                row.expression == step.expression
+                                    && row.receiver_expression == inner.ordinal
+                                    && row.operation == CallableTupleOperationV1::RangeSlice
+                            })
+                        {
+                            return Err(invalid("checked pack Range slice observation absent"));
+                        }
                         inner = outer;
                     }
                 }
                 None => {}
             }
             match &slot.kind {
-                K::Labeled { label } if label.is_empty() || label.len() > limits.max_string_bytes || !labels.insert(label.as_ref()) =>
-                    return Err(invalid("checked pack label is invalid or duplicated")),
+                K::Labeled { label } if label.is_empty() || label.len() > limits.max_string_bytes || !labels.insert(label.as_ref()) => {
+                    return Err(invalid("checked pack label is invalid or duplicated"));
+                }
                 K::ExpandPositionals | K::ExpandLabels | K::ExpandComplete => expansion = true,
                 _ => {}
             }
         }
-        if !expansion { return Err(invalid("checked pack obligation has no expansion")); }
+        if !expansion {
+            return Err(invalid("checked pack obligation has no expansion"));
+        }
     }
     Ok(())
 }
@@ -8236,13 +8325,13 @@ fn validate_callable_actual_scalar_arguments(
 ) -> Result<(), ArtifactError> {
     use crate::semantic::type_store::KindV1;
     let rows = analysis.actual_scalar_arguments;
-    if rows.len() > limits.max_semantic_entries_per_family
-        || rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
-    {
+    if rows.len() > limits.max_semantic_entries_per_family || rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression) {
         return Err(invalid("actual scalar argument rows are not canonical"));
     }
     let checked = |ordinal: u32| -> Result<&CallableExpressionRowV1, ArtifactError> {
-        let row = analysis.expressions.get(ordinal as usize)
+        let row = analysis
+            .expressions
+            .get(ordinal as usize)
             .ok_or_else(|| invalid("actual scalar argument references absent expression"))?;
         if row.ordinal != ordinal
             || !matches!(row.status, CallableExpressionStatusV1::Ready)
@@ -8254,9 +8343,7 @@ fn validate_callable_actual_scalar_arguments(
     };
     for row in rows {
         let call = checked(row.expression)?;
-        if call.callable.as_ref() != Some(&row.target)
-            || row.contributions.len() > limits.max_semantic_entries_per_family
-        {
+        if call.callable.as_ref() != Some(&row.target) || row.contributions.len() > limits.max_semantic_entries_per_family {
             return Err(invalid("actual scalar argument call target or census disagrees"));
         }
         let mut previous_end = call.range.start;
@@ -8284,7 +8371,10 @@ fn validate_callable_actual_scalar_arguments(
             }
             if let Some(ty) = slot.ty {
                 if !matches!(&producer.knowledge, TypeKnowledgeV1::Known { ty: actual, .. } if *actual == ty)
-                    || !world.type_graph.types.get(ty.0 as usize)
+                    || !world
+                        .type_graph
+                        .types
+                        .get(ty.0 as usize)
                         .is_some_and(|entry| matches!(world.type_graph.kinds.get(entry.kind.0 as usize), Some(KindV1::Type)))
                 {
                     return Err(invalid("actual scalar argument type disagrees with checked producer"));

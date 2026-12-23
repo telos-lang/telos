@@ -105,10 +105,7 @@ impl ModuleMetadata {
         let mut attributes = Vec::new();
         for attr in ast_attrs {
             if attr.construction.is_some() {
-                if admit_testing_headers
-                    && kind == ModuleKind::Module
-                    && crate::testing_header::is_recognized_testing_attribute(&attr.name)
-                {
+                if admit_testing_headers && kind == ModuleKind::Module && crate::testing_header::is_recognized_testing_attribute(&attr.name) {
                     // Validated and authenticated separately via `RecoveredModuleTestPolicyRequest`.
                     // Do not downgrade constructed policies into inert `LiteralV1` metadata.
                     continue;

@@ -202,7 +202,11 @@ mod tests {
 
     #[test]
     fn complete_tuple_source_is_transferred_once_and_revoked_on_writes() {
-        let source = CompleteTupleSource { value: Value::unit(), positional_start: 0, labeled_start: 0 };
+        let source = CompleteTupleSource {
+            value: Value::unit(),
+            positional_start: 0,
+            labeled_start: 0,
+        };
         let mut builder = ArgumentPackBuilderObject::new();
         builder.retain_complete_tuple_source(source);
         assert_eq!(builder.complete_tuple_source(), Some(source));

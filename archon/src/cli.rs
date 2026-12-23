@@ -1439,7 +1439,12 @@ fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<u8, ArchonE
         Command::Metadata(args) => dispatch_metadata(args, options).map(|()| 0),
         Command::Check(common) => act(&common, ExecutionIntent::Check),
         Command::Build(common) => act(&common, ExecutionIntent::Build),
-        Command::Run(args) => act(&args.common, ExecutionIntent::Run { program_args: &args.program_args }),
+        Command::Run(args) => act(
+            &args.common,
+            ExecutionIntent::Run {
+                program_args: &args.program_args,
+            },
+        ),
         Command::Cli(args) => telos_cli::cli_tool::run(&args).map_err(|e| ArchonError::Run(e.to_string())),
         Command::Test(args) => test(&args).map(|()| 0),
         Command::Bench(args) => bench(&args).map(|()| 0),
@@ -5362,7 +5367,14 @@ fn act(common: &Common, intent: ExecutionIntent<'_>) -> Result<u8, ArchonError> 
             match (action, &outcome.artifact) {
                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
                 (BuildAction::Run, Some(artifact)) => {
-                    let status = match run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), launch_context)? {
+                    let status = match run_program(
+                        &session.toolchain,
+                        artifact,
+                        &outcome.dependency_artifacts,
+                        None,
+                        Default::default(),
+                        launch_context,
+                    )? {
                         telos_core::error::VmExecutionOutcome::Completed(()) => 0,
                         telos_core::error::VmExecutionOutcome::Exit(status) => status.code(),
                     };
@@ -5521,7 +5533,14 @@ fn act(common: &Common, intent: ExecutionIntent<'_>) -> Result<u8, ArchonError> 
                 match (action, &outcome.artifact) {
                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
                     (BuildAction::Run, Some(artifact)) => {
-                        let status = match run_program(&toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), launch_context.clone())? {
+                        let status = match run_program(
+                            &toolchain,
+                            artifact,
+                            &outcome.dependency_artifacts,
+                            None,
+                            Default::default(),
+                            launch_context.clone(),
+                        )? {
                             telos_core::error::VmExecutionOutcome::Completed(()) => 0,
                             telos_core::error::VmExecutionOutcome::Exit(status) => status.code(),
                         };
@@ -6150,7 +6169,14 @@ impl WorkspaceTestCatalog {
                                     let runtime_filter = filter.strip_prefix(&format!("{}::", v1.display_prefix)).unwrap_or(filter);
                                     host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
                                 }
-                                run_program(toolchain, &v1.artifact, &v1.dependency_artifacts, None, host_variables, telos_core::vm::ProgramLaunchContext::default())?;
+                                run_program(
+                                    toolchain,
+                                    &v1.artifact,
+                                    &v1.dependency_artifacts,
+                                    None,
+                                    host_variables,
+                                    telos_core::vm::ProgramLaunchContext::default(),
+                                )?;
                             }
                         }
                     }
@@ -6890,7 +6916,14 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                         println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
                         return Ok(());
                     }
-                    run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), telos_core::vm::ProgramLaunchContext::default())?;
+                    run_program(
+                        &session.toolchain,
+                        artifact,
+                        &outcome.dependency_artifacts,
+                        None,
+                        Default::default(),
+                        telos_core::vm::ProgramLaunchContext::default(),
+                    )?;
                     return Ok(());
                 }
                 if execution.entries.is_empty() {
@@ -6937,7 +6970,14 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                         "bench target `{name}` has no V2 registration catalog; a registration filter cannot be applied to its legacy executable"
                     )));
                 }
-                run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), telos_core::vm::ProgramLaunchContext::default())?;
+                run_program(
+                    &session.toolchain,
+                    artifact,
+                    &outcome.dependency_artifacts,
+                    None,
+                    Default::default(),
+                    telos_core::vm::ProgramLaunchContext::default(),
+                )?;
                 return Ok(());
             }
         }

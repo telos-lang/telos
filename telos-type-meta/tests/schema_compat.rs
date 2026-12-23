@@ -2370,12 +2370,7 @@ fn schema_v29_static_range_roundtrip_and_hostile_controls() {
     use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeEntry, compute_static_value_fingerprint};
 
     let huge = "184467440737095516160000".parse::<StaticInt>().unwrap();
-    let range = StaticRange::try_new(
-        Some(StaticRangeBound::Int(huge)),
-        Some(StaticRangeBound::FloatBits(0.5f64.to_bits())),
-        true,
-    )
-    .unwrap();
+    let range = StaticRange::try_new(Some(StaticRangeBound::Int(huge)), Some(StaticRangeBound::FloatBits(0.5f64.to_bits())), true).unwrap();
     let node = StaticValueNode::Range(Box::new(range));
     let fp = compute_static_value_fingerprint(&node, |_| Fingerprint128::ZERO, |_| Fingerprint128::ZERO);
 
@@ -2418,7 +2413,10 @@ fn schema_v29_static_range_roundtrip_and_hostile_controls() {
     };
     let tuple_fp = compute_static_value_fingerprint(&tuple, |_| fp, |_| Fingerprint128::ZERO);
     let mut entries = nested.static_values.into_vec();
-    entries.push(StaticValueNodeEntry { node: tuple, structural_fingerprint: tuple_fp });
+    entries.push(StaticValueNodeEntry {
+        node: tuple,
+        structural_fingerprint: tuple_fp,
+    });
     nested.static_values = entries.into_boxed_slice();
     validate_metadata_bundle(&nested, &ValidationLimits::default()).unwrap();
     for value in [StaticValueNodeId(0), StaticValueNodeId(1)] {
@@ -2452,7 +2450,10 @@ fn schema_v29_static_range_roundtrip_and_hostile_controls() {
     let scalar = StaticValueNode::Int("7".parse().unwrap());
     let scalar_fp = compute_static_value_fingerprint(&scalar, |_| Fingerprint128::ZERO, |_| Fingerprint128::ZERO);
     let mut entries = associated.static_values.into_vec();
-    entries.push(StaticValueNodeEntry { node: scalar, structural_fingerprint: scalar_fp });
+    entries.push(StaticValueNodeEntry {
+        node: scalar,
+        structural_fingerprint: scalar_fp,
+    });
     associated.static_values = entries.into_boxed_slice();
     let mut kinds = associated.kinds.into_vec();
     kinds.push(KindNodeEntry {
@@ -2466,19 +2467,31 @@ fn schema_v29_static_range_roundtrip_and_hostile_controls() {
     validate_metadata_bundle(&associated, &ValidationLimits::default()).unwrap();
     for index in [0, 1, 99] {
         let mut hostile = associated.clone();
-        let KindNode::StaticDomain(StaticDomainRef::Associated { owner_environment, .. }) =
-            &mut hostile.kinds.last_mut().unwrap().node else { unreachable!() };
+        let KindNode::StaticDomain(StaticDomainRef::Associated { owner_environment, .. }) = &mut hostile.kinds.last_mut().unwrap().node else {
+            unreachable!()
+        };
         owner_environment[0] = StaticArgumentRef::Value(StaticValueNodeId(index));
         let error = validate_metadata_bundle(&hostile, &ValidationLimits::default()).unwrap_err();
-        assert!(error.to_string().contains(if index == 99 { "out of bounds" } else { "not admitted as exact types or generic value arguments" }), "{error}");
+        assert!(
+            error.to_string().contains(if index == 99 {
+                "out of bounds"
+            } else {
+                "not admitted as exact types or generic value arguments"
+            }),
+            "{error}"
+        );
     }
 
     // Labeled tuple children must precede the parent, even without a type root.
     let mut cycle = nested.clone();
-    let StaticValueNode::LabeledTuple { labeled, .. } = &mut cycle.static_values[1].node else { unreachable!() };
+    let StaticValueNode::LabeledTuple { labeled, .. } = &mut cycle.static_values[1].node else {
+        unreachable!()
+    };
     labeled[0].1 = StaticValueNodeId(1);
-    assert!(matches!(validate_metadata_bundle(&cycle, &ValidationLimits::default()),
-        Err(MetadataValidationError::TopologicalOrderViolation { index: 1, target: 1 })));
+    assert!(matches!(
+        validate_metadata_bundle(&cycle, &ValidationLimits::default()),
+        Err(MetadataValidationError::TopologicalOrderViolation { index: 1, target: 1 })
+    ));
 
     // Tampered fingerprint must fail validation.
     let mut tampered = bundle.clone();

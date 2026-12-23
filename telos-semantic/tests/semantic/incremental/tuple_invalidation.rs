@@ -50,20 +50,14 @@ fn callable_id(snapshot: &SemanticSnapshot, module: &ModuleId, owner: &str, name
         .callable_signatures
         .iter()
         .map(|(callable, _)| callable)
-        .find(|callable| {
-            callable.owner == owner
-                && callable.side == side
-                && matches!(&callable.selector.base, SelectorBase::Named(base) if base == name)
-        })
+        .find(|callable| callable.owner == owner && callable.side == side && matches!(&callable.selector.base, SelectorBase::Named(base) if base == name))
         .cloned()
         .unwrap_or_else(|| panic!("missing callable {owner:?}.{name} on {side:?}"))
 }
 
 fn assert_cold_parity(module: &ModuleId, source_after: &str, warm: &SemanticWorkspaceUpdate) {
     let mut cold = SemanticWorkspaceSession::new();
-    let rebuilt = cold
-        .update(single_input(module.clone(), source_after, 1))
-        .expect("cold analysis must succeed");
+    let rebuilt = cold.update(single_input(module.clone(), source_after, 1)).expect("cold analysis must succeed");
     assert_eq!(
         warm.snapshot.diagnostics, rebuilt.snapshot.diagnostics,
         "warm incremental diagnostics must match cold analysis"
@@ -83,10 +77,7 @@ fn assert_cold_parity(module: &ModuleId, source_after: &str, warm: &SemanticWork
             warm_analysis.dependency_fingerprint, cold_analysis.dependency_fingerprint,
             "warm and cold dependency_fingerprint must agree for {id:?}"
         );
-        assert_eq!(
-            warm_analysis.status, cold_analysis.status,
-            "warm and cold status must agree for {id:?}"
-        );
+        assert_eq!(warm_analysis.status, cold_analysis.status, "warm and cold status must agree for {id:?}");
     }
 }
 
@@ -125,9 +116,7 @@ class TupleUser {
   Self.sibling(_ x: Int) -> Int { x + 2 }
 }
 "#;
-    let u3 = session
-        .update(single_input(module.clone(), body_only_source, 3))
-        .expect("body-only");
+    let u3 = session.update(single_input(module.clone(), body_only_source, 3)).expect("body-only");
     assert!(!u3.snapshot.has_errors());
     assert!(u3.stats.callable_bodies_reused > 0, "body-only edit must reuse unaffected callables");
     assert!(u3.stats.callable_bodies_recomputed > 0, "body-only edit must recompute edited sibling");
@@ -150,9 +139,7 @@ class TupleUser {
   Self.sibling(_ x: Int) -> Int { x + 2 }
 }
 "#;
-    let u4 = session
-        .update(single_input(module.clone(), unrelated_source, 4))
-        .expect("unrelated");
+    let u4 = session.update(single_input(module.clone(), unrelated_source, 4)).expect("unrelated");
     assert!(!u4.snapshot.has_errors());
     assert!(u4.stats.callable_bodies_reused > 0, "unrelated edit must reuse existing callables");
     let consume_4 = u4.snapshot.callable_analyses.get(&consume_id).expect("consume 4").clone();
@@ -176,9 +163,7 @@ class TupleUser {
   Self.sibling(_ x: Int) -> Int { x + 2 }
 }
 "#;
-    let u5 = session
-        .update(single_input(module.clone(), relocated_source, 5))
-        .expect("layout-only");
+    let u5 = session.update(single_input(module.clone(), relocated_source, 5)).expect("layout-only");
     assert!(!u5.snapshot.has_errors());
     assert!(u5.stats.callable_bodies_reused > 0, "layout-only edit must reuse callables");
     let consume_5 = u5.snapshot.callable_analyses.get(&consume_id).expect("consume 5").clone();
@@ -440,9 +425,7 @@ class Consumer {
     );
 
     // Unobserved prefix edit: Slice value remains (20, 30) and matches cold analysis
-    let u2 = session
-        .update(single_input(module.clone(), unobserved_edit, 2))
-        .expect("unobserved edit");
+    let u2 = session.update(single_input(module.clone(), unobserved_edit, 2)).expect("unobserved edit");
     assert!(!u2.snapshot.has_errors());
     let slice_2 = u2.snapshot.static_constant(&slice_id).expect("Slice 2").clone();
     assert_eq!(
@@ -452,16 +435,11 @@ class Consumer {
     );
     let fp1 = static_constant_product_fingerprint(&slice_1, u1.snapshot.static_values(), &u1.snapshot.store, &u1.snapshot.module_products.universe);
     let fp2 = static_constant_product_fingerprint(&slice_2, u2.snapshot.static_values(), &u2.snapshot.store, &u2.snapshot.module_products.universe);
-    assert_eq!(
-        fp1, fp2,
-        "unobserved prefix edit must preserve identical StaticConstant product fingerprint"
-    );
+    assert_eq!(fp1, fp2, "unobserved prefix edit must preserve identical StaticConstant product fingerprint");
     assert_cold_parity(&module, unobserved_edit, &u2);
 
     // Observed slice element edit: 20 -> 42 invalidates reverse-journal dependents Slice & Derived
-    let u3 = session
-        .update(single_input(module.clone(), observed_edit, 3))
-        .expect("observed edit");
+    let u3 = session.update(single_input(module.clone(), observed_edit, 3)).expect("observed edit");
     assert!(!u3.snapshot.has_errors());
     let derived_3 = u3.snapshot.static_constant(&derived_id).expect("Derived 3").clone();
     assert_eq!(
@@ -554,9 +532,7 @@ fn control_d_canonical_static_tuple_slice_subtyping_and_v5_roundtrip_parity() {
         .expect("relocated sliced tuple");
     let mut check_types = TypeStore::new();
     let imported_exact = check_types.exact(&imported_store, imported_sliced).expect("imported exact");
-    let imported_fp = imported_store
-        .content_fingerprint(imported_sliced)
-        .expect("imported content fingerprint");
+    let imported_fp = imported_store.content_fingerprint(imported_sliced).expect("imported content fingerprint");
     assert_eq!(imported_fp, cold_fp, "Control D: V5 .telosc reload must preserve content_fingerprint");
     assert_eq!(
         check_types.format_type(imported_exact),

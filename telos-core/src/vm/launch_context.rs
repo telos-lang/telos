@@ -113,12 +113,7 @@ mod tests {
 
     #[test]
     fn preserves_order_duplicates_and_empty_args() {
-        let input = vec![
-            OsString::from("--flag"),
-            OsString::from(""),
-            OsString::from("val"),
-            OsString::from("--flag"),
-        ];
+        let input = vec![OsString::from("--flag"), OsString::from(""), OsString::from("val"), OsString::from("--flag")];
         let ctx = ProgramLaunchContext::new(input.clone());
         assert_eq!(ctx.args(), input.as_slice());
     }

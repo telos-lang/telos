@@ -203,7 +203,10 @@ impl ExecutableImageV1 {
     pub fn requires_executable_schema_v49(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.console_intrinsics.is_empty())
             || self.prototypes.iter().flat_map(|p| &p.code).any(|op| {
-                matches!(op, PortableInstructionV1::InvokeIntrinsic { .. } | PortableInstructionV1::InvokeIntrinsicPack { .. })
+                matches!(
+                    op,
+                    PortableInstructionV1::InvokeIntrinsic { .. } | PortableInstructionV1::InvokeIntrinsicPack { .. }
+                )
             })
     }
 
@@ -256,13 +259,18 @@ impl ExecutableImageV1 {
     /// Invalid coordinates remain the structural validator's responsibility.
     pub fn requires_executable_schema_v48(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
-            let Some(source) = self.source_maps.get(prototype.source.0 as usize) else { return false; };
-            let Some(pool) = self.semantic_pools.get(prototype.semantics.0 as usize) else { return false; };
+            let Some(source) = self.source_maps.get(prototype.source.0 as usize) else {
+                return false;
+            };
+            let Some(pool) = self.semantic_pools.get(prototype.semantics.0 as usize) else {
+                return false;
+            };
             prototype.resolved_call_environments.iter().any(|site| {
                 matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::InvokePack { .. }))
-                    && pool.call_environments.get(site.environment as usize).is_some_and(|environment|
+                    && pool.call_environments.get(site.environment as usize).is_some_and(|environment| {
                         matches!(&environment.callable.owner, StableCallableOwnerRef::Declaration(owner)
-                            if owner.is_module_behavior() && owner.module != source.module))
+                            if owner.is_module_behavior() && owner.module != source.module)
+                    })
             })
         })
     }
@@ -272,7 +280,9 @@ impl ExecutableImageV1 {
     }
 
     pub fn requires_executable_schema_v46(&self) -> bool {
-        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some()))
+        self.prototypes
+            .iter()
+            .any(|prototype| prototype.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some()))
     }
 
     pub fn requires_executable_schema_v44(&self) -> bool {
@@ -748,7 +758,11 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
             }
-            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 | super::EXECUTABLE_SCHEMA_V47 | super::EXECUTABLE_SCHEMA_V48 | super::EXECUTABLE_SCHEMA_V49 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
+            super::EXECUTABLE_SCHEMA_V45
+            | super::EXECUTABLE_SCHEMA_V46
+            | super::EXECUTABLE_SCHEMA_V47
+            | super::EXECUTABLE_SCHEMA_V48
+            | super::EXECUTABLE_SCHEMA_V49 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -1124,14 +1138,18 @@ impl ExecutableImageV1 {
                     Some(PortableInstructionV1::Invoke { operand1, .. } | PortableInstructionV1::InvokeSpecialized { operand1, .. }) => *operand1,
                     _ => return Err(invalid("actual scalar argument candidate is not attached to an ordinary send")),
                 };
-                let selector = prototype.constants.get(selector as usize)
+                let selector = prototype
+                    .constants
+                    .get(selector as usize)
                     .and_then(|id| self.constants.get(id.0 as usize))
                     .and_then(|constant| match constant {
                         ConstantRecipeV1::Symbol { text } => telos_common::selector::Selector::try_decode_exact(text).ok(),
                         _ => None,
-                    }).ok_or_else(|| invalid("actual scalar argument selector is absent or invalid"))?;
+                    })
+                    .ok_or_else(|| invalid("actual scalar argument selector is absent or invalid"))?;
                 use telos_common::selector::{SelectorKind, SelectorSlot};
-                if selector.kind != SelectorKind::Method || selector.slots.len() != actual.contributions.len()
+                if selector.kind != SelectorKind::Method
+                    || selector.slots.len() != actual.contributions.len()
                     || !selector.slots.iter().zip(&actual.contributions).all(|(physical, slot)| match physical {
                         SelectorSlot::Positional => slot.label.is_none(),
                         SelectorSlot::Label(label) => slot.label.as_deref() == Some(label.as_str()),
@@ -1244,10 +1262,14 @@ impl ExecutableImageV1 {
                 if let Some(PortableInstructionV1::InvokePack { base_name, kind, access }) = prototype.code.get(site.instruction as usize) {
                     use super::instruction::{PortableAccessV1, PortableSendKindV1};
                     use telos_type_meta::identity::StableDispatchSide;
-                    let source = self.source_maps.get(prototype.source.0 as usize).ok_or_else(|| invalid("checked pack source map is absent"))?;
-                    let base = prototype.constants.get(*base_name as usize)
-                        .and_then(|id| self.constants.get(id.0 as usize));
-                    let [binding] = environment.bindings.as_slice() else { return Err(invalid("checked pack environment must bind one complete lane")); };
+                    let source = self
+                        .source_maps
+                        .get(prototype.source.0 as usize)
+                        .ok_or_else(|| invalid("checked pack source map is absent"))?;
+                    let base = prototype.constants.get(*base_name as usize).and_then(|id| self.constants.get(id.0 as usize));
+                    let [binding] = environment.bindings.as_slice() else {
+                        return Err(invalid("checked pack environment must bind one complete lane"));
+                    };
                     // V47 retains its local-only contract. V48's structural
                     // authority requires the canonical provider read in the
                     // lexical module. P7 independently proves that the actual
@@ -1260,9 +1282,12 @@ impl ExecutableImageV1 {
                                     matches!(read, super::module::PortableLinkedReadV1::Module { module } if *module == owner.module))))));
                     let selector = telos_common::selector::Selector::try_decode_exact(environment.callable.selector.as_ref())
                         .map_err(|_| invalid("checked pack declaration selector is invalid"))?;
-                    if *kind != PortableSendKindV1::Method || *access != PortableAccessV1::Ordinary
-                        || !valid_owner || environment.callable.side != StableDispatchSide::Instance
-                        || selector.kind != telos_common::selector::SelectorKind::Method || !selector.slots.is_empty()
+                    if *kind != PortableSendKindV1::Method
+                        || *access != PortableAccessV1::Ordinary
+                        || !valid_owner
+                        || environment.callable.side != StableDispatchSide::Instance
+                        || selector.kind != telos_common::selector::SelectorKind::Method
+                        || !selector.slots.is_empty()
                         || !matches!((&selector.base, base), (telos_common::selector::SelectorBase::Named(name), Some(ConstantRecipeV1::Symbol { text })) if name == text)
                         || !environment.conformance_slots.is_empty()
                         || !matches!(&binding.parameter.owner, PortableTypeParameterOwnerV1::Callable { owner } if *owner == environment.callable)
@@ -2863,8 +2888,9 @@ fn check_conformance_slot_owner(slot: &PortableConformanceSlotV1, admitted: &BTr
 
 fn check_invocation_target_owner(target: &PortableInvocationTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
     match target {
-        PortableInvocationTargetV1::Behavioral { callable, .. }
-        | PortableInvocationTargetV1::Intrinsic { callable, .. } => check_callable_owner(callable, admitted),
+        PortableInvocationTargetV1::Behavioral { callable, .. } | PortableInvocationTargetV1::Intrinsic { callable, .. } => {
+            check_callable_owner(callable, admitted)
+        }
         PortableInvocationTargetV1::VariantConstructor { .. }
         | PortableInvocationTargetV1::DataConstructor { .. }
         | PortableInvocationTargetV1::DataComponent { .. } => Ok(()),

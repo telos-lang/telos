@@ -148,12 +148,7 @@ pub enum ExecutableIntrinsicSpec {
 
 /// Writes a single `Value` into `buf` according to `plan` without bumping
 /// `native_reentry_depth` on `Fast*` lanes.
-pub fn write_value_with_plan(
-    vm: &mut VM,
-    value: Value,
-    plan: &ArgFormatDispatch,
-    buf: &mut Vec<u8>,
-) -> PhResult<()> {
+pub fn write_value_with_plan(vm: &mut VM, value: Value, plan: &ArgFormatDispatch, buf: &mut Vec<u8>) -> PhResult<()> {
     match plan {
         ArgFormatDispatch::FastString => {
             if let Some(obj) = value.as_obj()
@@ -274,11 +269,7 @@ pub fn write_value_with_plan(
                         return Ok(());
                     }
                 }
-                if value.is_existential()
-                    || value
-                        .as_obj()
-                        .is_some_and(|obj| matches!(vm.heap.get(obj), Object::Instance(_)))
-                {
+                if value.is_existential() || value.as_obj().is_some_and(|obj| matches!(vm.heap.get(obj), Object::Instance(_))) {
                     match value.to_display_string(vm) {
                         Ok(rendered) => {
                             buf.extend_from_slice(rendered.as_bytes());
@@ -301,13 +292,7 @@ pub fn write_value_with_plan(
 }
 
 /// Writes a single `Value` into `buf` applying `plan` and a parsed [`FormatSpec`].
-pub fn write_value_with_spec(
-    vm: &mut VM,
-    value: Value,
-    plan: &ArgFormatDispatch,
-    spec: &FormatSpec,
-    buf: &mut Vec<u8>,
-) -> PhResult<()> {
+pub fn write_value_with_spec(vm: &mut VM, value: Value, plan: &ArgFormatDispatch, spec: &FormatSpec, buf: &mut Vec<u8>) -> PhResult<()> {
     if *spec == FormatSpec::default() {
         return write_value_with_plan(vm, value, plan, buf);
     }
@@ -485,11 +470,7 @@ pub fn write_value_with_spec(
     let fill_char = spec.fill.unwrap_or(if spec.zero_pad && is_numeric && !is_non_finite { '0' } else { ' ' });
     let mut fill_utf8 = [0u8; 4];
     let fill_bytes = fill_char.encode_utf8(&mut fill_utf8).as_bytes();
-    let align = spec.align.unwrap_or(if is_numeric {
-        FormatAlign::Right
-    } else {
-        FormatAlign::Left
-    });
+    let align = spec.align.unwrap_or(if is_numeric { FormatAlign::Right } else { FormatAlign::Left });
     match align {
         FormatAlign::Left => {
             buf.extend_from_slice(sign_prefix.as_bytes());
@@ -542,11 +523,8 @@ fn try_display_format(vm: &mut VM, value: Value) -> PhResult<Option<String>> {
     let Some(target_class) = nominal_behavior_class(vm, value) else {
         return Ok(None);
     };
-    let format_sel = telos_common::selector::Selector::method(
-        "format",
-        vec![telos_common::selector::SelectorSlot::Positional],
-    )
-    .expect("valid format(_) selector");
+    let format_sel =
+        telos_common::selector::Selector::method("format", vec![telos_common::selector::SelectorSlot::Positional]).expect("valid format(_) selector");
     let format_sym = vm.interner.intern(&format_sel.encode());
     let detached_method = {
         let cls = vm.heap.class(target_class);
@@ -607,11 +585,8 @@ pub(crate) fn try_debug_format_doc(
     let Some(target_class) = nominal_behavior_class(vm, value) else {
         return Ok(None);
     };
-    let debug_sel = telos_common::selector::Selector::method(
-        "debugFormat",
-        vec![telos_common::selector::SelectorSlot::Positional],
-    )
-    .expect("valid debugFormat(_) selector");
+    let debug_sel =
+        telos_common::selector::Selector::method("debugFormat", vec![telos_common::selector::SelectorSlot::Positional]).expect("valid debugFormat(_) selector");
     let debug_sym = vm.interner.intern(&debug_sel.encode());
     let detached_method = {
         let cls = vm.heap.class(target_class);
@@ -624,9 +599,12 @@ pub(crate) fn try_debug_format_doc(
     if detached_method.is_none() && !has_class_method {
         return Ok(None);
     }
-    let fmt_obj = vm.heap.alloc(Object::DebugFormatter(Box::new(
-        crate::heap::DebugFormatterObject::new(config.clone(), depth, config.expand || depth > 0, ancestors.clone()),
-    )));
+    let fmt_obj = vm.heap.alloc(Object::DebugFormatter(Box::new(crate::heap::DebugFormatterObject::new(
+        config.clone(),
+        depth,
+        config.expand || depth > 0,
+        ancestors.clone(),
+    ))));
     let fmt_val = Value::obj(fmt_obj);
     let state_rc = vm.heap.debug_formatter(fmt_obj).state.clone();
     let call_res = if let Some(method_obj) = detached_method {
@@ -671,10 +649,7 @@ pub fn format_float_display(value: f64) -> String {
 /// Builds a dynamic [`ExecutableIntrinsicSpec`] for an indirect `&family`
 /// invocation (`&print`, `&eprint`, `&dbg`, `&pprint`, `&epprint`, `&format`,
 /// `&pformat`). Indirect `&dbg` uses [`DebugSiteMetadata::dynamic()`].
-pub fn spec_for_dynamic_intrinsic(
-    intrinsic: telos_semantic::console_intrinsic::ConsoleIntrinsicId,
-    arity: usize,
-) -> ExecutableIntrinsicSpec {
+pub fn spec_for_dynamic_intrinsic(intrinsic: telos_semantic::console_intrinsic::ConsoleIntrinsicId, arity: usize) -> ExecutableIntrinsicSpec {
     use telos_semantic::console_intrinsic::ConsoleIntrinsicId as Id;
     match intrinsic {
         Id::PrintOne | Id::PrintOptions => ExecutableIntrinsicSpec::Print {
@@ -731,11 +706,7 @@ pub fn spec_for_dynamic_intrinsic(
 }
 
 /// Executes `spec` directly against the top `arity` slots of `vm.stack`.
-pub fn execute_console_intrinsic(
-    vm: &mut VM,
-    spec: &ExecutableIntrinsicSpec,
-    arity: usize,
-) -> PhResult<()> {
+pub fn execute_console_intrinsic(vm: &mut VM, spec: &ExecutableIntrinsicSpec, arity: usize) -> PhResult<()> {
     let base = vm.stack.len() - arity;
     let mut buf = Vec::<u8>::new();
 
@@ -755,9 +726,7 @@ pub fn execute_console_intrinsic(
                     buf.extend_from_slice(sep.as_bytes());
                 }
                 let value = vm.stack[base + i];
-                let plan = arg_plans
-                    .get(i)
-                    .unwrap_or(&ArgFormatDispatch::DynamicDisplayFallback);
+                let plan = arg_plans.get(i).unwrap_or(&ArgFormatDispatch::DynamicDisplayFallback);
                 write_value_with_plan(vm, value, plan, &mut buf)?;
             }
             buf.extend_from_slice(term.as_bytes());
@@ -791,9 +760,7 @@ pub fn execute_console_intrinsic(
             buf.extend_from_slice(terminator.as_bytes());
             let should_flush = matches!(stream, IoStreamTarget::Stderr)
                 || *force_flush
-                || (matches!(stream, IoStreamTarget::Stdout)
-                    && vm.io.stdout.is_tty()
-                    && terminator.contains('\n'));
+                || (matches!(stream, IoStreamTarget::Stdout) && vm.io.stdout.is_tty() && terminator.contains('\n'));
             emit_buffer(vm, *stream, &buf, should_flush, base, *discard_result)?;
         }
         ExecutableIntrinsicSpec::FormatInterpolated { literals, holes } => {
@@ -836,18 +803,12 @@ pub fn execute_console_intrinsic(
             vm.stack.truncate(base);
             vm.stack.push(res);
         }
-        ExecutableIntrinsicSpec::Dbg {
-            site,
-            has_label,
-            arg_plans,
-        } => {
+        ExecutableIntrinsicSpec::Dbg { site, has_label, arg_plans } => {
             if *has_label && arity == 2 {
                 // `dbg(value, label: "...")` — leave `stack[base]` (`value`) in place.
                 let value = vm.stack[base];
                 let label = vm.stack[base + 1].to_string(vm);
-                let plan = arg_plans
-                    .first()
-                    .unwrap_or(&ArgFormatDispatch::DynamicDebugFallback);
+                let plan = arg_plans.first().unwrap_or(&ArgFormatDispatch::DynamicDebugFallback);
                 write_dbg_header(site, &mut buf);
                 buf.extend_from_slice(label.as_bytes());
                 buf.extend_from_slice(b": ");
@@ -859,9 +820,7 @@ pub fn execute_console_intrinsic(
             } else if arity == 1 {
                 // 1-arg `dbg(value)` — leave `stack[base]` in place (zero copy).
                 let value = vm.stack[base];
-                let plan = arg_plans
-                    .first()
-                    .unwrap_or(&ArgFormatDispatch::DynamicDebugFallback);
+                let plan = arg_plans.first().unwrap_or(&ArgFormatDispatch::DynamicDebugFallback);
                 write_dbg_header(site, &mut buf);
                 if let Some(src) = site.expr_sources.first() {
                     buf.extend_from_slice(src.as_bytes());
@@ -875,9 +834,7 @@ pub fn execute_console_intrinsic(
                 // Multi-arg `dbg(a, b, ...)` — emit one line per arg, return Tuple.
                 for i in 0..arity {
                     let value = vm.stack[base + i];
-                    let plan = arg_plans
-                        .get(i)
-                        .unwrap_or(&ArgFormatDispatch::DynamicDebugFallback);
+                    let plan = arg_plans.get(i).unwrap_or(&ArgFormatDispatch::DynamicDebugFallback);
                     write_dbg_header(site, &mut buf);
                     if let Some(src) = site.expr_sources.get(i) {
                         buf.extend_from_slice(src.as_bytes());
@@ -919,8 +876,7 @@ pub fn execute_console_intrinsic(
             if matches!(stream, IoStreamTarget::Stdout | IoStreamTarget::Stderr) {
                 buf.push(b'\n');
             }
-            let should_flush = matches!(stream, IoStreamTarget::Stderr)
-                || (matches!(stream, IoStreamTarget::Stdout) && vm.io.stdout.is_tty());
+            let should_flush = matches!(stream, IoStreamTarget::Stderr) || (matches!(stream, IoStreamTarget::Stdout) && vm.io.stdout.is_tty());
             emit_buffer(vm, *stream, &buf, should_flush, base, *discard_result)?;
         }
     }
@@ -929,10 +885,7 @@ pub fn execute_console_intrinsic(
 }
 
 /// Executes `spec` consuming a completed `ArgumentPackBuilder` on top of `vm.stack`.
-pub fn execute_console_intrinsic_pack(
-    vm: &mut VM,
-    spec: &ExecutableIntrinsicSpec,
-) -> PhResult<()> {
+pub fn execute_console_intrinsic_pack(vm: &mut VM, spec: &ExecutableIntrinsicSpec) -> PhResult<()> {
     let builder = vm.pop()?;
     let Some(id) = builder.as_obj() else {
         return Err(crate::error::RuntimeError::Internal("console intrinsic pack builder is not an object".into()).into());
@@ -1098,23 +1051,15 @@ fn decode_pretty_options(vm: &VM, value: Value) -> PhResult<ExecutablePrettyConf
             .load_component(layout, slot)
             .map_err(|_| crate::error::PhError::StrError("PrettyOptions field load failed"))
     };
-    let indent = load(0)?
-        .as_int()
-        .ok_or(crate::error::PhError::StrError("indent option must be an Int"))?;
+    let indent = load(0)?.as_int().ok_or(crate::error::PhError::StrError("indent option must be an Int"))?;
     if indent < 0 {
         return Err(crate::error::PhError::StrError("indent must be >= 0"));
     }
     let width = decode_option_u32(vm, load(1)?, 1, "width option must be an Int", "width must be >= 1")?;
     let depth = decode_option_u32(vm, load(2)?, 0, "depth option must be an Int", "depth must be >= 0")?;
-    let compact = load(3)?
-        .as_bool()
-        .ok_or(crate::error::PhError::StrError("compact option must be a Bool"))?;
-    let expand = load(4)?
-        .as_bool()
-        .ok_or(crate::error::PhError::StrError("expand option must be a Bool"))?;
-    let sort_keys = load(5)?
-        .as_bool()
-        .ok_or(crate::error::PhError::StrError("sortKeys option must be a Bool"))?;
+    let compact = load(3)?.as_bool().ok_or(crate::error::PhError::StrError("compact option must be a Bool"))?;
+    let expand = load(4)?.as_bool().ok_or(crate::error::PhError::StrError("expand option must be a Bool"))?;
+    let sort_keys = load(5)?.as_bool().ok_or(crate::error::PhError::StrError("sortKeys option must be a Bool"))?;
     let max_items = decode_option_u32(vm, load(6)?, 0, "maxItems option must be an Int", "maxItems must be >= 0")?;
     let max_string_length = decode_option_u32(vm, load(7)?, 0, "maxStringLength option must be an Int", "maxStringLength must be >= 0")?;
     let color = decode_color_mode(vm, load(8)?)?;
@@ -1153,14 +1098,7 @@ fn write_dbg_header(site: &DebugSiteMetadata, buf: &mut Vec<u8>) {
     }
 }
 
-fn emit_buffer(
-    vm: &mut VM,
-    stream: IoStreamTarget,
-    buf: &[u8],
-    should_flush: bool,
-    base: usize,
-    discard_result: bool,
-) -> PhResult<()> {
+fn emit_buffer(vm: &mut VM, stream: IoStreamTarget, buf: &[u8], should_flush: bool, base: usize, discard_result: bool) -> PhResult<()> {
     match stream {
         IoStreamTarget::Stdout => {
             vm.write_output(buf)?;
@@ -1391,11 +1329,7 @@ mod tests {
             terminator: None,
             force_flush: Some(true),
             discard_result: false,
-            arg_plans: Box::new([
-                ArgFormatDispatch::FastInt,
-                ArgFormatDispatch::FastInt,
-                ArgFormatDispatch::FastInt,
-            ]),
+            arg_plans: Box::new([ArgFormatDispatch::FastInt, ArgFormatDispatch::FastInt, ArgFormatDispatch::FastInt]),
         };
         execute_console_intrinsic_pack(&mut vm, &spec).expect("pack print ok");
         assert_eq!(stdout_handle.bytes(), b"1-2-3!\n");

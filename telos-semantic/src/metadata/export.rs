@@ -4358,7 +4358,9 @@ mod callable_owner_fingerprint_tests {
             let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
             let id = exporter.export_kind(arrow).unwrap();
             let expected = exporter.export_type_form(classifier).unwrap();
-            let KindNode::Arrow { parameters, result } = &exporter.kinds[id.0 as usize].node else { panic!("expected arrow") };
+            let KindNode::Arrow { parameters, result } = &exporter.kinds[id.0 as usize].node else {
+                panic!("expected arrow")
+            };
             assert_eq!(parameters[0].element, expected);
             assert_eq!(*result, expected);
             assert!(lanes.insert(exporter.type_node_fingerprint(expected)));

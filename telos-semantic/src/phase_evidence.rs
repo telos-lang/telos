@@ -1690,7 +1690,9 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     if let Some(pack) = expression.checked_pack_arguments.as_ref() {
                         let provider = pack.target.module();
                         push_runtime_requirement(
-                            module_id, provider, expression.range,
+                            module_id,
+                            provider,
+                            expression.range,
                             Some(LinkedReadSpec::Module(provider.clone())),
                             RuntimeRequirementProducer::CompilerGeneratedRead,
                             &mut generated_requirements,
@@ -1879,9 +1881,24 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                                             push_callable_owner_requirement(module_id, &selection.requirement.owner.module, range, &mut generated_requirements);
                                         }
                                         crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. } => {
-                                            push_callable_owner_requirement(module_id, &coordinate.header.source.trait_ref.declaration.module, range, &mut generated_requirements);
-                                            push_callable_owner_requirement(module_id, &coordinate.header.instantiated.trait_ref.declaration.module, range, &mut generated_requirements);
-                                            push_callable_owner_requirement(module_id, &coordinate.requirement.owner.module, range, &mut generated_requirements);
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &coordinate.header.source.trait_ref.declaration.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &coordinate.header.instantiated.trait_ref.declaration.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
+                                            push_callable_owner_requirement(
+                                                module_id,
+                                                &coordinate.requirement.owner.module,
+                                                range,
+                                                &mut generated_requirements,
+                                            );
                                         }
                                         crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
                                             push_callable_owner_requirement(module_id, &requirement.owner.module, range, &mut generated_requirements);

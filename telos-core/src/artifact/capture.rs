@@ -1060,7 +1060,12 @@ impl ExecutableImageCapture {
                     .chain(closure.callable.chunk.scalar_argument_owner.as_ref().and_then(|owner| {
                         let stable = telos_semantic::metadata::stable_identity::to_stable_callable(owner);
                         let profile = PrototypeOwnerV1::Callable { callable: stable.clone() };
-                        closure.callable.chunk.send_sites.values().filter_map(|site| site.actual_scalar_candidate())
+                        closure
+                            .callable
+                            .chunk
+                            .send_sites
+                            .values()
+                            .filter_map(|site| site.actual_scalar_candidate())
                             .any(|candidate| super::validate::scalar_candidate_source_eligible(&self.semantic_snapshot, Some(&profile), candidate))
                             .then(|| std::sync::Arc::new(stable))
                     }));
@@ -1234,11 +1239,7 @@ impl ExecutableImageCapture {
             return Ok(ConstantRecipeV1::Record { labels, values });
         }
         if let Some((labels, positionals, labeled_values)) = vm.tuple_view(object).map(|view| {
-            let labels = view
-                .labels()
-                .iter()
-                .map(|&label| vm.interner.lookup(label).to_owned())
-                .collect::<Vec<_>>();
+            let labels = view.labels().iter().map(|&label| vm.interner.lookup(label).to_owned()).collect::<Vec<_>>();
             (labels, view.positionals().to_vec(), view.labeled_values().to_vec())
         }) {
             let positionals = positionals
@@ -1594,22 +1595,30 @@ impl ExecutableImageCapture {
         // Each format extension selects the schema that carries all emitted products.
         self.image.compatibility = if self.image.requires_executable_schema_v49() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
-                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
             }
             ExecutableCompatibilityV1::current_v49(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v48() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
-                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
             }
             ExecutableCompatibilityV1::current_v48(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v47() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
-                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
             }
             ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v46() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
-                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
             }
             ExecutableCompatibilityV1::current_v46(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v44() {
@@ -2066,32 +2075,47 @@ fn project_materialization_descriptor(
         M::Symbol(s) => P::Symbol { text: s.to_string() },
         M::Sequence { kind, elements } => P::Sequence {
             kind: seq_kind(*kind),
-            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+            elements: elements
+                .iter()
+                .map(|e| project_materialization_descriptor(e, identity))
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
-        M::LabeledTuple { .. } => return Err(super::semantic::SemanticProjectionError {
-            family: "attribute static Tuple",
-            reason: "labeled Tuple requires an explicit attribute descriptor wire profile".into(),
-        }),
+        M::LabeledTuple { .. } => {
+            return Err(super::semantic::SemanticProjectionError {
+                family: "attribute static Tuple",
+                reason: "labeled Tuple requires an explicit attribute descriptor wire profile".into(),
+            });
+        }
         M::Tuple(elements) => P::Tuple {
-            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+            elements: elements
+                .iter()
+                .map(|e| project_materialization_descriptor(e, identity))
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::Record(entries) => P::Record {
             entries: entries
                 .iter()
-                .map(|(k, v)| Ok(PortableMaterializationRecordEntryV1 {
-                    key: super::semantic::portable_field_key(k),
-                    value: project_materialization_descriptor(v, identity)?,
-                }))
+                .map(|(k, v)| {
+                    Ok(PortableMaterializationRecordEntryV1 {
+                        key: super::semantic::portable_field_key(k),
+                        value: project_materialization_descriptor(v, identity)?,
+                    })
+                })
                 .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::Pack { positionals, labeled } => P::Pack {
-            positionals: positionals.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+            positionals: positionals
+                .iter()
+                .map(|e| project_materialization_descriptor(e, identity))
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
             labeled: labeled
                 .iter()
-                .map(|(l, v)| Ok(PortableMaterializationLabeledEntryV1 {
-                    label: l.to_string(),
-                    value: project_materialization_descriptor(v, identity)?,
-                }))
+                .map(|(l, v)| {
+                    Ok(PortableMaterializationLabeledEntryV1 {
+                        label: l.to_string(),
+                        value: project_materialization_descriptor(v, identity)?,
+                    })
+                })
                 .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::NullaryVariant(v) => P::NullaryVariant {
@@ -2099,7 +2123,10 @@ fn project_materialization_descriptor(
         },
         M::Variant { variant, payload } => P::Variant {
             variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(variant, identity),
-            payload: payload.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+            payload: payload
+                .iter()
+                .map(|e| project_materialization_descriptor(e, identity))
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::DeferredStructural(kind) => P::DeferredStructural {
             kind: match kind {
@@ -2142,10 +2169,12 @@ fn project_static_descriptor(
                 .map(|e| project_static_descriptor(e, projector, identity))
                 .collect::<Result<Vec<_>, _>>()?,
         },
-        S::LabeledTuple { .. } => return Err(super::semantic::SemanticProjectionError {
-            family: "attribute static Tuple",
-            reason: "labeled Tuple requires an explicit attribute descriptor wire profile".into(),
-        }),
+        S::LabeledTuple { .. } => {
+            return Err(super::semantic::SemanticProjectionError {
+                family: "attribute static Tuple",
+                reason: "labeled Tuple requires an explicit attribute descriptor wire profile".into(),
+            });
+        }
         S::Tuple(elements) => P::Tuple {
             elements: elements
                 .iter()

@@ -159,9 +159,7 @@ pub fn parse_type_fragment(source: &str) -> ParserResult<TypeAnnotation> {
     if !matches!(parser.peek(), Token::Eof) {
         let lexeme = &parser.tokens[parser.pos];
         return Err(SyntaxError {
-            kind: SyntaxErrorKind::ExtraToken {
-                token: parser.cur_text(),
-            },
+            kind: SyntaxErrorKind::ExtraToken { token: parser.cur_text() },
             range: lexeme.start..lexeme.end,
         });
     }
@@ -3926,10 +3924,11 @@ impl<'source> Parser<'source> {
     /// grouped classifier.
     fn tuple_type_form_ahead(&self) -> bool {
         // A single remainder such as (*: Type) needs no trailing comma.
-        let mut inner = self.tokens[self.pos + 1..].iter().map(|lexeme| &lexeme.token).filter(|token| !matches!(token, Token::Newline));
-        if matches!(inner.next(), Some(Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk))
-            && matches!(inner.next(), Some(Token::Colon))
-        {
+        let mut inner = self.tokens[self.pos + 1..]
+            .iter()
+            .map(|lexeme| &lexeme.token)
+            .filter(|token| !matches!(token, Token::Newline));
+        if matches!(inner.next(), Some(Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk)) && matches!(inner.next(), Some(Token::Colon)) {
             return true;
         }
         let mut depth = 0usize;
@@ -14232,15 +14231,26 @@ mod tests {
             ("identity<>()", Some(0)),
             ("identity(1)", None),
         ] {
-            let Statement::Expr { expr: Expr::UnqualifiedCall(call), .. } = only_statement(source) else {
+            let Statement::Expr {
+                expr: Expr::UnqualifiedCall(call),
+                ..
+            } = only_statement(source)
+            else {
                 panic!("expected an unqualified call: {source}");
             };
             assert_eq!(call.type_arguments.as_ref().map(Vec::len), expected, "{source}");
         }
-        let Statement::Expr { expr: Expr::ComparisonChain(_), .. } = only_statement("value < other > (third)") else {
+        let Statement::Expr {
+            expr: Expr::ComparisonChain(_),
+            ..
+        } = only_statement("value < other > (third)")
+        else {
             panic!("spaced comparisons must not become calls");
         };
-        let Statement::Expr { expr: Expr::MethodCall(call), .. } = only_statement("Box<Int>(1)") else {
+        let Statement::Expr {
+            expr: Expr::MethodCall(call), ..
+        } = only_statement("Box<Int>(1)")
+        else {
             panic!("uppercase generic construction must remain a type-form call");
         };
         assert!(matches!(call.object, Expr::TypeForm(_)));
@@ -15196,7 +15206,10 @@ native data NativeEnum {
 
     #[test]
     fn interpolation_format_spec_splitting_and_validation() {
-        assert_eq!(split_interpolation_format_spec(r#"User(id: 1, name: "Ada")"#), (r#"User(id: 1, name: "Ada")"#, None));
+        assert_eq!(
+            split_interpolation_format_spec(r#"User(id: 1, name: "Ada")"#),
+            (r#"User(id: 1, name: "Ada")"#, None)
+        );
         assert_eq!(split_interpolation_format_spec("{a: 1}"), ("{a: 1}", None));
         assert_eq!(split_interpolation_format_spec("Option::None"), ("Option::None", None));
         assert_eq!(split_interpolation_format_spec("ColorMode::Auto:?"), ("ColorMode::Auto", Some(("?", 16))));

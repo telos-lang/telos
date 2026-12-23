@@ -4278,10 +4278,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     table
                         .by_selector(&callable.selector)
                         .is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
-                } else if snapshot.sources.is_empty()
-                    && snapshot.is_source_free_artifact_complete()
-                    && snapshot.callable_signatures.get(&callable).is_some()
-                {
+                } else if snapshot.sources.is_empty() && snapshot.is_source_free_artifact_complete() && snapshot.callable_signatures.get(&callable).is_some() {
                     // Source-free worlds don't transport the source-only
                     // function table. During relowering require either an
                     // analyzed executable body or an exact canonical native
@@ -4743,24 +4740,16 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     );
                 }
                 Some(site @ telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }) => {
-                    let mut spec = project_trait_requirement_invocation_for_site(
-                        site,
-                        &requirement_slots,
-                        &generic_evidence,
-                        callable_id,
-                        snapshot,
-                    )?
-                    .ok_or(ProjectionError::UnsupportedContextualRealizationEvidence(
-                        "header witness dispatch did not project an executable requirement slot",
-                    ))?;
+                    let mut spec = project_trait_requirement_invocation_for_site(site, &requirement_slots, &generic_evidence, callable_id, snapshot)?.ok_or(
+                        ProjectionError::UnsupportedContextualRealizationEvidence("header witness dispatch did not project an executable requirement slot"),
+                    )?;
                     let call_site = CallEnvironmentSite::for_expression(expression);
                     let req_selector = spec.requirement.selector.to_string();
                     spec.call_environment_recipe = runtime_call_environment_recipes
                         .get(&call_site)
                         .filter(|recipe| recipe.callable.selector.as_ref() == req_selector)
                         .cloned();
-                    let lowering_site =
-                        LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
+                    let lowering_site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(lowering_site, spec);
                 }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
@@ -5533,14 +5522,16 @@ fn project_actual_scalar_arguments(
         .collect::<Option<Vec<_>>>()?;
     let caller_signature = snapshot.callable_signatures.get(&analysis.callable);
     let runtime_eligible = shape.target.owner.module() == analysis.callable.owner.module()
-        && snapshot.callable_signatures.get(&shape.target).is_some_and(|signature| {
-            shape.matches_module_lane(store, signature, expression.call_specialization.as_ref())
-        })
+        && snapshot
+            .callable_signatures
+            .get(&shape.target)
+            .is_some_and(|signature| shape.matches_module_lane(store, signature, expression.call_specialization.as_ref()))
         && !contributions.is_empty()
         && shape.contributions.iter().zip(&contributions).all(|(checked, slot)| {
-            checked.ty.zip(analysis.expressions.get(&checked.producer)).is_some_and(|(ty, expr)| {
-                crate::artifact::validate::scalar_source_operand_eligible(store, analysis, caller_signature, expr, ty, slot.recipe)
-            })
+            checked
+                .ty
+                .zip(analysis.expressions.get(&checked.producer))
+                .is_some_and(|(ty, expr)| crate::artifact::validate::scalar_source_operand_eligible(store, analysis, caller_signature, expr, ty, slot.recipe))
         });
     Some(ActualScalarArgumentsLoweringSpec {
         runtime_eligible,
@@ -6348,10 +6339,14 @@ fn static_value_contains_surface(
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => false,
         StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => type_contains_surface(store, *ty, visited),
-        StaticValueData::Tuple(tid) => values.tuple_positionals(*tid)
-            .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited)))
-            || values.tuple_labeled_values(*tid)
-                .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))),
+        StaticValueData::Tuple(tid) => {
+            values
+                .tuple_positionals(*tid)
+                .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited)))
+                || values
+                    .tuple_labeled_values(*tid)
+                    .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited)))
+        }
         StaticValueData::Sequence(sid) => values.get_sequence(*sid).is_ok_and(|seq| {
             type_contains_surface(store, seq.result_type, visited) || seq.elements.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))
         }),
@@ -7374,8 +7369,8 @@ fn project_existential_evidence_for_subject(
                 let nested_slots = match selection {
                     telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
                         let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-                        let callee_generic_evidence_len = u16::try_from(evidence_prefix_with_header_suffix(&layout, snapshot)?)
-                            .map_err(|_| ProjectionError::SlotOverflow(layout.len()))?;
+                        let callee_generic_evidence_len =
+                            u16::try_from(evidence_prefix_with_header_suffix(&layout, snapshot)?).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?;
                         let self_term = telos_semantic::types::parameter::TypeTerm::SelfType(telos_semantic::types::parameter::SelfTypeTerm {
                             owner: view_trait_ref.declaration.clone(),
                             side: telos_semantic::identity::DispatchSide::Instance,
@@ -7601,7 +7596,11 @@ fn static_value_children(
             .tuple_positionals(*id)
             .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
             .into_iter()
-            .chain(store.tuple_labeled_values(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?)
+            .chain(
+                store
+                    .tuple_labeled_values(*id)
+                    .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?,
+            )
             .collect(),
         StaticValueData::Sequence(id) => store
             .get_sequence(*id)
@@ -7715,22 +7714,32 @@ fn project_static_constant_runtime_descriptor(
     let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
     let projected = match data {
         StaticValueData::Tuple(id) => {
-            let positionals = store.tuple_positionals(*id)
+            let positionals = store
+                .tuple_positionals(*id)
                 .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-                .into_iter().map(child).collect::<Result<Vec<_>, _>>()?;
-            let labeled = store.tuple_labeled(*id)
+                .into_iter()
+                .map(child)
+                .collect::<Result<Vec<_>, _>>()?;
+            let labeled = store
+                .tuple_labeled(*id)
                 .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-                .into_iter().map(|(symbol, value)| {
-                    let label = store.get_symbol(symbol)
+                .into_iter()
+                .map(|(symbol, value)| {
+                    let label = store
+                        .get_symbol(symbol)
                         .ok_or_else(|| ProjectionError::StaticDataProjection("static Tuple label is missing".into()))?;
                     Ok((Arc::from(label), child(value)?))
-                }).collect::<Result<Vec<_>, ProjectionError>>()?;
+                })
+                .collect::<Result<Vec<_>, ProjectionError>>()?;
             if labeled.is_empty() {
                 StaticConstantRuntimeDescriptor::Tuple(positionals.into())
             } else {
-                StaticConstantRuntimeDescriptor::LabeledTuple { positionals: positionals.into(), labeled: labeled.into() }
+                StaticConstantRuntimeDescriptor::LabeledTuple {
+                    positionals: positionals.into(),
+                    labeled: labeled.into(),
+                }
             }
-        },
+        }
         StaticValueData::Sequence(id) => {
             let sequence = store
                 .get_sequence(*id)
@@ -9435,7 +9444,9 @@ fn retained_bound_family_type(
     members: &[telos_semantic::checker::associated::BoundBehavioralMember],
     expression_type: Option<TypeId>,
 ) -> Result<TypeId, ProjectionError> {
-    let Some(ty) = expression_type else { return Ok(family_type); };
+    let Some(ty) = expression_type else {
+        return Ok(family_type);
+    };
     if telos_semantic::types::family::bound_family_fragment(&snapshot.store, ty).is_some() {
         return Ok(ty);
     }
@@ -9449,16 +9460,19 @@ fn retained_bound_family_type(
     let InvocationTargetId::Behavioral(selected) = &member.target else {
         return Err(ProjectionError::InvalidCallableReferenceSpec);
     };
-    if &selected.selector != selector || member.conditional.is_some()
-        || member.conditional_capability.is_some() || member.trait_dispatch.is_some()
-    {
+    if &selected.selector != selector || member.conditional.is_some() || member.conditional_capability.is_some() || member.trait_dispatch.is_some() {
         return Err(ProjectionError::InvalidCallableReferenceSpec);
     }
-    let contract = snapshot.callable_signatures.get(selected)
+    let contract = snapshot
+        .callable_signatures
+        .get(selected)
         .and_then(|signature| tuple_calls::tuple_callable_contract(&snapshot.store, selected, signature));
-    if !contract.is_some_and(|contract| matches!(contract.operation(),
-        CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup))
-    {
+    if !contract.is_some_and(|contract| {
+        matches!(
+            contract.operation(),
+            CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup
+        )
+    }) {
         return Err(ProjectionError::InvalidCallableReferenceSpec);
     }
     Ok(ty)
@@ -9498,7 +9512,10 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
                 }
                 CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
                     let retained_family_type = retained_bound_family_type(
-                        snapshot, *family_type, spec, members,
+                        snapshot,
+                        *family_type,
+                        spec,
+                        members,
                         analysis.expressions.get(expr_id).and_then(|expression| expression.knowledge.ty()),
                     )?;
                     if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
@@ -11038,9 +11055,7 @@ fn project_callable_reference_resolution(
     let range = expr_analysis.range;
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
-            let retained_family_type = retained_bound_family_type(
-                snapshot, *family_type, spec, members, expr_analysis.knowledge.ty(),
-            )?;
+            let retained_family_type = retained_bound_family_type(snapshot, *family_type, spec, members, expr_analysis.knowledge.ty())?;
             let result_type = if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
                 let runtime_type = runtime_data_type_roots
                     .get(&retained_family_type)
@@ -11506,20 +11521,29 @@ fn project_derived_antecedent_slots_inner(
 /// authority: the contained evidence must prove that exact proposition.
 fn checked_exact_header_proofs(
     exact: &telos_semantic::impls::ConformanceEvidence,
-) -> Result<&telos_semantic::checker::analysis_map::AnalysisMap<
-    telos_semantic::generic_evidence::GenericConformanceKey,
-    telos_semantic::generic_evidence::GenericConformanceEvidence,
->, ProjectionError> {
+) -> Result<
+    &telos_semantic::checker::analysis_map::AnalysisMap<
+        telos_semantic::generic_evidence::GenericConformanceKey,
+        telos_semantic::generic_evidence::GenericConformanceEvidence,
+    >,
+    ProjectionError,
+> {
     use telos_semantic::generic_evidence::GenericConformanceKey;
     use telos_semantic::types::parameter::GenericConstraint;
-    let proofs = exact.trait_header_conformance_proofs.as_ref()
+    let proofs = exact
+        .trait_header_conformance_proofs
+        .as_ref()
         .ok_or(ProjectionError::UnsupportedContextualRealizationEvidence(
             "exact trait-header evidence was not proof-complete",
         ))?;
-    let expected = exact.trait_header_contract.iter().filter_map(|constraint| match constraint {
-        GenericConstraint::Conforms { subject, trait_ref } => Some(GenericConformanceKey::new(subject.clone(), trait_ref.clone())),
-        _ => None,
-    }).collect::<std::collections::BTreeSet<_>>();
+    let expected = exact
+        .trait_header_contract
+        .iter()
+        .filter_map(|constraint| match constraint {
+            GenericConstraint::Conforms { subject, trait_ref } => Some(GenericConformanceKey::new(subject.clone(), trait_ref.clone())),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeSet<_>>();
     if expected.len() != proofs.len() || !expected.iter().all(|key| proofs.contains_key(key)) {
         return Err(ProjectionError::GenericEvidenceLayout(
             "published exact trait-header proofs do not match the normalized obligations".into(),
@@ -11847,13 +11871,17 @@ pub(crate) fn trait_default_body_evidence_layout(
             "trait-default callable {callable:?} has no declaration owner"
         )));
     };
-    let owner_signature = snapshot.declarations.generic_signature(owner)
+    let owner_signature = snapshot
+        .declarations
+        .generic_signature(owner)
         .or_else(|| snapshot.trait_headers.get(owner).and_then(|header| header.generic_signature.as_ref()));
     let receiver = if callable.side == DispatchSide::Instance
         && let Some(surface) = snapshot.trait_surfaces.get(owner)
     {
-        Some(GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?)
+        Some(
+            GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
+                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?,
+        )
     } else {
         None
     };
@@ -12957,7 +12985,9 @@ mod tests {
                 key: implied.clone(),
                 origin: AssumedConformanceOrigin::Header {
                     coordinate: Arc::new(HeaderConformanceCoordinate {
-                        source: header_source, constraint_index: 1, instantiated: implied,
+                        source: header_source,
+                        constraint_index: 1,
+                        instantiated: implied,
                     }),
                     source: HeaderAssumptionSource::GenericParameter {
                         owner: TypeParameterOwner::Declaration(owner.clone()),
@@ -12969,7 +12999,9 @@ mod tests {
         ];
         assert_eq!(
             project_derived_antecedent_slots(&constraints, &header_nested, &evidence_layout_for(requirement.clone(), trait_ref.clone())),
-            Err(ProjectionError::UnsupportedContextualRealizationEvidence("assumed prerequisite has no direct transport authority")),
+            Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                "assumed prerequisite has no direct transport authority"
+            )),
         );
 
         let wrong_trait_ref = TraitRef::new(DeclarationId::new(module, "OtherTrait".into()), Box::<[TypeId]>::default());
@@ -13238,32 +13270,34 @@ mod tests {
         let key = valid.conformance_key();
         let mut parent = (*valid).clone();
         parent.trait_header_contract = Box::new([
-            GenericConstraint::Equivalent { left: key.subject.clone(), right: key.subject.clone() },
-            GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() },
+            GenericConstraint::Equivalent {
+                left: key.subject.clone(),
+                right: key.subject.clone(),
+            },
+            GenericConstraint::Conforms {
+                subject: key.subject.clone(),
+                trait_ref: key.trait_ref.clone(),
+            },
         ]);
-        parent.trait_header_conformance_proofs = Some(BTreeMap::from([
-            (key.clone(), GenericConformanceEvidence::Exact(valid.clone())),
-        ]).into());
+        parent.trait_header_conformance_proofs = Some(BTreeMap::from([(key.clone(), GenericConformanceEvidence::Exact(valid.clone()))]).into());
         assert_eq!(super::checked_exact_header_proofs(&parent).unwrap().len(), 1);
 
         let wrong_trait = DeclarationId::new(ModuleId::universe_root(), "UnrelatedWitness".into());
         let wrong = exact_conformance_evidence_with_requirements(wrong_trait, BTreeMap::new());
         let mut substituted = parent.clone();
-        substituted.trait_header_conformance_proofs = Some(BTreeMap::from([
-            (key.clone(), GenericConformanceEvidence::Exact(wrong.clone())),
-        ]).into());
+        substituted.trait_header_conformance_proofs = Some(BTreeMap::from([(key.clone(), GenericConformanceEvidence::Exact(wrong.clone()))]).into());
         assert!(matches!(super::checked_exact_header_proofs(&substituted),
             Err(ProjectionError::GenericEvidenceLayout(message)) if message.contains("payload")));
 
-        substituted.trait_header_conformance_proofs = Some(BTreeMap::from([
-            (wrong.conformance_key(), GenericConformanceEvidence::Exact(wrong)),
-        ]).into());
+        substituted.trait_header_conformance_proofs = Some(BTreeMap::from([(wrong.conformance_key(), GenericConformanceEvidence::Exact(wrong))]).into());
         assert!(matches!(super::checked_exact_header_proofs(&substituted),
             Err(ProjectionError::GenericEvidenceLayout(message)) if message.contains("normalized obligations")));
 
         substituted.trait_header_conformance_proofs = None;
-        assert!(matches!(super::checked_exact_header_proofs(&substituted),
-            Err(ProjectionError::UnsupportedContextualRealizationEvidence(_))));
+        assert!(matches!(
+            super::checked_exact_header_proofs(&substituted),
+            Err(ProjectionError::UnsupportedContextualRealizationEvidence(_))
+        ));
 
         // The complete map is proposition-keyed, while the declaration
         // coordinate counts every occurrence. Duplicate exact propositions

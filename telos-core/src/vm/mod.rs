@@ -14,6 +14,7 @@ pub mod associated;
 pub(crate) mod attribute;
 pub(crate) use attribute::RuntimeRepresentationId;
 mod bootstrap;
+pub mod console_intrinsic;
 pub mod control;
 pub mod data;
 mod dispatch;
@@ -33,7 +34,6 @@ pub mod proxy;
 pub(crate) mod rest_window;
 #[cfg(feature = "runtime-counters")]
 pub mod runtime_counters;
-pub mod console_intrinsic;
 pub(crate) mod runtime_intrinsic;
 pub(crate) mod selector;
 pub(crate) mod send;
@@ -1222,10 +1222,7 @@ mod scheduler_tests {
             "failure Fiber must remain rooted before reporting"
         );
         assert_eq!(vm.report_unhandled_scheduler_failures().expect("report should flush"), 1);
-        assert!(
-            stdout_handle.bytes().is_empty(),
-            "unhandled scheduler failure must not write to stdout"
-        );
+        assert!(stdout_handle.bytes().is_empty(), "unhandled scheduler failure must not write to stdout");
         assert_eq!(
             String::from_utf8(stderr_handle.bytes()).expect("runtime stderr should be UTF-8"),
             "Unhandled scheduled Fiber failure:\ngc-safe failure\n"

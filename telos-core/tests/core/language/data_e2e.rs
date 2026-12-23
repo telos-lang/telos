@@ -1381,14 +1381,18 @@ fn run_tuple_project(source: &str) -> Result<(VM, telos_core::heap::ObjRef), tel
         let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &Default::default())
             .expect("validated full Universe artifact");
         assert!(artifact.has_portable_executable());
-        let program = artifact.compile_user_entry(EntrySelection::Package(project.path().to_path_buf())).map_err(PhError::from)?;
+        let program = artifact
+            .compile_user_entry(EntrySelection::Package(project.path().to_path_buf()))
+            .map_err(PhError::from)?;
         (artifact.new_vm().expect("artifact VM"), program)
     } else {
         let program = ProgramCompiler::compile_entry_selection(EntrySelection::Package(project.path().to_path_buf())).map_err(PhError::from)?;
         (VM::new(), program)
     };
     vm.run_compiled(&program)?;
-    let entry = program.initialization_order.iter()
+    let entry = program
+        .initialization_order
+        .iter()
         .find(|id| !id.project.is_universe() && id.path.to_string() == "main")
         .expect("main fixture module");
     let module = vm.module_registry.get(entry).unwrap().object;

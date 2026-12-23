@@ -325,11 +325,7 @@ fn app_with_path_dependency(root: &Path) -> PathBuf {
         "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n\n[dependencies]\nutil = { path = \"../util\" }\n",
     );
     write(root, "app/src/.telos", "expose .main\n");
-    write(
-        root,
-        "app/src/main.telos",
-        "from util.key import Key\n\nprint(\"app \\(Key.call(3).value)\")\n",
-    );
+    write(root, "app/src/main.telos", "from util.key import Key\n\nprint(\"app \\(Key.call(3).value)\")\n");
     root.join("app/Archon.toml")
 }
 

@@ -114,11 +114,7 @@ pub enum Lane {
 pub fn collect_corpus_cases(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     walk_ph_files(dir, &mut out);
-    out.retain(|p| {
-        fs::read_to_string(p)
-            .map(|src| src.contains("@!test"))
-            .unwrap_or(false)
-    });
+    out.retain(|p| fs::read_to_string(p).map(|src| src.contains("@!test")).unwrap_or(false));
     out.sort();
     out
 }

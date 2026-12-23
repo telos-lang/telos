@@ -624,13 +624,11 @@ impl ExecutableSemanticPool {
         Self::default()
     }
 
-    pub fn add_console_intrinsic(
-        &mut self,
-        spec: crate::vm::console_intrinsic::ExecutableIntrinsicSpec,
-        span: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.console_intrinsics.len())
-            .map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "ConsoleIntrinsic", span })?;
+    pub fn add_console_intrinsic(&mut self, spec: crate::vm::console_intrinsic::ExecutableIntrinsicSpec, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.console_intrinsics.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "ConsoleIntrinsic",
+            span,
+        })?;
         self.console_intrinsics.push(spec);
         Ok(index)
     }
@@ -1495,7 +1493,10 @@ impl Chunk {
     /// so such a pair is skipped. The fallback is simply the unfused pair, which is
     /// correct, just not fast.
     fn blocks_fusion_for_tuple_site(&self, p: usize) -> bool {
-        if self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at_ref().is_some() || site.actual_scalar_candidate().is_some())
+        if self
+            .send_sites
+            .get(&(p + 1))
+            .is_some_and(|site| site.tuple_at_ref().is_some() || site.actual_scalar_candidate().is_some())
             || self
                 .send_sites
                 .get(&(p + 2))

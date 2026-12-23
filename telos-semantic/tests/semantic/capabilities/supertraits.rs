@@ -206,7 +206,8 @@ fn raw_exact_resolution_requires_exclusion_of_unresolved_direct_and_inherited_co
     use telos_semantic::types::outcome::BlockReason;
     use telos_semantic::types::parameter::{GenericSignature, TypeParameterData, TypeParameterOwner};
 
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 trait Parent<T: Type> {}
 trait Child<T: Type> |= Parent<T> {}
 trait Rival<T: Type> |= Parent<T> {}
@@ -215,7 +216,8 @@ trait Direct<T: Type> {}
 class Carrier {}
 impl Child<Int> for Carrier {}
 impl Direct<Int> for Carrier {}
-"#);
+"#,
+    );
     fixture.assert_no_error_diagnostics();
     let snapshot = &fixture.analysis.snapshot;
     let target = fixture.ty("Carrier");
@@ -231,8 +233,13 @@ impl Direct<Int> for Carrier {}
 
     // Inject discovery-only heads, not fabricated successful witness plans.
     // The real positive witnesses remain the snapshot-published plans.
-    let base = snapshot.conformance_index.iter().find(|(_, head)| head.trait_ref.declaration == fixture.decl("Child"))
-        .expect("source Child head").1.clone();
+    let base = snapshot
+        .conformance_index
+        .iter()
+        .find(|(_, head)| head.trait_ref.declaration == fixture.decl("Child"))
+        .expect("source Child head")
+        .1
+        .clone();
     let mut competitor = |name: &str, local: u32, unbound: bool| {
         let mut head = base.clone();
         head.impl_id = ImplId::new(base.impl_id.module.clone(), ImplLocalId(local));
@@ -256,13 +263,20 @@ impl Direct<Int> for Carrier {}
     rival_invalid.trait_ref = TraitRef::new(fixture.decl("Rival"), vec![int]);
     let mut missing_surface = competitor("Unrelated", 10006, false);
     missing_surface.trait_ref = TraitRef::new(
-        telos_semantic::identity::DeclarationId::new(base.impl_id.module.clone(), "UnavailableTrait".into()), vec![int],
+        telos_semantic::identity::DeclarationId::new(base.impl_id.module.clone(), "UnavailableTrait".into()),
+        vec![int],
     );
 
     let mut run = |index: &ConformanceIndex, trait_ref: &TraitRef| {
         resolve_conformance_evidence_with_surfaces(
-            index, &snapshot.conformance_witness_plans, &snapshot.trait_surfaces,
-            &snapshot.declarations, &mut store, snapshot.hierarchy.as_ref(), target, trait_ref,
+            index,
+            &snapshot.conformance_witness_plans,
+            &snapshot.trait_surfaces,
+            &snapshot.declarations,
+            &mut store,
+            snapshot.hierarchy.as_ref(),
+            target,
+            trait_ref,
         )
     };
     let baseline = &snapshot.conformance_index;

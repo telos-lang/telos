@@ -567,8 +567,15 @@ fn snapshot_metadata_round_trip_preserves_static_variant_identity() {
             panic!("expected canonical static variant for {name}");
         };
         assert!(fields.is_empty());
-        let TypeNode::ExactCase { variant: result_variant, enum_type } = &bundle.types[result_type.0 as usize].form else {
-            panic!("expected exact-case result type for {name}, got {:?}", bundle.types[result_type.0 as usize].form);
+        let TypeNode::ExactCase {
+            variant: result_variant,
+            enum_type,
+        } = &bundle.types[result_type.0 as usize].form
+        else {
+            panic!(
+                "expected exact-case result type for {name}, got {:?}",
+                bundle.types[result_type.0 as usize].form
+            );
         };
         assert_eq!(variant, result_variant);
         let TypeNode::Nominal { declaration } = &bundle.types[enum_type.0 as usize].form else {

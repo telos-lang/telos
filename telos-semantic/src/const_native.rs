@@ -521,7 +521,11 @@ mod tuple_projection_tests {
         assert!(apply(Op::TuplePositionals, a, &[], None, &mut values).is_err());
         assert!(apply(Op::TupleLabeled, root, &[a], None, &mut values).is_err());
         for (selector, operation) in [("positionals", Op::TuplePositionals), ("labeled", Op::TupleLabeled)] {
-            let callable = CallableId::method(universe_declaration(UniverseKey::Tuple), Selector::getter(selector).unwrap(), DispatchSide::Instance);
+            let callable = CallableId::method(
+                universe_declaration(UniverseKey::Tuple),
+                Selector::getter(selector).unwrap(),
+                DispatchSide::Instance,
+            );
             assert_eq!(ConstNativeRegistry::canonical().operation(&callable), Some(operation));
         }
     }

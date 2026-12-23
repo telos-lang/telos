@@ -405,13 +405,7 @@ pub struct PreludeFamilyMap {
 }
 
 impl PreludeFamilyMap {
-    pub const CANONICAL_CONSOLE_FAMILIES: [&'static str; 5] = [
-        "print",
-        "eprint",
-        "dbg",
-        "pprint",
-        "epprint",
-    ];
+    pub const CANONICAL_CONSOLE_FAMILIES: [&'static str; 5] = ["print", "eprint", "dbg", "pprint", "epprint"];
 
     pub fn canonical_universe() -> Self {
         let console_module = crate::core_surface::universe_module(&["io", "console"]);
@@ -427,9 +421,10 @@ impl PreludeFamilyMap {
     pub fn initialize_from_snapshot(snapshot: &crate::snapshot::SemanticSnapshot) {
         let expected = Arc::new(Self::canonical_universe());
         for (name, module) in &expected.entries {
-            let table = snapshot.module_function_tables.get(module).unwrap_or_else(|| {
-                panic!("PreludeFamilyMap: missing ModuleFunctionTable for canonical module `{module}`")
-            });
+            let table = snapshot
+                .module_function_tables
+                .get(module)
+                .unwrap_or_else(|| panic!("PreludeFamilyMap: missing ModuleFunctionTable for canonical module `{module}`"));
             assert!(
                 table.family_by_base(name).is_some_and(|family| !family.callables().is_empty()),
                 "PreludeFamilyMap: mandatory prelude family `{name}` missing from `{module}`"
@@ -443,9 +438,7 @@ impl PreludeFamilyMap {
     }
 
     pub fn shared_canonical_universe() -> Arc<Self> {
-        CANONICAL_UNIVERSE_PRELUDE_FAMILIES
-            .get_or_init(|| Arc::new(Self::canonical_universe()))
-            .clone()
+        CANONICAL_UNIVERSE_PRELUDE_FAMILIES.get_or_init(|| Arc::new(Self::canonical_universe())).clone()
     }
 
     pub fn get(&self, name: &str) -> Option<&ModuleId> {

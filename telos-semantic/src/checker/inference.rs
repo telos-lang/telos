@@ -7381,14 +7381,25 @@ mod tests {
         let expected = store.never();
         let classify = InferenceSession::classify_subtype_outcome;
         assert_eq!(classify(RelationOutcome::proven(())), Ok(true));
-        assert_eq!(classify(RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual, expected })), Ok(false));
-        assert_eq!(classify(RelationOutcome::DynamicBoundary(DynamicBoundaryObligation { reason: "runtime obligation".into() })),
-            Err(Box::new(InferenceOutcome::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)))));
-        assert_eq!(classify(RelationOutcome::Refuted(RelationFailure::DepthExceeded)),
-            Err(Box::new(InferenceOutcome::Blocked(BlockReason::RecursiveFixpoint))));
+        assert_eq!(
+            classify(RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual, expected })),
+            Ok(false)
+        );
+        assert_eq!(
+            classify(RelationOutcome::DynamicBoundary(DynamicBoundaryObligation {
+                reason: "runtime obligation".into()
+            })),
+            Err(Box::new(InferenceOutcome::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))))
+        );
+        assert_eq!(
+            classify(RelationOutcome::Refuted(RelationFailure::DepthExceeded)),
+            Err(Box::new(InferenceOutcome::Blocked(BlockReason::RecursiveFixpoint)))
+        );
         let report = BudgetReport::new(BudgetKind::Steps, 1, 2);
-        assert_eq!(classify(RelationOutcome::Blocked(BlockReason::BudgetExceeded(report.clone()))),
-            Err(Box::new(InferenceOutcome::BudgetExceeded(report))));
+        assert_eq!(
+            classify(RelationOutcome::Blocked(BlockReason::BudgetExceeded(report.clone()))),
+            Err(Box::new(InferenceOutcome::BudgetExceeded(report)))
+        );
         assert_eq!(classify(RelationOutcome::Cancelled), Err(Box::new(InferenceOutcome::Cancelled)));
     }
 

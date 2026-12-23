@@ -69,7 +69,9 @@ class Probe {
     assert!(std::ptr::eq(first_node, first.explanations.get(first_id).unwrap()));
     assert!(std::ptr::eq(second_node, second.explanations.get(second_id).unwrap()));
 
-    let shared = first.explanations.iter()
+    let shared = first
+        .explanations
+        .iter()
         .map(|(id, _)| *id)
         .find(|id| second.explanations.get(*id).is_some())
         .expect("independent callable arenas must share a local coordinate");
