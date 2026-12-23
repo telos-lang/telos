@@ -1,6 +1,6 @@
-expose .collection_shrinking_test
-expose .complexity_ordering_test
-expose .deterministic_property_search_test
-expose .integer_shrink_pass_test
-expose .keyed_stream_test
-expose .structural_shrinking_test
+import .collection_shrinking_test
+import .complexity_ordering_test
+import .deterministic_property_search_test
+import .integer_shrink_pass_test
+import .keyed_stream_test
+import .structural_shrinking_test

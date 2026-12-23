@@ -1,3 +1,4 @@
+from testkit import test
 from testkit import (
   AssertionRelation,
   ErrorType,
@@ -17,9 +18,8 @@ from testkit import (
 )
 from testkit_tests.support.check import Check
 
-let suite = Suite("legacy.harness_compat")
-
-suite.case("legacy rendering matches sentinel lines for pass fail skip") {
+@test
+fn testLegacyRenderingMatchesSentinelLinesForPassFailSkip() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "", path: ["math", "adds"])
   let passedLine = LegacyRenderer.render(TestOutcome::Passed(PassedTest(test: test)))
   Check.require(not (passedLine != "##archon-test\tpass\tmath\tadds\t"), "pass sentinel mismatch: " + passedLine)
@@ -37,7 +37,8 @@ suite.case("legacy rendering matches sentinel lines for pass fail skip") {
   Check.require(not (failLine != "##archon-test\tfail\tmath\tadds\tboom"), "fail sentinel mismatch: " + failLine)
 }
 
-suite.case("public Suite and Harness API executes registered cases") {
+@test
+fn testPublicSuiteAndHarnessAPIExecutesRegisteredCases() -> Unit {
   let inner = Suite("inner")
   let mut ran = 0
   inner.case("one") { ran = ran + 1 }
@@ -56,5 +57,3 @@ suite.case("public Suite and Harness API executes registered cases") {
     _ => Check.require(false, "expected Skipped")
   }
 }
-
-export suite

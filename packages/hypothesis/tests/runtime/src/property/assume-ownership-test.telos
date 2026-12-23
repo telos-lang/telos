@@ -1,3 +1,4 @@
+from testkit import test
 from hypothesis.core.assume import Assume, FilterDiscard
 from hypothesis.core.health import HealthFailure
 from hypothesis.core.phase import Phase
@@ -14,7 +15,6 @@ from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.combinators import MapStrategy
 from hypothesis.strategies.primitives import IntStrategy
-from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
 class Owned {
@@ -42,9 +42,8 @@ class Owned {
   }
 }
 
-let suite = Suite("property.assumeOwnership")
-
-suite.case("swallowed assumption during strategy draw still discards") {
+@test
+fn testSwallowedAssumptionDuringStrategyDrawStillDiscards() -> Unit {
   let strategy = MapStrategy<Int, Int, IntStrategy>(
     inner: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
     transform: |value: Int| {
@@ -74,7 +73,8 @@ suite.case("swallowed assumption during strategy draw still discards") {
   Testing.Test.expect(not called, "a discarded draw must skip the property")
 }
 
-suite.case("swallowed Assume.that(false) still discards") {
+@test
+fn testSwallowedAssumeThatFalseStillDiscards() -> Unit {
   let result = Owned.run(|v: Int| {
     try { Assume.that(false) } catch swallowed { true }
     true
@@ -86,7 +86,8 @@ suite.case("swallowed Assume.that(false) still discards") {
   }
 }
 
-suite.case("a passing nested search preserves the outer rejection") {
+@test
+fn testAPassingNestedSearchPreservesTheOuterRejection() -> Unit {
   let mut innerPassed = false
   let result = Owned.run(|v: Int| {
     try { Assume.that(false) } catch swallowed { () }
@@ -103,7 +104,8 @@ suite.case("a passing nested search preserves the outer rejection") {
   }
 }
 
-suite.case("a nested rejection stays within the nested search") {
+@test
+fn testANestedRejectionStaysWithinTheNestedSearch() -> Unit {
   let mut innerDiscarded = false
   let result = Owned.run(|v: Int| {
     innerDiscarded = match Owned.run(|inner: Int| { Assume.that(false); true }) {
@@ -119,7 +121,8 @@ suite.case("a nested rejection stays within the nested search") {
   }
 }
 
-suite.case("a nested provider fault restores the outer rejection") {
+@test
+fn testANestedProviderFaultRestoresTheOuterRejection() -> Unit {
   let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
     ReplayChoiceProvider(example: Example(choices: [
       Choice::Integer(0, 0, 100, 0),
@@ -142,7 +145,8 @@ suite.case("a nested provider fault restores the outer rejection") {
   }
 }
 
-suite.case("swallowed Assume.that(false) cannot become a failure") {
+@test
+fn testSwallowedAssumeThatFalseCannotBecomeAFailure() -> Unit {
   let result = Owned.run(|v: Int| {
     try { Assume.that(false, reason: "nope") } catch swallowed { false }
   })
@@ -152,7 +156,8 @@ suite.case("swallowed Assume.that(false) cannot become a failure") {
   }
 }
 
-suite.case("plain Assume.that(false) accounting unchanged") {
+@test
+fn testPlainAssumeThatFalseAccountingUnchanged() -> Unit {
   let result = Owned.run(|v: Int| {
     Assume.that(false)
     true
@@ -163,7 +168,8 @@ suite.case("plain Assume.that(false) accounting unchanged") {
   }
 }
 
-suite.case("latch does not leak into a later passing evaluation") {
+@test
+fn testLatchDoesNotLeakIntoALaterPassingEvaluation() -> Unit {
   let result = Owned.run(|v: Int| { Assume.that(true); true })
   match result {
     PropertyResult::Passed(_) => ()
@@ -171,7 +177,8 @@ suite.case("latch does not leak into a later passing evaluation") {
   }
 }
 
-suite.case("FilterDiscard from property keeps filter classification") {
+@test
+fn testFilterDiscardFromPropertyKeepsFilterClassification() -> Unit {
   let result = Owned.run(|v: Int| {
     throw FilterDiscard("filter rejected candidate")
     true
@@ -181,5 +188,3 @@ suite.case("FilterDiscard from property keeps filter classification") {
     _ => Testing.Test.expect(false, "expected SparseFilter")
   }
 }
-
-export suite

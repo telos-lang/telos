@@ -1,3 +1,4 @@
+from testkit import test
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
@@ -13,7 +14,6 @@ from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.collections import ListStrategy
 from hypothesis.strategies.combinators import OneOfStrategy, OptionalStrategy, Product2Strategy, WeightedBranch
 from hypothesis.strategies.primitives import IntStrategy
-from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
 fn replay(_ example: Example) -> DrawData<ReplayChoiceProvider> {
@@ -27,9 +27,8 @@ fn factory(_ example: Example) -> ChoiceProviderFactory<ReplayChoiceProvider> {
   ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| { ReplayChoiceProvider(example: example) })
 }
 
-let suite = Suite("engine.structural_shrinking")
-
-suite.case("snapshots preorder structure and rejects incompatible replay") {
+@test
+fn testSnapshotsPreorderStructureAndRejectsIncompatibleReplay() -> Unit {
   let tape = Example(choices: [
     Choice::Index(1, 2, 0),
     Choice::Integer(7, 0, 10, 0),
@@ -70,7 +69,8 @@ suite.case("snapshots preorder structure and rejects incompatible replay") {
   throw Error("replay must reject a different topology with the same tape")
 }
 
-suite.case("only the current draw can close its most recent region") {
+@test
+fn testOnlyTheCurrentDrawCanCloseItsMostRecentRegion() -> Unit {
   let empty = Example(choices: List<Choice>())
   let first = replay(empty)
   let parent = first.enterRegion(RegionKind::Product)
@@ -103,7 +103,8 @@ suite.case("only the current draw can close its most recent region") {
   throw Error("identical span in another draw cannot authorize the close")
 }
 
-suite.case("optional shrink deletes its presence payload") {
+@test
+fn testOptionalShrinkDeletesItsPresencePayload() -> Unit {
   let int = IntStrategy(min: 0, max: 100, shrinkTowards: 0)
   let optional = OptionalStrategy<Int, IntStrategy>(inner: int)
   let tape = Example(choices: [
@@ -135,7 +136,8 @@ suite.case("optional shrink deletes its presence payload") {
   }
 }
 
-suite.case("list search reduces to the smallest failing list") {
+@test
+fn testListSearchReducesToTheSmallestFailingList() -> Unit {
   let list = ListStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 0,
@@ -169,7 +171,8 @@ suite.case("list search reduces to the smallest failing list") {
   }
 }
 
-suite.case("nested payload deletion remaps sideways and enclosing spans") {
+@test
+fn testNestedPayloadDeletionRemapsSidewaysAndEnclosingSpans() -> Unit {
   let number = IntStrategy(min: 0, max: 10, shrinkTowards: 0)
   let pair = Product2Strategy<Option<Int>, Int, OptionalStrategy<Int, IntStrategy>, IntStrategy>(
     first: OptionalStrategy<Int, IntStrategy>(inner: number),
@@ -219,7 +222,8 @@ fn oneOfSpec(_ identity: Symbol) -> PropertySpec<Int, OneOfStrategy<Int, IntStra
   )
 }
 
-suite.case("recorded sum topology replays") {
+@test
+fn testRecordedSumTopologyReplays() -> Unit {
   let tape = Example(choices: [Choice::Integer(2, 0, 2, 0), Choice::Integer(70, 0, 100, 0)])
   let a = replay(tape)
   let _ = oneOf().draw(drawData: a)
@@ -230,7 +234,8 @@ suite.case("recorded sum topology replays") {
   let _ = b.example
 }
 
-suite.case("structural pass proposes lower sum controllers") {
+@test
+fn testStructuralPassProposesLowerSumControllers() -> Unit {
   let tape = Example(choices: [Choice::Integer(2, 0, 2, 0), Choice::Integer(70, 0, 100, 0)])
   let before = replay(tape)
   let _ = oneOf().draw(drawData: before)
@@ -244,7 +249,8 @@ suite.case("structural pass proposes lower sum controllers") {
   Testing.Test.expect(found, "a control edit for the sum selector must be proposed")
 }
 
-suite.case("oneOf shrinks to the lowest failing branch") {
+@test
+fn testOneOfShrinksToTheLowestFailingBranch() -> Unit {
   let tape = Example(choices: [Choice::Integer(2, 0, 2, 0), Choice::Integer(70, 0, 100, 0)])
   let result = SearchEngine(specification: oneOfSpec(#oneOfLater)).run(settings: Settings.defaults, factory: factory(tape))
   match result {
@@ -261,7 +267,8 @@ suite.case("oneOf shrinks to the lowest failing branch") {
   }
 }
 
-suite.case("oneOf failing in branch zero is unchanged") {
+@test
+fn testOneOfFailingInBranchZeroIsUnchanged() -> Unit {
   let tape = Example(choices: [Choice::Integer(0, 0, 2, 0), Choice::Integer(5, 0, 10, 0)])
   let spec = PropertySpec<Int, OneOfStrategy<Int, IntStrategy>>(
     strategy: oneOf(),
@@ -282,5 +289,3 @@ suite.case("oneOf failing in branch zero is unchanged") {
     _ => throw Error("expected Falsified")
   }
 }
-
-export suite

@@ -1,3 +1,4 @@
+from testkit import test
 from testkit import (
   AssertionRaised,
   AssertionRelation,
@@ -14,9 +15,8 @@ from testkit import (
 )
 from testkit_tests.support.check import Check
 
-let suite = Suite("legacy.structured_before_render")
-
-suite.case("structured AssertionRaised outcome is built before legacy rendering") {
+@test
+fn testStructuredAssertionRaisedOutcomeIsBuiltBeforeLegacyRendering() -> Unit {
   let inner = Suite("s")
   let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "assert:42")
   inner.case("c") {
@@ -53,7 +53,8 @@ suite.case("structured AssertionRaised outcome is built before legacy rendering"
   Check.require(not (rendered != "##archon-test\tfail\ts\tc\texpected 2"), "unexpected rendered line: " + rendered)
 }
 
-suite.case("plain Error produces Raised origin with ErrorType and None site") {
+@test
+fn testPlainErrorProducesRaisedOriginWithErrorTypeAndNoneSite() -> Unit {
   let inner = Suite("s")
   inner.case("plain") {
     throw Error("plain failure")
@@ -74,5 +75,3 @@ suite.case("plain Error produces Raised origin with ErrorType and None site") {
     _ => Check.require(false, "expected TestOutcome::Failed")
   }
 }
-
-export suite

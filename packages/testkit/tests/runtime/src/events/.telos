@@ -1,2 +1,2 @@
-expose .event_lifecycle_test
-expose .event_wire_test
+import .event_lifecycle_test
+import .event_wire_test

@@ -6,4 +6,3 @@ expose .events
 expose .context
 expose .assertions
 expose .registration
-expose .main

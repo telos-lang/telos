@@ -1,3 +1,4 @@
+from testkit import test
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
 from hypothesis.choices.example import Example
@@ -13,7 +14,6 @@ from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
 from hypothesis.strategies.strategy import Strategy
-from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
 /// Draws an integer, then raises a non-discard error when it equals 7.
@@ -45,9 +45,8 @@ class Health {
   }
 }
 
-let suite = Suite("property.generationHealth")
-
-suite.case("generation errors within budget are tolerated") {
+@test
+fn testGenerationErrorsWithinBudgetAreTolerated() -> Unit {
   let settings = Settings.with(maxExamples: 2, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
   match Health.run([7, 7, 7, 1, 1], settings) {
     PropertyResult::Passed(stats) => Testing.Test.expect(stats.validExamples == 2 and stats.attemptedExamples == 5, "accounting")
@@ -55,7 +54,8 @@ suite.case("generation errors within budget are tolerated") {
   }
 }
 
-suite.case("generation errors over budget give up with GenerationErrors") {
+@test
+fn testGenerationErrorsOverBudgetGiveUpWithGenerationErrors() -> Unit {
   let settings = Settings.with(maxExamples: 2, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
   match Health.run([7, 7, 7, 7, 1, 1], settings) {
     PropertyResult::GaveUp(_, HealthFailure::GenerationErrors(count), _) =>
@@ -64,7 +64,8 @@ suite.case("generation errors over budget give up with GenerationErrors") {
   }
 }
 
-suite.case("framework provider violations remain immediate Errored") {
+@test
+fn testFrameworkProviderViolationsRemainImmediateErrored() -> Unit {
   let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
     ReplayChoiceProvider(example: Example(choices: [
       Choice::Integer(1, 0, 100, 0),
@@ -90,7 +91,8 @@ fn replayData(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
   )
 }
 
-suite.case("the evaluator types framework faults apart from strategy errors") {
+@test
+fn testTheEvaluatorTypesFrameworkFaultsApartFromStrategyErrors() -> Unit {
   // A tape longer than the draw leaves unconsumed choices: a framework fault.
   let unconsumed = PropertySpec<Int, IntStrategy>(
     strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
@@ -125,5 +127,3 @@ suite.case("the evaluator types framework faults apart from strategy errors") {
     _ => Testing.Test.expect(false, "a raising strategy must be Errored, not Faulted")
   }
 }
-
-export suite

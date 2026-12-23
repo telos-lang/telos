@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
@@ -12,9 +12,8 @@ from hypothesis.core.settings import Settings
 from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 
-let suite = Suite("strategies.nested_strategy")
-
-suite.case("direct nested list draw materializes typed values") {
+@test
+fn testDirectNestedListDrawMaterializesTypedValues() -> Unit {
   let inner = ListStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 0,
@@ -34,7 +33,8 @@ suite.case("direct nested list draw materializes typed values") {
   Testing.Test.expect(value.size == 1 and value[0].size == 2 and draws.fullyConsumed, "nested lists reproduce the typed draw")
 }
 
-suite.case("nested conditional strategy search shrinks a rebuilt tape") {
+@test
+fn testNestedConditionalStrategySearchShrinksARebuiltTape() -> Unit {
   let inner = ListStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 0,
@@ -74,5 +74,3 @@ suite.case("nested conditional strategy search shrinks a rebuilt tape") {
     _ => throw Error("expected minimized nested-list falsification")
   }
 }
-
-export suite

@@ -1,11 +1,10 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.choice import Choice
 import hypothesis.choices.example as Examples
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("choices.example_snapshot")
-
-suite.case("defensively copies choice lists and byte payloads") {
+@test
+fn testDefensivelyCopiesChoiceListsAndBytePayloads() -> Unit {
   let sourceBytes = Bytes(2)
   sourceBytes[0] = 10
   sourceBytes[1] = 20
@@ -38,5 +37,3 @@ suite.case("defensively copies choice lists and byte payloads") {
     _ => { throw Error("expected byte choice in example") }
   }
 }
-
-export suite

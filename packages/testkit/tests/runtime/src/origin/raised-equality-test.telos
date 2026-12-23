@@ -1,23 +1,25 @@
-from testkit import ErrorType, FailureOrigin, SourceIdentity, Suite, TestId, TestLane
+from testkit import test
+from testkit import ErrorType, FailureOrigin, SourceIdentity, TestId, TestLane
 from testkit_tests.support.check import Check
 
-let suite = Suite("origin.raised")
-
-suite.case("same error type and none site are equal") {
+@test
+fn testSameErrorTypeAndNoneSiteAreEqual() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let o1 = FailureOrigin::Raised(test, ErrorType(qualifiedName: "ArgumentError"), Option::None)
   let o2 = FailureOrigin::Raised(test, ErrorType(qualifiedName: "ArgumentError"), Option::None)
   Check.require(o1.sameOrigin(o2), "expected equal Raised origins with None site")
 }
 
-suite.case("different error type flips identity") {
+@test
+fn testDifferentErrorTypeFlipsIdentity() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let o1 = FailureOrigin::Raised(test, ErrorType(qualifiedName: "ArgumentError"), Option::None)
   let o2 = FailureOrigin::Raised(test, ErrorType(qualifiedName: "IndexError"), Option::None)
   Check.require(not o1.sameOrigin(o2), "expected different error types to differ")
 }
 
-suite.case("some site vs none site or different site flips identity") {
+@test
+fn testSomeSiteVsNoneSiteOrDifferentSiteFlipsIdentity() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let site1 = SourceIdentity(package: "pkg", path: "src/a.telos", site: "fn:1")
   let site2 = SourceIdentity(package: "pkg", path: "src/a.telos", site: "fn:2")
@@ -29,5 +31,3 @@ suite.case("some site vs none site or different site flips identity") {
   Check.require(oSite1.sameOrigin(oSite1Dup), "identical Some sites must be equal")
   Check.require(not oSite1.sameOrigin(oSite2), "different Some sites must differ")
 }
-
-export suite

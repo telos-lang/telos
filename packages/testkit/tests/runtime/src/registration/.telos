@@ -1,1 +1,1 @@
-expose .class_discovery_test
+import .class_discovery_test

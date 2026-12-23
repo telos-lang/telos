@@ -15,7 +15,3 @@ entry = "hypothesis.main"
 [tests]
 namespace = "hypothesis_tests"
 path = "tests/runtime/src"
-
-[[test]]
-name = "runtime"
-entry = "hypothesis_tests.main"

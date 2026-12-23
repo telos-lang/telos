@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
@@ -20,9 +20,8 @@ fn replay(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
   )
 }
 
-let suite = Suite("strategies.collections")
-
-suite.case("SetStrategy keeps distinct members from the drawn elements") {
+@test
+fn testSetStrategyKeepsDistinctMembersFromTheDrawnElements() -> Unit {
   let strat = SetStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 1,
@@ -40,7 +39,8 @@ suite.case("SetStrategy keeps distinct members from the drawn elements") {
   Testing.Test.expect(draws.fullyConsumed, "set consumes every choice")
 }
 
-suite.case("SetStrategy discards a result below minSize distinct members") {
+@test
+fn testSetStrategyDiscardsAResultBelowMinSizeDistinctMembers() -> Unit {
   let strat = SetStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 2,
@@ -59,7 +59,8 @@ suite.case("SetStrategy discards a result below minSize distinct members") {
   Testing.Test.expect(discarded, "collapsed set signals FilterDiscard")
 }
 
-suite.case("SetStrategy rejects invalid size bounds") {
+@test
+fn testSetStrategyRejectsInvalidSizeBounds() -> Unit {
   let strat = SetStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 3,
@@ -74,7 +75,8 @@ suite.case("SetStrategy rejects invalid size bounds") {
   Testing.Test.expect(rejected, "maxSize below minSize is rejected")
 }
 
-suite.case("DictionaryStrategy stores drawn key and value pairs") {
+@test
+fn testDictionaryStrategyStoresDrawnKeyAndValuePairs() -> Unit {
   let strat = DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>(
     keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
@@ -97,7 +99,8 @@ suite.case("DictionaryStrategy stores drawn key and value pairs") {
   Testing.Test.expect(draws.fullyConsumed, "dictionary consumes every choice")
 }
 
-suite.case("DictionaryStrategy discards a result below minSize distinct keys") {
+@test
+fn testDictionaryStrategyDiscardsAResultBelowMinSizeDistinctKeys() -> Unit {
   let strat = DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>(
     keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
@@ -119,7 +122,8 @@ suite.case("DictionaryStrategy discards a result below minSize distinct keys") {
   Testing.Test.expect(discarded, "collapsed dictionary signals FilterDiscard")
 }
 
-suite.case("ListStrategy draws a bounded list of elements") {
+@test
+fn testListStrategyDrawsABoundedListOfElements() -> Unit {
   let strat = ListStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 0,
@@ -133,7 +137,8 @@ suite.case("ListStrategy draws a bounded list of elements") {
   Testing.Test.expect(value.size == 1 and value[0] == 6, "list draws one element")
 }
 
-suite.case("JustStrategy returns its value without drawing choices") {
+@test
+fn testJustStrategyReturnsItsValueWithoutDrawingChoices() -> Unit {
   let strat = JustStrategy<Int>(value: 42)
   let draws = replay([])
   let fixed: Int = strat.draw(drawData: draws)
@@ -141,7 +146,8 @@ suite.case("JustStrategy returns its value without drawing choices") {
   Testing.Test.expect(draws.fullyConsumed, "just records no choices")
 }
 
-suite.case("SampledFromStrategy selects by drawn index") {
+@test
+fn testSampledFromStrategySelectsByDrawnIndex() -> Unit {
   let strat = SampledFromStrategy<Int>(values: [10, 20, 30])
   let draws = replay([Choice::Index(2, 3, 0)])
   let picked: Int = strat.draw(drawData: draws)
@@ -149,7 +155,8 @@ suite.case("SampledFromStrategy selects by drawn index") {
   Testing.Test.expect(draws.fullyConsumed, "sampled-from consumes one index")
 }
 
-suite.case("SampledFromStrategy rejects an empty value list") {
+@test
+fn testSampledFromStrategyRejectsAnEmptyValueList() -> Unit {
   let strat = SampledFromStrategy<String>(values: List<String>())
   let mut rejected = false
   try {
@@ -159,5 +166,3 @@ suite.case("SampledFromStrategy rejects an empty value list") {
   }
   Testing.Test.expect(rejected, "empty sampled-from list is rejected")
 }
-
-export suite

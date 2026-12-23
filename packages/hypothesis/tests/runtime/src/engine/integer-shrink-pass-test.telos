@@ -1,11 +1,10 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.choice import Choice
 import hypothesis.engine.shrink_pass as ShrinkPasses
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("engine.integer_shrink_pass")
-
-suite.case("integer candidates respect bounds and ordering") {
+@test
+fn testIntegerCandidatesRespectBoundsAndOrdering() -> Unit {
   let shrinkPass = ShrinkPasses.IntegerShrinkPass()
   let candidates = shrinkPass.candidates(choice: Choice::Integer(37, 0, 100, 0))
 
@@ -27,5 +26,3 @@ suite.case("integer candidates respect bounds and ordering") {
   let alreadyMinimal = shrinkPass.candidates(choice: Choice::Integer(0, 0, 100, 0))
   Testing.Test.expect(alreadyMinimal.size == 0, "integer shrink pass must omit an unchanged target")
 }
-
-export suite

@@ -1,3 +1,4 @@
+from testkit import test
 from testkit import (
   CancelledTest,
   CrashKind,
@@ -9,7 +10,6 @@ from testkit import (
   RunStarted,
   RunFinished,
   SkippedTest,
-  Suite,
   TestAttachment,
   TestEvent,
   TestEventStream,
@@ -65,9 +65,8 @@ class Events {
   }
 }
 
-let suite = Suite("events.lifecycle")
-
-suite.case("instance identity distinguishes run test and repeated execution") {
+@test
+fn testInstanceIdentityDistinguishesRunTestAndRepeatedExecution() -> Unit {
   let first = Events.instance(0)
   Check.require(first.sameIdentity(Events.instance(0)), "same instance key must compare equal")
   Check.require(not first.sameIdentity(Events.instance(1)), "repeated execution needs its own identity")
@@ -77,7 +76,8 @@ suite.case("instance identity distinguishes run test and repeated execution") {
   Check.require(not first.sameIdentity(TestInstanceIdentity(run: Events.run, test: otherTest, ordinal: 0)), "different test must differ")
 }
 
-suite.case("source paths and returned paths cannot rewrite admitted event identity") {
+@test
+fn testSourcePathsAndReturnedPathsCannotRewriteAdmittedEventIdentity() -> Unit {
   let sourcePath: List<String> = ["suite", "case"]
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: sourcePath)
   let instance = TestInstanceIdentity(run: Events.run, test: test, ordinal: 0)
@@ -103,7 +103,8 @@ suite.case("source paths and returned paths cannot rewrite admitted event identi
   Check.require(not (LegacyRenderer.suiteNameOf(test) != "suite"), "rendered identity must retain the original suite")
 }
 
-suite.case("interleaved instances preserve output attachments progress and terminals") {
+@test
+fn testInterleavedInstancesPreserveOutputAttachmentsProgressAndTerminals() -> Unit {
   let stream = Events.stream
   let first = Events.instance(0)
   let second = Events.instance(1)
@@ -128,7 +129,8 @@ suite.case("interleaved instances preserve output attachments progress and termi
   Check.require(stream.events.size == 10, "event snapshots must not mutate the stream")
 }
 
-suite.case("run start is required and duplicate run starts are rejected") {
+@test
+fn testRunStartIsRequiredAndDuplicateRunStartsAreRejected() -> Unit {
   let stream = TestEventStream(run: Events.run)
   Events.rejects(|| { stream.emit(Events.start(Events.instance(0))) })
   Events.rejects(|| { stream.emit(Events.output(Events.instance(0))) })
@@ -139,7 +141,8 @@ suite.case("run start is required and duplicate run starts are rejected") {
   Check.require(stream.events.size == 1, "duplicate run start must not mutate history")
 }
 
-suite.case("only an active instance may receive output or one terminal") {
+@test
+fn testOnlyAnActiveInstanceMayReceiveOutputOrOneTerminal() -> Unit {
   let stream = Events.stream
   let instance = Events.instance(0)
   Events.rejects(|| { stream.emit(Events.pass(instance)) })
@@ -156,7 +159,8 @@ suite.case("only an active instance may receive output or one terminal") {
   Check.require(stream.activeInstances == 0, "duplicate terminals must not change active count")
 }
 
-suite.case("finishing rejects active instances and every event after completion") {
+@test
+fn testFinishingRejectsActiveInstancesAndEveryEventAfterCompletion() -> Unit {
   let stream = Events.stream
   let instance = Events.instance(0)
   stream.emit(Events.start(instance))
@@ -170,7 +174,8 @@ suite.case("finishing rejects active instances and every event after completion"
   Check.require(stream.events.size == 4, "finished run must reject all further events")
 }
 
-suite.case("run mismatch negative ordinal and mismatched terminal ownership are rejected") {
+@test
+fn testRunMismatchNegativeOrdinalAndMismatchedTerminalOwnershipAreRejected() -> Unit {
   let stream = Events.stream
   let instance = Events.instance(0)
   let otherRun = TestRunIdentity(key: "other-run")
@@ -187,7 +192,8 @@ suite.case("run mismatch negative ordinal and mismatched terminal ownership are 
   Check.require(stream.activeInstances == 0, "a valid terminal may follow a rejected terminal")
 }
 
-suite.case("timeout and crash origins cannot name a different test") {
+@test
+fn testTimeoutAndCrashOriginsCannotNameADifferentTest() -> Unit {
   let stream = Events.stream
   let instance = Events.instance(0)
   stream.emit(Events.start(instance))
@@ -204,7 +210,8 @@ suite.case("timeout and crash origins cannot name a different test") {
   Check.require(stream.activeInstances == 0, "a coherent terminal must still be accepted")
 }
 
-suite.case("all terminal events preserve outcomes and legacy sentinel bytes") {
+@test
+fn testAllTerminalEventsPreserveOutcomesAndLegacySentinelBytes() -> Unit {
   let test = Events.test
   let origin = FailureOrigin::Explicit(test, #failure)
   let outcomes = List<TestOutcome>()
@@ -232,5 +239,3 @@ suite.case("all terminal events preserve outcomes and legacy sentinel bytes") {
     Option::Some(_) => Check.require(false, "nonterminal event must not become a sentinel record")
   }
 }
-
-export suite

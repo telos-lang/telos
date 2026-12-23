@@ -1,3 +1,4 @@
+from testkit import test
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.example import Example
 from hypothesis.core.failure import Failure, PropertyFailureOrigin
@@ -11,7 +12,6 @@ from testkit import (
   FailureOrigin,
   PropertyFailureDetail,
   SourceIdentity,
-  Suite,
   TestId,
   TestLane,
   TestOutcome,
@@ -21,9 +21,8 @@ fn require(_ cond: Bool, _ msg: String) -> Unit {
   if not cond { throw Error(msg) }
 }
 
-let suite = Suite("integration.outcome_mapping")
-
-suite.case("maps Passed, Falsified, Flaky, GaveUp, and Errored per frozen table") {
+@test
+fn testMapsPassedFalsifiedFlakyGaveUpAndErroredPerFrozenTable() -> Unit {
   let testId = TestId(lane: TestLane::Runtime, namespace: "hypothesis", path: ["prop", "case"])
   let stats = Statistics(
     attemptedExamples: 12,
@@ -138,5 +137,3 @@ suite.case("maps Passed, Falsified, Flaky, GaveUp, and Errored per frozen table"
     _ => require(false, "Errored must map to TestOutcome::Failed")
   }
 }
-
-export suite

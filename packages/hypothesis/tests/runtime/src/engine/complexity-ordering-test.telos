@@ -1,12 +1,11 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.choice import Choice
 import hypothesis.choices.example as Examples
 import hypothesis.engine.complexity as Complexities
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("engine.complexity_ordering")
-
-suite.case("choice count precedes primitive magnitude") {
+@test
+fn testChoiceCountPrecedesPrimitiveMagnitude() -> Unit {
   let mut oneChoice = List<Choice>()
   oneChoice.append(Choice::Integer(50, 0, 100, 0))
   let mut twoMinimalChoices = List<Choice>()
@@ -42,5 +41,3 @@ suite.case("choice count precedes primitive magnitude") {
     "magnitude must break ties in choice count"
   )
 }
-
-export suite

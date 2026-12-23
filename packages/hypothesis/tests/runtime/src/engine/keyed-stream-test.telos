@@ -1,4 +1,5 @@
-from testkit import Suite, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+from testkit import test
+from testkit import TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
 from hypothesis.choices.provider import GenerationSeed, SystemRandomChoiceProviderFactory
 from hypothesis.core.phase import Phase
 from hypothesis.core.result import PropertyResult
@@ -8,9 +9,8 @@ from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("engine.keyed_stream")
-
-suite.case("seed keys are framed, stable and sensitive to every field") {
+@test
+fn testSeedKeysAreFramedStableAndSensitiveToEveryField() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let seed = GenerationSeed.derive(seedRoot: 123, test: test, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2)
   Testing.Test.expect(seed == 7545189756635301136, "version 1 stream key must retain its golden seed")
@@ -36,7 +36,9 @@ suite.case("seed keys are framed, stable and sensitive to every field") {
   )
 }
 
-suite.caseWithContext("fresh streams are independent of request order", |context: TestContext| {
+@test
+fn testFreshStreamsAreIndependentOfRequestOrder() -> Unit {
+  let context = TestContext.current
   let factory = SystemRandomChoiceProviderFactory(context: context).providerFactory
   let first = factory.create(exampleIndex: 4)
   let expected = first.randomIntIn(min: 0, max: 1000000)
@@ -61,9 +63,10 @@ suite.caseWithContext("fresh streams are independent of request order", |context
   }
   let initial = factory.create(exampleIndex: 0)
   Testing.Test.expect(seen.size == 6 and seen[5] == initial.randomIntIn(min: 0, max: 100), "fresh generation must use the context-derived stream")
-})
+}
 
-suite.case("factory snapshots the supplied test identity") {
+@test
+fn testFactorySnapshotsTheSuppliedTestIdentity() -> Unit {
   let mut path: List<String> = ["suite", "case"]
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: path)
   let instance = TestInstanceIdentity(run: TestRunIdentity(key: "run"), test: test, ordinal: 0)
@@ -75,5 +78,3 @@ suite.case("factory snapshots the supplied test identity") {
   let repeated = factory.create(exampleIndex: 0)
   Testing.Test.expect(expected == repeated.randomIntIn(min: 0, max: 1000000), "mutating the caller's path must not change the factory's identity")
 }
-
-export suite

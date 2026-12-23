@@ -1,3 +1,4 @@
+from testkit import test
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.example import Example
 from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
@@ -9,7 +10,6 @@ from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.collections import DictionaryStrategy, ListStrategy, SetStrategy
 from hypothesis.strategies.primitives import BytesStrategy, IntStrategy, TextStrategy
-from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
 fn factory(_ example: Example) -> ChoiceProviderFactory<ReplayChoiceProvider> {
@@ -34,9 +34,8 @@ fn one(_ values: List<Int>) -> ExampleComplexity {
   ExampleComplexity.of(example: Example(choices: [Choice::Bytes(bytesOf(values), 0, 8, Bytes(0))]))
 }
 
-let suite = Suite("engine.collection_shrinking")
-
-suite.case("bytes pass proposes the target, shorter strings and lowered bytes") {
+@test
+fn testBytesPassProposesTheTargetShorterStringsAndLoweredBytes() -> Unit {
   let tape = Example(choices: [Choice::Bytes(bytesOf([9, 200, 3]), 0, 8, Bytes(0))])
   let edits = BytesShrinkPass().edits(example: tape, limit: 100)
   Testing.Test.expect(edits.size > 3, "several candidates")
@@ -60,14 +59,16 @@ suite.case("bytes pass proposes the target, shorter strings and lowered bytes") 
   Testing.Test.expect(not sawShorter, "never proposes a string below the minimum size")
 }
 
-suite.case("bytes complexity orders by length, then by distance to the target bytes") {
+@test
+fn testBytesComplexityOrdersByLengthThenByDistanceToTheTargetBytes() -> Unit {
   Testing.Test.expect(one([0, 0]).lessThan(other: one([0, 0, 0])), "a shorter string is simpler even when all bytes are zero")
   Testing.Test.expect(one([5, 0]).lessThan(other: one([9, 0])), "bytes closer to the target are simpler")
   Testing.Test.expect(not one([9, 0]).lessThan(other: one([5, 0])), "ordering is strict")
   Testing.Test.expect(not one([4]).lessThan(other: one([4])), "equal strings are not simpler")
 }
 
-suite.case("bytes search reduces to the shortest and smallest failing string") {
+@test
+fn testBytesSearchReducesToTheShortestAndSmallestFailingString() -> Unit {
   let spec = PropertySpec<Bytes, BytesStrategy>(
     strategy: BytesStrategy(minSize: 0, maxSize: 8, shrinkTowards: Bytes(0)),
     property: |value: Bytes| { not (value.size >= 2 and byteAt(value, 0) >= 5) },
@@ -83,7 +84,8 @@ suite.case("bytes search reduces to the shortest and smallest failing string") {
   }
 }
 
-suite.case("text search deletes characters and lowers the rest") {
+@test
+fn testTextSearchDeletesCharactersAndLowersTheRest() -> Unit {
   let strategy = TextStrategy(alphabet: ["a", "b", "c"], minLength: 0, maxLength: 6)
   let spec = PropertySpec<String, TextStrategy>(
     strategy: strategy,
@@ -107,7 +109,8 @@ suite.case("text search deletes characters and lowers the rest") {
   }
 }
 
-suite.case("set search drops members but keeps the survivors distinct") {
+@test
+fn testSetSearchDropsMembersButKeepsTheSurvivorsDistinct() -> Unit {
   let spec = PropertySpec<Set<Int>, SetStrategy<Int, IntStrategy>>(
     strategy: SetStrategy<Int, IntStrategy>(element: IntStrategy(min: 0, max: 10, shrinkTowards: 0), minSize: 0, maxSize: 4),
     property: |value: Set<Int>| { value.size < 2 },
@@ -129,7 +132,8 @@ suite.case("set search drops members but keeps the survivors distinct") {
   }
 }
 
-suite.case("dictionary search keeps one smallest entry") {
+@test
+fn testDictionarySearchKeepsOneSmallestEntry() -> Unit {
   let spec = PropertySpec<Map<Int, Int>, DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>>(
     strategy: DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>(
       keys: IntStrategy(min: 0, max: 9, shrinkTowards: 0),
@@ -160,7 +164,8 @@ suite.case("dictionary search keeps one smallest entry") {
   }
 }
 
-suite.case("chunk deletion removes a large excess in few accepted steps") {
+@test
+fn testChunkDeletionRemovesALargeExcessInFewAcceptedSteps() -> Unit {
   let spec = PropertySpec<List<Int>, ListStrategy<Int, IntStrategy>>(
     strategy: ListStrategy<Int, IntStrategy>(element: IntStrategy(min: 0, max: 10, shrinkTowards: 0), minSize: 0, maxSize: 6),
     property: |value: List<Int>| { value.size < 2 },
@@ -183,5 +188,3 @@ suite.case("chunk deletion removes a large excess in few accepted steps") {
     _ => throw Error("expected a minimized list")
   }
 }
-
-export suite

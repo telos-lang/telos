@@ -1,8 +1,8 @@
+from testkit import test
 from testkit import AssertionRelation, FailureDetail, FailureOrigin, Harness, SourceIdentity, Suite, TestOutcome
 from testkit.assertions import expect(_), expect(_, site), expect(_, message, site), expectEqual(_, _), expectEqual(_, _, site), fail(_), fail(_, site)
 from testkit_tests.support.check import Check
 
-let suite = Suite("assertions.user")
 let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:9")
 
 /// Runs `body` in a one-case harness suite and returns its classified outcome.
@@ -21,7 +21,8 @@ fn isPassed(_ outcome: TestOutcome) -> Bool {
   }
 }
 
-suite.case("passing expect and expectEqual raise nothing") {
+@test
+fn testPassingExpectAndExpectEqualRaiseNothing() -> Unit {
   Check.require(isPassed(outcomeOf(|| {
     expect(true)
     expect(1 == 1, site: site)
@@ -31,7 +32,8 @@ suite.case("passing expect and expectEqual raise nothing") {
   })), "expected pass")
 }
 
-suite.case("failing expectEqual classifies as assertion failure") {
+@test
+fn testFailingExpectEqualClassifiesAsAssertionFailure() -> Unit {
   let outcome = outcomeOf(|| { expectEqual(1, 2, site: site) })
   match outcome {
     TestOutcome::Failed(failure) => {
@@ -52,7 +54,8 @@ suite.case("failing expectEqual classifies as assertion failure") {
   }
 }
 
-suite.case("failing string expectEqual renders operands") {
+@test
+fn testFailingStringExpectEqualRendersOperands() -> Unit {
   match outcomeOf(|| { expectEqual("a", "b") }) {
     TestOutcome::Failed(failure) => match failure.detail {
       FailureDetail::Assertion(a) => {
@@ -65,7 +68,8 @@ suite.case("failing string expectEqual renders operands") {
   }
 }
 
-suite.case("failing expect uses True relation and site") {
+@test
+fn testFailingExpectUsesTrueRelationAndSite() -> Unit {
   match outcomeOf(|| { expect(1 > 2, site: site) }) {
     TestOutcome::Failed(failure) => match failure.detail {
       FailureDetail::Assertion(a) => {
@@ -81,7 +85,8 @@ suite.case("failing expect uses True relation and site") {
   }
 }
 
-suite.case("failing expect with message carries message and site") {
+@test
+fn testFailingExpectWithMessageCarriesMessageAndSite() -> Unit {
   match outcomeOf(|| { expect(1 > 2, message: "one is not greater", site: site) }) {
     TestOutcome::Failed(failure) => {
       Check.require(failure.message == Option::Some("one is not greater"), "message")
@@ -97,7 +102,8 @@ suite.case("failing expect with message carries message and site") {
   }
 }
 
-suite.case("fail carries its message") {
+@test
+fn testFailCarriesItsMessage() -> Unit {
   match outcomeOf(|| { fail("boom", site: site) }) {
     TestOutcome::Failed(failure) => {
       Check.require(failure.message == Option::Some("boom"), "message")
@@ -110,12 +116,11 @@ suite.case("fail carries its message") {
   }
 }
 
-suite.case("operands are evaluated once") {
+@test
+fn testOperandsAreEvaluatedOnce() -> Unit {
   let counter = List<Int>()
   let next = || { counter.append(1)
     counter.size }
   let _ = outcomeOf(|| { expectEqual(next(), 99) })
   Check.require(counter.size == 1, "evaluated " + counter.size.toString)
 }
-
-export suite

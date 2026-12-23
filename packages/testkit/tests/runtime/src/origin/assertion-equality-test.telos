@@ -1,9 +1,9 @@
-from testkit import FailureOrigin, SourceIdentity, Suite, TestId, TestLane
+from testkit import test
+from testkit import FailureOrigin, SourceIdentity, TestId, TestLane
 from testkit_tests.support.check import Check
 
-let suite = Suite("origin.assertion")
-
-suite.case("same test and site produce equal origins") {
+@test
+fn testSameTestAndSiteProduceEqualOrigins() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let siteA = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:1")
   let siteA2 = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:1")
@@ -12,7 +12,8 @@ suite.case("same test and site produce equal origins") {
   Check.require(origin1.sameOrigin(origin2), "expected equal assertion origins")
 }
 
-suite.case("different assertion site produces distinct origin") {
+@test
+fn testDifferentAssertionSiteProducesDistinctOrigin() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let siteA = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:1")
   let siteB = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:2")
@@ -21,7 +22,8 @@ suite.case("different assertion site produces distinct origin") {
   Check.require(not originA.sameOrigin(originB), "expected distinct assertion origins for different sites")
 }
 
-suite.case("different test id produces distinct origin") {
+@test
+fn testDifferentTestIdProducesDistinctOrigin() -> Unit {
   let test1 = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case1"])
   let test2 = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case2"])
   let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:1")
@@ -29,5 +31,3 @@ suite.case("different test id produces distinct origin") {
   let origin2 = FailureOrigin::Assertion(test2, site)
   Check.require(not origin1.sameOrigin(origin2), "expected distinct assertion origins for different tests")
 }
-
-export suite

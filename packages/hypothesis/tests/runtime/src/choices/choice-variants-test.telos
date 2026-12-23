@@ -1,10 +1,9 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.choice import Choice
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("choices.choice_variants")
-
-suite.case("matches every primitive variant") {
+@test
+fn testMatchesEveryPrimitiveVariant() -> Unit {
   let integer = Choice::Integer(7, 0, 10, 0)
   let boolean = Choice::Boolean(true, false)
   let index = Choice::Index(2, 5, 0)
@@ -47,5 +46,3 @@ suite.case("matches every primitive variant") {
     }
   }
 }
-
-export suite

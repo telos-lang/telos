@@ -1,10 +1,9 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.choice import Choice
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("choices.choice_copy")
-
-suite.case("copies byte values and shrink targets") {
+@test
+fn testCopiesByteValuesAndShrinkTargets() -> Unit {
   let source = Bytes(2)
   source[0] = 10
   source[1] = 20
@@ -33,5 +32,3 @@ suite.case("copies byte values and shrink targets") {
 
   Testing.Test.expect(source[0] == 99, "mutating a copied choice must not change its source")
 }
-
-export suite

@@ -1,3 +1,4 @@
+from testkit import test
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
@@ -20,7 +21,6 @@ from testkit import (
   FailureOrigin,
   PropertyFailureDetail,
   SourceIdentity,
-  Suite,
   TestId,
   TestLane,
   TestOutcome,
@@ -28,10 +28,9 @@ from testkit import (
 )
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("integration.certification")
-
 // P0-X1: assume(false)-heavy -> Discarded -> maxDiscards exceeded -> GaveUp(TooManyDiscards) -> TestOutcome.Failed(PropertyGaveUp)
-suite.case("P0-X1: assume(false)-heavy property maps to TestOutcome::Failed(PropertyGaveUp)") {
+@test
+fn testP0X1AssumeFalseHeavyPropertyMapsToTestOutcomeFailedPropertyGaveUp() -> Unit {
   let spec = PropertySpec<Int, IntStrategy>(
     strategy: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     property: |_: Int| {
@@ -64,7 +63,8 @@ suite.case("P0-X1: assume(false)-heavy property maps to TestOutcome::Failed(Prop
 }
 
 // P0-X2: property with two assertion sites A and B -> FailureOrigin::Assertion(A) != FailureOrigin::Assertion(B)
-suite.case("P0-X2: distinct AssertionRaised sites produce distinct TestOutcome origins") {
+@test
+fn testP0X2DistinctAssertionRaisedSitesProduceDistinctTestOutcomeOrigins() -> Unit {
   let siteA = SourceIdentity(package: "hypothesis", path: "tests/cert.telos", site: "assert:A")
   let siteB = SourceIdentity(package: "hypothesis", path: "tests/cert.telos", site: "assert:B")
 
@@ -107,7 +107,8 @@ suite.case("P0-X2: distinct AssertionRaised sites produce distinct TestOutcome o
 }
 
 // P0-X3: sparse filter -> rejections visible as discards -> GaveUp(SparseFilter) with no hidden retry loop
-suite.case("P0-X3: sparse filter terminates with SparseFilter and no hidden retry loop") {
+@test
+fn testP0X3SparseFilterTerminatesWithSparseFilterAndNoHiddenRetryLoop() -> Unit {
   let mut predicateCalls = 0
   let strat = FilterStrategy<Int, IntStrategy>(
     inner: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
@@ -143,7 +144,8 @@ suite.case("P0-X3: sparse filter terminates with SparseFilter and no hidden retr
 }
 
 // P0-X4: flatMap replay with changed outer decision -> explicit incompatibility
-suite.case("P0-X4: flatMap replay with changed outer decision rejects incompatible inner choice") {
+@test
+fn testP0X4FlatMapReplayWithChangedOuterDecisionRejectsIncompatibleInnerChoice() -> Unit {
   let fm = FlatMapStrategy<Int, Int, IntStrategy, IndexStrategy>(
     outer: IntStrategy(min: 1, max: 3, shrinkTowards: 1),
     bind: |n: Int| { IndexStrategy(size: n, shrinkTowards: 0) },
@@ -163,5 +165,3 @@ suite.case("P0-X4: flatMap replay with changed outer decision rejects incompatib
   }
   Testing.Test.expect(rejected, "P0-X4: incompatible flatMap replay must fail explicitly")
 }
-
-export suite

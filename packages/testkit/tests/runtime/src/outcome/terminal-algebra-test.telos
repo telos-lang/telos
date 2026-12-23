@@ -1,3 +1,4 @@
+from testkit import test
 from testkit import (
   AssertionFailure,
   AssertionRelation,
@@ -9,7 +10,6 @@ from testkit import (
   PassedTest,
   SkippedTest,
   SourceIdentity,
-  Suite,
   TestFailure,
   TestId,
   TestLane,
@@ -36,9 +36,8 @@ class OutcomeDescriber {
   }
 }
 
-let suite = Suite("outcome.terminal_algebra")
-
-suite.case("all six terminal variants are constructible and typed") {
+@test
+fn testAllSixTerminalVariantsAreConstructibleAndTyped() -> Unit {
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
   let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "assert:1")
   let assertionOrigin = FailureOrigin::Assertion(test, site)
@@ -76,5 +75,3 @@ suite.case("all six terminal variants are constructible and typed") {
   Check.require(not (OutcomeDescriber.describe(crashed) != "crashed:signal(11)"), "expected crashed tag")
   Check.require(not (OutcomeDescriber.describe(cancelled) != "cancelled:aborted"), "expected cancelled tag")
 }
-
-export suite

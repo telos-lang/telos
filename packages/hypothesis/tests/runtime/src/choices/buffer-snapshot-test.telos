@@ -1,11 +1,10 @@
-from testkit import Suite
+from testkit import test
 import hypothesis.choices.buffer as Buffers
 from hypothesis.choices.choice import Choice
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("choices.buffer_snapshot")
-
-suite.case("snapshot remains independent of the buffer") {
+@test
+fn testSnapshotRemainsIndependentOfTheBuffer() -> Unit {
   let mut buffer = Buffers.ChoiceBuffer()
   buffer.append(Choice::Integer(3, 0, 10, 0))
   let example = buffer.snapshot
@@ -19,5 +18,3 @@ suite.case("snapshot remains independent of the buffer") {
     _ => { throw Error("expected integer choice in buffer snapshot") }
   }
 }
-
-export suite

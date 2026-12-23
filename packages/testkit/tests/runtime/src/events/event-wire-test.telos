@@ -1,3 +1,4 @@
+from testkit import test
 from testkit import (
   CancelledTest,
   CrashKind,
@@ -7,7 +8,6 @@ from testkit import (
   PassedTest,
   RunFinished,
   SkippedTest,
-  Suite,
   TestEvent,
   TestId,
   TestInstanceIdentity,
@@ -18,8 +18,6 @@ from testkit import (
   TimedOutTest,
 )
 from testkit_tests.support.check import Check
-
-let suite = Suite("events.wire")
 
 fn instanceOf(_ suiteName: String, _ caseName: String, _ ordinal: Int) -> TestInstanceIdentity {
   TestInstanceIdentity(
@@ -36,7 +34,8 @@ fn wireOf(_ instance: TestInstanceIdentity, _ outcome: TestOutcome) -> String {
   }
 }
 
-suite.case("timeout, crash and cancel keep their own kinds instead of collapsing to failed") {
+@test
+fn testTimeoutCrashAndCancelKeepTheirOwnKindsInsteadOfCollapsingToFailed() -> Unit {
   let instance = instanceOf("s", "c", 3)
   let test = instance.test
   let timeout = wireOf(instance, TestOutcome::TimedOut(TimedOutTest(test: test, phase: TestPhase::Body, origin: FailureOrigin::TimedOut(test, TestPhase::Body))))
@@ -47,7 +46,8 @@ suite.case("timeout, crash and cancel keep their own kinds instead of collapsing
   Check.require(not (cancel != "v1\tcancelled\twire-run\ts\tc\t3\tstopped"), "cancelled wire: " + cancel)
 }
 
-suite.case("passed and skipped terminal events encode kind and reason") {
+@test
+fn testPassedAndSkippedTerminalEventsEncodeKindAndReason() -> Unit {
   let instance = instanceOf("s", "c", 0)
   let passed = wireOf(instance, TestOutcome::Passed(PassedTest(test: instance.test)))
   Check.require(not (passed != "v1\tpassed\twire-run\ts\tc\t0\t"), "passed wire: " + passed)
@@ -55,7 +55,8 @@ suite.case("passed and skipped terminal events encode kind and reason") {
   Check.require(not (skipped != "v1\tskipped\twire-run\ts\tc\t0\tlater"), "skipped wire: " + skipped)
 }
 
-suite.case("separators inside fields are escaped so a payload stays one record") {
+@test
+fn testSeparatorsInsideFieldsAreEscapedSoAPayloadStaysOneRecord() -> Unit {
   Check.require(not (EventWire.escape("a\tb\nc\\d") != "a\\tb\\nc\\\\d"), "escape output")
   let instance = instanceOf("su\tite", "ca\nse", 1)
   let wire = wireOf(instance, TestOutcome::Skipped(SkippedTest(test: instance.test, reason: "x\ty")))
@@ -63,12 +64,11 @@ suite.case("separators inside fields are escaped so a payload stays one record")
   Check.require(not (wire != "v1\tskipped\twire-run\tsu\\tite\tca\\nse\t1\tx\\ty"), "escaped wire: " + wire)
 }
 
-suite.case("run-level events have empty suite and case") {
+@test
+fn testRunLevelEventsHaveEmptySuiteAndCase() -> Unit {
   let run = TestRunIdentity(key: "wire-run")
   match EventWire.encode(TestEvent::RunFinished(RunFinished(run: run))) {
     Option::Some(wire) => Check.require(not (wire != "v1\trun_finished\twire-run\t\t\t0\t"), "run_finished wire: " + wire)
     Option::None => throw Error("run events must encode")
   }
 }
-
-export suite

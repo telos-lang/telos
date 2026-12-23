@@ -1,14 +1,13 @@
+from testkit import test
 from hypothesis.choices.provider import ScriptedChoiceProvider
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.data import DrawData
 from hypothesis.strategies.primitives import IntStrategy
 from hypothesis.choices.choice import Choice
-from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("strategies.integer_replay")
-
-suite.case("scripted integer strategy replays its choice") {
+@test
+fn testScriptedIntegerStrategyReplaysItsChoice() -> Unit {
   let mut script = List<Choice>()
   script.append(Choice::Integer(7, 0, 100, 0))
 
@@ -28,5 +27,3 @@ suite.case("scripted integer strategy replays its choice") {
     "scripted integer strategy did not replay its choice"
   )
 }
-
-export suite

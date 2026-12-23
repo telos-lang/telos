@@ -5,4 +5,3 @@ expose .engine
 expose .integration
 expose .property
 expose .strategies
-expose .main

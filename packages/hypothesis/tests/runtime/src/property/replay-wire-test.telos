@@ -1,10 +1,9 @@
+from testkit import test
 from hypothesis.property.dynamic import decodeReplayToken, encodeReplayToken
-from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("property.replay-wire")
-
-suite.case("hyp-v1 accepts signed boundaries, all choice kinds and case-insensitive identity") {
+@test
+fn testHypV1AcceptsSignedBoundariesAllChoiceKindsAndCaseInsensitiveIdentity() -> Unit {
   let id = "0123456789abcdef0123456789abcdef"
   let payloads = [
     "",
@@ -22,7 +21,8 @@ suite.case("hyp-v1 accepts signed boundaries, all choice kinds and case-insensit
   }
 }
 
-suite.case("hyp-v1 rejects malformed or out-of-domain choices") {
+@test
+fn testHypV1RejectsMalformedOrOutOfDomainChoices() -> Unit {
   let id = "0123456789abcdef0123456789abcdef"
   let payloads = [
     "i:+1:0:2:0", "i:9223372036854775808:0:2:0", "i:-9223372036854775809:0:2:0",
@@ -38,5 +38,3 @@ suite.case("hyp-v1 rejects malformed or out-of-domain choices") {
     }
   }
 }
-
-export suite

@@ -1,2 +1,2 @@
-expose .outcome_mapping_test
-expose .certification_test
+import .outcome_mapping_test
+import .certification_test

@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.collection import MutMap, MutSet
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
@@ -22,9 +22,8 @@ fn replay(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
   )
 }
 
-let suite = Suite("strategies.shapes")
-
-suite.case("MutSetStrategy collapses duplicates into a mutable set") {
+@test
+fn testMutSetStrategyCollapsesDuplicatesIntoAMutableSet() -> Unit {
   let strat = MutSetStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 1,
@@ -42,7 +41,8 @@ suite.case("MutSetStrategy collapses duplicates into a mutable set") {
   Testing.Test.expect(draws.fullyConsumed, "MutSet consumes every choice")
 }
 
-suite.case("MutSetStrategy discards a result below minSize distinct members") {
+@test
+fn testMutSetStrategyDiscardsAResultBelowMinSizeDistinctMembers() -> Unit {
   let strat = MutSetStrategy<Int, IntStrategy>(
     element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     minSize: 2,
@@ -61,7 +61,8 @@ suite.case("MutSetStrategy discards a result below minSize distinct members") {
   Testing.Test.expect(discarded, "collapsed MutSet signals FilterDiscard")
 }
 
-suite.case("MutMapStrategy keeps the last value for a repeated key") {
+@test
+fn testMutMapStrategyKeepsTheLastValueForARepeatedKey() -> Unit {
   let strat = MutMapStrategy<Int, Int, IntStrategy, IntStrategy>(
     keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
@@ -84,7 +85,8 @@ suite.case("MutMapStrategy keeps the last value for a repeated key") {
   Testing.Test.expect(draws.fullyConsumed, "MutMap consumes every choice")
 }
 
-suite.case("MutMapStrategy discards a result below minSize distinct keys") {
+@test
+fn testMutMapStrategyDiscardsAResultBelowMinSizeDistinctKeys() -> Unit {
   let strat = MutMapStrategy<Int, Int, IntStrategy, IntStrategy>(
     keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
@@ -106,7 +108,8 @@ suite.case("MutMapStrategy discards a result below minSize distinct keys") {
   Testing.Test.expect(discarded, "collapsed MutMap signals FilterDiscard")
 }
 
-suite.case("Tuple2Strategy draws components in order and builds the result") {
+@test
+fn testTuple2StrategyDrawsComponentsInOrderAndBuildsTheResult() -> Unit {
   let strat = Tuple2Strategy<Int, Int, Int, IntStrategy, IntStrategy>(
     first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
@@ -121,7 +124,8 @@ suite.case("Tuple2Strategy draws components in order and builds the result") {
   Testing.Test.expect(draws.fullyConsumed, "Tuple2 consumes both components")
 }
 
-suite.case("Tuple3Strategy draws three ordered components") {
+@test
+fn testTuple3StrategyDrawsThreeOrderedComponents() -> Unit {
   let strat = Tuple3Strategy<Int, Int, Int, Int, IntStrategy, IntStrategy, IntStrategy>(
     first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
@@ -137,7 +141,8 @@ suite.case("Tuple3Strategy draws three ordered components") {
   Testing.Test.expect(value == 123, "Tuple3 builds from ordered components")
 }
 
-suite.case("Record2Strategy and Record3Strategy build from field components") {
+@test
+fn testRecord2StrategyAndRecord3StrategyBuildFromFieldComponents() -> Unit {
   let two = Record2Strategy<Int, Int, Int, IntStrategy, IntStrategy>(
     first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
     second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
@@ -163,7 +168,8 @@ suite.case("Record2Strategy and Record3Strategy build from field components") {
   Testing.Test.expect(threeValue == 7, "Record3 builds from field components")
 }
 
-suite.case("PackStrategy draws positional then labeled lanes in order") {
+@test
+fn testPackStrategyDrawsPositionalThenLabeledLanesInOrder() -> Unit {
   let strat = PackStrategy<Int, Int, Int, ListStrategy<Int, IntStrategy>, ListStrategy<Int, IntStrategy>>(
     positional: ListStrategy<Int, IntStrategy>(
       element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
@@ -187,5 +193,3 @@ suite.case("PackStrategy draws positional then labeled lanes in order") {
   Testing.Test.expect(value == 50 + 7 + 100 + 1, "Pack builds from both lanes in order")
   Testing.Test.expect(draws.fullyConsumed, "Pack consumes both lanes")
 }
-
-export suite

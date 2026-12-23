@@ -1,11 +1,10 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.core.failure import Failure, PropertyFailureOrigin
 from hypothesis.core.phase import Phase
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("core.failure_origin")
-
-suite.case("origin equality ignores attempt and phase") {
+@test
+fn testOriginEqualityIgnoresAttemptAndPhase() -> Unit {
   let first = Failure(
     exampleIndex: 3,
     phase: Phase::Generate,
@@ -34,5 +33,3 @@ suite.case("origin equality ignores attempt and phase") {
     "different origins must not compare equal"
   )
 }
-
-export suite

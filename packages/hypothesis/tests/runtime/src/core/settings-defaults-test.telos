@@ -1,10 +1,9 @@
-from testkit import Suite
+from testkit import test
 import hypothesis.core.settings as SettingsModule
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("core.settings_defaults")
-
-suite.case("defaults and compatibility counters are stable") {
+@test
+fn testDefaultsAndCompatibilityCountersAreStable() -> Unit {
   let settings = SettingsModule.Settings.defaults
 
   Testing.Test.expect(
@@ -32,5 +31,3 @@ suite.case("defaults and compatibility counters are stable") {
     "Settings.defaults.maxShrinkSteps must be 500"
   )
 }
-
-export suite

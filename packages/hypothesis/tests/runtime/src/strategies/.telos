@@ -1,5 +1,5 @@
-expose .collections_test
-expose .combinators_test
-expose .integer_replay_test
-expose .nested_strategy_test
-expose .shapes_test
+import .collections_test
+import .combinators_test
+import .integer_replay_test
+import .nested_strategy_test
+import .shapes_test

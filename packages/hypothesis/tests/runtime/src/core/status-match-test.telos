@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.core.failure import Failure, PropertyFailureOrigin
 from hypothesis.core.phase import Phase
 from hypothesis.core.status import ExampleStatus
@@ -6,9 +6,8 @@ import hypothesis.choices.choice as Choices
 import hypothesis.choices.example as Examples
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("core.status_match")
-
-suite.case("each result variant preserves its payload") {
+@test
+fn testEachResultVariantPreservesItsPayload() -> Unit {
   let choices: List<Choices.Choice> = List()
   let example = Examples.Example(choices: choices)
   let failure = Failure(
@@ -56,5 +55,3 @@ suite.case("each result variant preserves its payload") {
     }
   }
 }
-
-export suite

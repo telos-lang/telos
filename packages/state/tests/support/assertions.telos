@@ -1,12 +1,4 @@
-from testkit import Harness, Suite
-
 class Test {
-  Self.run(_ suite: Suite) -> Unit {
-    let harness = Harness()
-    harness.register(suite)
-    harness.run
-  }
-
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
       throw Error("test failure: \(message)")

@@ -1,1 +1,1 @@
-expose .user_assertions_test
+import .user_assertions_test

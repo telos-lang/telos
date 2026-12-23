@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from hypothesis.choices.choice import Choice
 import hypothesis.choices.provider as Providers
 from hypothesis.core.phase import Phase
@@ -9,9 +9,8 @@ from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
 import hypothesis_tests.support.test as Testing
 
-let suite = Suite("engine.deterministic_property_search")
-
-suite.case("scripted threshold search shrinks and verifies") {
+@test
+fn testScriptedThresholdSearchShrinksAndVerifies() -> Unit {
   let mut script = List<Choice>()
   script.append(Choice::Integer(37, 0, 100, 0))
 
@@ -65,5 +64,3 @@ suite.case("scripted threshold search shrinks and verifies") {
 
   }
 }
-
-export suite
