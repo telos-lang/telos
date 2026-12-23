@@ -287,3 +287,10 @@ the relevant exact application.
 | ATTR-DERIVE-EQ-HASH-LAWS | Eq/Hash customization requires an explicit law-preserving owner amendment |
 | ATTR-DERIVE-EXISTING-WITNESS | provider/transformer behavior targets an already-declared or derivation-owned callable |
 | ATTR-DERIVE-PROVENANCE | derivation-created products retain derivation provenance after implementation transformation |
+
+## CLI metadata
+
+The [CLI derivation rule](../../lang/traits/derivation.md#cli-argument-conformance)
+owns the explicit request and witness. Field roles, aliases, help and
+defaults are inputs to that rule. An attribute on its own supplies no
+`CliArguments` evidence.

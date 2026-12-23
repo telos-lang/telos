@@ -1,5 +1,17 @@
 # Planning decisions
 
+## Consolidation implementation
+
+Semantic analysis owns the derivation plan and generated program.
+Materialization consumes that program. Artifact projection and editor
+features consume the same semantic facts. Writers emit CLI schema V2.
+Readers upgrade V1 in memory and report its original wire version.
+
+Executable packages retain registration authority separately from catalog
+metadata. Dispatch binds a method from the initialized module in one
+dispatch world. The launcher supplies the receiver and type parameter.
+The descriptor remains descriptive.
+
 These are implementation-direction decisions for this workspace. They do not supersede accepted specifications or ratify proposed decisions.
 
 ## D1 — packages/cli remains the semantic owner of CLI syntax

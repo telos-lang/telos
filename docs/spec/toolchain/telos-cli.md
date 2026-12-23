@@ -466,3 +466,28 @@ lockfile updates
 ```
 
 Those remain Archon responsibilities.
+
+## Guest process context
+
+See the normative specification in
+[`docs/spec/universe/process.md`](../universe/process.md).
+
+The host supplies each VM with immutable arguments and an environment policy.
+`System.args` returns a fresh list of lossy text arguments. Host options and
+the host delimiter are excluded. `System.argsBytes` returns a fresh list of
+exact Unix byte sequences or Windows UTF-16LE code units, one entry per
+argument. `System.env(name)` reads the launch snapshot and returns `None`
+for absent variables. Embedded VMs default to an empty environment.
+
+`System.exit(n)` accepts integers from 0 through 255. A valid exit bypasses
+guest handlers and `ensure` blocks. The VM shuts down resources once and
+returns the status to the host. An invalid status raises an argument error.
+
+## Static CLI tools
+
+`telos cli completions FILE --shell SHELL` accepts Bash, Zsh, Fish and
+PowerShell. `telos cli doc FILE --format FORMAT` accepts Markdown and man.
+Use `--target` to select a published declaration. `telos cli diff OLD NEW`
+compares schemas and accepts `--fail-on-breaking` to return status 1 when
+the report contains a breaking change. These commands read the artifact
+without running guest code.

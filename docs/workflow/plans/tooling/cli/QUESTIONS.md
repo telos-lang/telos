@@ -1,5 +1,41 @@
 # Open questions
 
+## Consolidation decisions
+
+The launcher strips host arguments and preserves the guest tail. Unix
+retains bytes and Windows retains UTF-16LE code units. Each VM owns its
+launch context. The host receives the requested exit status. See the
+[driver contract](../../../../spec/toolchain/telos-cli.md).
+
+For C9 registered-command dispatch, heterogeneous automatic dispatch
+(launcher not supplying `A`) is **deferred**. Launchers supply `A`
+explicitly via `CommandDispatcher.dispatch<A>`, keeping the parser type
+and certified witness checked together at the call site without adding a
+privileged descriptor-to-parser lookup.
+
+### Resolution summary (Q1–Q16)
+
+| Question | Status | Decision |
+| --- | --- | --- |
+| Q1 | Settled | Program args exclude `argv[0]` after host stripping; Unix preserves bytes, Windows UTF-16LE code units; embedded VMs return requested exit status to host. |
+| Q2 | Settled | Explicit `ProgramLaunchContext` owned by VM (`telos-core/src/vm/launch_context.rs`). |
+| Q3 | Settled | Overloaded `decode` API retained and verified across arities in `packages/cli`. |
+| Q4 | Settled | Explicit `AppArgs.cli.parse(System.args)` entry convention shipped first. |
+| Q5 | Settled | Help/version exit 0, usage/parse errors exit 2, normal value exit is app-defined. |
+| Q6 | Settled | Group-level global options modeled declaratively in `CLI_SCHEMA` V2 with deterministic inheritance. |
+| Q7 | Settled | Visible/hidden aliases and deprecations with replacement hints persisted in `CLI_SCHEMA` V2. |
+| Q8 | Settled | Precedence: explicit argv > environment fallback > declared default > missing/error. |
+| Q9 | Deferred | `@file` response-file expansion deferred outside scanner/parser core. |
+| Q10 | Settled | Persisted `CLI_SCHEMA` V2 stores compiler-proven derived schemas only; manual `Self.cli` is never executed at artifact build time. |
+| Q11 | Settled | General `Module.bindRegisteredUnary` + `REGISTRATION_ENTRIES_V1` authority; no bespoke CLI bridge. |
+| Q12 | Settled | `packages/cli` owns the completion model; `telos-cli-tooling` owns shell escaping and script generation. |
+| Q13 | Deferred | Linear/indexed child lookup remains sufficient until a large generated CLI fixture justifies benchmarking. |
+| Q14 | Settled | Short options remain one ASCII byte; clustering follows ASCII-byte semantics. |
+| Q15 | Settled | `System.exit` returns a non-catchable requested-exit outcome to the host after shutdown bookkeeping. |
+| Q16 | Settled | Dedicated `CLI_SCHEMA` section with `TeloscCapabilities::CLI_SCHEMA` capability bit; no extra digest domain required. |
+
+## Original planning questions
+
 Questions are ordered by leverage. Resolve higher items before committing cross-layer APIs.
 
 ## Q1 — process TDR ratification and exact platform argv representation

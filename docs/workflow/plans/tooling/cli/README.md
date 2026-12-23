@@ -1,5 +1,10 @@
 # CLI application platform
 
+See [current verification](STATUS.md#integration-on-849ef0e79) for the
+consolidation worktree. The plan below describes the original baseline.
+[Run the artifact checks](verification/source-free.sh) after building
+both frontends with a shared `CARGO_TARGET_DIR`.
+
 > [T0236 — Complete CLI application platform integration](../../../tasks/open/tooling.cli-application-platform.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
 
 

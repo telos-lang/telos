@@ -790,3 +790,11 @@ explain
 before adding many convenience aliases.
 
 Semantic stability matters more than preserving every experimental flag spelling used before this specification.
+
+## CLI applications
+
+`archon run -- ARG...` passes only the trailing arguments to the guest.
+The process context and exit rules are defined in the
+[Telos CLI specification](telos-cli.md#guest-process-context).
+`archon cli completions`, `archon cli doc` and `archon cli diff` accept the
+same artifact inputs and options as the [static CLI tools](telos-cli.md#static-cli-tools).

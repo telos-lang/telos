@@ -66,7 +66,7 @@ contracts. Relocation is not ratification of draft language proposals, nor
 proof of full implementation compliance.
 
 - [Type algebra law registry](lang/typing/type/README.md), [generic constraints](lang/typing/generic-constraints.md), [static evaluation](lang/typing/static-evaluation.md), [type tests](lang/typing/type-tests.md).
-- [Universe](universe/README.md), [text](universe/text.md), [I/O](universe/io.md), [mathematics](universe/math.md), [randomness](universe/random.md), [numerics](packages/numerics/README.md).
+- [Universe](universe/README.md), [text](universe/text.md), [I/O](universe/io.md), [process and environment](universe/process.md), [mathematics](universe/math.md), [randomness](universe/random.md), [numerics](packages/numerics/README.md).
 - [Numeric implementation inventory](lang/numeric/implemented-surface.md) and [VM architecture](arch/vm/README.md).
 - [Collection literals](lang/collection/literals.md) and [structural typing](lang/typing/tuple-and-record-typing.md).
 

@@ -241,8 +241,12 @@ an applicable trait default retains the side declared by its requirement.
 
 Class-side trait requirements use the existing nominal conformance and
 class-side dispatch machinery. This does not add metatype-target `impl`
-syntax, existential trait values, or a second conformance relation. Enum
-conformances do not support class-side trait requirements.
+syntax, existential trait values, or a second conformance relation. Enum-root
+nominal and guarded trait conformances support class-side trait requirements
+through the existing detached-witness mechanism (allowing, for example,
+`impl CliValue for Bool` and `impl CliArguments for CommandSum`). Exact enum
+cases, bodyless inherent class-side enum requirements, and existential
+dispatchability of class-side requirements remain unsupported.
 
 ## Stable requirement identity
 

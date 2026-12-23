@@ -126,3 +126,17 @@ Only documented topic data and the versioned JSON envelope are stable
 interfaces. Internal IDs, row positions, debug descriptions, allocator
 details, and implementation-specific graph encodings are not stable unless a
 topic explicitly assigns them a versioned meaning.
+
+## CLI schemas
+
+`telos inspect FILE cli` reads the optional `CLI_SCHEMA` section. The
+`cli` topic reports presence, the directory schema version and the declared
+targets. A missing section means no static schema was published. Inspection
+must never call a manual parser to fill the gap.
+
+The directory and payload versions must agree. Readers accept versions 1
+and 2. V1 aliases are visible and V1 `RequiresOneOf` becomes `ExactlyOne`
+in memory. Writers emit V2. Each target has a rooted command tree with
+command-local binding IDs. Constraints may reference only bindings of their
+own command. Inspection retains hidden names, source references and
+deprecation metadata so authors can audit compatibility.

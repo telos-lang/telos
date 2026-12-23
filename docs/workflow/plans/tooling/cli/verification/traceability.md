@@ -87,3 +87,33 @@ This structural verification does not substitute for compiler/runtime tests, whi
 | runtime shutdown owners reused exactly once | C6 | reactor/resource instrumentation tests |
 | CLI_SCHEMA tag/capability are symmetric | C8 | malformed container tests in both directions |
 | CLI_SCHEMA uses bounded shared allocation budget | C8 | over-limit decode tests |
+
+## Integration receipts on 849ef0e79
+
+| Area | Verification command | Result | Notes |
+|---|---|---|---|
+| CLI package suite | `archon test --toolchain . --manifest-path packages/cli/Archon.toml --offline` | PASS (`680 passed, 0 failed, 0 skipped`) | Archon aggregate count across 17 discovered targets including `duplicate_registration_fixture` and `dispatcher_test` |
+| C9 registration authority unit tests | `cargo test -p telos-core --lib primitive::module::tests` | PASS (`2 passed, 0 failed`) | Covers nested `Forwarded`, `DerivedConditional` `Template`, missing `REGISTRATION_ENTRIES_V1`, wrong module/decl, forged/empty witness |
+| M7 `Publish` evidence merge unit test | `cargo test -p telos-semantic --lib static_eval::machine::terminal_outcome_tests::publish_merges_root_hook` | PASS (`1 passed, 0 failed`) | Covers inheritance, deduplication, and fail-closed `AttributeContextMisuse` on conflicts |
+| Dispatcher suite | `archon test --toolchain . --manifest-path packages/cli/Archon.toml --test dispatcher_test --offline` | PASS (`39 passed, 0 failed, 0 skipped`) | Verified after C9 `bind_registered_unary` hardening (`/tmp/cli-c9-harden.log`) |
+| Registered example | `archon run --toolchain . --manifest-path packages/cli/examples/registered-commands/Archon.toml --offline -- greet --name Telos` | PASS (`Hello, Telos`, exit `0`) | Strict closed-evidence, non-forwarded witness, and exact artifact witness identity checks intact |
+| CLI derivation plan | `cargo test -p telos-semantic --lib cli_derive_plan` | PASS (`3 passed, 0 failed`) | Source-ranged diagnostics verified |
+| Artifact manifest | `cargo test -p telos-semantic --lib artifact_manifest_covers_every_snapshot_field` | PASS (`1 passed, 0 failed`) | |
+| Artifact crate | `cargo test -p telos-compiler-artifact --lib` | PASS (`82 passed, 0 failed, 1 ignored`) | Includes `CLI_SCHEMA` V2 and `registration_entries_v1` codec |
+| Shared tooling | `cargo test -p telos-cli-tooling --lib` | PASS (`10 passed, 0 failed`) | Covers diff renames/narrowing, escaping corpus, nested Fish options, Markdown/man escaping, hidden suppression |
+| LSP CLI completions | `cargo test -p telos-lsp --test integration cli_attribute_completion` + `unrelated_attribute_prefix` | PASS (`3 passed, 0 failed`) | Covers prefix filtering, unrelated attribute exclusion, and `didChange` invalidation |
+| Normative process/env spec | `docs/spec/universe/process.md` + Sloptrim | PASS (`clean`, score `13`) | Linked from `docs/spec/README.md` and `docs/spec/toolchain/telos-cli.md` |
+| Workspace clippy | `cargo clippy --workspace --all-targets -- -D warnings` (`/tmp/cli-clippy.log`) | FAIL (exit `101`, 3 lint errors reached) | `telos-ast` `items after a test module` (1); `telos-compiler-artifact/src/cli_schema.rs` `field_reassign_with_default` (2) |
+| Graphify update | `graphify update .` (`/tmp/cli-graphify2.log`) | PASS (exit `0`) | Rebuilt `177259 nodes, 311845 edges, 12693 communities` |
+| Source-free inspection, diff & registered invocation | `sh docs/workflow/plans/tooling/cli/verification/source-free.sh` | PASS (exit `0`) | Covers inspection, completions, docs, parity, cross-artifact JSON diff, and source-free `Hello, Telos` invocation |
+| Source-free registered invocation | `telos run --universe artifacts/universe.telosc --with-artifact cli.telosc reg.telosc -- greet --name Telos` (temp source deleted) | PASS (`Hello, Telos`, exit `0`) | Emits `CLI_SCHEMA` v2 (`171 B`) and `REGISTRATION_ENTRIES_V1` v1 (`530 B`); validates exact witness identities |
+| Graphify update | `graphify update .` | PASS | Rebuilt `177229 nodes, 311759 edges, 12831 communities` |
+| M9 checks & builds | `archon check` + `archon build` across `cli`, `semver`, `uuid`, `manual-cli`, `derived-cli`, `registered-commands` | PASS (12/12 exit `0`) | |
+| M9 launchers | `manual-cli --help`, `derived-cli --help`, `derived-cli greet`, `derived-cli status`, `registered-commands greet`, `semver parse 1.2.3`, `uuid --count 1` | PASS (7/7 exit `0`) | |
+| `packages/semver` tests | `archon test --toolchain . --manifest-path packages/semver/Archon.toml --offline` | PASS (`28 passed`) | |
+| `packages/uuid` tests | `archon test --toolchain . --manifest-path packages/uuid/Archon.toml --offline` | FAIL (1 pre-existing fixture error) | `Option<UUIDVersion>::None` fixed; remaining failure is `Set(size=0) does not understand 'add(_)'` in `representation::metadataAndOrdering()` |
+| `packages/toml` | Inherited baseline | BLOCKED (unrelated) | Existing `packages/parse` generic inference conflicts |
+| Diff hygiene | `git diff --check` | PASS (exit `0`) | |
+| Sloptrim (`command-registration.md`, `QUESTIONS.md`) | `python3 .agents/skills/sloptrim/scripts/detect.py <file>` | PASS (`clean`, scores `11` and `13`) | |
+
+Not yet run / incomplete: resolving the workspace `clippy` lint errors logged in `/tmp/cli-clippy.log` (stopped at `telos-ast` and `telos-compiler-artifact`), LSP hover/navigation tests beyond completion/invalidation, and unchanged inherited baselines (`packages/uuid` `Set::add`, `packages/toml` `packages/parse`, workspace `cargo fmt --all`).

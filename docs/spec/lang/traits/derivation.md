@@ -75,3 +75,23 @@ The previously ratified proposal for coinductive SCC-based derivation of
 recursive `data` is not promoted here because implementation closure has not
 been verified. Its preserved design constraints are recorded in
 [Migration status](migration-status.md).
+
+## CLI argument conformance
+
+A trailing `deriving CliArguments` on a non-generic product or closed sum
+requests an ordinary class-side `Self.cli -> Cli<Self>` witness. The name
+must resolve to the trait exported by the CLI package's arguments module.
+Import aliases and re-exports preserve its identity. A local trait with the
+same spelling cannot authorize derivation. Classes are ineligible.
+
+A product describes one command. Its components supply the constructor
+bindings. A sum describes a command group with one command per case.
+A singleton consumes no arguments. A single unlabeled parameter such as
+`Serve(_ args: ServeArgs)` delegates to the parameter type's parser when
+it conforms and no explicit inline role applies. A record field uses its
+external constructor label, falling back to the local name.
+
+A flattened product shares the enclosing binding and option namespace.
+Cycles and collisions are errors regardless of field order. Explicit help
+takes precedence over the adjacent documentation comment. Passive CLI
+attributes describe the parser only. They cannot establish conformance.
