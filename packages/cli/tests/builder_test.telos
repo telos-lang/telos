@@ -1,20 +1,19 @@
+from testkit import test
 from cli import (
   CliBuilder,
   CliGroupBuilder,
   CliOutcome,
-  argument,
-  flag,
-  intValue,
-  stringValue
+  argument(_, _, _),
+  flag(_, _),
+  intValue(),
+  stringValue()
 )
-from cli_tests.support import require
-from testkit import Suite
+from cli_tests.support import require(_,_)
 
 data Pair(left: Bool, right: Int)
 
-let suite = Suite("cli.builder")
-
-suite.case("fixed arity builder helpers avoid nested decoder boilerplate") {
+@test
+fn testFixedArityBuilderHelpersAvoidNestedDecoderBoilerplate() -> Unit {
   let verbose = flag(#verbose, "verbose")
   let count = argument(#count, "COUNT", intValue())
   let cli = CliBuilder("demo")
@@ -33,7 +32,8 @@ suite.case("fixed arity builder helpers avoid nested decoder boilerplate") {
   }
 }
 
-suite.case("group builder accumulates typed child commands") {
+@test
+fn testGroupBuilderAccumulatesTypedChildCommands() -> Unit {
   let first = CliBuilder("first").buildValue("one")
   let second = CliBuilder("second").buildValue("two")
   let group = CliGroupBuilder<String>("tool")
@@ -50,7 +50,8 @@ suite.case("group builder accumulates typed child commands") {
   require(group.help.contains("Commands:"), "group help convenience")
 }
 
-suite.case("binding keys feed fluent constraints without duplicated symbols") {
+@test
+fn testBindingKeysFeedFluentConstraintsWithoutDuplicatedSymbols() -> Unit {
   let json = flag(#json, "json")
   let yaml = flag(#yaml, "yaml")
   let cli = CliBuilder("demo")
@@ -62,5 +63,3 @@ suite.case("binding keys feed fluent constraints without duplicated symbols") {
   require(cli.parse(["--json"]).isOk, "one selected binding")
   require(cli.parse(["--json", "--yaml"]).isErr, "constraint uses binding identities")
 }
-
-export suite

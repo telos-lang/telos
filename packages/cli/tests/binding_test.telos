@@ -1,11 +1,10 @@
-from cli import argument, countFlag, defaultOption, intValue, optionalOption, repeatedOption, stringValue
+from testkit import test
+from cli import argument(_, _, _), countFlag(_, _), defaultOption(_, _, _, _), intValue(), optionalOption(_, _, _), repeatedOption(_, _, _), rest(_, _, _), stringValue()
 from cli.raw_matches import RawMatches
-from cli_tests.support import require
-from testkit import Suite
+from cli_tests.support import require(_,_)
 
-let suite = Suite("cli.binding")
-
-suite.case("bindings decode absent defaults and repetitions") {
+@test
+fn testBindingsDecodeAbsentDefaultsAndRepetitions() -> Unit {
   let matches = RawMatches()
   matches.mark(#verbose)
   matches.mark(#verbose)
@@ -18,8 +17,17 @@ suite.case("bindings decode absent defaults and repetitions") {
   require(repeatedOption(#include, "include", stringValue()).decoder.run(matches).unwrap.size == 2, "repeat")
 }
 
-suite.case("required positional reports absence") {
+@test
+fn testRequiredPositionalReportsAbsence() -> Unit {
   require(argument(#input, "INPUT", stringValue()).decoder.run(RawMatches()).isErr, "missing positional")
 }
 
-export suite
+@test
+fn testRepeatedAndRestDecodersReturnErrorsWithoutDeadFrameError() -> Unit {
+  let matches = RawMatches()
+  matches.add("1", for: #nums)
+  matches.add("not-an-int", for: #nums)
+  matches.add("3", for: #nums)
+  require(repeatedOption(#nums, "nums", intValue()).decoder.run(matches).isErr, "repeated invalid element")
+  require(rest(#nums, "NUM", intValue()).decoder.run(matches).isErr, "rest invalid element")
+}

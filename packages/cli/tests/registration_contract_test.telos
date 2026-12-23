@@ -1,6 +1,6 @@
+from testkit import test
 from cli import Cli, CliArguments, CliBuilder, Decoder, command
-from cli_tests.support import require
-from testkit import Suite
+from cli_tests.support import require(_,_)
 
 data CommandArguments(value: String)
 
@@ -8,25 +8,41 @@ impl CliArguments for CommandArguments {
   Self.cli -> Cli<CommandArguments> {
     CliBuilder("registered").build(
       Decoder<CommandArguments>(|_| {
-        Result::Ok(CommandArguments("ready"))
+        Result::Ok(CommandArguments(value: "ready"))
       })
     )
   }
 }
 
 class SampleCommands {
-  @command("sample", "Run the sample command")
+  mut _calls: Int = 0
+  calls -> Int = _calls
+
+  @command(name: "status", summary: "Check the class-side command")
+  Self.status(_ arguments: CommandArguments) -> Unit {
+    let _ = arguments
+    return ()
+  }
+
+  @command(name: "fail", summary: "Report a handler failure")
+  fail(_ arguments: CommandArguments) -> Unit {
+    let _ = arguments
+    throw Error("handler failed")
+  }
+
+  @command(name: "sample", summary: "Run the sample command")
   run(_ arguments: CommandArguments) -> Unit {
     let _ = arguments
+    _calls = _calls + 1
     return ()
   }
 }
 
-let suite = Suite("cli.registration-contract")
-
-suite.case("command argument type retains its ordinary CliArguments parser") {
+@test
+fn testCommandArgumentTypeRetainsItsOrdinaryCliArgumentsParser() -> Unit {
   let parsed = CommandArguments.cli.parse([])
   require(parsed.isOk, "CliArguments parser remains ordinary library code")
 }
 
-export suite
+
+export CommandArguments, SampleCommands

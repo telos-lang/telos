@@ -1,8 +1,10 @@
+from testkit import test
 from universe.concurrency import Future
 from http import Application, Handler, Response, Status
 from http.testing import TestClient, RecordingMiddleware
 
-export fn applicationSmoke() -> Unit {
+@test
+fn applicationSmoke() -> Unit {
   let recorder = RecordingMiddleware()
   let first = recorder.named("first")
   let second = recorder.named("second")

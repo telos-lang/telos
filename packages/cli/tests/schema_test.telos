@@ -1,14 +1,23 @@
-from cli import CliConstraint, CliSchema, OptionMode, OptionRequirement, OptionSpec, scan
-from cli_tests.support import require
-from testkit import Suite
+from testkit import test
+from cli import CliConstraint, CliSchema, OptionMode, OptionRequirement, OptionSpec, scan(_, _)
+from cli_tests.support import require(_,_)
 
 fn option(_ key: Symbol, _ name: String) -> OptionSpec {
-  OptionSpec(key, name, None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false)
+  OptionSpec(
+    key: key,
+    long: name,
+    short: Option<String>::None,
+    mode: OptionMode::Flag,
+    requirement: OptionRequirement::Optional,
+    repeatable: false,
+    valueName: "",
+    help: "",
+    hidden: false,
+  )
 }
 
-let suite = Suite("cli.schema")
-
-suite.case("constraints use canonical binding keys and user-facing names") {
+@test
+fn testConstraintsUseCanonicalBindingKeysAndUserFacingNames() -> Unit {
   let schema = CliSchema(
     "demo", "", None,
     [option(#json, "json"), option(#yaml, "yaml")],
@@ -24,7 +33,8 @@ suite.case("constraints use canonical binding keys and user-facing names") {
   }
 }
 
-suite.case("group constraints cover at-most-one and all-or-none") {
+@test
+fn testGroupConstraintsCoverAtMostOneAndAllOrNone() -> Unit {
   let exclusive = CliSchema(
     "demo", "", None,
     [option(#json, "json"), option(#yaml, "yaml")],
@@ -46,7 +56,8 @@ suite.case("group constraints cover at-most-one and all-or-none") {
   require(scan(together, ["--user", "--password"]).isOk, "complete group is allowed")
 }
 
-suite.case("constraint member lists are frozen with the schema") {
+@test
+fn testConstraintMemberListsAreFrozenWithTheSchema() -> Unit {
   let members = List<Symbol>()
   members.append(#json)
   members.append(#yaml)
@@ -61,5 +72,3 @@ suite.case("constraint member lists are frozen with the schema") {
   members.append(#unknown)
   require(scan(schema, ["--json"]).isOk, "caller mutation cannot alter frozen constraints")
 }
-
-export suite

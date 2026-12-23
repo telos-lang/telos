@@ -13,10 +13,6 @@ testkit = { path = "../testkit" }
 namespace = "http_tests"
 path = "tests/src"
 
-[[test]]
-name = "runtime"
-entry = "http_tests.main"
-
 [examples]
 namespace = "http_examples"
 path = "examples/src"

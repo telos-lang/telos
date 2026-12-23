@@ -1,8 +1,10 @@
+from testkit import test
 from http import Application, Handler, Response, Status
 from http.server import ServerConfig, ServerStartError
 from http.testing import MockServerDriver, RequestBuilder
 
-export fn testingSmoke() -> Unit {
+@test
+fn testingSmoke() -> Unit {
   let driver = MockServerDriver()
   let app = Application(Handler.sync(|context| Response.text(Status.ok, "ok")))
 

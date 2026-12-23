@@ -1,7 +1,8 @@
-from cli import Decoder, constantDecoder, decode3
+from testkit import test
+from cli import CliError, Decoder, constantDecoder(_)
+from cli.decoder import decode(_, _, using:_), decode(_, _, _, using:_)
 from cli.raw_matches import RawMatches
-from cli_tests.support import require
-from testkit import Suite
+from cli_tests.support import require(_,_)
 
 data Decoded(
   a: Int,
@@ -9,13 +10,12 @@ data Decoded(
   c: Bool,
 )
 
-let suite = Suite("cli.decoder")
-
-suite.case("decoder composition preserves exact result type") {
+@test
+fn testDecoderCompositionPreservesExactResultType() -> Unit {
   let a = Decoder<Int>(|_| { Result::Ok(7) })
   let b = Decoder<String>(|_| { Result::Ok("x") })
   let c = Decoder<Bool>(|_| { Result::Ok(true) })
-  let decoder = decode3(a, b, c, using: |av, bv, cv| {
+  let decoder = decode(a, b, c, using: |av, bv, cv| {
     Decoded(a: av, b: bv, c: cv)
   })
   let value = decoder.run(RawMatches()).unwrap
@@ -24,7 +24,8 @@ suite.case("decoder composition preserves exact result type") {
   require(value.c, "c")
 }
 
-suite.case("decoder validation supports aggregate invariants") {
+@test
+fn testDecoderValidationSupportsAggregateInvariants() -> Unit {
   let decoder = constantDecoder(5).validated(
     "must be even",
     using: |value| { value % 2 == 0 },
@@ -32,7 +33,8 @@ suite.case("decoder validation supports aggregate invariants") {
   require(decoder.run(RawMatches()).isErr, "aggregate validation")
 }
 
-suite.case("raw match value reads are snapshots") {
+@test
+fn testRawMatchValueReadsAreSnapshots() -> Unit {
   let matches = RawMatches()
   matches.add("first", for: #value)
   let observed = matches.values(#value)
@@ -40,4 +42,12 @@ suite.case("raw match value reads are snapshots") {
   require(matches.values(#value).size == 1, "decoder cannot mutate scanner backing")
 }
 
-export suite
+@test
+fn testDecodeReturnsErrorWithoutDeadFrameError() -> Unit {
+  let okInt = Decoder<Int>(|_| { Result::Ok(1) })
+  let badInt = Decoder<Int>(|_| { Result::Error(CliError::MissingOption("port")) })
+  let combined = decode(okInt, badInt, using: |a, b| { a + b })
+  require(combined.run(RawMatches()).isErr, "decode error propagation on second arg")
+  let combinedFirst = decode(badInt, okInt, using: |a, b| { a + b })
+  require(combinedFirst.run(RawMatches()).isErr, "decode error propagation on first arg")
+}

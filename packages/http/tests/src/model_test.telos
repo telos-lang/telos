@@ -1,6 +1,8 @@
+from testkit import test
 from http import HttpMethod, HttpVersion, Status, Header, Headers, RequestTarget, Response
 
-export fn modelSmoke() -> Unit {
+@test
+fn modelSmoke() -> Unit {
   match HttpMethod.parse("GET") {
     Result::Ok(HttpMethod::Get) => ()
     _ => throw Error("method parse failed")

@@ -1,6 +1,8 @@
+from testkit import test
 from http import QueryParams, RequestTarget, decodePathComponent(_), decodeQueryComponent(_), decodeFormComponent(_)
 
-export fn urlSmoke() -> Unit {
+@test
+fn urlSmoke() -> Unit {
   match decodePathComponent("hello%20world") {
     Result::Ok(value) => if value != "hello world" { throw Error("path percent decoding failed") }
     Result::Error(error) => throw error

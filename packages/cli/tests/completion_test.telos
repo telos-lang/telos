@@ -1,19 +1,18 @@
+from testkit import test
 from cli import (
   CliBuilder,
   CompletionKind,
   Decoder,
-  argument,
-  completionItems,
-  flag,
-  rest,
-  stringValue
+  argument(_, _, _),
+  completionItems(_),
+  flag(_, _),
+  rest(_, _, _),
+  stringValue()
 )
-from cli_tests.support import require
-from testkit import Suite
+from cli_tests.support import require(_,_)
 
-let suite = Suite("cli.completion")
-
-suite.case("completion metadata includes built-ins visible spellings and positionals") {
+@test
+fn testCompletionMetadataIncludesBuiltInsVisibleSpellingsAndPositionals() -> Unit {
   let verbose = flag(#verbose, "verbose").short("v").help("Show detail")
   let input = argument(#input, "INPUT", stringValue()).help("Input file")
   let trailing = rest(#args, "ARG", stringValue())
@@ -35,5 +34,3 @@ suite.case("completion metadata includes built-ins visible spellings and positio
   require(items.at(5).required, "required positional")
   require(items.at(6).repeatable, "rest positional")
 }
-
-export suite

@@ -2,17 +2,18 @@
 name = "cli"
 namespace = "cli"
 version = "0.1.0"
+autotests = false
 
 [lib]
 root = "cli"
 
 [tests]
 namespace = "cli_tests"
-path = "tests/runtime/src"
+path = "tests"
 
 [[test]]
 name = "runtime"
-entry = "cli_tests.main"
+entry = "cli_tests"
 
 [dev-dependencies]
 testkit = { path = "../testkit" }

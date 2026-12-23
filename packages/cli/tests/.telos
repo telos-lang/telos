@@ -10,4 +10,5 @@ expose .completion_test
 expose .arguments_test
 expose .registration_contract_test
 expose .builder_test
-expose .main
+expose .derive_differential_test
+expose .dispatcher_test

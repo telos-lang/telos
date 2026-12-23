@@ -1,3 +1,4 @@
+from testkit import test
 from http import HttpMethod, PathParams, Router, Handler, Response, Status, Application, Body
 from http.testing import TestClient, RequestBuilder
 
@@ -5,7 +6,8 @@ fn text(_ value: String) -> Handler {
   Handler.sync(|context| Response.text(Status.ok, value))
 }
 
-export fn routingSmoke() -> Unit {
+@test
+fn routingSmoke() -> Unit {
   let router = Router.builder
     .get("/users/new", text("new"))
     .get("/users/:id", Handler.sync(|context| Response.text(Status.ok, context.params.get("id").unwrapOr("missing"))))

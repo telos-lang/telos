@@ -1,6 +1,6 @@
-from cli import Cli, CliBuilder, CliOutcome, Decoder, group
-from cli_tests.support import require
-from testkit import Suite
+from testkit import test
+from cli import Cli, CliBuilder, CliOutcome, Decoder, group(_, _, _)
+from cli_tests.support import require(_,_)
 
 data Action {
   Build(_ value: String)
@@ -13,9 +13,8 @@ fn leaf(_ name: String, _ value: String) -> Cli<String> {
     .build(Decoder<String>(|_| { Result::Ok(value) }))
 }
 
-let suite = Suite("cli.subcommand")
-
-suite.case("child parsers map into one sum type") {
+@test
+fn testChildParsersMapIntoOneSumType() -> Unit {
   let build = leaf("build", "built").map(|value| { Action::Build(value) })
   let test = leaf("test", "tested").map(|value| { Action::Test(value) })
   let app = group<Action>("demo", "Demo commands", [build, test])
@@ -33,10 +32,9 @@ suite.case("child parsers map into one sum type") {
   }
 }
 
-suite.case("unknown and missing subcommands are structured errors") {
+@test
+fn testUnknownAndMissingSubcommandsAreStructuredErrors() -> Unit {
   let app = group<String>("demo", "", [leaf("build", "built")])
   require(app.parse([]).isErr, "missing subcommand")
   require(app.parse(["wat"]).isErr, "unknown subcommand")
 }
-
-export suite

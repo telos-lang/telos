@@ -1,25 +1,24 @@
-from cli import CliSchema, OptionMode, OptionRequirement, OptionSpec, PositionalMode, PositionalSpec, ScanResult, scan
-from cli_tests.support import require
-from testkit import Suite
+from testkit import test
+from cli import CliSchema, OptionMode, OptionRequirement, OptionSpec, PositionalMode, PositionalSpec, ScanResult, scan(_, _)
+from cli_tests.support import require(_,_)
 
 fn schema() -> CliSchema {
   CliSchema(
     "demo", "", None,
     [
-      OptionSpec(#verbose, "verbose", Some("v"), OptionMode::Flag, OptionRequirement::Optional, true, "", "", false),
-      OptionSpec(#port, "port", Some("p"), OptionMode::Value, OptionRequirement::Required, false, "PORT", "", false),
+      OptionSpec(key: #verbose, long: "verbose", short: Some("v"), mode: OptionMode::Flag, requirement: OptionRequirement::Optional, repeatable: true, valueName: "", help: "", hidden: false),
+      OptionSpec(key: #port, long: "port", short: Some("p"), mode: OptionMode::Value, requirement: OptionRequirement::Required, repeatable: false, valueName: "PORT", help: "", hidden: false),
     ],
     [
-      PositionalSpec(#input, "INPUT", PositionalMode::Required, "", false),
-      PositionalSpec(#rest, "ARG", PositionalMode::Rest, "", false),
+      PositionalSpec(key: #input, name: "INPUT", mode: PositionalMode::Required, help: "", hidden: false),
+      PositionalSpec(key: #rest, name: "ARG", mode: PositionalMode::Rest, help: "", hidden: false),
     ],
     [], [],
   )
 }
 
-let suite = Suite("cli.scanner")
-
-suite.case("long short attached and positional tokens are assigned") {
+@test
+fn testLongShortAttachedAndPositionalTokensAreAssigned() -> Unit {
   match scan(schema(), ["-vv", "-p8080", "file", "a", "b"]).unwrap {
     ScanResult::Parsed(matches) => {
       require(matches.count(#verbose) == 2, "clustered count flag")
@@ -31,7 +30,8 @@ suite.case("long short attached and positional tokens are assigned") {
   }
 }
 
-suite.case("short value options accept equals and mixed clusters") {
+@test
+fn testShortValueOptionsAcceptEqualsAndMixedClusters() -> Unit {
   match scan(schema(), ["-vp=8080", "file"]).unwrap {
     ScanResult::Parsed(matches) => {
       require(matches.count(#verbose) == 1, "leading clustered flag")
@@ -41,25 +41,28 @@ suite.case("short value options accept equals and mixed clusters") {
   }
 }
 
-suite.case("double dash disables option recognition") {
+@test
+fn testDoubleDashDisablesOptionRecognition() -> Unit {
   match scan(schema(), ["--port", "80", "file", "--", "-x"]).unwrap {
     ScanResult::Parsed(matches) => require(matches.values(#rest).at(0) == "-x", "post -- token is positional")
     _ => throw Error("expected parsed matches")
   }
 }
 
-suite.case("unknown options duplicates and missing required input are errors") {
+@test
+fn testUnknownOptionsDuplicatesAndMissingRequiredInputAreErrors() -> Unit {
   require(scan(schema(), ["--wat"]).isErr, "unknown long option")
   require(scan(schema(), ["--port", "1", "--port", "2", "file"]).isErr, "duplicate scalar option")
   require(scan(schema(), ["file"]).isErr, "required option")
   require(scan(schema(), ["--port", "80"]).isErr, "required positional")
 }
 
-suite.case("version is built-in only for schemas that declare one") {
+@test
+fn testVersionIsBuiltInOnlyForSchemasThatDeclareOne() -> Unit {
   let versionless = CliSchema(
     "demo", "", None,
     [
-      OptionSpec(#version, "version", None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false),
+      OptionSpec(key: #version, long: "version", short: Option<String>::None, mode: OptionMode::Flag, requirement: OptionRequirement::Optional, repeatable: false, valueName: "", help: "", hidden: false),
     ],
     [], [], [],
   )
@@ -79,4 +82,27 @@ suite.case("version is built-in only for schemas that declare one") {
   }
 }
 
-export suite
+@test
+fn testScannerEdgeCasesHandleEqualsEmptyDashAndHelpInCluster() -> Unit {
+  match scan(schema(), ["--port=8080", "file", "--", "-flag", "val"]).unwrap {
+    ScanResult::Parsed(matches) => {
+      require(matches.firstValue(#port).unwrap == "8080", "long equals")
+      require(matches.values(#rest).at(0) == "-flag", "post -- flag")
+      require(matches.values(#rest).at(1) == "val", "post -- val")
+    }
+    _ => throw Error("expected parsed matches")
+  }
+  match scan(schema(), ["--port", "", "-"]).unwrap {
+    ScanResult::Parsed(matches) => {
+      require(matches.firstValue(#port).unwrap == "", "empty option value")
+      require(matches.firstValue(#input).unwrap == "-", "bare dash positional")
+    }
+    _ => throw Error("expected parsed matches")
+  }
+  match scan(schema(), ["-vh"]).unwrap {
+    ScanResult::Special(_) => ()
+    _ => throw Error("expected help in short cluster")
+  }
+  require(scan(schema(), ["--port"]).isErr, "missing long option value")
+  require(scan(schema(), ["-p"]).isErr, "missing short option value")
+}

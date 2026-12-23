@@ -1,41 +1,45 @@
-from cli import CliValue, boolValue, choiceValue, cliValue, floatValue, intValue, stringValue
-from cli_tests.support import require
-from testkit import Suite
+from testkit import test
+from cli import CliValue, boolValue(), choiceValue(_), cliValue(), floatValue(), intValue(), stringValue()
+from cli_tests.support import require(_,_)
 
-data Mode {
-  Fast
-  Safe
-}
+data ModeOption(
+  name: String,
+)
 
-impl CliValue for Mode {
-  Self.parseCli(_ source: String) -> Result<Mode, String> {
-    if source == "fast" { return Result::Ok(Mode::Fast) }
-    if source == "safe" { return Result::Ok(Mode::Safe) }
-    Result::Error("expected fast or safe")
+impl CliValue for ModeOption {
+  Self.parseCli(_ source: String) -> Result<ModeOption, String> {
+    if source == "fast" or source == "safe" {
+      return Result<ModeOption, String>::Ok(ModeOption(name: source))
+    }
+    Result<ModeOption, String>::Error("expected fast or safe")
   }
 
   Self.cliValueName -> String = "MODE"
 }
 
-let suite = Suite("cli.value")
-
-suite.case("built-in value parsers preserve typed results") {
+@test
+fn testBuiltInValueParsersPreserveTypedResults() -> Unit {
   require(stringValue().parse("abc").unwrap == "abc", "string parser")
   require(intValue().parse("42").unwrap == 42, "int parser")
   require(floatValue().parse("1.5").unwrap == 1.5, "float parser")
   require(boolValue().parse("true").unwrap, "bool parser")
 }
 
-suite.case("CliValue conformances adapt to ValueParser") {
-  let parser = cliValue<Mode>()
+@test
+fn testCliValueConformancesAdaptToValueParser() -> Unit {
+  let parser = cliValue<ModeOption>()
   require(parser.metavar == "MODE", "conformance metavar")
-  match parser.parse("safe").unwrap {
-    Mode::Safe => ()
-    _ => throw Error("expected safe mode")
-  }
+  require(parser.parse("safe").unwrap.name == "safe", "expected safe mode")
+
+  let boolCli = cliValue<Bool>()
+  require(boolCli.metavar == "BOOL", "bool CliValue metavar")
+  require(boolCli.parse("true").unwrap, "bool CliValue true")
+  require(not boolCli.parse("false").unwrap, "bool CliValue false")
+  require(boolCli.parse("maybe").isErr, "bool CliValue invalid")
 }
 
-suite.case("value parsers compose validation and fallible transforms") {
+@test
+fn testValueParsersComposeValidationAndFallibleTransforms() -> Unit {
   let port = intValue().validated("port out of range", using: |value| {
     value > 0 and value <= 65535
   })
@@ -43,24 +47,27 @@ suite.case("value parsers compose validation and fallible transforms") {
   require(port.parse("0").isErr, "invalid port range")
 
   let doubled = intValue().tryMap<Int>("DOUBLE", using: |value| {
-    if value < 0 { return Result::Error("negative") }
-    Result::Ok(value * 2)
+    if value < 0 {
+      Result<Int, String>::Error("negative")
+    } else {
+      Result<Int, String>::Ok(value * 2)
+    }
   })
   require(doubled.parse("4").unwrap == 8, "tryMap")
   require(doubled.parse("-1").isErr, "fallible transform")
 }
 
-suite.case("choice parser exposes allowed values as its metavar") {
+@test
+fn testChoiceParserExposesAllowedValuesAsItsMetavar() -> Unit {
   let parser = choiceValue(["fast", "safe"])
   require(parser.metavar == "fast|safe", "choice metavar")
   require(parser.parse("fast").isOk, "allowed choice")
   require(parser.parse("other").isErr, "unknown choice")
 }
 
-suite.case("invalid scalar text remains a parse error") {
+@test
+fn testInvalidScalarTextRemainsAParseError() -> Unit {
   require(intValue().parse("nope").isErr, "invalid int")
   require(floatValue().parse("nope").isErr, "invalid float")
   require(boolValue().parse("yes").isErr, "invalid bool")
 }
-
-export suite
