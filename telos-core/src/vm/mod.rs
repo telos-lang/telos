@@ -26,6 +26,7 @@ mod gc;
 pub mod interception;
 #[cfg(test)]
 pub(crate) mod intrinsic_test_probe;
+mod launch_context;
 pub(crate) mod message;
 mod output;
 pub mod proxy;
@@ -41,6 +42,7 @@ pub(crate) use send::FamilyInvocationKind;
 pub mod walk;
 
 use crate::heap::Object;
+pub use launch_context::{EnvPolicy, ProgramLaunchContext};
 pub use output::{BufferedOutput, HostEventSink, OutputHandle, RuntimeIo, RuntimeOutput, StderrOutput, StdoutOutput};
 
 use crate::error::{PhResult, RuntimeError};
@@ -464,6 +466,8 @@ pub struct VM {
     /// Host-provided string variables readable through `System.hostVariable(_)`.
     /// Embedders such as Archon set these before running; guest code can only read.
     pub(crate) host_variables: std::collections::BTreeMap<String, String>,
+    /// Immutable per-run program argv supplied by the embedding host.
+    pub(crate) launch_context: ProgramLaunchContext,
     /// Optional embedder sink for `System.hostEmit(_, _)`; absent means no channel.
     pub(crate) host_event_sink: Option<Box<dyn HostEventSink>>,
     /// The kernel: handles to the bootstrapped core classes.
@@ -1127,6 +1131,20 @@ impl VM {
     /// `System.hostVariable(_)`.
     pub fn set_host_variables(&mut self, variables: std::collections::BTreeMap<String, String>) {
         self.host_variables = variables;
+    }
+
+    /// Replaces the immutable program launch context for this VM execution.
+    pub fn set_launch_context(&mut self, context: ProgramLaunchContext) {
+        self.launch_context = context;
+    }
+
+    /// Returns the host-native program arguments configured on this VM.
+    pub(crate) fn program_args(&self) -> &[std::ffi::OsString] {
+        self.launch_context.args()
+    }
+
+    pub(crate) fn env_var(&self, name: &str) -> Option<&std::ffi::OsStr> {
+        self.launch_context.env_var(name)
     }
 
     /// Installs the sink that receives `System.hostEmit(_, _)` events. Without one,

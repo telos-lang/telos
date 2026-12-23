@@ -57,6 +57,9 @@ export primitive base class Module is Object {
   /// Entries appear after successful initialization and retain duplicate keys.
   native attributeRegistrations<K, M>() -> (*: PublishedRegistration<K, M>)
 
+  /// Binds one exact unary handler from the initialized module's typed registrations.
+  native bindRegisteredUnary<K, M, A>(_ index: Int, _ receiver: Dynamic) -> (A) -> Unit
+
   /// Stream of runtime module dependencies declared by this module.
   native dependencies -> (*: ModuleDependency)
 

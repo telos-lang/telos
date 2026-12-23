@@ -555,6 +555,16 @@ impl RuntimeTypingRegistry {
         self.runtime_declarations.values()
     }
 
+    pub(crate) fn parameter_variance(&self, param: &StableTypeParameterRef) -> telos_type_meta::generic::VarianceRef {
+        let Some(&(pool, index)) = self.parameter_records.get(param) else {
+            return telos_type_meta::generic::VarianceRef::Invariant;
+        };
+        self.get_pool(pool)
+            .and_then(|loaded| loaded.bundle.parameters.get(index))
+            .map(|record| record.variance)
+            .unwrap_or(telos_type_meta::generic::VarianceRef::Invariant)
+    }
+
     pub fn lookup_declaration_metadata(&self, decl: &StableDeclarationRef) -> Option<RuntimeDeclarationMetadataRef> {
         self.declaration_metadata.get(decl).copied()
     }

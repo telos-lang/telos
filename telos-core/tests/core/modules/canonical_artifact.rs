@@ -1879,6 +1879,7 @@ fn writer_preserves_previous_output_when_bytes_are_invalid() {
             metadata_bytes: 0,
             attributes_bytes: 0,
             executable_bytes: 0,
+            cli_schema_bytes: 0,
             artifact_digest: [0; 32],
         },
     };

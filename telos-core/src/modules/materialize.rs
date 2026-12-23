@@ -1859,9 +1859,26 @@ impl VM {
             .get(id)
             .ok_or_else(|| RuntimeError::Internal(format!("module {id} not found in registry")))?
             .object;
-        let bindings = CompileBindings::from_executable_linked_program(&program.linked, id);
+        let mut bindings = CompileBindings::from_executable_linked_program(&program.linked, id);
+        if let (Some(b), Some(snapshot)) = (bindings.as_mut(), program.semantic_snapshot.as_ref())
+            && let Some(alias) = snapshot.cli_derivation_aliases.get(id)
+        {
+            b.register_runtime_module_alias(&alias.local_alias, &alias.cli_root_module);
+        }
         let observe = program.observe_expectations && id == &program.entry;
-        let closure = self.compile_closure_as_with_bindings_observed(obj_ref, source, crate::compiler::lib::UnitKind::File, bindings, observe)?;
+        let closure = if let Some(unit) = program.semantic_snapshot.as_ref().and_then(|s| s.sources.get(id)) {
+            let source_id = self.heap.module_mut(obj_ref).push_source(Arc::new(source.to_string()));
+            self.compile_ast_as_with_bindings_observed(
+                obj_ref,
+                source_id,
+                (*unit.program).clone(),
+                crate::compiler::lib::UnitKind::File,
+                bindings,
+                observe,
+            )?
+        } else {
+            self.compile_closure_as_with_bindings_observed(obj_ref, source, crate::compiler::lib::UnitKind::File, bindings, observe)?
+        };
         self.heap.module_mut(obj_ref).closure = Some(closure);
         if let Some(compiled_mod) = program.modules.get(id) {
             self.materialize_module_function_routes_for_module(id, &compiled_mod.interface)?;

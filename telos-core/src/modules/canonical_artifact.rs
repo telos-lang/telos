@@ -134,6 +134,8 @@ pub struct TeloscCapabilities {
     pub runtime_public_metadata: bool,
     pub portable_executable: bool,
     pub attribute_publication: bool,
+    pub cli_schema: bool,
+    pub registration_entries: bool,
 }
 
 impl TeloscCapabilities {
@@ -145,6 +147,8 @@ impl TeloscCapabilities {
             runtime_public_metadata: true,
             portable_executable: false,
             attribute_publication: false,
+            cli_schema: false,
+            registration_entries: false,
         }
     }
 
@@ -156,6 +160,8 @@ impl TeloscCapabilities {
             runtime_public_metadata: true,
             portable_executable: true,
             attribute_publication: false,
+            cli_schema: false,
+            registration_entries: false,
         }
     }
 }
@@ -169,6 +175,7 @@ pub struct TeloscBuildSummary {
     pub metadata_bytes: usize,
     pub attributes_bytes: usize,
     pub executable_bytes: usize,
+    pub cli_schema_bytes: usize,
     pub artifact_digest: [u8; 32],
 }
 
@@ -572,6 +579,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
         metadata_bytes: metadata_bytes.len(),
         attributes_bytes: attributes_len,
         executable_bytes: 0,
+        cli_schema_bytes: 0,
         artifact_digest: *container_view.header().artifact_digest.as_bytes(),
     };
 
@@ -898,6 +906,7 @@ fn relower_full_universe_telosc_with_capture_policy(
             metadata_bytes: metadata_bytes.len(),
             attributes_bytes: attributes_len,
             executable_bytes: staged.payload().len(),
+            cli_schema_bytes: 0,
             artifact_digest: *parsed.header().artifact_digest.as_bytes(),
         },
         bytes,

@@ -175,6 +175,7 @@ impl VM {
             execution_control: _,
             // Host-provided strings are plain Rust data — not GC roots.
             host_variables: _,
+            launch_context: _,
             metadata_element_cache: _,
             dynamic_selector_cache: _,
             rest_windows,

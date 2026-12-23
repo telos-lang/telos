@@ -162,6 +162,69 @@ impl Display for VmResourceTermination {
     }
 }
 
+/// Exit status requested by guest code via `System.exit(_)` (`0..=255`).
+///
+/// Valid process exit is a controlled termination outcome, not a [`VmDriveError`]
+/// failure. Process-owning hosts (`telos run`, `archon run`) map this value to
+/// their OS exit status; embedded VMs observe it without terminating the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct VmExitStatus(u8);
+
+impl VmExitStatus {
+    /// Successful exit status (`0`).
+    pub const SUCCESS: Self = Self(0);
+
+    /// Wraps a validated `0..=255` exit status.
+    pub const fn new(code: u8) -> Self {
+        Self(code)
+    }
+
+    /// Returns the numeric exit status (`0..=255`).
+    pub const fn code(self) -> u8 {
+        self.0
+    }
+}
+
+impl Display for VmExitStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "exit({})", self.0)
+    }
+}
+
+impl From<VmExitStatus> for std::process::ExitCode {
+    fn from(status: VmExitStatus) -> Self {
+        Self::from(status.0)
+    }
+}
+
+/// Non-error outcome of executing guest code at a process-aware boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VmExecutionOutcome<T> {
+    /// Guest execution ran to normal completion with a value.
+    Completed(T),
+    /// Guest execution terminated cleanly via `System.exit(code)`.
+    Exit(VmExitStatus),
+}
+
+impl<T> VmExecutionOutcome<T> {
+    /// Returns the requested exit status when execution ended via `System.exit`.
+    pub fn exit_status(&self) -> Option<VmExitStatus> {
+        match self {
+            Self::Completed(_) => None,
+            Self::Exit(status) => Some(*status),
+        }
+    }
+
+    /// Returns `true` when execution completed normally without calling `System.exit`.
+    pub fn is_completed(&self) -> bool {
+        matches!(self, Self::Completed(_))
+    }
+}
+
+/// Result of driving guest execution at a process-aware host boundary:
+/// normal completion, requested process exit, or a drive failure.
+pub type VmExecutionResult<T> = Result<VmExecutionOutcome<T>, VmDriveError>;
+
 /// Host-facing outcome of driving the VM: a catchable guest failure, a
 /// host-enforced resource/cancellation termination, or a fatal fault.
 /// There is deliberately no conversion back to [`PhError`] that would

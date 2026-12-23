@@ -1,3 +1,4 @@
+from universe.collection.bytes import Bytes
 from universe.concurrency import Fiber, Future
 from universe.time.duration import Duration
 
@@ -7,6 +8,37 @@ export native class System is Object {
   ///
   /// @returns No instance; the call raises an argument error.
   native Self.call() -> Dynamic
+
+  /// Returns the program arguments supplied by the embedding host as lossy UTF-8 text.
+  ///
+  /// Excludes host-tool arguments and any `--` host delimiter. Each call returns
+  /// a fresh list snapshot.
+  native Self.args -> List<String>
+
+  /// Returns the exact program arguments supplied by the embedding host as byte sequences.
+  ///
+  /// On Unix, each entry contains the raw OS bytes without UTF-8 replacement.
+  /// On Windows, each entry is encoded as exact UTF-16LE code units.
+  /// Each call returns a fresh list snapshot.
+  native Self.argsBytes -> List<Bytes>
+
+  /// Reads an environment variable from this VM's immutable launch snapshot.
+  ///
+  /// Returns `None` when the variable is unset or when the embedding host
+  /// launched the VM with an empty environment policy.
+  ///
+  /// @param name Environment variable name.
+  /// @returns The value as lossy UTF-8 text, or `None` if absent.
+  native Self.env(_ name: String) -> Option<String>
+
+  /// Terminates guest execution with the given process exit status (`0..=255`).
+  ///
+  /// Invalid status values raise an ordinary argument error without terminating
+  /// the VM. Valid calls are non-catchable, shut down runtime resources once,
+  /// and return the status to the embedding host.
+  ///
+  /// @param code Integral exit status in `0..=255`.
+  native Self.exit(_ code: Int) -> Never
 
   /// Reads a string variable provided by the embedding host, such as Archon.
   ///

@@ -39,6 +39,8 @@ pub enum RuntimeExportRef {
 pub struct RuntimeAttributeRegistration {
     pub application: telos_semantic::attribute_analysis::AttributeApplicationId,
     pub target: telos_semantic::identity::CallableId,
+    /// Remapped registration evidence retained with its owning module.
+    pub evidence: crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec,
     pub key: Value,
     pub metadata: Value,
 }
@@ -104,6 +106,8 @@ pub struct ModuleObject {
     pub metadata: Option<Arc<telos_modules::ModuleMetadata>>,
     /// Lowering semantics projected from formal analysis.
     pub lowering: Option<Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
+    /// Outer None denotes a source module. A legacy artifact has no entry authority.
+    pub(crate) registration_authority: Option<Option<Arc<telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1>>>,
     /// Typed attribute registrations committed after successful initialization.
     pub(crate) attribute_registrations: Vec<RuntimeAttributeRegistration>,
     /// Retained declaration-level attributes for runtime-classless declarations (such as traits).
@@ -142,6 +146,7 @@ impl ModuleObject {
             exports: HashMap::new(),
             metadata: None,
             lowering: None,
+            registration_authority: None,
             attribute_registrations: Vec::new(),
             declaration_attributes: indexmap::IndexMap::new(),
             behavior_class: None,

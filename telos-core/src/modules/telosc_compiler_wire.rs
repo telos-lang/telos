@@ -230,6 +230,7 @@ pub(crate) struct StagedTeloscCompilerWire {
     pub query_image: QueryImageV4,
     pub attributes: Option<AttributeArtifactSectionV1>,
     pub test_catalog_v2: Option<TestCatalogSectionV2>,
+    pub registration_entries: Option<Arc<telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1>>,
     pub test_entries: Option<telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1>,
 }
 
@@ -634,6 +635,30 @@ impl StagedTeloscCompilerWire {
             .attributes
             .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), &mut decode_budget))
             .transpose()?;
+        let registration_entries = if let Some(bytes) = container.get_section(telos_compiler_artifact::section::SectionKind::RegistrationEntries) {
+            use telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1;
+            let entries = RegistrationEntriesSectionV1::decode_with_allocation_budget(bytes, limits, &mut decode_budget)?;
+            let exec = attributes.as_ref().and_then(|a| a.executable.as_ref()).ok_or_else(|| {
+                ArtifactError::from(ValidationError::ReferentialIntegrity(
+                    "registration entries require executable attributes".into(),
+                ))
+            })?;
+            if sections.executable.is_none()
+                || entries.entries.is_empty()
+                || entries
+                    != RegistrationEntriesSectionV1::project(exec, &semantic_world, |s| {
+                        telos_semantic::identity::split_source_callable_selector(s).map(|(_, arm)| arm.0)
+                    })?
+            {
+                return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
+                    "registration entries disagree with executable attributes or semantic signatures".into(),
+                ))
+                .into());
+            }
+            Some(Arc::new(entries))
+        } else {
+            None
+        };
         let test_catalog_v2 = sections.test_catalog_v2.map(|bytes| TestCatalogSectionV2::decode(bytes, limits)).transpose()?;
         if let Some(section) = &test_catalog_v2 {
             section.validate_for_package(*header.package_identity.digest().as_bytes(), limits)?;
@@ -674,6 +699,7 @@ impl StagedTeloscCompilerWire {
             query_image,
             attributes,
             test_catalog_v2,
+            registration_entries,
             test_entries,
         };
         allocations.commit_child(decode_budget).map_err(ArtifactError::Allocation)?;

@@ -1998,6 +1998,9 @@ impl VM {
     pub(crate) fn run_until(&mut self, base_frames: usize) -> VmDriveResult<Value> {
         // A terminal VM never executes guest code again, at any drive depth.
         self.reject_if_terminal()?;
+        if self.exit_status().is_some() {
+            return Ok(self.unit_value());
+        }
         // The fiber-floor capture (ADR-0030 §6, D7/DEC-FIB-A) only applies at
         // `base_frames == 0` — the top-level call. A fiber switch is only
         // ever legal at `native_reentry_depth == 0` (the restricted-yield
@@ -2017,6 +2020,9 @@ impl VM {
         loop {
             match self.run_until_inner(0) {
                 Ok(value) => {
+                    if self.exit_status().is_some() {
+                        return Ok(self.unit_value());
+                    }
                     let finished = self.current;
                     if self.heap.fiber(finished).is_root {
                         if !draining_root {
@@ -2145,6 +2151,9 @@ impl VM {
                     // A terminal VM always preserves its original fatal authority.
                     if self.fatal_fault().is_some() {
                         return Err(self.fatal_authority(e));
+                    }
+                    if self.exit_status().is_some() {
+                        return Ok(self.unit_value());
                     }
                     if !self.control_stack.is_empty() {
                         match self.step_control_transfer(Transfer::Raise(e.clone()))? {
@@ -4040,7 +4049,7 @@ impl VM {
 
     /// Reifies a checked witness recipe in the environment of its semantic
     /// caller, which may differ from the frame currently atop the VM stack.
-    pub(super) fn materialize_single_conformance_slot_against(
+    pub(crate) fn materialize_single_conformance_slot_against(
         &mut self,
         slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
         caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
@@ -4270,6 +4279,9 @@ impl VM {
             if self.fatal_fault().is_some() {
                 return Err(self.fatal_authority(error));
             }
+            if self.exit_status().is_some() {
+                return Ok(self.unit_value());
+            }
             if !self.control_stack.top().is_some_and(|control| control.callback_floor > base_frames) {
                 return Err(crate::error::VmDriveError::Guest(error));
             }
@@ -4321,6 +4333,9 @@ impl VM {
         // mutated after construction.
         let mut hoisted: Option<(ObjRef, Rc<Callable>)> = None;
         loop {
+            if self.exit_status().is_some() {
+                return Ok(self.unit_value());
+            }
             if self.frames.len() <= base_frames {
                 self.prune_bilateral_dispatch_world_owner();
                 // A drained frame stack with nothing left to yield means the

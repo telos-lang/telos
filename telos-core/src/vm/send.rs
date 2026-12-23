@@ -1585,13 +1585,20 @@ impl VM {
                     // Iterate::next result). Let that exact receiver binding finish
                     // an unresolved projected slot, but never let it override a
                     // different ground compiler binding.
-                    let mut projected_for_merge = projected.clone();
-                    let mut projected_bindings = projected_for_merge.bindings.to_vec();
+                    //
+                    // For declared-variant generic parameters, retain the sound
+                    // compiler-projected binding when the receiver binding satisfies
+                    // the parameter's declared variance (Covariant: receiver <: projected;
+                    // Contravariant: projected <: receiver). Invariant parameters
+                    // continue to require strict equivalence.
+                    let mut retained = projected.clone();
+                    let mut retained_bindings = retained.bindings.to_vec();
+                    let mut variance_retained_any = false;
                     for (parameter, receiver_ty) in supplement.type_env.bindings.iter() {
-                        let Ok(index) = projected_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) else {
+                        let Ok(index) = retained_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) else {
                             continue;
                         };
-                        let projected_ty = projected_bindings[index].1;
+                        let projected_ty = retained_bindings[index].1;
                         if crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, projected_ty, *receiver_ty) {
                             continue;
                         }
@@ -1613,25 +1620,126 @@ impl VM {
                             _ => false,
                         };
                         if receiver_completes_projection {
-                            projected_bindings[index].1 = *receiver_ty;
+                            retained_bindings[index].1 = *receiver_ty;
+                            continue;
+                        }
+                        let variance = self.typing_registry.parameter_variance(parameter);
+                        let variance_compatible = match variance {
+                            telos_type_meta::generic::VarianceRef::Covariant => {
+                                crate::typing::relation::subtype(
+                                    &self.runtime_typing_context,
+                                    &self.typing_registry,
+                                    &self.heap,
+                                    *receiver_ty,
+                                    projected_ty,
+                                ) == Some(true)
+                            }
+                            telos_type_meta::generic::VarianceRef::Contravariant => {
+                                crate::typing::relation::subtype(
+                                    &self.runtime_typing_context,
+                                    &self.typing_registry,
+                                    &self.heap,
+                                    projected_ty,
+                                    *receiver_ty,
+                                ) == Some(true)
+                            }
+                            telos_type_meta::generic::VarianceRef::Invariant => false,
+                        };
+                        if variance_compatible {
+                            variance_retained_any = true;
                         }
                     }
-                    projected_for_merge.bindings = projected_bindings.into_boxed_slice();
+                    retained.bindings = retained_bindings.into_boxed_slice();
 
-                    let merged = projected_for_merge
-                        .merge_checked_with_values(
-                            &supplement.type_env,
-                            |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
-                            |left, right| crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, left, right),
-                        )
-                        .ok_or_else(|| {
-                            RuntimeError::Internal(match self_conflict {
-                                Some((projected, receiver)) => format!(
-                                    "compiler-projected and receiver-derived runtime Self bindings conflict: projected {projected:?}, receiver {receiver:?}"
-                                ),
-                                None => "compiler-projected and receiver-derived runtime bindings conflict".into(),
-                            })
-                        })?;
+                    let merged = if variance_retained_any {
+                        // Validate Self and every binding under declared variance,
+                        // keeping compiler-projected bindings authoritative.
+                        if let (Some(left), Some(right)) = (projected.self_type, supplement.type_env.self_type)
+                            && !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
+                            && crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, right, left) != Some(true)
+                        {
+                            return Err(RuntimeError::Internal(format!(
+                                "compiler-projected and receiver-derived runtime Self bindings conflict: projected {left:?}, receiver {right:?}"
+                            ))
+                            .into());
+                        }
+                        let mut out_bindings = retained.bindings.to_vec();
+                        for (parameter, receiver_ty) in supplement.type_env.bindings.iter() {
+                            match out_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                                Ok(index) => {
+                                    let projected_ty = out_bindings[index].1;
+                                    let compatible = crate::typing::identity::equivalent(
+                                        &self.runtime_typing_context,
+                                        &self.typing_registry,
+                                        projected_ty,
+                                        *receiver_ty,
+                                    ) || match self.typing_registry.parameter_variance(parameter) {
+                                        telos_type_meta::generic::VarianceRef::Covariant => {
+                                            crate::typing::relation::subtype(
+                                                &self.runtime_typing_context,
+                                                &self.typing_registry,
+                                                &self.heap,
+                                                *receiver_ty,
+                                                projected_ty,
+                                            ) == Some(true)
+                                        }
+                                        telos_type_meta::generic::VarianceRef::Contravariant => {
+                                            crate::typing::relation::subtype(
+                                                &self.runtime_typing_context,
+                                                &self.typing_registry,
+                                                &self.heap,
+                                                projected_ty,
+                                                *receiver_ty,
+                                            ) == Some(true)
+                                        }
+                                        telos_type_meta::generic::VarianceRef::Invariant => false,
+                                    };
+                                    if !compatible {
+                                        return Err(RuntimeError::Internal(
+                                            "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                                        )
+                                        .into());
+                                    }
+                                }
+                                Err(insert_at) => {
+                                    out_bindings.insert(insert_at, (parameter.clone(), *receiver_ty));
+                                }
+                            }
+                        }
+                        retained.bindings = out_bindings.into_boxed_slice();
+                        for (parameter, receiver_val) in supplement.type_env.value_bindings.iter() {
+                            if let Ok(index) = retained.value_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                                let projected_val = retained.value_bindings[index].1;
+                                if !crate::typing::identity::equivalent_values(
+                                    &self.runtime_typing_context,
+                                    &self.typing_registry,
+                                    projected_val,
+                                    *receiver_val,
+                                ) {
+                                    return Err(RuntimeError::Internal(
+                                        "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                                    )
+                                    .into());
+                                }
+                            }
+                        }
+                        retained
+                    } else {
+                        retained
+                            .merge_checked_with_values(
+                                &supplement.type_env,
+                                |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
+                                |left, right| crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, left, right),
+                            )
+                            .ok_or_else(|| {
+                                RuntimeError::Internal(match self_conflict {
+                                    Some((projected, receiver)) => format!(
+                                        "compiler-projected and receiver-derived runtime Self bindings conflict: projected {projected:?}, receiver {receiver:?}"
+                                    ),
+                                    None => "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                                })
+                            })?
+                    };
                     type_environment = self.runtime_type_environments.intern(merged);
                 }
                 let caller_conformance_environment = self

@@ -632,6 +632,13 @@ impl VM {
             self.interception_state.clear_active_continuations();
             return Err(fatal);
         }
+        // A valid `System.exit(code)` is non-catchable and immediate: neither
+        // `Block.on` nor `Block.ensure` runs during exit unwind.
+        if self.exit_status().is_some() {
+            self.clear_control_stack_revoking_cells();
+            self.interception_state.clear_active_continuations();
+            return Ok(ControlStepOutcome::Completed(self.unit_value()));
+        }
         while let Some(top) = self.control_stack.records.last() {
             if base_frames.is_some_and(|base| top.callback_floor <= base) {
                 break;

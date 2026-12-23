@@ -191,6 +191,7 @@ struct PackageProjection {
     test_catalog_bytes: Option<Vec<u8>>,
     test_catalog_v2_bytes: Option<Vec<u8>>,
     test_entry_authority_bytes: Option<Vec<u8>>,
+    cli_schema_bytes: Option<Vec<u8>>,
     compiled: CompiledProgram,
 }
 
@@ -343,6 +344,7 @@ fn project_package_sections(
         .map(|catalog| project_test_entry_authority_section(image, catalog, identity_context, limits))
         .transpose()?;
     let test_catalog_v2_bytes = test_catalog_v2.as_ref().map(TestCatalogSectionV2::encode).transpose()?;
+    let cli_schema_bytes = project_cli_schema_section(image)?;
 
     Ok(PackageProjection {
         compiler_digests,
@@ -361,8 +363,28 @@ fn project_package_sections(
         test_catalog_bytes,
         test_catalog_v2_bytes,
         test_entry_authority_bytes,
+        cli_schema_bytes,
         compiled,
     })
+}
+
+/// Projects compiler-proven `deriving CliArguments` declarations into a
+/// bounded, descriptive `CLI_SCHEMA` section (C8).
+///
+/// Returns `None` when no owned module declares a canonical `CliArguments`
+/// derivation, keeping non-CLI packages byte-identical.
+fn project_cli_schema_section(image: &PackageCompilerImage) -> Result<Option<Vec<u8>>, TeloscArtifactError> {
+    let owned = image
+        .scope
+        .owned_modules()
+        .ok_or_else(|| incomplete("package image has no explicit module scope"))?;
+    let Some(section) = telos_semantic::cli_schema::collect_cli_schema_section(&image.snapshot, |module| owned.contains(module)) else {
+        return Ok(None);
+    };
+    let limits = telos_compiler_artifact::cli_schema::CliSchemaLimitsV1::default();
+    let mut budget = telos_type_meta::allocation::AllocationBudget::new(limits.max_text_bytes.saturating_mul(2));
+    section.validate(&limits, &mut budget)?;
+    Ok(Some(section.encode(&limits)?))
 }
 
 /// Projects the package's `@test` registrations into a `TEST_CATALOG` section.
@@ -628,6 +650,10 @@ fn build_container(
     if projection.test_entry_authority_bytes.is_some() {
         header.section_count += 1;
     }
+    if projection.cli_schema_bytes.is_some() {
+        header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::CLI_SCHEMA;
+        header.section_count += 1;
+    }
 
     let module_world_bytes = projection.module_world_bytes.len();
     let semantic_world_bytes = projection.semantic_world_bytes.len();
@@ -676,10 +702,15 @@ fn build_container(
     if let Some(bytes) = projection.test_entry_authority_bytes {
         builder.add_section(SectionKind::TestEntries, TEST_ENTRIES_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
+    let cli_schema_bytes = projection.cli_schema_bytes.as_ref().map_or(0,Vec::len);
+    if let Some(bytes) = projection.cli_schema_bytes {
+        builder.add_section(SectionKind::CliSchema, telos_compiler_artifact::cli_schema::CLI_SCHEMA_SCHEMA_V2, SectionFlags::empty(), bytes);
+    }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;
     let mut capabilities = TeloscCapabilities::compiler_only_v1();
     capabilities.attribute_publication = attributes_bytes_len > 0;
+    capabilities.cli_schema = cli_schema_bytes > 0;
     let summary = TeloscBuildSummary {
         capabilities,
         module_world_bytes,
@@ -688,6 +719,7 @@ fn build_container(
         metadata_bytes,
         attributes_bytes: attributes_bytes_len,
         executable_bytes: 0,
+        cli_schema_bytes,
         artifact_digest: *container.header().artifact_digest.as_bytes(),
     };
     Ok((

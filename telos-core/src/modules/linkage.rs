@@ -161,4 +161,31 @@ impl CompileBindings {
     pub fn add_prelude(&mut self, name: impl Into<Box<str>>, binding: ImportBindingId) {
         self.prelude.insert(name.into(), binding);
     }
+
+    /// Registers a synthetic local module alias backed by an already-finalized
+    /// `LinkedReadSpec::Module(target_module)` runtime read slot (used for
+    /// semantically elaborated `deriving CliArguments` impls).
+    pub fn register_runtime_module_alias(&mut self, local_name: &str, target_module: &ModuleId) {
+        let target = LinkedReadSpec::Module(target_module.clone());
+        let Some(&binding) = self.runtime_reads.get(&target) else {
+            return;
+        };
+        let key: Box<str> = local_name.into();
+        self.entries.insert(
+            key.clone(),
+            TopLevelBindingInfo {
+                kind: TopLevelBindingKind::Import(binding),
+                declared_at: None,
+            },
+        );
+        self.imports.insert(
+            key.clone(),
+            LinkedImportInfo {
+                local_name: key,
+                binding,
+                target,
+                symbol: None,
+            },
+        );
+    }
 }

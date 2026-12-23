@@ -168,6 +168,7 @@ impl VM {
                 registrations.push(RuntimeAttributeRegistration {
                     application: spec.application,
                     target: spec.target,
+                    evidence: spec.evidence,
                     key,
                     metadata,
                 });

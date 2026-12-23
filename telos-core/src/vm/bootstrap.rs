@@ -115,6 +115,7 @@ impl VM {
                 timezone_adapter: crate::timezone::TimeZoneAdapter::new(),
                 io: RuntimeIo::with_stdout(output),
                 host_variables: std::collections::BTreeMap::new(),
+                launch_context: crate::vm::ProgramLaunchContext::default(),
                 host_event_sink: None,
                 module_registry: crate::modules::ModuleRegistry::new(),
                 typing_registry: crate::typing::RuntimeTypingRegistry::new(),

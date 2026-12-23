@@ -97,6 +97,134 @@ pub fn system_host_variable(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     }
 }
 
+/// Signature: `System.class::args` — returns program arguments supplied by the
+/// embedding host as a fresh `List<String>` using lossy UTF-8 conversion.
+#[telos_native_macros::primitive(
+    System,
+    "args",
+    params = [],
+    returns = "List<String>",
+    types = "() -> List<String>",
+    side = class
+)]
+pub fn system_args(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let owned: Vec<String> = vm
+        .program_args()
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let values = owned.into_iter().map(|s| vm.alloc_string_value(s)).collect();
+    Ok(Value::obj(vm.heap.alloc_list(values)))
+}
+
+/// Encodes Windows wide argv code units into exact UTF-16LE bytes.
+///
+/// Losslessly preserves all UTF-16 code units including unpaired surrogates,
+/// independent of Rust's undocumented internal `OsString` representation.
+pub fn encode_windows_arg_bytes(wide: &[u16]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(wide.len().saturating_mul(2));
+    for unit in wide {
+        out.extend_from_slice(&unit.to_le_bytes());
+    }
+    out
+}
+
+/// Signature: `System.class::argsBytes` — returns exact program arguments
+/// supplied by the embedding host as a fresh `List<Bytes>`.
+///
+/// Unix: raw OS bytes (`OsStrExt::as_bytes()`).
+/// Windows: UTF-16LE code units (`encode_windows_arg_bytes`).
+#[telos_native_macros::primitive(
+    System,
+    "argsBytes",
+    params = [],
+    returns = "List<Bytes>",
+    types = "() -> List<Bytes>",
+    side = class
+)]
+pub fn system_args_bytes(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    #[cfg(unix)]
+    let owned: Vec<Vec<u8>> = {
+        use std::os::unix::ffi::OsStrExt;
+        vm.program_args().iter().map(|arg| arg.as_bytes().to_vec()).collect()
+    };
+    #[cfg(windows)]
+    let owned: Vec<Vec<u8>> = {
+        use std::os::windows::ffi::OsStrExt;
+        vm.program_args()
+            .iter()
+            .map(|arg| {
+                let wide: Vec<u16> = arg.encode_wide().collect();
+                encode_windows_arg_bytes(&wide)
+            })
+            .collect()
+    };
+    #[cfg(not(any(unix, windows)))]
+    let owned: Vec<Vec<u8>> = {
+        return Err(RuntimeError::NotAllowed(
+            "System.argsBytes exact byte ABI is not specified on this platform".to_string(),
+        )
+        .into());
+    };
+    let values = owned
+        .into_iter()
+        .map(|octets| Value::obj(vm.heap.alloc_bytes(crate::heap::BytesObject::from_vec(octets))))
+        .collect();
+    Ok(Value::obj(vm.heap.alloc_list(values)))
+}
+
+/// Signature: `System.class::env(_)` — reads a variable from this VM's
+/// immutable launch environment snapshot, or `None` when absent.
+#[telos_native_macros::primitive(
+    System,
+    "env(_)",
+    params = [String],
+    returns = "Option<String>",
+    types = "(String) -> Option<String>",
+    side = class
+)]
+pub fn system_env(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let found = {
+        let name = crate::primitive::expect_str(&vm.heap, &args[0])?;
+        vm.env_var(name).map(|value| value.to_string_lossy().into_owned())
+    };
+    match found {
+        Some(value) => {
+            let text = vm.alloc_string_value(value);
+            Ok(wrap_some(vm, text)?)
+        }
+        None => Ok(vm.none_value()),
+    }
+}
+
+/// Signature: `System.class::exit(_)` — validates an integral status in
+/// `0..=255`, then transitions the VM into controlled non-catchable exit and
+/// runs runtime shutdown owners once. Never calls `std::process::exit`.
+#[telos_native_macros::primitive(
+    System,
+    "exit(_)",
+    params = [Int],
+    returns = Never,
+    types = "(Int) -> Never",
+    side = class,
+    flow = never
+)]
+pub fn system_exit(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let code_big = expect_int_big(
+        args.first().ok_or(RuntimeError::Type {
+            expected: "Int",
+            found: "missing",
+        })?,
+        vm,
+    )?;
+    let code = code_big.to_u8().ok_or(RuntimeError::Type {
+        expected: "Int in 0..=255",
+        found: "out-of-range Int",
+    })?;
+    vm.enter_exit(crate::error::VmExitStatus::new(code));
+    Ok(vm.unit_value())
+}
+
 /// Signature: `System.class::hostEmit(_,_)` — sends one structured event to the
 /// embedding host's event sink. Returns `true` when delivered and `false` when
 /// the host installed no sink (the caller should fall back to plain output).
@@ -228,4 +356,17 @@ pub fn system_wake(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
 pub fn system_gc(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     vm.force_gc();
     Ok(vm.unit_value())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_windows_arg_bytes;
+
+    #[test]
+    fn windows_utf16le_encoder_preserves_ascii_unicode_and_unpaired_surrogates() {
+        assert_eq!(encode_windows_arg_bytes(&[]), Vec::<u8>::new());
+        // "A" + unpaired high surrogate 0xD800 + "z"
+        let wide = [0x0041u16, 0xD800u16, 0x007Au16];
+        assert_eq!(encode_windows_arg_bytes(&wide), vec![0x41, 0x00, 0x00, 0xD8, 0x7A, 0x00]);
+    }
 }

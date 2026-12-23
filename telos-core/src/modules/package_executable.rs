@@ -813,6 +813,11 @@ fn attach_package_executable(
     budget: &mut AllocationBudget,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
+    let registration_entries = if let Some(exec) = attributes.as_ref().filter(|a|a.registrations.iter().any(|r| !r.specs.is_empty())) {
+        let bytes = view.require_section(SectionKind::SemanticWorld).map_err(telos_compiler_artifact::ArtifactError::from)?;
+        let world = telos_compiler_artifact::semantic::world::SemanticWorldV4::decode_with_allocation_budget(bytes, limits, budget)?;
+        Some(telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1::project(exec,&world,|s|telos_semantic::identity::split_source_callable_selector(s).map(|(_,arm)|arm.0))?)
+    } else { None };
     let existing_attributes = view.get_section(SectionKind::Attributes);
     let merged_attributes_bytes = if let Some(executable_attributes) = attributes {
         let mut attr_section = match existing_attributes {
@@ -860,7 +865,10 @@ fn attach_package_executable(
         header.capabilities.remove(HeaderCapabilities::DIRECT_ENTRIES_V2);
     }
     header.artifact_digest = ArtifactDigest::ZERO;
-    let added_sections = 1u32 + u32::from(merged_attributes_bytes.is_some() && existing_attributes.is_none());
+    if registration_entries.is_some() {
+        header.capabilities |= HeaderCapabilities::REGISTRATION_ENTRIES;
+    }
+    let added_sections = 1u32 + u32::from(registration_entries.is_some()) + u32::from(merged_attributes_bytes.is_some() && existing_attributes.is_none());
     header.section_count = header
         .section_count
         .checked_add(added_sections)
@@ -878,6 +886,9 @@ fn attach_package_executable(
         }
         let payload = view.require_section(entry.kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
+    }
+    if let Some(entries) = registration_entries {
+        builder.add_section(SectionKind::RegistrationEntries,telos_compiler_artifact::registration_entries_v1::REGISTRATION_ENTRIES_SCHEMA_V1,SectionFlags::empty(),entries.encode()?);
     }
     if let Some(catalog) = rebound_test_catalog_v2 {
         let schema = catalog.schema_version;
@@ -909,6 +920,8 @@ fn attach_package_executable(
     let mut summary = compiler.summary.clone();
     summary.capabilities = TeloscCapabilities::full_v1();
     summary.capabilities.attribute_publication = final_attributes_bytes > 0;
+    summary.capabilities.cli_schema = parsed.header().capabilities.contains(HeaderCapabilities::CLI_SCHEMA);
+    summary.capabilities.registration_entries = parsed.header().capabilities.contains(HeaderCapabilities::REGISTRATION_ENTRIES);
     summary.attributes_bytes = final_attributes_bytes;
     summary.executable_bytes = staged.payload().len();
     summary.artifact_digest = *parsed.header().artifact_digest.as_bytes();
@@ -1013,6 +1026,7 @@ struct AdmittedTestEntryAuthority {
 /// One package of an admitted package set.
 #[derive(Clone)]
 struct AdmittedPackage {
+    registration_entries: Option<Arc<telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1>>,
     framework: Option<(telos_modules::TestingFrameworkPackage, ArtifactDigest, bool)>,
     identity: StableProjectRef,
     project: ResolvedProjectId,
@@ -1054,6 +1068,9 @@ impl AdmittedPackageSet {
     fn install_into(&self, vm: &mut VM) -> crate::error::VmDriveResult<()> {
         let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(vm.artifact_intrinsic_authority.clone());
         for package in &self.packages {
+            if vm.exit_status().is_some() {
+                break;
+            }
             install_package(&self.base, package, vm)?;
         }
         Ok(())
@@ -1126,6 +1143,7 @@ fn admit_package_set_with_target(
         admission_span.tag("artifact_count", blobs.len().to_string());
     }
     struct Claim {
+        registration_entries: Option<Arc<telos_compiler_artifact::registration_entries_v1::RegistrationEntriesSectionV1>>,
         framework: Option<(telos_modules::TestingFrameworkPackage, ArtifactDigest, bool)>,
         identity: StableProjectRef,
         project: ResolvedProjectId,
@@ -1268,6 +1286,7 @@ fn admit_package_set_with_target(
             target_info = Some((identity.clone(), project, capabilities));
         }
         claims.push(Claim {
+            registration_entries: wire.registration_entries.clone(),
             identity,
             project,
             scope,
@@ -1472,6 +1491,7 @@ fn admit_package_set_with_target(
             (_, None) => BTreeMap::new(),
         };
         packages.push(AdmittedPackage {
+            registration_entries: claim.registration_entries.clone(),
             framework: claim.framework,
             identity: claim.identity.clone(),
             project: claim.project,
@@ -1658,6 +1678,10 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         }
     }
     vm.materialize_program(&program)?;
+    for id in linked.modules.keys().filter(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project)) {
+        let object = vm.module_registry.get(id).ok_or_else(||crate::error::RuntimeError::Internal("missing package registration owner".into()))?.object;
+        vm.heap.module_mut(object).registration_authority = Some(package.registration_entries.clone());
+    }
     vm.typing_registry
         .publish_artifact_receiver_authority(crate::typing::registry::ArtifactReceiverAuthority {
             anchor: Arc::clone(&generation.snapshot),
@@ -2437,7 +2461,24 @@ impl LoadedPackageArtifact {
     /// already initialized, so every package initializes strictly after its
     /// dependencies.
     pub fn install_into(&self, vm: &mut VM) -> crate::error::VmDriveResult<()> {
+        vm.reject_if_not_live()?;
         self.set.install_into(vm)
+    }
+
+    /// Process-aware package installation and execution entry point.
+    ///
+    /// Distinguishes normal completion, requested `System.exit(code)`, and
+    /// drive failures without treating valid exit as an error.
+    pub fn install_into_execution(&self, vm: &mut VM) -> crate::error::VmExecutionResult<()> {
+        vm.reject_if_not_live()?;
+        let result = self.set.install_into(vm);
+        if let Some(fault) = vm.fatal_fault() {
+            return Err(crate::error::VmDriveError::Fatal(fault.clone()));
+        }
+        if let Some(status) = vm.exit_status() {
+            return Ok(crate::error::VmExecutionOutcome::Exit(status));
+        }
+        result.map(crate::error::VmExecutionOutcome::Completed)
     }
 
     /// Resolves the documentation retained in `bytes`, the artifact this
