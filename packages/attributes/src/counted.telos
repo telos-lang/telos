@@ -1,5 +1,5 @@
 from universe.attribute import Attribute, CallableTarget, LayoutContext, LayoutDerive, LayoutSlot, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 let observedCounts = List<Int>()
@@ -58,9 +58,8 @@ class CountedFixture {
   }
 }
 
-let suite = Suite("attribute.counted")
-
-suite.case("counted keeps private state per receiver") {
+@test
+fn testCountedKeepsPrivateStatePerReceiver() -> Unit {
   clearObservedCounts()
 
   let first = CountedFixture()
@@ -75,5 +74,3 @@ suite.case("counted keeps private state per receiver") {
   expectEqual(observedCounts[1], 2)
   expectEqual(observedCounts[2], 1)
 }
-
-export suite

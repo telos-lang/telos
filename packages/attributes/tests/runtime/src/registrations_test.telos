@@ -1,0 +1,24 @@
+from testkit import test
+from testkit.assertions import expectEqual(_, _)
+import attribute_ergonomics.route as Route
+import attribute_ergonomics.registered_test as RegisteredTest
+from attribute_ergonomics.route import routeKey, routeMetadata
+from attribute_ergonomics.registered_test import registeredTestKey, registeredTestMetadata
+
+@test
+fn testRoutePublishesOneRegistrationPerCallable() -> Unit {
+  let registrations = Route.attributeRegistrations<routeKey, routeMetadata>()
+  expectEqual(registrations.size, 2)
+}
+
+@test
+fn testRouteCatalogFilteringIsTypeDirected() -> Unit {
+  let unrelated = Route.attributeRegistrations<String, Int>()
+  expectEqual(unrelated.size, 0)
+}
+
+@test
+fn testRegisteredTestPublishesOnlyAttributedNullaryUnitMethods() -> Unit {
+  let registrations = RegisteredTest.attributeRegistrations<registeredTestKey, registeredTestMetadata>()
+  expectEqual(registrations.size, 2)
+}

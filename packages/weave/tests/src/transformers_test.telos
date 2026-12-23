@@ -1,13 +1,12 @@
-from testkit import Suite
+from testkit import test
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave import Attempted, Catching, Deferred, Maybe, Measured, Postponing, Quieting, Timed, Weave
 from weave.fixtures import Accounts, Counter
 from .support import Test
 
-let suite = Suite("weave-transformers")
-
-suite.case("catching turns raised errors into results on a new surface") || {
+@test
+fn testCatchingTurnsRaisedErrorsIntoResultsOnANewSurface() -> Unit {
   let svc = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
   match svc.deposit("a", amount: 5) {
     Result::Ok(balance) => Test.expectEqual(balance, 5, "success is Ok")
@@ -19,7 +18,8 @@ suite.case("catching turns raised errors into results on a new surface") || {
   }
 }
 
-suite.case("the transformed surface keeps every selector of the source") || {
+@test
+fn testTheTransformedSurfaceKeepsEverySelectorOfTheSource() -> Unit {
   let svc = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
   match svc.balance("nobody") {
     Result::Ok(found) => Test.expectEqual(found, Option<Int>::None, "result wrapped, not unwrapped")
@@ -31,7 +31,8 @@ suite.case("the transformed surface keeps every selector of the source") || {
   }
 }
 
-suite.case("timed pairs each result with its elapsed time") || {
+@test
+fn testTimedPairsEachResultWithItsElapsedTime() -> Unit {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
   let svc = Weave.of(counter).transforming<Measured>(Timed(clock: clock)).build
@@ -40,7 +41,8 @@ suite.case("timed pairs each result with its elapsed time") || {
   Test.expectEqual(measured.elapsed, Duration.milliseconds(3), "elapsed")
 }
 
-suite.case("postponing returns thunks that deliver on every call") || {
+@test
+fn testPostponingReturnsThunksThatDeliverOnEveryCall() -> Unit {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let svc = Weave.of(counter).transforming<Deferred>(Postponing()).build
   let thunk = svc.double(5)
@@ -50,13 +52,15 @@ suite.case("postponing returns thunks that deliver on every call") || {
   Test.expectEqual(counter.runs, 2, "each run is a fresh delivery (Proceed may escape and repeat)")
 }
 
-suite.case("quieting maps failures to None") || {
+@test
+fn testQuietingMapsFailuresToNone() -> Unit {
   let svc = Weave.of(Accounts()).transforming<Maybe>(Quieting()).build
   Test.expectEqual(svc.deposit("a", amount: 1), Option::Some(1), "success")
   Test.expectEqual(svc.withdraw("a", amount: 9), Option<Int>::None, "failure")
 }
 
-suite.case("transformers compose with ordinary interceptors") || {
+@test
+fn testTransformersComposeWithOrdinaryInterceptors() -> Unit {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(2))
   let svc = Weave.of(counter)
@@ -71,5 +75,3 @@ suite.case("transformers compose with ordinary interceptors") || {
     Result::Error(_) => Test.expect(false, "double never fails")
   }
 }
-
-export suite

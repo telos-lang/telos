@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.selector import Selector
 from weave import (
   Broadcast, Composite, Failover, Handles, Multimethod, Registry, Viewer,
@@ -66,9 +66,8 @@ class Shouter {
   }
 }
 
-let suite = Suite("weave-dispatch")
-
-suite.case("multimethods pick the most specific applicable case") || {
+@test
+fn testMultimethodsPickTheMostSpecificApplicableCase() -> Unit {
   let describe = Multimethod<String>.named("describe")
   describe.on1<Shape>(|shape| { "shape" })
   describe.on1<Circle>(|circle| { "circle" })
@@ -78,7 +77,8 @@ suite.case("multimethods pick the most specific applicable case") || {
   Test.expectEqual(describe.call1(Text("t")), "text", "unrelated case")
 }
 
-suite.case("multimethods dispatch on every argument") || {
+@test
+fn testMultimethodsDispatchOnEveryArgument() -> Unit {
   let collide = Multimethod<String>.named("collide")
   collide.on2<Shape, Shape>(|a, b| { "shape-shape" })
   collide.on2<Circle, Shape>(|a, b| { "circle-shape" })
@@ -90,7 +90,8 @@ suite.case("multimethods dispatch on every argument") || {
   Test.expectEqual(collide.call2(Circle(radius: 1), Circle(radius: 1)), "circle-circle", "both narrower")
 }
 
-suite.case("ambiguity and gaps are errors, never silent choices") || {
+@test
+fn testAmbiguityAndGapsAreErrorsNeverSilentChoices() -> Unit {
   let ambiguous = Multimethod<String>.named("ambiguous")
   ambiguous.on2<Circle, Shape>(|a, b| { "left" })
   ambiguous.on2<Shape, Circle>(|a, b| { "right" })
@@ -103,7 +104,8 @@ suite.case("ambiguity and gaps are errors, never silent choices") || {
   let _ = Test.expectRaises("no case admits a Square", || { gap.call1(Square(side: 1)) })
 }
 
-suite.case("the arm cache hits on repeated argument types and stays bounded") || {
+@test
+fn testTheArmCacheHitsOnRepeatedArgumentTypesAndStaysBounded() -> Unit {
   let bounded = Multimethod<Int>("bounded", capacity: 2, viewer: Viewer.library)
   bounded.on1<Int>(|n| { n })
   bounded.on1<String>(|s| { 0 })
@@ -116,7 +118,8 @@ suite.case("the arm cache hits on repeated argument types and stays bounded") ||
   Test.expect(bounded.flushes >= 1, "a third distinct type flushed the capacity-2 cache")
 }
 
-suite.case("a registry dispatches by the exact type of the command") || {
+@test
+fn testARegistryDispatchesByTheExactTypeOfTheCommand() -> Unit {
   let handlers = Handlers()
   let registry = Registry.standard.discover(handlers)
   Test.expectEqual(registry.size, 3, "three handlers found through attributes")
@@ -126,7 +129,8 @@ suite.case("a registry dispatches by the exact type of the command") || {
   Test.expectEqual(registry.choices.size, 3, "three cached choices")
 }
 
-suite.case("a registry reports missing and ambiguous handlers") || {
+@test
+fn testARegistryReportsMissingAndAmbiguousHandlers() -> Unit {
   let registry = Registry.standard
   Test.expectRaises("nothing registered", || { registry.dispatch<Deposit, Int>(Deposit()) })
   Test.expectEqual(registry.tryDispatch<Deposit, Int>(Deposit()), Option<Int>::None, "tryDispatch reports None")
@@ -137,26 +141,27 @@ suite.case("a registry reports missing and ambiguous handlers") || {
   })
 }
 
-suite.case("publish runs every admitting handler, most specific first") || {
+@test
+fn testPublishRunsEveryAdmittingHandlerMostSpecificFirst() -> Unit {
   let handlers = Handlers()
   let registry = Registry.standard.discover(handlers)
   Test.expectEqual(registry.publish<BigDeposit>(BigDeposit()), 3, "three handlers admit a BigDeposit")
   Test.expectEqual(handlers.log.join(","), "big,deposit,any", "specific before general")
 }
 
-suite.case("a composite forwards unknown messages to the first delegate that understands them") || {
+@test
+fn testACompositeForwardsUnknownMessagesToTheFirstDelegateThatUnderstandsThem() -> Unit {
   let composite: Dynamic = Composite(Lists.pair(Greeter(), Shouter()))
   Test.expectEqual(composite.greet("ada"), "hello ada", "first delegate wins")
   Test.expectEqual(composite.twice(4), 8, "second delegate serves what the first lacks")
   let _ = Test.expectRaises("nobody understands", || { composite.missing(1) })
 }
 
-suite.case("broadcast reaches every delegate and failover skips failing ones") || {
+@test
+fn testBroadcastReachesEveryDelegateAndFailoverSkipsFailingOnes() -> Unit {
   let broadcast: Dynamic = Broadcast(Lists.pair(Greeter(), Shouter()))
   Test.expectEqual(broadcast.greet("ada"), "HELLO ada", "the last answer is returned")
   let flaky = Flaky(failures: 1)
   let failover: Dynamic = Failover(Lists.pair(flaky, Flaky(failures: 0)))
   Test.expectEqual(failover.fetch(1), 2, "the second delegate answered after the first failed")
 }
-
-export suite

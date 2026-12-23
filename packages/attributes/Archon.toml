@@ -12,7 +12,3 @@ root = "attribute_ergonomics"
 [tests]
 namespace = "attribute_ergonomics_tests"
 path = "tests/runtime/src"
-
-[[test]]
-name = "runtime"
-entry = "attribute_ergonomics_tests.main"

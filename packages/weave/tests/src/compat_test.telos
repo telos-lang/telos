@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.reflect.type_descriptor import TypeDescriptor
 from weave import Conformance, SurfaceCompat, Viewer
 from weave.fixtures import Accounts, Circle, Ledger, SavingsAccounts, Shape, Square, Text
@@ -9,9 +9,8 @@ from .support import Lcg, Tag, Test
 protocol HasArea { area -> Int; ... }
 protocol HasTitle { title -> String; ... }
 
-let suite = Suite("weave-compat")
-
-suite.case("a subclass surface covers its superclass surface") || {
+@test
+fn testASubclassSurfaceCoversItsSuperclassSurface() -> Unit {
   let report = SurfaceCompat.between(
     TypeDescriptor.reflect<Shape>(),
     TypeDescriptor.reflect<Circle>(),
@@ -21,7 +20,8 @@ suite.case("a subclass surface covers its superclass surface") || {
   Test.expect(report.added.size >= 1, "and offers entries Shape lacks (radius)")
 }
 
-suite.case("an unrelated surface is reported with the missing selectors") || {
+@test
+fn testAnUnrelatedSurfaceIsReportedWithTheMissingSelectors() -> Unit {
   let report = SurfaceCompat.between(
     TypeDescriptor.reflect<Shape>(),
     TypeDescriptor.reflect<Text>(),
@@ -31,7 +31,8 @@ suite.case("an unrelated surface is reported with the missing selectors") || {
   Test.expectContains(report.render, "missing area", "the missing selector is named")
 }
 
-suite.case("a narrowed result is covered and a widened one is not") || {
+@test
+fn testANarrowedResultIsCoveredAndAWidenedOneIsNot() -> Unit {
   let narrowed = SurfaceCompat.between(
     TypeDescriptor.reflect<Accounts>(),
     TypeDescriptor.reflect<SavingsAccounts>(),
@@ -47,7 +48,8 @@ suite.case("a narrowed result is covered and a widened one is not") || {
   Test.expectContains(widened.render, "interest", "the widened selector is named")
 }
 
-suite.case("the VM subtype relation and the Telos-side oracle agree") || {
+@test
+fn testTheVMSubtypeRelationAndTheTelosSideOracleAgree() -> Unit {
   let pairs = List<(TypeDescriptor, TypeDescriptor)>()
   pairs.append((TypeDescriptor.reflect<Shape>(), TypeDescriptor.reflect<Circle>()))
   pairs.append((TypeDescriptor.reflect<Shape>(), TypeDescriptor.reflect<Square>()))
@@ -68,7 +70,8 @@ suite.case("the VM subtype relation and the Telos-side oracle agree") || {
   }
 }
 
-suite.case("nominal subtyping implies surface compatibility") || {
+@test
+fn testNominalSubtypingImpliesSurfaceCompatibility() -> Unit {
   let rng = Lcg(7)
   let lattice = List<TypeDescriptor>()
   lattice.append(TypeDescriptor.reflect<Shape>())
@@ -89,7 +92,8 @@ suite.case("nominal subtyping implies surface compatibility") || {
   }
 }
 
-suite.case("conformance explains and agrees with the is operator") || {
+@test
+fn testConformanceExplainsAndAgreesWithTheIsOperator() -> Unit {
   let circle = Circle(radius: 3)
   let text = Text("hi")
   Test.expect(Conformance.agreesWithIs<HasArea>(circle), "circle satisfies area")
@@ -100,12 +104,11 @@ suite.case("conformance explains and agrees with the is operator") || {
   Test.expectContains(report.render, "missing area", "and names it")
 }
 
-suite.case("a woven value satisfies a protocol its target class does not name") || {
+@test
+fn testAWovenValueSatisfiesAProtocolItsTargetClassDoesNotName() -> Unit {
   let accounts = Accounts()
   let proxy = Weave.of(accounts).with(Tag("t", List<String>())).build
   Test.expect(proxy is Ledger, "the proxy conforms to Ledger by surface")
   Test.expect(Conformance.agreesWithIs<Ledger>(proxy), "and the surface check agrees")
   Test.expect(not (proxy is Accounts), "it is still not a nominal Accounts")
 }
-
-export suite

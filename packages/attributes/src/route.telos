@@ -1,7 +1,4 @@
 from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
-from universe.module import Module
-from testkit import Suite
-from testkit.assertions import expectEqual(_, _)
 
 export const data route(_ method: String, _ path: String)
 impl Attribute for route {}
@@ -36,26 +33,4 @@ class RouteFixture {
   }
 
   helper() -> Unit {}
-}
-
-/// Registration catalogs are intentionally empty during module initialization.
-/// The test runner passes this initialized module namespace back into the suite.
-export fn suiteFor(_ provider: Module) -> Suite {
-  let suite = Suite("attribute.route")
-
-  suite.case("route publishes one registration per attributed callable") {
-    let registrations =
-      provider.attributeRegistrations<routeKey, routeMetadata>()
-
-    expectEqual(registrations.size, 2)
-  }
-
-  suite.case("route catalog filtering remains type-directed") {
-    let unrelated =
-      provider.attributeRegistrations<String, Int>()
-
-    expectEqual(unrelated.size, 0)
-  }
-
-  suite
 }

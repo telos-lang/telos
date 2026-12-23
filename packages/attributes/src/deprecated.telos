@@ -1,5 +1,5 @@
 from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 let deprecationEvents = List<String>()
@@ -54,9 +54,8 @@ class DeprecatedFixture {
   }
 }
 
-let suite = Suite("attribute.deprecated")
-
-suite.case("runtime deprecation notice executes after the wrapped body") {
+@test
+fn testRuntimeDeprecationNoticeExecutesAfterTheWrappedBody() -> Unit {
   clearDeprecationEvents()
 
   let result = DeprecatedFixture().legacy()
@@ -67,11 +66,10 @@ suite.case("runtime deprecation notice executes after the wrapped body") {
   expectEqual(deprecationEvents[1], "deprecated:use current instead")
 }
 
-suite.case("undecorated replacement has no deprecation effect") {
+@test
+fn testUndecoratedReplacementHasNoDeprecationEffect() -> Unit {
   clearDeprecationEvents()
 
   expectEqual(DeprecatedFixture().current(), 7)
   expectEqual(deprecationEvents.size, 0)
 }
-
-export suite

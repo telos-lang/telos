@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from weave import Inspector, Snapshot, SnapshotDiff
 from weave.fixtures import Circle, Square
 from .support import Test
@@ -43,9 +43,8 @@ class Boom {
   }
 }
 
-let suite = Suite("weave-snapshot")
-
-suite.case("an inspector reads public getters through the value's own surface") || {
+@test
+fn testAnInspectorReadsPublicGettersThroughTheValueSOwnSurface() -> Unit {
   let snapshot = Inspector.standard(depth: 3).snapshot(Circle(radius: 2))
   match snapshot {
     Snapshot::Node(_, fields) => {
@@ -64,7 +63,8 @@ suite.case("an inspector reads public getters through the value's own surface") 
   Test.expectContains(text, "2 : Int", "rendered leaf with its exact type")
 }
 
-suite.case("cycles are detected by identity and depth is limited") || {
+@test
+fn testCyclesAreDetectedByIdentityAndDepthIsLimited() -> Unit {
   let a = RingNode(1)
   let b = RingNode(2)
   let c = RingNode(3)
@@ -77,14 +77,16 @@ suite.case("cycles are detected by identity and depth is limited") || {
   Test.expectContains(Inspector.render(shallow), "<...", "depth limit truncates")
 }
 
-suite.case("a raising getter becomes a Failed leaf and does not stop the walk") || {
+@test
+fn testARaisingGetterBecomesAFailedLeafAndDoesNotStopTheWalk() -> Unit {
   let text = Inspector.render(Inspector.standard(depth: 2).snapshot(Boom()))
   Test.expectContains(text, "<failed", "failed marker")
   Test.expectContains(text, "exploded", "failure message")
   Test.expectContains(text, "1 : Int", "the healthy getter is still read")
 }
 
-suite.case("snapshot diffs name exactly the paths that changed") || {
+@test
+fn testSnapshotDiffsNameExactlyThePathsThatChanged() -> Unit {
   let inspector = Inspector.standard(depth: 2)
   let before = inspector.snapshot(Circle(radius: 2))
   let same = inspector.snapshot(Circle(radius: 2))
@@ -100,11 +102,10 @@ suite.case("snapshot diffs name exactly the paths that changed") || {
   Test.expect(not paths.contains(".name"), "name did not change")
 }
 
-suite.case("different classes differ at the root") || {
+@test
+fn testDifferentClassesDifferAtTheRoot() -> Unit {
   let inspector = Inspector.standard(depth: 1)
   let deltas = SnapshotDiff.between(inspector.snapshot(Circle(radius: 1)), inspector.snapshot(Square(side: 1)))
   Test.expectEqual(deltas.size, 1, "one root delta")
   Test.expectEqual(deltas.at(0).path, "", "at the root")
 }
-
-export suite

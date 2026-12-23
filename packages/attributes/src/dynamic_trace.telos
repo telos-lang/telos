@@ -1,6 +1,6 @@
 from universe.attribute import Attribute, CallableTarget, DeclarationInvocation, DeclarationIntercept, DynamicContext, DynamicBehavior
 from universe.callable.dispatch import CallSite, Intercepted
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 let dynamicTraceEvents = List<String>()
@@ -43,14 +43,11 @@ class DynamicTraceFixture {
   }
 }
 
-let suite = Suite("attribute.dynamic-trace")
-
-suite.case("dynamicTrace mediates a fixed-shape instance method") {
+@test
+fn testDynamicTraceMediatesAFixedShapeInstanceMethod() -> Unit {
   clearDynamicTraceEvents()
 
   expectEqual(DynamicTraceFixture().double(21), 42)
   expectEqual(dynamicTraceEvents.size, 1)
   expectEqual(dynamicTraceEvents[0], "entered")
 }
-
-export suite

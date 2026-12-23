@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.message import Message
 from universe.selector import Selector
 from universe.reflect.routes import DispatchRoute, RestSurfaceEntry
@@ -8,9 +8,8 @@ from weave.support import Packs
 from weave.fixtures import Accounts, Circle, SavingsAccounts, Shape, Square, Text
 from .support import Test
 
-let suite = Suite("weave-mirror")
-
-suite.case("type text renders the forms reachable from ordinary types") || {
+@test
+fn testTypeTextRendersTheFormsReachableFromOrdinaryTypes() -> Unit {
   Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Int>()), "Int", "nominal")
   Test.expectEqual(TypeText.render(TypeDescriptor.reflect<List<Int>>()), "List<Int>", "applied")
   Test.expectEqual(TypeText.render(TypeDescriptor.reflect<(Int, String)>()), "(Int, String)", "tuple")
@@ -21,14 +20,16 @@ suite.case("type text renders the forms reachable from ordinary types") || {
   Test.expectContains(TypeText.render(TypeDescriptor(of: Option::Some(1))), "Option<Int>", "exact variant")
 }
 
-suite.case("a value's mirror is its exact reified type") || {
+@test
+fn testAValueSMirrorIsItsExactReifiedType() -> Unit {
   let mirror = Mirror.of(List<Int>())
   Test.expectEqual(mirror.name, "List<Int>", "type arguments are reified (REIFY-EXACT)")
   Test.expect(Mirror.of(List<String>()).descriptor != mirror.descriptor, "different arguments, different types")
   Test.expect(Mirror.of(1).descriptor == TypeDescriptor.reflect<Int>(), "literal types are not singletons")
 }
 
-suite.case("surfaces separate exact entries from rest declarations") || {
+@test
+fn testSurfacesSeparateExactEntriesFromRestDeclarations() -> Unit {
   let mirror = Mirror.of(Accounts())
   Test.expect(mirror.responds(Selector.parse("deposit(_,amount)").unwrap), "exact entry")
   Test.expect(not mirror.responds(Selector.parse("sum(_,_)").unwrap), "a rest declaration is not an exact entry")
@@ -39,7 +40,8 @@ suite.case("surfaces separate exact entries from rest declarations") || {
   Test.expect(mirror.getters.size >= 3, "size, total, reads and writes are getters")
 }
 
-suite.case("rest declarations appear once and are never expanded") || {
+@test
+fn testRestDeclarationsAppearOnceAndAreNeverExpanded() -> Unit {
   let surface = Mirror.of(Accounts()).surface
   Test.expectEqual(Packs.count(surface.restEntries), 1, "sum(*values) is one rest entry (REFL-REST-DECLARATION)")
   match Packs.typed<RestSurfaceEntry>(surface.restEntries).at(0).route {
@@ -48,7 +50,8 @@ suite.case("rest declarations appear once and are never expanded") || {
   }
 }
 
-suite.case("a method index answers by base name, kind, holder and shape") || {
+@test
+fn testAMethodIndexAnswersByBaseNameKindHolderAndShape() -> Unit {
   let accounts = Accounts()
   let index = MethodIndex.of(accounts.class)
   Test.expectEqual(index.named(Symbol("describe")).size, 2, "both describe overloads")
@@ -59,7 +62,8 @@ suite.case("a method index answers by base name, kind, holder and shape") || {
   Test.expectEqual(index.proxyStubs.size, 0, "a plain class has no proxy stubs")
 }
 
-suite.case("effective methods include inherited arms and declared ones do not") || {
+@test
+fn testEffectiveMethodsIncludeInheritedArmsAndDeclaredOnesDoNot() -> Unit {
   let savings = SavingsAccounts(rate: 5)
   let effective = MethodIndex.of(savings.class)
   let declared = MethodIndex.declared(savings.class)
@@ -73,7 +77,8 @@ suite.case("effective methods include inherited arms and declared ones do not") 
   )
 }
 
-suite.case("reflective resolution agrees with dispatch for exact, generic and rest routes") || {
+@test
+fn testReflectiveResolutionAgreesWithDispatchForExactGenericAndRestRoutes() -> Unit {
   let index = MethodIndex.of(Accounts().class)
   let describe = Selector.parse("describe(_)").unwrap
   match Message<Selector, (String), String>(for: describe, with: ("a",)) {
@@ -123,7 +128,8 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
   }
 }
 
-suite.case("lineage and subtype queries follow the class chain") || {
+@test
+fn testLineageAndSubtypeQueriesFollowTheClassChain() -> Unit {
   let circle = Circle(radius: 2)
   let chain = Mirror.lineage(of: circle)
   Test.expect(chain.size >= 2, "Circle, Shape and the root")
@@ -133,5 +139,3 @@ suite.case("lineage and subtype queries follow the class chain") || {
   Test.expect(not Mirror.of(Text("x")).isSubtype(ofMirror: Mirror.reflect<Shape>()), "Text is not a Shape")
   Test.expect(not Mirror.of(Square(side: 1)).isSubtype(ofMirror: Mirror.of(circle)), "siblings are unrelated")
 }
-
-export suite

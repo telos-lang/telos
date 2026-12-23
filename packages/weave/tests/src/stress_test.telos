@@ -1,5 +1,5 @@
+from testkit import test
 from universe.collection import MutMap
-from testkit import Suite
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.duration import Duration
@@ -23,9 +23,8 @@ class Positions {
   }
 }
 
-let suite = Suite("weave-stress")
-
-suite.case("sixty-four stacked layers deliver exactly once") || {
+@test
+fn testSixtyFourStackedLayersDeliverExactlyOnce() -> Unit {
   let trail = List<String>()
   let layers = List<Tag>()
   let mut layer = 0
@@ -40,7 +39,8 @@ suite.case("sixty-four stacked layers deliver exactly once") || {
   Test.expectEqual(accounts.writes, 1, "the target ran exactly once")
 }
 
-suite.case("proxies of one shape share one generated type whatever their target") || {
+@test
+fn testProxiesOfOneShapeShareOneGeneratedTypeWhateverTheirTarget() -> Unit {
   let first = Weave.of(Accounts()).with(Tag("t", List<String>())).build
   let second = Weave.of(Accounts()).with(Tag("u", List<String>())).build
   Test.expectEqual(TypeDescriptor(of: first), TypeDescriptor(of: second), "same stub shape, same type (target identity is not in the key)")
@@ -51,7 +51,8 @@ suite.case("proxies of one shape share one generated type whatever their target"
   Test.expectEqual(TypeDescriptor(of: layered), TypeDescriptor(of: first), "stacking adds no stubs to the shape")
 }
 
-suite.case("many short-lived proxies stay correct across collections") || {
+@test
+fn testManyShortLivedProxiesStayCorrectAcrossCollections() -> Unit {
   let mut round = 0
   let mut total = 0
   while round < 2000 {
@@ -66,7 +67,8 @@ suite.case("many short-lived proxies stay correct across collections") || {
   Test.expectEqual(total, 2000, "every proxy delivered to its own target")
 }
 
-suite.case("a memo store never exceeds its capacity under key churn") || {
+@test
+fn testAMemoStoreNeverExceedsItsCapacityUnderKeyChurn() -> Unit {
   let memo = Memoize.everything(capacity: 64, clock: ManualClock(0))
   let svc = Weave.of(Pure()).with(memo).build
   let mut n = 0
@@ -78,7 +80,8 @@ suite.case("a memo store never exceeds its capacity under key churn") || {
   Test.expectEqual(memo.store.evictions, 5000 - 64, "every overflow evicted one entry")
 }
 
-suite.case("the lru cache matches a reference model over random operations") || {
+@test
+fn testTheLruCacheMatchesAReferenceModelOverRandomOperations() -> Unit {
   let rng = Lcg(3)
   let cache = Lru<Int, Int>(8)
   let order = List<Int>()
@@ -114,7 +117,8 @@ suite.case("the lru cache matches a reference model over random operations") || 
   }
 }
 
-suite.case("a histogram's totals are exact over a hundred thousand observations") || {
+@test
+fn testAHistogramSTotalsAreExactOverAHundredThousandObservations() -> Unit {
   let histogram = Histogram()
   let tick = Selector.parse("tick(_)").unwrap
   let mut n = 0
@@ -130,7 +134,8 @@ suite.case("a histogram's totals are exact over a hundred thousand observations"
   Test.expect(stats.percentileNanoseconds(50) <= 1024, "median bucket bound")
 }
 
-suite.case("reflection answers are stable across repeated queries") || {
+@test
+fn testReflectionAnswersAreStableAcrossRepeatedQueries() -> Unit {
   let first = Mirror.of(Accounts()).render
   let mut round = 0
   while round < 200 {
@@ -138,5 +143,3 @@ suite.case("reflection answers are stable across repeated queries") || {
     round = round + 1
   }
 }
-
-export suite

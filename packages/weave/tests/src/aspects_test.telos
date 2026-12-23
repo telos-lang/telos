@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
@@ -29,9 +29,8 @@ from weave.fixtures import Accounts, Counter, Flaky, Pure
 from weave.support import Attempt
 from .support import Args, Test
 
-let suite = Suite("weave-aspects")
-
-suite.case("timing feeds per-selector latency statistics") || {
+@test
+fn testTimingFeedsPerSelectorLatencyStatistics() -> Unit {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(5))
   let histogram = Histogram()
@@ -48,7 +47,8 @@ suite.case("timing feeds per-selector latency statistics") || {
   Test.expectEqual(histogram.selectors.size, 2, "two selectors")
 }
 
-suite.case("timing reports failures and re-raises them unchanged") || {
+@test
+fn testTimingReportsFailuresAndReRaisesThemUnchanged() -> Unit {
   let clock = ManualClock(0)
   let histogram = Histogram()
   let svc = Weave.of(Accounts()).with(Timing(histogram, clock: clock)).build
@@ -60,7 +60,8 @@ suite.case("timing reports failures and re-raises them unchanged") || {
   Test.expectEqual(stats.failures, 1, "failure counted")
 }
 
-suite.case("memoization caches by arguments and evicts by recency") || {
+@test
+fn testMemoizationCachesByArgumentsAndEvictsByRecency() -> Unit {
   let clock = ManualClock(0)
   let pure = Pure()
   let memo = Memoize.everything(capacity: 2, clock: clock)
@@ -76,7 +77,8 @@ suite.case("memoization caches by arguments and evicts by recency") || {
   Test.expectEqual(pure.evaluations, 4, "3 was evicted and recomputed")
 }
 
-suite.case("memoization honors ttl and invalidation") || {
+@test
+fn testMemoizationHonorsTtlAndInvalidation() -> Unit {
   let clock = ManualClock(0)
   let pure = Pure()
   let rules = List<MemoRule>()
@@ -95,7 +97,8 @@ suite.case("memoization honors ttl and invalidation") || {
   Test.expectEqual(pure.evaluations, 3, "invalidated entry recomputes")
 }
 
-suite.case("memoization never caches errors or crosses type arguments") || {
+@test
+fn testMemoizationNeverCachesErrorsOrCrossesTypeArguments() -> Unit {
   let clock = ManualClock(0)
   let flaky = Flaky(failures: 1)
   let svc = Weave.of(flaky).with(Memoize.everything(capacity: 4, clock: clock)).build
@@ -106,7 +109,8 @@ suite.case("memoization never caches errors or crosses type arguments") || {
   Test.expectEqual(accounts.echo<Float>(1.0), 1.0, "Float is a different key from Int")
 }
 
-suite.case("retry delivers again until success and records backoff") || {
+@test
+fn testRetryDeliversAgainUntilSuccessAndRecordsBackoff() -> Unit {
   let flaky = Flaky(failures: 2)
   let sleeper = RecordingSleeper()
   let policy = RetryPolicy(
@@ -124,7 +128,8 @@ suite.case("retry delivers again until success and records backoff") || {
   Test.expectEqual(sleeper.pauses.at(1), Duration.milliseconds(20), "second pause")
 }
 
-suite.case("retry exhaustion and non-retryable errors") || {
+@test
+fn testRetryExhaustionAndNonRetryableErrors() -> Unit {
   let sleeper = RecordingSleeper()
   let flaky = Flaky(failures: 5)
   let exhausted = Weave.of(flaky).with(Retry(RetryPolicy.attempts(2), sleeper: sleeper)).build
@@ -143,7 +148,8 @@ suite.case("retry exhaustion and non-retryable errors") || {
   Test.expectEqual(single.calls, 1, "a non-retryable error stops after one delivery")
 }
 
-suite.case("policy state constructors reject invalid domains eagerly") || {
+@test
+fn testPolicyStateConstructorsRejectInvalidDomainsEagerly() -> Unit {
   let clock = ManualClock(0)
 
   Test.expectRaises("circuit rejects zero threshold", || {
@@ -178,7 +184,8 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
 }
 
 
-suite.case("a circuit opens, rejects without delivering, and probes after cooldown") || {
+@test
+fn testACircuitOpensRejectsWithoutDeliveringAndProbesAfterCooldown() -> Unit {
   let clock = ManualClock(0)
   let flaky = Flaky(failures: 100)
   let breaker = CircuitBreaker(
@@ -201,7 +208,8 @@ suite.case("a circuit opens, rejects without delivering, and probes after cooldo
   Test.expectEqual(circuit.trips, 2, "the failed probe reopened the circuit")
 }
 
-suite.case("proxy circuit ignores inner weave policy rejections") || {
+@test
+fn testProxyCircuitIgnoresInnerWeavePolicyRejections() -> Unit {
   let clock = ManualClock(0)
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let budget = Budget(1)
@@ -233,7 +241,8 @@ suite.case("proxy circuit ignores inner weave policy rejections") || {
 }
 
 
-suite.case("proxy circuit counts retry exhaustion as downstream failure") || {
+@test
+fn testProxyCircuitCountsRetryExhaustionAsDownstreamFailure() -> Unit {
   let clock = ManualClock(0)
   let flaky = Flaky(failures: 100)
   let breaker = CircuitBreaker(
@@ -258,7 +267,8 @@ suite.case("proxy circuit counts retry exhaustion as downstream failure") || {
 }
 
 
-suite.case("a successful probe closes the circuit") || {
+@test
+fn testASuccessfulProbeClosesTheCircuit() -> Unit {
   let clock = ManualClock(0)
   let flaky = Flaky(failures: 2)
   let breaker = CircuitBreaker(
@@ -275,7 +285,8 @@ suite.case("a successful probe closes the circuit") || {
   Test.expectEqual(breaker.circuitFor(Selector.parse("fetch(_)").unwrap).state, BreakerState::Closed, "closed again")
 }
 
-suite.case("token buckets and budgets reject without delivering") || {
+@test
+fn testTokenBucketsAndBudgetsRejectWithoutDelivering() -> Unit {
   let clock = ManualClock(0)
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let limiter = RateLimiter(capacity: 2, perSecond: 1, clock: clock)
@@ -294,7 +305,8 @@ suite.case("token buckets and budgets reject without delivering") || {
   Test.expectEqual(budget.spent, 1, "one call spent")
 }
 
-suite.case("contracts check preconditions and postconditions against caller types") || {
+@test
+fn testContractsCheckPreconditionsAndPostconditionsAgainstCallerTypes() -> Unit {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let contracts = Contracts()
     .requires<(Int)>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
@@ -308,7 +320,8 @@ suite.case("contracts check preconditions and postconditions against caller type
   Test.expectEqual(contracts.violations, 1, "one violation")
 }
 
-suite.case("rewrite edits only packs of the registered type") || {
+@test
+fn testRewriteEditsOnlyPacksOfTheRegisteredType() -> Unit {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let bump = Rewrite<(Int)>(
     pattern: SelectorPattern.from(#double(_)),
@@ -318,5 +331,3 @@ suite.case("rewrite edits only packs of the registered type") || {
   Test.expectEqual(svc.double(4), 10, "double(5)")
   Test.expectEqual(svc.add(1, 2), 3, "unmatched selector untouched")
 }
-
-export suite

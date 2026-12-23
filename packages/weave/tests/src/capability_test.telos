@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.proxy import Capability
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
@@ -6,9 +6,8 @@ from weave import Grant, Mirror, Send, Weave
 from weave.fixtures import Accounts
 from .support import Tag, Test
 
-let suite = Suite("weave-capability")
-
-suite.case("a revoked proxy rejects every call and the target is unharmed") || {
+@test
+fn testARevokedProxyRejectsEveryCallAndTheTargetIsUnharmed() -> Unit {
   let accounts = Accounts()
   let grant = Grant.revocable(accounts)
   Test.expectEqual(grant.proxy.deposit("a", amount: 4), 4, "before revocation")
@@ -19,7 +18,8 @@ suite.case("a revoked proxy rejects every call and the target is unharmed") || {
   Test.expectEqual(accounts.deposit("a", amount: 1), 5, "the target itself is still reachable by its owner")
 }
 
-suite.case("an attenuated facet exposes only the entries it names") || {
+@test
+fn testAnAttenuatedFacetExposesOnlyTheEntriesItNames() -> Unit {
   let accounts = Accounts()
   accounts.open("a", balance: 8)
   let readonly = Capability.attenuate<protocol { balance(_ id: String) -> Option<Int> }, Accounts>(accounts)
@@ -34,7 +34,8 @@ suite.case("an attenuated facet exposes only the entries it names") || {
   }
 }
 
-suite.case("a proxy has its own generated type and hides its target") || {
+@test
+fn testAProxyHasItsOwnGeneratedTypeAndHidesItsTarget() -> Unit {
   let accounts = Accounts()
   let proxy = Weave.of(accounts).with(Tag("t", List<String>())).build
   let mirror = Mirror.of(proxy)
@@ -46,7 +47,8 @@ suite.case("a proxy has its own generated type and hides its target") || {
   Test.expect(proxy.class.hasInstance(proxy), "class agrees with membership (PROXY-CLASS-AGREES)")
 }
 
-suite.case("reflection never reaches the target or the interceptor") || {
+@test
+fn testReflectionNeverReachesTheTargetOrTheInterceptor() -> Unit {
   let proxy = Weave.of(Accounts()).with(Tag("secret", List<String>())).build
   let mirror = Mirror.of(proxy)
   for selector in mirror.selectors {
@@ -55,7 +57,8 @@ suite.case("reflection never reaches the target or the interceptor") || {
   }
 }
 
-suite.case("proxy surfaces list stubs, and rest declarations stay symbolic") || {
+@test
+fn testProxySurfacesListStubsAndRestDeclarationsStaySymbolic() -> Unit {
   let proxy = Weave.of(Accounts()).with(Tag("t", List<String>())).build
   let mirror = Mirror.of(proxy)
   Test.expect(mirror.responds(Selector.parse("deposit(_,amount)").unwrap), "exact stub")
@@ -63,5 +66,3 @@ suite.case("proxy surfaces list stubs, and rest declarations stay symbolic") || 
   Test.expect(mirror.resolves(Selector.parse("sum(_,_,_)").unwrap), "but a compatible rest stub resolves it")
   Test.expectEqual(proxy.sum(1, 2, 3), 6, "and runs through the handler")
 }
-
-export suite

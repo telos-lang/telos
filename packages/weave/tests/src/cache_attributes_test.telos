@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from weave import (
   CircuitOpenError,
   Inspector,
@@ -508,10 +508,9 @@ class PolicyFixture {
 }
 
 
-let suite = Suite("weave-cache-attributes")
 
-
-suite.case("lru returns a cached result for an equivalent call") || {
+@test
+fn testLruReturnsACachedResultForAnEquivalentCall() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.square(4), 16, "first call")
@@ -521,7 +520,8 @@ suite.case("lru returns a cached result for an equivalent call") || {
 }
 
 
-suite.case("lru distinguishes different positional and labeled argument packs") || {
+@test
+fn testLruDistinguishesDifferentPositionalAndLabeledArgumentPacks() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.square(4), 16, "square(4)")
@@ -536,7 +536,8 @@ suite.case("lru distinguishes different positional and labeled argument packs") 
 }
 
 
-suite.case("lru accepts non-hashable object arguments and keys them by egal identity") || {
+@test
+fn testLruAcceptsNonHashableObjectArgumentsAndKeysThemByEgalIdentity() -> Unit {
   let fixture = LruFixture()
   let first = IdentityCacheKey()
   let second = IdentityCacheKey()
@@ -549,7 +550,8 @@ suite.case("lru accepts non-hashable object arguments and keys them by egal iden
 }
 
 
-suite.case("lru uses structural egal for value arguments") || {
+@test
+fn testLruUsesStructuralEgalForValueArguments() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.structuralKey(StructuralCacheKey(7)), 1, "first structural value misses")
@@ -559,7 +561,8 @@ suite.case("lru uses structural egal for value arguments") || {
 }
 
 
-suite.case("lru numeric keys follow exact egal rather than SameValueZero") || {
+@test
+fn testLruNumericKeysFollowExactEgalRatherThanSameValueZero() -> Unit {
   let fixture = LruFixture()
   let nan = 0.0 / 0.0
 
@@ -576,7 +579,8 @@ suite.case("lru numeric keys follow exact egal rather than SameValueZero") || {
 }
 
 
-suite.case("Memoize uses the same lawful egal key semantics without argument Hash evidence") || {
+@test
+fn testMemoizeUsesTheSameLawfulEgalKeySemanticsWithoutArgumentHashEvidence() -> Unit {
   let target = MemoFixture()
   let clock = ManualClock(0)
   let memo = Weave.of(target).with(Memoize.everything(capacity: 8, clock: clock)).build
@@ -594,7 +598,8 @@ suite.case("Memoize uses the same lawful egal key semantics without argument Has
 }
 
 
-suite.case("lru preserves complete rest-argument Pack identity") || {
+@test
+fn testLruPreservesCompleteRestArgumentPackIdentity() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.restCount(*(1, 2, 3)), 3, "first rest Pack misses")
@@ -605,7 +610,8 @@ suite.case("lru preserves complete rest-argument Pack identity") || {
 }
 
 
-suite.case("lru grounds receiver-specialized generic rest argument Packs") || {
+@test
+fn testLruGroundsReceiverSpecializedGenericRestArgumentPacks() -> Unit {
   let ints = GenericRestFixture<Int>()
   let strings = GenericRestFixture<String>()
 
@@ -619,7 +625,8 @@ suite.case("lru grounds receiver-specialized generic rest argument Packs") || {
 }
 
 
-suite.case("lru mediates direct and reflected bilateral declarations without changing cache ownership") || {
+@test
+fn testLruMediatesDirectAndReflectedBilateralDeclarationsWithoutChangingCacheOwnership() -> Unit {
   let directLeft = BilateralLeft()
   let directRight = BilateralRight()
 
@@ -636,7 +643,8 @@ suite.case("lru mediates direct and reflected bilateral declarations without cha
 }
 
 
-suite.case("lru state is receiver local") || {
+@test
+fn testLruStateIsReceiverLocal() -> Unit {
   let first = LruFixture()
   let second = LruFixture()
 
@@ -651,7 +659,8 @@ suite.case("lru state is receiver local") || {
 }
 
 
-suite.case("lru refreshes recency and evicts the least recently used entry") || {
+@test
+fn testLruRefreshesRecencyAndEvictsTheLeastRecentlyUsedEntry() -> Unit {
   let fixture = LruFixture()
 
   let _ = fixture.square(1) // miss
@@ -664,7 +673,8 @@ suite.case("lru refreshes recency and evicts the least recently used entry") || 
 }
 
 
-suite.case("lru with capacity one evicts alternating keys") || {
+@test
+fn testLruWithCapacityOneEvictsAlternatingKeys() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.unitSlot(1), 11, "1 miss")
@@ -675,7 +685,8 @@ suite.case("lru with capacity one evicts alternating keys") || {
 }
 
 
-suite.case("lru generic instantiations form distinct keys") || {
+@test
+fn testLruGenericInstantiationsFormDistinctKeys() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.typed<Int>(1), 1, "Int miss")
@@ -687,7 +698,8 @@ suite.case("lru generic instantiations form distinct keys") || {
 }
 
 
-suite.case("lru never caches raised errors") || {
+@test
+fn testLruNeverCachesRaisedErrors() -> Unit {
   let fixture = LruFixture()
 
   let first = Attempt.run<Int>(|| {
@@ -708,7 +720,8 @@ suite.case("lru never caches raised errors") || {
 }
 
 
-suite.case("cached computes a getter once per receiver and never caches errors") || {
+@test
+fn testCachedComputesAGetterOncePerReceiverAndNeverCachesErrors() -> Unit {
   let fixture = CachedFixture(failNext: false)
 
   Test.expectEqual(fixture.answer, 42, "first read")
@@ -732,7 +745,8 @@ suite.case("cached computes a getter once per receiver and never caches errors")
 }
 
 
-suite.case("cached keeps one generic getter specialization per receiver at a time") || {
+@test
+fn testCachedKeepsOneGenericGetterSpecializationPerReceiverAtATime() -> Unit {
   let fixture = GenericCachedFixture()
 
   let intFirst: CachedGenericValue<Int> = fixture.value
@@ -757,7 +771,8 @@ suite.case("cached keeps one generic getter specialization per receiver at a tim
 }
 
 
-suite.case("multiple cached declarations and overloads keep independent hidden slots") || {
+@test
+fn testMultipleCachedDeclarationsAndOverloadsKeepIndependentHiddenSlots() -> Unit {
   let fixture = LruFixture()
 
   Test.expectEqual(fixture.square(3), 9, "square(3)")
@@ -775,7 +790,8 @@ suite.case("multiple cached declarations and overloads keep independent hidden s
 }
 
 
-suite.case("calls through compatible structural surfaces share the declaration cache") || {
+@test
+fn testCallsThroughCompatibleStructuralSurfacesShareTheDeclarationCache() -> Unit {
   let store = SurfaceStore()
   let surface: LookupSurface = store
 
@@ -789,7 +805,8 @@ suite.case("calls through compatible structural surfaces share the declaration c
 }
 
 
-suite.case("inherited declarations keep ownership while overrides stay independent") || {
+@test
+fn testInheritedDeclarationsKeepOwnershipWhileOverridesStayIndependent() -> Unit {
   let derived = DerivedCached()
 
   Test.expectEqual(derived.inherited(4), 5, "inherited @lru miss")
@@ -803,7 +820,8 @@ suite.case("inherited declarations keep ownership while overrides stay independe
 }
 
 
-suite.case("attributes remain visible to reflection while hidden cache slots stay invisible") || {
+@test
+fn testAttributesRemainVisibleToReflectionWhileHiddenCacheSlotsStayInvisible() -> Unit {
   let fixture = LruFixture()
   let index = MethodIndex.of(fixture.class)
   let attributed = index.attributed<lru>()
@@ -816,7 +834,8 @@ suite.case("attributes remain visible to reflection while hidden cache slots sta
 }
 
 
-suite.case("attribute composition follows top-to-bottom declaration mediator order") || {
+@test
+fn testAttributeCompositionFollowsTopToBottomDeclarationMediatorOrder() -> Unit {
   let outerLru = ComposedFixture(failures: 2)
   Test.expectEqual(outerLru.lruOuterRetryInner(1), 101, "retry recovers on third attempt")
   Test.expectEqual(outerLru.runs, 3, "three attempts executed")
@@ -884,7 +903,8 @@ suite.case("attribute composition follows top-to-bottom declaration mediator ord
 }
 
 
-suite.case("circuit half-open state admits exactly one probe and recovers deterministically") || {
+@test
+fn testCircuitHalfOpenStateAdmitsExactlyOneProbeAndRecoversDeterministically() -> Unit {
   let clock = ManualClock(0)
   let circuit = Circuit.of(
     threshold: 1,
@@ -928,7 +948,8 @@ suite.case("circuit half-open state admits exactly one probe and recovers determ
 }
 
 
-suite.case("token bucket refills against deterministic monotonic time") || {
+@test
+fn testTokenBucketRefillsAgainstDeterministicMonotonicTime() -> Unit {
   let clock = ManualClock(0)
   let bucket = TokenBucket.of(capacity: 2, perSecond: 1, now: clock.now)
 
@@ -942,13 +963,15 @@ suite.case("token bucket refills against deterministic monotonic time") || {
 }
 
 
-suite.case("stateless retry mediates class-side methods without hidden instance state") || {
+@test
+fn testStatelessRetryMediatesClassSideMethodsWithoutHiddenInstanceState() -> Unit {
   Test.expectEqual(ClassRetryFixture.flaky(), 2, "class-side retry succeeds on second attempt")
   Test.expectEqual(ClassRetryFixture.calls(), 2, "class-side body ran twice through the frozen cursor")
 }
 
 
-suite.case("retry, metered, circuitBreaker, and rateLimit enforce receiver-local policies") || {
+@test
+fn testRetryMeteredCircuitBreakerAndRateLimitEnforceReceiverLocalPolicies() -> Unit {
   let retrying = PolicyFixture(failures: 2)
   Test.expectEqual(retrying.flaky(10), 13, "succeeds on third attempt")
   Test.expectEqual(retrying.calls, 3, "three attempts used")
@@ -994,6 +1017,3 @@ suite.case("retry, metered, circuitBreaker, and rateLimit enforce receiver-local
   Test.expect(limited.isErr and (limited.unwrapErr is RateLimitedError), "r1 rate limited")
   Test.expectEqual(r2.throttled(1), 1, "r2 has independent bucket")
 }
-
-
-export suite

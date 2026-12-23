@@ -1,5 +1,5 @@
+from testkit import test
 from universe.collection import MutMap
-from testkit import Suite
 from universe.time.testing import ManualClock
 from weave import Memoize, Multimethod, Recording, Replay, Tape, Weave
 from weave.fixtures import Accounts, Circle, Pure, Shape, Square, Text
@@ -33,9 +33,8 @@ class Script {
   }
 }
 
-let suite = Suite("weave-laws")
-
-suite.case("law: any depth of pass-through layers is transparent") || {
+@test
+fn testLawAnyDepthOfPassThroughLayersIsTransparent() -> Unit {
   let mut depth = 0
   while depth <= 6 {
     let direct = Accounts()
@@ -61,7 +60,8 @@ suite.case("law: any depth of pass-through layers is transparent") || {
   }
 }
 
-suite.case("law: entry order is the reverse of exit order and nests properly") || {
+@test
+fn testLawEntryOrderIsTheReverseOfExitOrderAndNestsProperly() -> Unit {
   let mut depth = 1
   while depth <= 8 {
     let trail = List<String>()
@@ -88,7 +88,8 @@ suite.case("law: entry order is the reverse of exit order and nests properly") |
   }
 }
 
-suite.case("law: memoization is transparent for pure functions and evaluates once per distinct key") || {
+@test
+fn testLawMemoizationIsTransparentForPureFunctionsAndEvaluatesOncePerDistinctKey() -> Unit {
   let rng = Lcg(5)
   let pure = Pure()
   let memo = Memoize.everything(capacity: 1000, clock: ManualClock(0))
@@ -105,7 +106,8 @@ suite.case("law: memoization is transparent for pure functions and evaluates onc
   Test.expectEqual(memo.store.hits + memo.store.misses, 400, "every call looked up")
 }
 
-suite.case("law: record then replay on a fresh instance never diverges") || {
+@test
+fn testLawRecordThenReplayOnAFreshInstanceNeverDiverges() -> Unit {
   let mut seed = 1
   while seed <= 12 {
     let tape = Tape()
@@ -121,7 +123,8 @@ suite.case("law: record then replay on a fresh instance never diverges") || {
   }
 }
 
-suite.case("law: multimethod choice equals the nominal answer for random values") || {
+@test
+fn testLawMultimethodChoiceEqualsTheNominalAnswerForRandomValues() -> Unit {
   let rng = Lcg(21)
   let pick = Multimethod<String>.named("pick")
   pick.on1<Shape>(|shape| { "shape" })
@@ -142,5 +145,3 @@ suite.case("law: multimethod choice equals the nominal answer for random values"
   Test.expectEqual(pick.misses, 3, "full selection ran once per distinct type")
   Test.expectEqual(pick.hits, 197, "every other call hit the cache")
 }
-
-export suite

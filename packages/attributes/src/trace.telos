@@ -1,5 +1,5 @@
 from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 let traceEvents = List<String>()
@@ -43,9 +43,8 @@ class TraceFixture {
   }
 }
 
-let suite = Suite("attribute.trace")
-
-suite.case("trace wraps an existing implementation and preserves the result") {
+@test
+fn testTraceWrapsAnExistingImplementationAndPreservesTheResult() -> Unit {
   clearTraceEvents()
 
   let result = TraceFixture().run(41)
@@ -55,5 +54,3 @@ suite.case("trace wraps an existing implementation and preserves the result") {
   expectEqual(traceEvents[0], "enter:TraceFixture.run")
   expectEqual(traceEvents[1], "exit:TraceFixture.run")
 }
-
-export suite

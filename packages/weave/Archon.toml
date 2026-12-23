@@ -12,10 +12,6 @@ testkit = { path = "../testkit" }
 namespace = "weave_tests"
 path = "tests/src"
 
-[[test]]
-name = "runtime"
-entry = "weave_tests.main"
-
 [examples]
 namespace = "weave_examples"
 

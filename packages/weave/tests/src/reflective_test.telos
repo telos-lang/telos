@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from universe.message import Message
 from universe.selector import Selector
 from weave import MethodIndex, Send, TypeText
@@ -12,9 +12,8 @@ class Erased {
   }
 }
 
-let suite = Suite("weave-reflective")
-
-suite.case("typed perform, erased sends and direct sends agree") || {
+@test
+fn testTypedPerformErasedSendsAndDirectSendsAgree() -> Unit {
   let direct = Accounts()
   let typed = Accounts()
   let erased = Accounts()
@@ -28,7 +27,8 @@ suite.case("typed perform, erased sends and direct sends agree") || {
   Test.expectEqual(direct.total, erased.total, "erased")
 }
 
-suite.case("an exact invocation runs the reflected arm and never re-dispatches") || {
+@test
+fn testAnExactInvocationRunsTheReflectedArmAndNeverReDispatches() -> Unit {
   let savings = SavingsAccounts(rate: 10)
   savings.open("a", balance: 200)
   Test.expectEqual(savings.interest("a"), 20, "the override")
@@ -41,14 +41,16 @@ suite.case("an exact invocation runs the reflected arm and never re-dispatches")
   }
 }
 
-suite.case("Message(for:with:) rejects arguments that do not fit the selector") || {
+@test
+fn testMessageForWithRejectsArgumentsThatDoNotFitTheSelector() -> Unit {
   match Message<Selector, (String), Any>(for: Selector.parse("deposit(_,amount)").unwrap, with: ("a",)) {
     Result::Ok(_) => Test.expect(false, "a missing labeled argument must be an ArgumentError (MSG-OF-CHECKED)")
     Result::Error(_) => Test.expect(true, "rejected")
   }
 }
 
-suite.case("decode is exact and reports the failing slot") || {
+@test
+fn testDecodeIsExactAndReportsTheFailingSlot() -> Unit {
   match Message<Selector, (Int), Any>(for: Selector.parse("double(_)").unwrap, with: (3,)) {
     Result::Ok(message) => {
       match message.decode<(Int)>() {
@@ -64,7 +66,8 @@ suite.case("decode is exact and reports the failing slot") || {
   }
 }
 
-suite.case("messages remember the caller's expected result type") || {
+@test
+fn testMessagesRememberTheCallerSExpectedResultType() -> Unit {
   let double = Selector.parse("double(_)").unwrap
   match Message<Selector, (Int), String>(for: double, with: (3,)) {
     Result::Ok(message) => {
@@ -76,7 +79,8 @@ suite.case("messages remember the caller's expected result type") || {
   }
 }
 
-suite.case("Dynamic sends check the entry, the result and generic inference") || {
+@test
+fn testDynamicSendsCheckTheEntryTheResultAndGenericInference() -> Unit {
   let accounts = Accounts()
   let target: Dynamic = Erased.dynamic(accounts)
   let deposited: Int = target.deposit("a", amount: 4)
@@ -92,7 +96,8 @@ suite.case("Dynamic sends check the entry, the result and generic inference") ||
   let _ = Test.expectRaises("an absent selector reaches doesNotUnderstand", || { target.absent() })
 }
 
-suite.case("exact resolution and Dynamic dispatch pick the same arm") || {
+@test
+fn testExactResolutionAndDynamicDispatchPickTheSameArm() -> Unit {
   let rng = Lcg(11)
   let accounts = Accounts()
   let deposit = Selector.parse("deposit(_,amount)").unwrap
@@ -109,5 +114,3 @@ suite.case("exact resolution and Dynamic dispatch pick the same arm") || {
     round = round + 1
   }
 }
-
-export suite

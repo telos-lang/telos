@@ -1,5 +1,5 @@
 from universe.attribute import Attribute, PendingGetterTarget, DerivedGetterInvocation, GetterImplementationBody, ImplementationContext, ImplementationDerive
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 export const data defaultInt(_ value: Int)
@@ -35,13 +35,10 @@ class DefaultIntFixture {
   retries -> Int
 }
 
-let suite = Suite("attribute.default-int")
-
-suite.case("defaultInt provides bodies for already-declared pending getters") {
+@test
+fn testDefaultIntProvidesBodiesForAlreadyDeclaredPendingGetters() -> Unit {
   let settings = DefaultIntFixture()
 
   expectEqual(settings.port, 8080)
   expectEqual(settings.retries, 3)
 }
-
-export suite

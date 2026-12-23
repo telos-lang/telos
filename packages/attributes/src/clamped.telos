@@ -1,5 +1,5 @@
 from universe.attribute import Attribute, MutablePropertyTarget, SetterImplementationInvocation, SetterImplementationTransform, ImplementationContext, ImplementationDerive
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 export const data clamped(_ minimum: Int, _ maximum: Int)
@@ -53,9 +53,8 @@ class ClampFixture {
   init Self() {}
 }
 
-let suite = Suite("attribute.clamped")
-
-suite.case("clamped rewrites setter input without changing the property type") {
+@test
+fn testClampedRewritesSetterInputWithoutChangingThePropertyType() -> Unit {
   let value = ClampFixture()
 
   value.level = 150
@@ -67,5 +66,3 @@ suite.case("clamped rewrites setter input without changing the property type") {
   value.level = 55
   expectEqual(value.level, 55)
 }
-
-export suite

@@ -1,7 +1,4 @@
 from universe.attribute import Attribute, NullaryMethodTarget, RegistrationContext, RegistrationDerive
-from universe.module import Module
-from testkit import Suite
-from testkit.assertions import expectEqual(_, _)
 
 /// Demonstrates registration-based test discovery.
 ///
@@ -38,20 +35,4 @@ class RegisteredTestFixture {
   helper(_ value: Int) -> Int {
     value
   }
-}
-
-export fn suiteFor(_ provider: Module) -> Suite {
-  let suite = Suite("attribute.registered-test")
-
-  suite.case("registeredTest publishes only attributed nullary Unit methods") {
-    let registrations =
-      provider.attributeRegistrations<
-        registeredTestKey,
-        registeredTestMetadata,
-      >()
-
-    expectEqual(registrations.size, 2)
-  }
-
-  suite
 }

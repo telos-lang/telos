@@ -1,5 +1,5 @@
 from universe.attribute import Attribute, GetterTarget, GetterImplementationInvocation, GetterImplementationTransform, ImplementationContext, ImplementationDerive
-from testkit import Suite
+from testkit import test
 from testkit.assertions import expectEqual(_, _)
 
 let getterEvents = List<String>()
@@ -41,14 +41,11 @@ class GetterFixture {
   }
 }
 
-let suite = Suite("attribute.traced-getter")
-
-suite.case("getter-specific transform preserves the getter contract") {
+@test
+fn testGetterSpecificTransformPreservesTheGetterContract() -> Unit {
   clearGetterEvents()
 
   expectEqual(GetterFixture().answer, 42)
   expectEqual(getterEvents.size, 1)
   expectEqual(getterEvents[0], "GetterFixture.answer")
 }
-
-export suite
