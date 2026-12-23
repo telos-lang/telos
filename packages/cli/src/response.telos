@@ -1,0 +1,127 @@
+@!documentation("Opt-in pure response-file (@file) argument expansion outside scanner.scan.")
+
+from universe.collection.indexed_dict import IndexedDict
+from .error import CliError
+
+fn isWs(_ s: String, _ i: Int) -> Bool {
+  let c = s.byteSlice(i, i + 1)
+  c == " " or c == "\t" or c == "\r" or c == "\n"
+}
+
+fn splitResponseLines(_ content: String) -> Result<List<String>, String> {
+  let out = List<String>()
+  let mut i = 0
+  let len = content.byteCount
+  while i < len {
+    while i < len and isWs(content, i) {
+      i = i + 1
+    }
+    if i >= len { break }
+    if content.byteSlice(i, i + 1) == "#" {
+      while i < len and content.byteSlice(i, i + 1) != "\n" {
+        i = i + 1
+      }
+      continue
+    }
+    let mut token = ""
+    let mut closed = true
+    let mut quote = ""
+    while i < len {
+      let c = content.byteSlice(i, i + 1)
+      if quote == "" {
+        if isWs(content, i) {
+          break
+        }
+        if c == "\"" or c == "'" {
+          quote = c
+          closed = false
+          i = i + 1
+          continue
+        }
+        if c == "\\" and i + 1 < len {
+          token = token + content.byteSlice(i + 1, i + 2)
+          i = i + 2
+          continue
+        }
+        token = token + c
+        i = i + 1
+      } else {
+        if c == quote {
+          quote = ""
+          closed = true
+          i = i + 1
+          continue
+        }
+        if quote == "\"" and c == "\\" and i + 1 < len {
+          token = token + content.byteSlice(i + 1, i + 2)
+          i = i + 2
+          continue
+        }
+        token = token + c
+        i = i + 1
+      }
+    }
+    if not closed {
+      return Result::Error("unterminated quote in response file")
+    }
+    out.append(token)
+  }
+  Result::Ok(out)
+}
+
+fn expandInternal(
+  _ args: List<String>,
+  _ readFile: (String) -> Result<String, String>,
+  _ depth: Int,
+  _ active: IndexedDict<String, Bool>,
+) -> Result<List<String>, CliError> {
+  if depth > 8 {
+    return Result::Error(CliError::InvalidResponseFile("@", "response file nesting exceeds maximum depth of 8"))
+  }
+  let out = List<String>()
+  let mut stopOptions = false
+  for arg in args {
+    if stopOptions or not arg.startsWith("@") or arg == "@" {
+      if arg == "--" { stopOptions = true }
+      out.append(arg)
+      continue
+    }
+    let path = arg.byteSlice(1, arg.byteCount)
+    if active.hasKey(path) {
+      return Result::Error(CliError::InvalidResponseFile(path, "cyclic response file reference"))
+    }
+    let raw = match readFile.call(path) {
+      Result::Ok(text) => text
+      Result::Error(reason) => return Result::Error(CliError::InvalidResponseFile(path, reason))
+    }
+    let parsed = match splitResponseLines(raw) {
+      Result::Ok(tokens) => tokens
+      Result::Error(reason) => return Result::Error(CliError::InvalidResponseFile(path, reason))
+    }
+    let _ = active.insert(true, for: path)
+    let nested = match expandInternal(parsed, readFile, depth + 1, active) {
+      Result::Ok(items) => items
+      Result::Error(err) => {
+        let _ = active.remove(path)
+        return Result::Error(err)
+      }
+    }
+    let _ = active.remove(path)
+    for item in nested {
+      out.append(item)
+    }
+  }
+  Result::Ok(out)
+}
+
+/// Expands `@file` arguments using an explicit reader callback.
+///
+/// Enforces a maximum nesting depth of 8, rejects cyclic includes, ignores `#`
+/// comment lines, and supports single/double quote escaping. Tokens after `--`
+/// are passed through verbatim without expansion.
+export fn expandResponseArgs(
+  _ args: List<String>,
+  readFile: (String) -> Result<String, String>,
+) -> Result<List<String>, CliError> {
+  expandInternal(args, readFile, 0, IndexedDict<String, Bool>())
+}

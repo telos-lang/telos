@@ -8,14 +8,14 @@ from universe.attribute import (
 )
 from .arguments import CliArguments
 
-data command(
+const data command(
   name: String,
   summary: String,
 )
 impl Attribute for command {}
 
-data CommandKey(name: String)
-data CommandMetadata(summary: String)
+const data CommandKey(name: String)
+const data CommandMetadata(summary: String)
 
 fn validateCommandName<Target>(
   _ name: String,
@@ -24,11 +24,6 @@ fn validateCommandName<Target>(
   if name.size == 0 {
     context.reject("cli: command name must not be empty")
   }
-  if name.startsWith("-") or name.contains("=") or name.contains(" ") or
-     name.contains("\t") or name.contains("\n") or name.contains("\r") {
-    context.reject("cli: invalid command name " + name)
-  }
-  return ()
 }
 
 impl<R, A> RegistrationDerive<UnaryMethodTarget<R, A, Unit>> for command where A |= CliArguments {

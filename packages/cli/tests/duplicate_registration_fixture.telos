@@ -1,0 +1,18 @@
+from cli import command
+from cli_tests.registration_contract_test import CommandArguments
+
+class DuplicateCommands {
+  @command(name: "dup", summary: "First duplicate")
+  first(_ arguments: CommandArguments) -> Unit {
+    let _ = arguments
+    return ()
+  }
+
+  @command(name: "dup", summary: "Second duplicate")
+  second(_ arguments: CommandArguments) -> Unit {
+    let _ = arguments
+    return ()
+  }
+}
+
+export DuplicateCommands

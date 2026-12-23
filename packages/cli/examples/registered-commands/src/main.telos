@@ -1,0 +1,24 @@
+from cli import CommandDispatcher
+import .handlers as handlers
+from .handlers import GreetArgs, Commands
+
+let dispatcher = CommandDispatcher(handlers)
+let args = System.args
+if args.size == 0 or args.at(0) == "--help" {
+  print("Usage: registered-commands greet [--name NAME]")
+  System.exit(0)
+}
+let tail = List<String>()
+let mut index = 1
+while index < args.size {
+  tail.append(args.at(index))
+  index = index + 1
+}
+let outcome = dispatcher.dispatch<GreetArgs>(args.at(0), tail, receiver: Commands(), env: |name| { System.env(name) })
+match outcome {
+  Result::Ok(_) => ()
+  Result::Error(error) => {
+    eprint(error.toString)
+    System.exit(2)
+  }
+}

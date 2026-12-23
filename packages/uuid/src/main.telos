@@ -1,3 +1,26 @@
+from cli.arguments import CliArguments
+from cli.attributes import defaultValue, flag, help, short
 from .uuid import UUID
 
-print(UUID.v7())
+@help("Generate RFC 9562 UUIDs")
+data UuidArgs(
+  @short("n") @defaultValue(1) @help("Number of UUIDs to generate") count: Int,
+  @short("u") @flag @help("Render UUIDs in uppercase") uppercase: Bool,
+) deriving CliArguments
+
+UuidArgs.cli.run(|args| {
+  if args.count < 1 {
+    eprint("error: --count must be >= 1")
+    System.exit(2)
+  }
+  let mut i = 0
+  while i < args.count {
+    let text = UUID.v7().toString
+    if args.uppercase {
+      print(text.uppercase())
+    } else {
+      print(text)
+    }
+    i = i + 1
+  }
+})

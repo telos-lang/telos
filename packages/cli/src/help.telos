@@ -1,6 +1,61 @@
 @!documentation("Deterministic plain-text help rendering from CliSchema.")
 
-from .schema import CliSchema, OptionMode, PositionalMode
+from .schema import AliasSpec, AliasVisibility, CliSchema, DeprecationInfo, OptionMeta, OptionMode, OptionSpec, PositionalMeta, PositionalMode
+
+fn visibleAliases(_ aliases: List<AliasSpec>) -> String {
+  let names = List<String>()
+  for a in aliases {
+    match a.visibility {
+      AliasVisibility::Visible => names.append(a.spelling)
+      AliasVisibility::Hidden => ()
+    }
+  }
+  if names.size == 0 { "" } else { "  [aliases: " + names.join(", ") + "]" }
+}
+
+fn deprecationSuffix(_ dep: Option<DeprecationInfo>) -> String {
+  match dep {
+    Option::Some(info) => {
+      let base = "  [deprecated: " + info.message
+      match info.replacement {
+        Option::Some(rep) => base + "; use " + rep + "]"
+        Option::None => base + "]"
+      }
+    }
+    Option::None => ""
+  }
+}
+
+fn optionMetaSuffix(_ meta: OptionMeta) -> String {
+  let mut out = ""
+  match meta.defaultDisplay {
+    Option::Some(def) => out = out + "  [default: " + def + "]"
+    Option::None => ()
+  }
+  match meta.envVar {
+    Option::Some(envName) => out = out + "  [env: " + envName + "]"
+    Option::None => ()
+  }
+  if meta.possibleValues.size > 0 {
+    out = out + "  [possible values: " + meta.possibleValues.join(", ") + "]"
+  }
+  out = out + visibleAliases(meta.aliases)
+  out = out + deprecationSuffix(meta.deprecation)
+  out
+}
+
+fn positionalMetaSuffix(_ meta: PositionalMeta) -> String {
+  let mut out = ""
+  match meta.defaultDisplay {
+    Option::Some(def) => out = out + "  [default: " + def + "]"
+    Option::None => ()
+  }
+  if meta.possibleValues.size > 0 {
+    out = out + "  [possible values: " + meta.possibleValues.join(", ") + "]"
+  }
+  out = out + deprecationSuffix(meta.deprecation)
+  out
+}
 
 fn positionalUsage(_ schema: CliSchema) -> String {
   let mut out = ""
@@ -33,6 +88,21 @@ fn optionSpelling(_ short: Option<String>, _ long: String) -> String {
   }
 }
 
+fn renderOptionLine(_ option: OptionSpec, _ meta: OptionMeta) -> String {
+  let mut out = "\n  " + optionSpelling(option.short, option.long)
+  out = out + optionValueSuffix(option.mode, option.valueName)
+  if option.help.size > 0 {
+    out = out + "  " + option.help
+  }
+  if option.isRequired {
+    out = out + "  [required]"
+  }
+  if option.repeatable {
+    out = out + "  [repeatable]"
+  }
+  out + optionMetaSuffix(meta)
+}
+
 fn optionUsage(_ schema: CliSchema) -> String {
   let mut out = ""
   let mut hasOptional = false
@@ -59,14 +129,22 @@ export fn renderHelp(
   if schema.summary.size > 0 {
     out = out + "\n" + schema.summary
   }
+  if schema.longDescription.size > 0 {
+    out = out + "\n\n" + schema.longDescription
+  }
 
   if schema.commands.size > 0 {
     out = out + "\n\nUsage: " + path + " <COMMAND>"
     out = out + "\n\nCommands:"
     for command in schema.commands {
-      out = out + "\n  " + command.name
-      if command.summary.size > 0 {
-        out = out + "  " + command.summary
+      let cmeta = schema.commandMeta(command.name)
+      if not cmeta.hidden {
+        out = out + "\n  " + command.name
+        if command.summary.size > 0 {
+          out = out + "  " + command.summary
+        }
+        out = out + visibleAliases(cmeta.aliases)
+        out = out + deprecationSuffix(cmeta.deprecation)
       }
     }
   } else {
@@ -84,19 +162,22 @@ export fn renderHelp(
     Option::None => ()
   }
 
+  let globals = List<(spec: OptionSpec, meta: OptionMeta)>()
   for option in schema.options {
     if not option.hidden {
-      out = out + "\n  " + optionSpelling(option.short, option.long)
-      out = out + optionValueSuffix(option.mode, option.valueName)
-      if option.help.size > 0 {
-        out = out + "  " + option.help
+      let meta = schema.optionMeta(option.key)
+      if meta.global {
+        globals.append((spec: option, meta: meta))
+      } else {
+        out = out + renderOptionLine(option, meta)
       }
-      if option.isRequired {
-        out = out + "  [required]"
-      }
-      if option.repeatable {
-        out = out + "  [repeatable]"
-      }
+    }
+  }
+
+  if globals.size > 0 {
+    out = out + "\n\nGlobal Options:"
+    for g in globals {
+      out = out + renderOptionLine(g.spec, g.meta)
     }
   }
 
@@ -109,6 +190,7 @@ export fn renderHelp(
       out = out + "\n\nArguments:"
       for positional in schema.positionals {
         if not positional.hidden {
+          let pmeta = schema.positionalMeta(positional.key)
           out = out + "\n  " + positional.name
           if positional.help.size > 0 {
             out = out + "  " + positional.help
@@ -118,8 +200,16 @@ export fn renderHelp(
             PositionalMode::Rest => out = out + "  [repeatable]"
             PositionalMode::Required => ()
           }
+          out = out + positionalMetaSuffix(pmeta)
         }
       }
+    }
+  }
+
+  if schema.examples.size > 0 {
+    out = out + "\n\nExamples:"
+    for ex in schema.examples {
+      out = out + "\n  " + ex
     }
   }
 

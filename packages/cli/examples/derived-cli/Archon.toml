@@ -1,0 +1,11 @@
+[package]
+name = "derived-cli-demo"
+namespace = "derived_cli_demo"
+version = "0.1.0"
+
+[[bin]]
+name = "derived-cli-demo"
+entry = "derived_cli_demo.main"
+
+[dependencies]
+cli = { path = "../.." }

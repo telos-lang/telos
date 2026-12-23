@@ -75,4 +75,12 @@ Help and completion are projections of the same frozen `CliSchema`; neither owns
 
 ## Why fixed-arity decoder helpers exist
 
-Telos already has strong callable generics, but manually nesting decoder composition is noisy. `decode2` … `decode8` and the matching `CliBuilder.build2` … `build8` are library ergonomics only: they do not change the parser model and can later coexist with compiler-generated `CliArguments` implementations.
+Telos already has strong callable generics, but manually nesting decoder composition is noisy. Overloaded `decode(...)` (2–8 arguments) and the matching `CliBuilder.build2` … `build8` are library ergonomics only: they do not change the parser model and can later coexist with compiler-generated `CliArguments` implementations.
+
+## Static projection
+
+The semantic planner resolves the trait and attribute imports before
+elaboration. The same plan supplies the generated parser and the artifact
+command tree. CLI inspection reads that tree without initializing the VM.
+Manual builders can use runtime state, so inspection reports no static
+schema when the package contains only manual parsers.

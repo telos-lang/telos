@@ -1,0 +1,84 @@
+@!documentation("Typed command dispatch through an initialized module's registered unary handlers.")
+
+from universe.module import Module
+from .arguments import CliArguments
+from .catalog import CommandCatalog, CommandDescriptor
+from .command import CommandKey, CommandMetadata
+from .cli import CliOutcome
+from .error import CliError
+
+data CommandDispatchError {
+  UnknownCommand
+  ArgumentError(_ error: CliError)
+  DuplicateRegistration
+  StaleTargetIdentity
+  ContractMismatch
+  HandlerFailure
+}
+
+class CommandDispatcher {
+  _module: Module
+  _descriptors: List<CommandDescriptor>
+
+  init Self(_ mod: Module) {
+    _module = mod
+    _descriptors = CommandCatalog.discoverDescriptors(mod)
+  }
+
+  catalog -> CommandCatalog = CommandCatalog(_descriptors)
+
+  dispatch<A>(
+    _ name: String,
+    _ args: List<String>,
+    receiver instance: Dynamic,
+    env lookup: (String) -> Option<String>,
+  ) -> Result<Unit, CommandDispatchError> where A |= CliArguments {
+    let mut index = 0
+    let mut foundIndex = -1
+    let mut matchCount = 0
+    while index < _descriptors.size {
+      if _descriptors.at(index).name == name {
+        foundIndex = index
+        matchCount = matchCount + 1
+      }
+      index = index + 1
+    }
+    if matchCount == 0 {
+      return Result::Error(CommandDispatchError::UnknownCommand)
+    }
+    if matchCount > 1 {
+      return Result::Error(CommandDispatchError::DuplicateRegistration)
+    }
+    let source = _module
+    let ordinal = foundIndex
+    || {
+      let handler = source.bindRegisteredUnary<CommandKey, CommandMetadata, A>(ordinal, instance)
+      match A.cli.parseWithEnv(args, env: lookup) {
+        Result::Error(error) => Result<Unit, CommandDispatchError>::Error(CommandDispatchError::ArgumentError(error))
+        Result::Ok(CliOutcome::Help(text)) => {
+          print(text)
+          Result<Unit, CommandDispatchError>::Ok(())
+        }
+        Result::Ok(CliOutcome::Version(text)) => {
+          print(text)
+          Result<Unit, CommandDispatchError>::Ok(())
+        }
+        Result::Ok(CliOutcome::Value(value)) => || {
+          handler.call(value)
+          Result<Unit, CommandDispatchError>::Ok(())
+        }.on(Error) |err| {
+          Result<Unit, CommandDispatchError>::Error(CommandDispatchError::HandlerFailure)
+        }
+      }
+    }.on(Error) |err| {
+      if err.message.contains("stale target") or err.message.contains("is stale or missing") {
+        Result<Unit, CommandDispatchError>::Error(CommandDispatchError::StaleTargetIdentity)
+      } else {
+        Result<Unit, CommandDispatchError>::Error(CommandDispatchError::ContractMismatch)
+      }
+    }
+  }
+}
+
+export CommandDispatchError
+export CommandDispatcher

@@ -1,8 +1,8 @@
 @!documentation("Host-independent argv scanner over a frozen CliSchema.")
 
-from .error import CliError
+from .error import CliError, DeprecationWarning
 from .raw_matches import RawMatches
-from .schema import CliSchema, OptionMode, PositionalMode, OptionSpec
+from .schema import AliasSpec, CliSchema, DeprecationInfo, OptionMode, PositionalMode, OptionSpec
 
 data SpecialRequest {
   Help
@@ -84,14 +84,33 @@ fn scanLongOption(
   _ schema: CliSchema,
   _ args: List<String>,
   _ matches: RawMatches,
+  _ warnings: List<DeprecationWarning>,
   _ startingIndex: Int,
   _ token: String,
 ) -> Result<Int, CliError> {
   let body = token.byteSlice(2, token.byteCount)
   let parts = longParts(body)
   let spec = match schema.option(long: parts.name) {
-    Option::Some(value) => value
-    Option::None => return Result::Error(CliError::UnknownOption(token))
+    Option::Some(value) => {
+      match schema.optionMeta(value.key).deprecation {
+        Option::Some(info) => warnings.append(DeprecationWarning(spelling: "--" + value.long, message: info.message, replacement: info.replacement))
+        Option::None => ()
+      }
+      value
+    }
+    Option::None => match schema.optionAlias(long: parts.name) {
+      Option::Some(entry) => {
+        match entry.alias.deprecation {
+          Option::Some(info) => warnings.append(DeprecationWarning(spelling: "--" + entry.alias.spelling, message: info.message, replacement: info.replacement))
+          Option::None => match schema.optionMeta(entry.spec.key).deprecation {
+            Option::Some(info) => warnings.append(DeprecationWarning(spelling: "--" + entry.alias.spelling, message: info.message, replacement: info.replacement))
+            Option::None => ()
+          }
+        }
+        entry.spec
+      }
+      Option::None => return Result::Error(CliError::UnknownOption(token))
+    }
   }
 
   let mut index = startingIndex
@@ -206,6 +225,24 @@ export fn scan(
   _ schema: CliSchema,
   _ args: List<String>,
 ) -> Result<ScanResult, CliError> {
+  scanWithEnv(schema, args, env: |_| { None })
+}
+
+export fn scanWithEnv(
+  _ schema: CliSchema,
+  _ args: List<String>,
+  env: (String) -> Option<String>,
+) -> Result<ScanResult, CliError> {
+  let warnings = List<DeprecationWarning>()
+  scanWithEnvAndWarnings(schema, args, env: env, warnings: warnings)
+}
+
+export fn scanWithEnvAndWarnings(
+  _ schema: CliSchema,
+  _ args: List<String>,
+  env: (String) -> Option<String>,
+  warnings: List<DeprecationWarning>,
+) -> Result<ScanResult, CliError> {
   let matches = RawMatches()
   let mut index = 0
   let mut positionalIndex = 0
@@ -231,7 +268,7 @@ export fn scan(
     }
 
     if optionsEnabled and token.startsWith("--") {
-      match scanLongOption(schema, args, matches, index, token) {
+      match scanLongOption(schema, args, matches, warnings, index, token) {
         Result::Ok(nextIndex) => index = nextIndex
         Result::Error(error) => return Result::Error(error)
       }
@@ -256,7 +293,7 @@ export fn scan(
     }
   }
 
-  match schema.validate(matches) {
+  match schema.validateWithEnv(matches, env: env) {
     Result::Ok(_) => Result::Ok(ScanResult::Parsed(matches))
     Result::Error(error) => Result::Error(error)
   }

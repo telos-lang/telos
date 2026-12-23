@@ -1,6 +1,6 @@
 @!documentation("Shell-independent completion metadata projected from CliSchema.")
 
-from .schema import CliSchema, OptionMode, PositionalMode
+from .schema import AliasVisibility, CliSchema, DeprecationInfo, OptionMode, PositionalMode, ValueHint
 
 data CompletionKind {
   Option
@@ -17,72 +17,131 @@ data CompletionItem(
   help: String,
 )
 
-export fn completionItems(
-  _ schema: CliSchema,
-) -> List<CompletionItem> {
-  let out = List<CompletionItem>()
+data RichCompletionItem(
+  spelling: String,
+  kind: CompletionKind,
+  valueName: Option<String>,
+  required: Bool,
+  repeatable: Bool,
+  help: String,
+  isAlias: Bool,
+  deprecated: Option<DeprecationInfo>,
+  valueCandidates: List<String>,
+  valueHint: ValueHint,
+  commandPath: List<String>,
+)
 
-  out.append(CompletionItem(
+export fn richCompletionItems(
+  _ schema: CliSchema,
+  _ commandPath: List<String>,
+) -> List<RichCompletionItem> {
+  let out = List<RichCompletionItem>()
+  let emptyCandidates = List<String>()
+
+  out.append(RichCompletionItem(
     spelling: "--help",
     kind: CompletionKind::Option,
     valueName: None,
     required: false,
     repeatable: false,
     help: "Show help",
+    isAlias: false,
+    deprecated: None,
+    valueCandidates: emptyCandidates,
+    valueHint: ValueHint::None,
+    commandPath: commandPath,
   ))
-  out.append(CompletionItem(
+  out.append(RichCompletionItem(
     spelling: "-h",
     kind: CompletionKind::Option,
     valueName: None,
     required: false,
     repeatable: false,
     help: "Show help",
+    isAlias: false,
+    deprecated: None,
+    valueCandidates: emptyCandidates,
+    valueHint: ValueHint::None,
+    commandPath: commandPath,
   ))
 
   match schema.version {
-    Option::Some(_) => out.append(CompletionItem(
+    Option::Some(_) => out.append(RichCompletionItem(
       spelling: "--version",
       kind: CompletionKind::Option,
       valueName: None,
       required: false,
       repeatable: false,
       help: "Show version",
+      isAlias: false,
+      deprecated: None,
+      valueCandidates: emptyCandidates,
+      valueHint: ValueHint::None,
+      commandPath: commandPath,
     ))
     Option::None => ()
   }
 
   for option in schema.options {
     if not option.hidden {
+      let meta = schema.optionMeta(option.key)
       let valueName: Option<String> = match option.mode {
         OptionMode::Value => Some(option.valueName)
         OptionMode::Flag => None
       }
-
-      out.append(CompletionItem(
+      out.append(RichCompletionItem(
         spelling: "--" + option.long,
         kind: CompletionKind::Option,
         valueName: valueName,
         required: option.isRequired,
         repeatable: option.repeatable,
         help: option.help,
+        isAlias: false,
+        deprecated: meta.deprecation,
+        valueCandidates: meta.possibleValues,
+        valueHint: meta.valueHint,
+        commandPath: commandPath,
       ))
-
       match option.short {
-        Option::Some(short) => out.append(CompletionItem(
+        Option::Some(short) => out.append(RichCompletionItem(
           spelling: "-" + short,
           kind: CompletionKind::Option,
           valueName: valueName,
           required: option.isRequired,
           repeatable: option.repeatable,
           help: option.help,
+          isAlias: false,
+          deprecated: meta.deprecation,
+          valueCandidates: meta.possibleValues,
+          valueHint: meta.valueHint,
+          commandPath: commandPath,
         ))
         Option::None => ()
+      }
+      for a in meta.aliases {
+        match a.visibility {
+          AliasVisibility::Visible => out.append(RichCompletionItem(
+            spelling: "--" + a.spelling,
+            kind: CompletionKind::Option,
+            valueName: valueName,
+            required: option.isRequired,
+            repeatable: option.repeatable,
+            help: option.help,
+            isAlias: true,
+            deprecated: a.deprecation,
+            valueCandidates: meta.possibleValues,
+            valueHint: meta.valueHint,
+            commandPath: commandPath,
+          ))
+          AliasVisibility::Hidden => ()
+        }
       }
     }
   }
 
   for positional in schema.positionals {
     if not positional.hidden {
+      let meta = schema.positionalMeta(positional.key)
       let required = match positional.mode {
         PositionalMode::Required => true
         _ => false
@@ -91,30 +150,79 @@ export fn completionItems(
         PositionalMode::Rest => true
         _ => false
       }
-      out.append(CompletionItem(
+      out.append(RichCompletionItem(
         spelling: positional.name,
         kind: CompletionKind::Argument,
         valueName: Some(positional.name),
         required: required,
         repeatable: repeatable,
         help: positional.help,
+        isAlias: false,
+        deprecated: meta.deprecation,
+        valueCandidates: meta.possibleValues,
+        valueHint: meta.valueHint,
+        commandPath: commandPath,
       ))
     }
   }
 
   for command in schema.commands {
-    out.append(CompletionItem(
-      spelling: command.name,
-      kind: CompletionKind::Command,
-      valueName: None,
-      required: false,
-      repeatable: false,
-      help: command.summary,
-    ))
+    let meta = schema.commandMeta(command.name)
+    if not meta.hidden {
+      out.append(RichCompletionItem(
+        spelling: command.name,
+        kind: CompletionKind::Command,
+        valueName: None,
+        required: false,
+        repeatable: false,
+        help: command.summary,
+        isAlias: false,
+        deprecated: meta.deprecation,
+        valueCandidates: emptyCandidates,
+        valueHint: ValueHint::Command,
+        commandPath: commandPath,
+      ))
+      for a in meta.aliases {
+        match a.visibility {
+          AliasVisibility::Visible => out.append(RichCompletionItem(
+            spelling: a.spelling,
+            kind: CompletionKind::Command,
+            valueName: None,
+            required: false,
+            repeatable: false,
+            help: command.summary,
+            isAlias: true,
+            deprecated: a.deprecation,
+            valueCandidates: emptyCandidates,
+            valueHint: ValueHint::Command,
+            commandPath: commandPath,
+          ))
+          AliasVisibility::Hidden => ()
+        }
+      }
+    }
   }
 
   out
 }
 
+export fn completionItems(
+  _ schema: CliSchema,
+) -> List<CompletionItem> {
+  let out = List<CompletionItem>()
+  for rich in richCompletionItems(schema, [schema.name]) {
+    out.append(CompletionItem(
+      spelling: rich.spelling,
+      kind: rich.kind,
+      valueName: rich.valueName,
+      required: rich.required,
+      repeatable: rich.repeatable,
+      help: rich.help,
+    ))
+  }
+  out
+}
+
 export CompletionKind
 export CompletionItem
+export RichCompletionItem

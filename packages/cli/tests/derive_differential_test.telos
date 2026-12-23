@@ -1,0 +1,257 @@
+from testkit import test
+from cli import (
+  Cli,
+  CliArguments,
+  CliBuilder,
+  CliError,
+  CliGroupBuilder,
+  CliOutcome,
+  Decoder,
+  ValueHint,
+  argument(_, _, _),
+  cliValue(),
+  countFlag(_, _),
+  defaultOption(_, _, _, _),
+  flag(_, _),
+  optionalArgument(_, _, _),
+  optionalOption(_, _, _),
+  repeatedOption(_, _, _),
+  requiredOption(_, _, _),
+  requiredRepeatedOption(_, _, _),
+  rest(_, _, _),
+)
+from cli.attributes import (
+  alias,
+  argument as argAttr,
+  countFlag as countFlagAttr,
+  defaultValue,
+  deprecated,
+  env,
+  envDelimiter,
+  example,
+  flag as flagAttr,
+  flatten,
+  global as globalAttr,
+  help,
+  hidden,
+  hiddenAlias,
+  long,
+  longHelp,
+  option,
+  possibleValues,
+  required,
+  rest as restAttr,
+  section,
+  short,
+  valueHint,
+  valueName,
+  version,
+)
+from cli_tests.support import require(_,_)
+
+data UnitDerived() deriving CliArguments
+
+/// Shared logging options.
+///
+/// Controls verbosity and color output.
+data SharedLogOpts(
+  /// Enable verbose logging.
+  @short("v") verbose: Bool,
+  @defaultValue(-5) offset: Int,
+) deriving CliArguments
+
+/// Main server options with flatten and env precedence.
+@version("2.1.0")
+@example("serve --port 9000 config.toml")
+data ServeDerived(
+  @flatten log: SharedLogOpts,
+  @short("p") @defaultValue(8080) @env("APP_PORT") @help("TCP port") port: Int,
+  @countFlagAttr @short("d") debugLevel: Int,
+  @alias("fmt") @hiddenAlias("f") @possibleValues(["json", "text"]) @defaultValue("text") format: String,
+  @env("APP_TAGS") @envDelimiter(",") tags: List<String>,
+  @required targets: List<String>,
+  @option @defaultValue(false) strict: Bool,
+  @argAttr @valueName("CONFIG") @valueHint("file") configPath: String,
+  @argAttr @defaultValue("default-out") outDir: String,
+  @restAttr extras: List<String>,
+) deriving CliArguments
+
+data WideDerived(
+  @defaultValue(1) f1: Int,
+  @defaultValue(2) f2: Int,
+  @defaultValue(3) f3: Int,
+  @defaultValue(4) f4: Int,
+  @defaultValue(5) f5: Int,
+  @defaultValue(6) f6: Int,
+  @defaultValue(7) f7: Int,
+  @defaultValue(8) f8: Int,
+  @defaultValue(9) f9: Int,
+  @defaultValue(10) f10: Int,
+) deriving CliArguments
+
+data NestedLeafCmd {
+  /// Inspect current cache
+  Inspect
+  /// Purge cache entries
+  Purge(@flagAttr force: Bool)
+} deriving CliArguments
+
+data RootDerivedCmd {
+  /// Start the HTTP server
+  Serve(_ args: ServeDerived)
+  /// Manage cache subcommands
+  Cache(_ cmd: NestedLeafCmd)
+  /// Print status
+  Status
+  /// Inline echo
+  Echo(@argAttr text: String)
+} deriving CliArguments
+
+@test
+fn testUnitProductDerivesCleanly() -> Unit {
+  match UnitDerived.cli.parse([]).unwrap {
+    CliOutcome::Value(_) => ()
+    _ => throw Error("expected UnitDerived value")
+  }
+}
+
+@test
+fn testDerivedProductMatchesManualBuilderAcrossFlagsDefaultsNegativeDefaultsEnvFlattenAndRest() -> Unit {
+  let derivedCli = ServeDerived.cli
+
+  let bLog = CliBuilder("shared-log-opts").about("Shared logging options.").longAbout("Controls verbosity and color output.")
+  let fVerbose = flag(#verbose, "verbose").short("v").help("Enable verbose logging.")
+  let fOffset = defaultOption(#offset, "offset", cliValue<Int>(), -5).defaultDisplay("-5")
+  let _ = bLog.option(fVerbose)
+  let _ = bLog.option(fOffset)
+  let logCli = bLog.build(Decoder<SharedLogOpts>(envAware: |m, e| {
+    match fVerbose.decoder.runWithEnv(m, env: e) {
+      Result::Error(err) => Result::Error(err)
+      Result::Ok(v) => match fOffset.decoder.runWithEnv(m, env: e) {
+        Result::Error(err) => Result::Error(err)
+        Result::Ok(o) => Result::Ok(SharedLogOpts(verbose: v, offset: o))
+      }
+    }
+  }))
+
+  let b = CliBuilder("serve-derived").about("Main server options with flatten and env precedence.").version("2.1.0").example("serve --port 9000 config.toml")
+  let dLog = b.flatten(logCli)
+  let fPort = defaultOption(#port, "port", cliValue<Int>(), 8080).short("p").help("TCP port").env("APP_PORT").defaultDisplay("8080")
+  let fDebug = countFlag(#debugLevel, "debug-level").short("d")
+  let fFmt = defaultOption(#format, "format", cliValue<String>(), "text").defaultDisplay("text").possibleValues(["json", "text"]).alias("fmt").hiddenAlias("f")
+  let fTags = repeatedOption(#tags, "tags", cliValue<String>()).env("APP_TAGS").envDelimiter(",")
+  let fTargets = requiredRepeatedOption(#targets, "targets", cliValue<String>())
+  let fStrict = defaultOption(#strict, "strict", cliValue<Bool>(), false).defaultDisplay("false")
+  let aCfg = argument(#configPath, "CONFIG", cliValue<String>()).valueHint(ValueHint::File)
+  let aOut = optionalArgument(#outDir, "OUT-DIR", cliValue<String>()).defaultDisplay("default-out")
+  let aExtras = rest(#extras, "EXTRAS", cliValue<String>())
+  let _ = b.option(fPort)
+  let _ = b.option(fDebug)
+  let _ = b.option(fFmt)
+  let _ = b.option(fTags)
+  let _ = b.option(fTargets)
+  let _ = b.option(fStrict)
+  let _ = b.argument(aCfg)
+  let _ = b.argument(aOut)
+  let _ = b.argument(aExtras)
+  let manualCli = b.build(Decoder<ServeDerived>(envAware: |m, e| {
+    match dLog.runWithEnv(m, env: e) {
+      Result::Error(err) => Result::Error(err)
+      Result::Ok(lg) => match fPort.decoder.runWithEnv(m, env: e) {
+        Result::Error(err) => Result::Error(err)
+        Result::Ok(pt) => match fDebug.decoder.runWithEnv(m, env: e) {
+          Result::Error(err) => Result::Error(err)
+          Result::Ok(db) => match fFmt.decoder.runWithEnv(m, env: e) {
+            Result::Error(err) => Result::Error(err)
+            Result::Ok(fm) => match fTags.decoder.runWithEnv(m, env: e) {
+              Result::Error(err) => Result::Error(err)
+              Result::Ok(tg) => match fTargets.decoder.runWithEnv(m, env: e) {
+                Result::Error(err) => Result::Error(err)
+                Result::Ok(tr) => match fStrict.decoder.runWithEnv(m, env: e) {
+                  Result::Error(err) => Result::Error(err)
+                  Result::Ok(st) => match aCfg.decoder.runWithEnv(m, env: e) {
+                    Result::Error(err) => Result::Error(err)
+                    Result::Ok(cf) => match aOut.decoder.runWithEnv(m, env: e) {
+                      Result::Error(err) => Result::Error(err)
+                      Result::Ok(ou) => {
+                        let outVal = match ou { Option::Some(x) => x; Option::None => "default-out" }
+                        match aExtras.decoder.runWithEnv(m, env: e) {
+                          Result::Error(err) => Result::Error(err)
+                          Result::Ok(ex) => Result::Ok(ServeDerived(
+                            log: lg, port: pt, debugLevel: db, format: fm,
+                            tags: tg, targets: tr, strict: st,
+                            configPath: cf, outDir: outVal, extras: ex,
+                          ))
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }))
+
+  require(derivedCli.help == manualCli.help, "derived and manual help match exactly")
+
+  let argv: List<String> = ["-v", "-dd", "--fmt", "json", "--targets", "a", "--strict", "true", "app.toml"]
+  let envFn: (String) -> Option<String> = |k| {
+    if k == "APP_PORT" { Some("9090") }
+    else if k == "APP_TAGS" { Some("x,y") }
+    else { Option<String>::None }
+  }
+  let dv = match derivedCli.parseWithEnv(argv, env: envFn).unwrap {
+    CliOutcome::Value(v) => v
+    _ => throw Error("expected derived value")
+  }
+  let mv = match manualCli.parseWithEnv(argv, env: envFn).unwrap {
+    CliOutcome::Value(v) => v
+    _ => throw Error("expected manual value")
+  }
+  require(dv.log.verbose == mv.log.verbose and dv.log.verbose, "flattened flag agrees")
+  require(dv.log.offset == -5 and mv.log.offset == -5, "negative default agrees")
+  require(dv.port == 9090 and mv.port == 9090, "env fallback agrees")
+  require(dv.debugLevel == 2 and mv.debugLevel == 2, "countFlag agrees")
+  require(dv.format == "json" and mv.format == "json", "alias agrees")
+  require(dv.tags.size == 2 and mv.tags.size == 2, "envDelimiter agrees")
+  require(dv.strict and mv.strict, "Bool option agrees")
+  require(dv.outDir == "default-out" and mv.outDir == "default-out", "defaulted positional agrees")
+}
+
+@test
+fn testArbitraryArityN8DerivesAndParsesCleanly() -> Unit {
+  match WideDerived.cli.parse(["--f1", "11", "--f10", "100"]).unwrap {
+    CliOutcome::Value(w) => {
+      require(w.f1 == 11, "f1 updated")
+      require(w.f5 == 5, "f5 defaulted")
+      require(w.f10 == 100, "f10 updated")
+    }
+    _ => throw Error("expected WideDerived value")
+  }
+}
+
+@test
+fn testSumDerivationSupportsDelegatedSubcommandsNestedSubcommandsSingletonAndInlineCases() -> Unit {
+  match RootDerivedCmd.cli.parse(["status"]).unwrap {
+    CliOutcome::Value(RootDerivedCmd::Status) => ()
+    _ => throw Error("expected Status")
+  }
+  match RootDerivedCmd.cli.parse(["echo", "hi"]).unwrap {
+    CliOutcome::Value(RootDerivedCmd::Echo(text: t)) => require(t == "hi", "inline echo")
+    _ => throw Error("expected Echo")
+  }
+  match RootDerivedCmd.cli.parse(["cache", "purge", "--force"]).unwrap {
+    CliOutcome::Value(RootDerivedCmd::Cache(NestedLeafCmd::Purge(force: f))) => require(f, "nested subcommand flag")
+    _ => throw Error("expected nested Cache::Purge")
+  }
+  match RootDerivedCmd.cli.parse(["serve", "--targets", "web", "cfg.toml"]).unwrap {
+    CliOutcome::Value(RootDerivedCmd::Serve(s)) => {
+      require(s.port == 8080, "delegated serve default port")
+      require(s.configPath == "cfg.toml", "delegated serve positional")
+    }
+    _ => throw Error("expected delegated Serve")
+  }
+}

@@ -1,5 +1,6 @@
 @!documentation("Manual construction of validated typed Cli<T> parsers and command groups.")
 
+from universe.collection.indexed_dict import IndexedDict
 from .binding import OptionBinding, ArgumentBinding
 from .cli import Cli, group(_,_,_), versionedGroup(_,_,_,_)
 from .constraint import CliConstraint
@@ -8,30 +9,109 @@ from .decoder import (
   constantDecoder(_),
   decode(...),
 )
-from .schema import CliSchema, CommandSpec, OptionSpec, PositionalSpec
+from .schema import (
+  AliasSpec,
+  AliasVisibility,
+  CliSchema,
+  CliSchemaExtras,
+  CommandMeta,
+  CommandSpec,
+  DeprecationInfo,
+  OptionMeta,
+  OptionSpec,
+  PositionalMeta,
+  PositionalSpec,
+)
 
 class CliBuilder {
   _name: String
   mut _summary: String
+  mut _longDescription: String
   mut _version: Option<String>
+  mut _hidden: Bool
+  mut _deprecation: Option<DeprecationInfo>
+  _examples: List<String>
+  _aliases: List<AliasSpec>
   _options: List<OptionSpec>
   _positionals: List<PositionalSpec>
   _constraints: List<CliConstraint>
+  _optionMeta: IndexedDict<Symbol, OptionMeta>
+  _positionalMeta: IndexedDict<Symbol, PositionalMeta>
 
   init Self(_ name: String) {
     _name = name
     _summary = ""
+    _longDescription = ""
     _version = None
+    _hidden = false
+    _deprecation = None
+    _examples = List<String>()
+    _aliases = List<AliasSpec>()
     _options = List<OptionSpec>()
     _positionals = List<PositionalSpec>()
     _constraints = List<CliConstraint>()
+    _optionMeta = IndexedDict<Symbol, OptionMeta>()
+    _positionalMeta = IndexedDict<Symbol, PositionalMeta>()
   }
 
   about(_ text: String) -> CliBuilder { _summary = text; self }
+  longAbout(_ text: String) -> CliBuilder { _longDescription = text; self }
   version(_ text: String) -> CliBuilder { _version = Some(text); self }
+  hidden -> CliBuilder { _hidden = true; self }
+  example(_ usage: String) -> CliBuilder { _examples.append(usage); self }
+  alias(_ name: String) -> CliBuilder {
+    _aliases.append(AliasSpec(spelling: name, visibility: AliasVisibility::Visible, deprecation: None))
+    self
+  }
+  hiddenAlias(_ name: String) -> CliBuilder {
+    _aliases.append(AliasSpec(spelling: name, visibility: AliasVisibility::Hidden, deprecation: None))
+    self
+  }
+  deprecated(_ message: String) -> CliBuilder {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: None))
+    self
+  }
+  deprecated(_ message: String, replacement: String) -> CliBuilder {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: Some(replacement)))
+    self
+  }
 
-  option<T>(_ binding: OptionBinding<T>) -> CliBuilder { _options.append(binding.spec); self }
-  argument<T>(_ binding: ArgumentBinding<T>) -> CliBuilder { _positionals.append(binding.spec); self }
+  option<T>(_ binding: OptionBinding<T>) -> CliBuilder {
+    let spec = binding.spec
+    _options.append(spec)
+    let _ = _optionMeta.insert(binding.meta, for: spec.key)
+    self
+  }
+
+  argument<T>(_ binding: ArgumentBinding<T>) -> CliBuilder {
+    let spec = binding.spec
+    _positionals.append(spec)
+    let _ = _positionalMeta.insert(binding.meta, for: spec.key)
+    self
+  }
+
+  /// Merges a sub-parser's options, positionals, constraints, and metadata
+  /// into this single parse domain (no double parsing). Colliding binding keys,
+  /// long names, short names, or aliases are rejected by `CliSchema`.
+  flatten<U>(_ fragment: Cli<U>) -> Decoder<U> {
+    let fs = fragment.schema
+    for opt in fs.options {
+      _options.append(opt)
+      let _ = _optionMeta.insert(fs.optionMeta(opt.key), for: opt.key)
+    }
+    for pos in fs.positionals {
+      _positionals.append(pos)
+      let _ = _positionalMeta.insert(fs.positionalMeta(pos.key), for: pos.key)
+    }
+    for c in fs.constraints {
+      _constraints.append(c)
+    }
+    match fragment.decoder {
+      Option::Some(dec) => dec
+      Option::None => throw Error("cli: cannot flatten a command group into a leaf parser")
+    }
+  }
+
   constraint(_ value: CliConstraint) -> CliBuilder { _constraints.append(value); self }
 
   requires(_ source: Symbol, _ required: Symbol) -> CliBuilder {
@@ -59,7 +139,17 @@ class CliBuilder {
   }
 
   build<T>(_ decoder: Decoder<T>) -> Cli<T> {
-    let schema = CliSchema(_name, _summary, _version, _options, _positionals, List<CommandSpec>(), _constraints)
+    let extras = CliSchemaExtras(
+      longDescription: _longDescription,
+      examples: _examples,
+      hidden: _hidden,
+      deprecation: _deprecation,
+      aliases: _aliases,
+      optionMeta: _optionMeta,
+      positionalMeta: _positionalMeta,
+      commandMeta: IndexedDict<String, CommandMeta>(),
+    )
+    let schema = CliSchema(_name, _summary, _version, _options, _positionals, List<CommandSpec>(), _constraints, extras: extras)
     Cli<T>(schema, Some(decoder), List<Cli<T>>())
   }
 
@@ -110,18 +200,47 @@ class CliBuilder {
 class CliGroupBuilder<T> {
   _name: String
   mut _summary: String
+  mut _longDescription: String
   mut _version: Option<String>
+  mut _hidden: Bool
+  mut _deprecation: Option<DeprecationInfo>
+  _examples: List<String>
+  _aliases: List<AliasSpec>
   _children: List<Cli<T>>
 
   init Self(_ name: String) {
     _name = name
     _summary = ""
+    _longDescription = ""
     _version = None
+    _hidden = false
+    _deprecation = None
+    _examples = List<String>()
+    _aliases = List<AliasSpec>()
     _children = List<Cli<T>>()
   }
 
   about(_ text: String) -> CliGroupBuilder<T> { _summary = text; self }
+  longAbout(_ text: String) -> CliGroupBuilder<T> { _longDescription = text; self }
   version(_ text: String) -> CliGroupBuilder<T> { _version = Some(text); self }
+  hidden -> CliGroupBuilder<T> { _hidden = true; self }
+  example(_ usage: String) -> CliGroupBuilder<T> { _examples.append(usage); self }
+  alias(_ name: String) -> CliGroupBuilder<T> {
+    _aliases.append(AliasSpec(spelling: name, visibility: AliasVisibility::Visible, deprecation: None))
+    self
+  }
+  hiddenAlias(_ name: String) -> CliGroupBuilder<T> {
+    _aliases.append(AliasSpec(spelling: name, visibility: AliasVisibility::Hidden, deprecation: None))
+    self
+  }
+  deprecated(_ message: String) -> CliGroupBuilder<T> {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: None))
+    self
+  }
+  deprecated(_ message: String, replacement: String) -> CliGroupBuilder<T> {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: Some(replacement)))
+    self
+  }
 
   command(_ child: Cli<T>) -> CliGroupBuilder<T> {
     _children.append(child)
@@ -129,10 +248,33 @@ class CliGroupBuilder<T> {
   }
 
   build -> Cli<T> {
-    match _version {
-      Option::Some(version) => versionedGroup(_name, _summary, version, _children)
-      Option::None => group(_name, _summary, _children)
+    if _children.size == 0 {
+      throw Error("cli: command group requires at least one child")
     }
+    let specs = List<CommandSpec>()
+    let ownedChildren = List<Cli<T>>()
+    let cmdMeta = IndexedDict<String, CommandMeta>()
+    for child in _children {
+      specs.append(CommandSpec(name: child.name, summary: child.summary))
+      ownedChildren.append(child)
+      let cs = child.schema
+      let _ = cmdMeta.insert(
+        CommandMeta(aliases: cs.aliases, hidden: cs.hidden, deprecation: cs.deprecation, version: cs.version),
+        for: child.name,
+      )
+    }
+    let extras = CliSchemaExtras(
+      longDescription: _longDescription,
+      examples: _examples,
+      hidden: _hidden,
+      deprecation: _deprecation,
+      aliases: _aliases,
+      optionMeta: IndexedDict<Symbol, OptionMeta>(),
+      positionalMeta: IndexedDict<Symbol, PositionalMeta>(),
+      commandMeta: cmdMeta,
+    )
+    let schema = CliSchema(_name, _summary, _version, List<OptionSpec>(), List<PositionalSpec>(), specs, List<CliConstraint>(), extras: extras)
+    Cli<T>(schema, None, ownedChildren)
   }
 }
 

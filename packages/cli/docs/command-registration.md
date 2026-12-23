@@ -1,52 +1,63 @@
 # Command registration
 
-## Command attribute
+A method annotated with `@command` takes one positional argument and
+returns `Unit`. The argument type must implement `CliArguments`.
 
 ```telos
-@command("build", "Build the current package")
-build(_ options: BuildOptions) -> Unit {
-  ...
+class Commands {
+  @command(name: "greet", summary: "Print a greeting")
+  greet(_ args: GreetArgs) -> Unit {
+    print("Hello, " + args.name)
+  }
 }
 ```
 
-The supported handler family is:
+The registration hook rejects an empty name. When the module initializes,
+`CommandCatalog.discover(module)` reads published keys, summaries and
+target identities. It rejects duplicate names, leading hyphens, equals
+signs and whitespace. The catalog copies its descriptors and exposes
+`size`, `contains`, `descriptor(named:)`, `names` and `descriptors`.
 
-```text
-UnaryMethodTarget<R, A, Unit>
-where A |= CliArguments
+## Dispatch
+
+The [registered example](../examples/registered-commands/src/main.telos)
+imports its handlers as a module. It passes the command name separately
+from the arguments for that command.
+
+```telos
+let dispatcher = CommandDispatcher(handlers)
+let result = dispatcher.dispatch<GreetArgs>(
+  "greet", ["--name", "Telos"], receiver: Commands(),
+  env: |name| { System.env(name) },
+)
 ```
 
-The shape is intentionally narrow and type-directed.
+The launcher supplies the parser type and receiver. The module resolves
+the registered method and checks the argument type before parsing.
+For a class method the module selects the registered class. Help and
+version requests print text and return without invoking the handler.
+A successful value parse invokes the bound handler once.
 
-## Static validation
+Keep the initialized module available for dispatch. A
+`RegistrationTargetIdentity` or a copied descriptor cannot invoke a
+handler. Dispatch requires closed argument evidence and non-forwarded
+conformance witnesses materialized in the same dispatch world.
+Artifact-backed dispatch also requires registration entries that match
+the module, application declaration, handler, arm, and exact witness
+identities from the executable attributes and callable signatures.
 
-Because `command(...)` is a static attribute value, malformed command names are rejected in the `RegistrationDerive` hook rather than deferred to runtime discovery. Empty names, option-like names, names containing `=`, and whitespace-containing names are rejected.
+## Classification and heterogeneous dispatch
 
-Target-shape validation remains supplied by ATTR001's exact `UnaryMethodTarget<R,A,Unit>` protocol match and the `A |= CliArguments` bound.
+`CommandDispatcher(module)` preserves duplicate registrations so
+`dispatch<A>(name, ...)` can return `DuplicateRegistration` rather
+than throwing during construction. `CommandCatalog.discover(module)`
+continues to reject empty, malformed, and duplicate command names on
+construction. When `bindRegisteredUnary` rejects a stale or mismatched
+artifact target identity, `dispatch<A>` returns `StaleTargetIdentity`;
+other binding rejections return `ContractMismatch`.
 
-## ATTR001 publication
-
-`@command` publishes:
-
-- `CommandKey(name)`;
-- a capability-free `RegistrationTargetIdentity`;
-- `CommandMetadata(summary)`.
-
-No callable capability is published.
-
-## CommandCatalog
-
-`CommandCatalog.discover(module)` reads typed module registrations and constructs a validated catalog.
-
-Every constructor path:
-
-- copies descriptor membership;
-- rejects empty/malformed names;
-- rejects duplicate names;
-- builds an indexed name lookup.
-
-Observation includes `size`, `contains`, `descriptor(named:)`, `names`, and a copied `descriptors` list.
-
-## Execution boundary
-
-The catalog does not execute commands. `RegistrationTargetIdentity` explicitly carries no invocation capability in Universe. A future general reflection/registration bridge may resolve a validated registration identity into an executable typed callable, but `cli` does not bypass that authority model.
+Heterogeneous automatic dispatch (where a launcher knows only a command
+name and does not supply `A`) is intentionally deferred for C9. The
+current contract keeps type authority explicit at the launcher call
+site via `dispatch<A>`, avoiding any unverified dynamic parser lookup
+from a descriptor or registration handle.

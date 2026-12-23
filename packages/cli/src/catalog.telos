@@ -30,7 +30,7 @@ class CommandCatalog {
   _descriptors: List<CommandDescriptor>
   _byName: IndexedDict<String, CommandDescriptor>
 
-  Self.discover(_ mod: Module) -> CommandCatalog {
+  Self.discoverDescriptors(_ mod: Module) -> List<CommandDescriptor> {
     let registrations =
       mod.attributeRegistrations<CommandKey, CommandMetadata>()
     let descriptors = List<CommandDescriptor>()
@@ -43,7 +43,11 @@ class CommandCatalog {
       ))
     }
 
-    CommandCatalog(descriptors)
+    descriptors
+  }
+
+  Self.discover(_ mod: Module) -> CommandCatalog {
+    CommandCatalog(CommandCatalog.discoverDescriptors(mod))
   }
 
   init Self(_ descriptors: List<CommandDescriptor>) {

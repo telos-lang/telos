@@ -3,19 +3,40 @@
 from .error import CliError
 from .raw_matches import RawMatches
 
-class Decoder<T> {
-  _run: (RawMatches) -> Result<T, CliError>
+class Decoder<+T> {
+  _run: (RawMatches, (String) -> Option<String>) -> Result<T, CliError>
 
   init Self(_ run: (RawMatches) -> Result<T, CliError>) {
+    _run = |matches, _| { run.call(matches) }
+  }
+
+  init Self(envAware run: (RawMatches, (String) -> Option<String>) -> Result<T, CliError>) {
     _run = run
   }
 
-  run(_ matches: RawMatches) -> Result<T, CliError> = _run.call(matches)
+  run(_ matches: RawMatches) -> Result<T, CliError> = _run.call(matches, |_| { None })
+
+  runWithEnv(_ matches: RawMatches, env: (String) -> Option<String>) -> Result<T, CliError> {
+    _run.call(matches, env)
+  }
+
+  and<B>(_ other: Decoder<B>) -> Decoder<(T, B)> {
+    let left = self
+    Decoder<(T, B)>(envAware: |matches, env| {
+      match left.runWithEnv(matches, env: env) {
+        Result::Error(error) => Result<(T, B), CliError>::Error(error)
+        Result::Ok(av) => match other.runWithEnv(matches, env: env) {
+          Result::Error(error) => Result<(T, B), CliError>::Error(error)
+          Result::Ok(bv) => Result<(T, B), CliError>::Ok((av, bv))
+        }
+      }
+    })
+  }
 
   map<U>(_ transform: (T) -> U) -> Decoder<U> {
     let source = self
-    Decoder<U>(|matches| {
-      match source.run(matches) {
+    Decoder<U>(envAware: |matches, env| {
+      match source.runWithEnv(matches, env: env) {
         Result::Ok(value) => Result::Ok(transform.call(value))
         Result::Error(error) => Result::Error(error)
       }
@@ -24,8 +45,8 @@ class Decoder<T> {
 
   tryMap<U>(_ transform: (T) -> Result<U, CliError>) -> Decoder<U> {
     let source = self
-    Decoder<U>(|matches| {
-      match source.run(matches) {
+    Decoder<U>(envAware: |matches, env| {
+      match source.runWithEnv(matches, env: env) {
         Result::Ok(value) => transform.call(value)
         Result::Error(error) => Result::Error(error)
       }
@@ -52,39 +73,67 @@ export fn constantDecoder<T>(_ value: T) -> Decoder<T> {
 
 fn decode<A, B, R>(_ a: Decoder<A>, _ b: Decoder<B>, using combine: (A, B) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => Result<R, CliError>::Ok(combine.call(av, bv))
+      }
+    }
   })
 }
 
 fn decode<A, B, C, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, using combine: (A, B, C) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let cv = match c.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv, cv))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => match c.run(matches) {
+          Result::Error(error) => Result<R, CliError>::Error(error)
+          Result::Ok(cv) => Result<R, CliError>::Ok(combine.call(av, bv, cv))
+        }
+      }
+    }
   })
 }
 
 fn decode<A, B, C, D, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, using combine: (A, B, C, D) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let cv = match c.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let dv = match d.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv, cv, dv))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => match c.run(matches) {
+          Result::Error(error) => Result<R, CliError>::Error(error)
+          Result::Ok(cv) => match d.run(matches) {
+            Result::Error(error) => Result<R, CliError>::Error(error)
+            Result::Ok(dv) => Result<R, CliError>::Ok(combine.call(av, bv, cv, dv))
+          }
+        }
+      }
+    }
   })
 }
 
 fn decode<A, B, C, D, E, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, _ e: Decoder<E>, using combine: (A, B, C, D, E) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let cv = match c.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let dv = match d.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let ev = match e.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv, cv, dv, ev))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => match c.run(matches) {
+          Result::Error(error) => Result<R, CliError>::Error(error)
+          Result::Ok(cv) => match d.run(matches) {
+            Result::Error(error) => Result<R, CliError>::Error(error)
+            Result::Ok(dv) => match e.run(matches) {
+              Result::Error(error) => Result<R, CliError>::Error(error)
+              Result::Ok(ev) => Result<R, CliError>::Ok(combine.call(av, bv, cv, dv, ev))
+            }
+          }
+        }
+      }
+    }
   })
 }
 
@@ -94,13 +143,25 @@ fn decode<A, B, C, D, E, F, R>(
   using combine: (A, B, C, D, E, F) -> R,
 ) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let cv = match c.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let dv = match d.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let ev = match e.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let fv = match f.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv, cv, dv, ev, fv))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => match c.run(matches) {
+          Result::Error(error) => Result<R, CliError>::Error(error)
+          Result::Ok(cv) => match d.run(matches) {
+            Result::Error(error) => Result<R, CliError>::Error(error)
+            Result::Ok(dv) => match e.run(matches) {
+              Result::Error(error) => Result<R, CliError>::Error(error)
+              Result::Ok(ev) => match f.run(matches) {
+                Result::Error(error) => Result<R, CliError>::Error(error)
+                Result::Ok(fv) => Result<R, CliError>::Ok(combine.call(av, bv, cv, dv, ev, fv))
+              }
+            }
+          }
+        }
+      }
+    }
   })
 }
 
@@ -110,14 +171,28 @@ fn decode<A, B, C, D, E, F, G, R>(
   using combine: (A, B, C, D, E, F, G) -> R,
 ) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let cv = match c.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let dv = match d.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let ev = match e.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let fv = match f.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let gv = match g.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv, cv, dv, ev, fv, gv))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => match c.run(matches) {
+          Result::Error(error) => Result<R, CliError>::Error(error)
+          Result::Ok(cv) => match d.run(matches) {
+            Result::Error(error) => Result<R, CliError>::Error(error)
+            Result::Ok(dv) => match e.run(matches) {
+              Result::Error(error) => Result<R, CliError>::Error(error)
+              Result::Ok(ev) => match f.run(matches) {
+                Result::Error(error) => Result<R, CliError>::Error(error)
+                Result::Ok(fv) => match g.run(matches) {
+                  Result::Error(error) => Result<R, CliError>::Error(error)
+                  Result::Ok(gv) => Result<R, CliError>::Ok(combine.call(av, bv, cv, dv, ev, fv, gv))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   })
 }
 
@@ -127,15 +202,31 @@ fn decode<A, B, C, D, E, F, G, H, R>(
   using combine: (A, B, C, D, E, F, G, H) -> R,
 ) -> Decoder<R> {
   Decoder<R>(|matches| {
-    let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let cv = match c.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let dv = match d.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let ev = match e.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let fv = match f.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let gv = match g.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    let hv = match h.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result<R, CliError>::Error(error) }
-    Result::Ok(combine.call(av, bv, cv, dv, ev, fv, gv, hv))
+    match a.run(matches) {
+      Result::Error(error) => Result<R, CliError>::Error(error)
+      Result::Ok(av) => match b.run(matches) {
+        Result::Error(error) => Result<R, CliError>::Error(error)
+        Result::Ok(bv) => match c.run(matches) {
+          Result::Error(error) => Result<R, CliError>::Error(error)
+          Result::Ok(cv) => match d.run(matches) {
+            Result::Error(error) => Result<R, CliError>::Error(error)
+            Result::Ok(dv) => match e.run(matches) {
+              Result::Error(error) => Result<R, CliError>::Error(error)
+              Result::Ok(ev) => match f.run(matches) {
+                Result::Error(error) => Result<R, CliError>::Error(error)
+                Result::Ok(fv) => match g.run(matches) {
+                  Result::Error(error) => Result<R, CliError>::Error(error)
+                  Result::Ok(gv) => match h.run(matches) {
+                    Result::Error(error) => Result<R, CliError>::Error(error)
+                    Result::Ok(hv) => Result<R, CliError>::Ok(combine.call(av, bv, cv, dv, ev, fv, gv, hv))
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   })
 }
 

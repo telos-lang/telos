@@ -1,0 +1,11 @@
+[package]
+name = "registered-commands"
+namespace = "registered_commands"
+version = "0.1.0"
+
+[[bin]]
+name = "registered-commands"
+entry = "registered_commands.main"
+
+[dependencies]
+cli = { path = "../.." }

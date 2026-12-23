@@ -1,4 +1,22 @@
-@!documentation("Structured command-line input errors.")
+@!documentation("Structured command-line input errors and warnings.")
+
+from .constraint import CliConstraint
+
+data DeprecationWarning(
+  spelling: String,
+  message: String,
+  replacement: Option<String>,
+)
+
+impl DeprecationWarning {
+  rendered -> String {
+    let base = "warning: " + spelling + " is deprecated: " + message
+    match replacement {
+      Option::Some(hint) => base + " (use " + hint + ")"
+      Option::None => base
+    }
+  }
+}
 
 data CliError {
   UnknownOption(_ token: String)
@@ -11,6 +29,8 @@ data CliError {
   UnexpectedArgument(_ value: String)
   InvalidValue(_ name: String, _ value: String, _ reason: String)
   ConstraintViolation(_ message: String)
+  SchemaConstraintViolation(_ constraint: CliConstraint, _ message: String)
+  InvalidResponseFile(_ path: String, _ reason: String)
 }
 
 impl CliError {
@@ -27,10 +47,14 @@ impl CliError {
       CliError::InvalidValue(name, value, reason) =>
         "invalid value for " + name + ": " + value + " (" + reason + ")"
       CliError::ConstraintViolation(message) => message
+      CliError::SchemaConstraintViolation(_, message) => message
+      CliError::InvalidResponseFile(path, reason) =>
+        "invalid response file " + path + ": " + reason
     }
   }
 
   toString -> String = message
 }
 
+export DeprecationWarning
 export CliError

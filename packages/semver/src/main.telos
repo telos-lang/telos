@@ -1,17 +1,52 @@
+from cli.arguments import CliArguments
+from cli.attributes import argument, defaultValue, flag, help, short
 from .version import Version
 from .requirement import Requirement
 
-const compiler = Version.of(1, 8, 3)
-const supported = Requirement.compatibleWith(Version.of(1, 5, 0))
-const accepted = supported.matches(compiler)
+@help("Semantic Versioning 2.0.0 CLI tool")
+data SemverCmd {
+  @help("Parse and normalize a semantic version")
+  Parse(
+    @argument @help("Version string to parse") version: String,
+  )
+  @help("Check whether a version satisfies a compatible-with requirement")
+  Check(
+    @argument @help("Version string to evaluate") version: String,
+    @argument @help("Minimum compatible version") minimum: String,
+    @flag @short("q") @help("Suppress output and report via exit status only") quiet: Bool,
+  )
+} deriving CliArguments
 
-print(compiler.toString)
-print(supported.toString)
-print(accepted)
-
-const parsed = Version.parse("1.8.4-alpha.2+f39ca1")
-const rendered = match parsed {
-  Result::Ok(version) => version.toString
-  Result::Error(_) => "invalid version"
-}
-print(rendered)
+SemverCmd.cli.run(|cmd| {
+  match cmd {
+    SemverCmd::Parse(version: version) => {
+      match Version.parse(version) {
+        Result::Ok(parsed) => print(parsed.toString)
+        Result::Error(_) => {
+          eprint("error: invalid semantic version: " + version)
+          System.exit(1)
+        }
+      }
+    }
+    SemverCmd::Check(version: version, minimum: minimum, quiet: quiet) => {
+      match (Version.parse(version), Version.parse(minimum)) {
+        (Result::Ok(v), Result::Ok(m)) => {
+          let req = Requirement.compatibleWith(m)
+          let ok = req.matches(v)
+          if not quiet {
+            if ok {
+              print(v.toString + " matches " + req.toString)
+            } else {
+              eprint(v.toString + " does not match " + req.toString)
+            }
+          }
+          if not ok { System.exit(1) }
+        }
+        _ => {
+          eprint("error: invalid semantic version input")
+          System.exit(1)
+        }
+      }
+    }
+  }
+})

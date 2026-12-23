@@ -1,4 +1,4 @@
-@!documentation("Passive ATTR001 metadata consumed by future compiler-owned CliArguments derivation.")
+@!documentation("Passive ATTR001 metadata consumed by compiler-owned CliArguments derivation.")
 
 from universe.attribute import Attribute
 
@@ -26,13 +26,33 @@ impl Attribute for rest {}
 const data flatten()
 impl Attribute for flatten {}
 
-/// Overrides the inferred one-character short spelling.
+/// Marks a repeated option as requiring at least one occurrence.
+const data required()
+impl Attribute for required {}
+
+/// Overrides the inferred one-character short spelling (ASCII alphanumeric, excluding `h`).
 const data short(_ name: String)
 impl Attribute for short {}
 
 /// Overrides the inferred long spelling.
 const data long(_ name: String)
 impl Attribute for long {}
+
+/// Adds a visible alias for an option or subcommand.
+const data alias(_ name: String)
+impl Attribute for alias {}
+
+/// Adds a hidden alias for an option or subcommand.
+const data hiddenAlias(_ name: String)
+impl Attribute for hiddenAlias {}
+
+/// Marks an option or subcommand as deprecated with an optional replacement hint.
+const data deprecated(_ message: String, replacement: Option<String>)
+impl Attribute for deprecated {}
+
+/// Marks an option as inherited by all descendant subcommands.
+const data global()
+impl Attribute for global {}
 
 /// Overrides the value metavar shown in help.
 const data valueName(_ name: String)
@@ -42,9 +62,37 @@ impl Attribute for valueName {}
 const data help(_ text: String)
 impl Attribute for help {}
 
+/// Supplies extended multi-line help text.
+const data longHelp(_ text: String)
+impl Attribute for longHelp {}
+
+/// Declares a command version string (enabling built-in `--version`).
+const data version(_ text: String)
+impl Attribute for version {}
+
+/// Adds a usage example line shown in help and generated docs.
+const data example(_ usage: String)
+impl Attribute for example {}
+
+/// Groups an option under a named heading in help output.
+const data section(_ heading: String)
+impl Attribute for section {}
+
 /// Names a read-only environment fallback.
 const data env(_ name: String)
 impl Attribute for env {}
+
+/// Splits a repeated option's environment fallback value on this delimiter.
+const data envDelimiter(_ separator: String)
+impl Attribute for envDelimiter {}
+
+/// Supplies a completion hint (`"file"`, `"dir"`, `"path"`, or `"command"`).
+const data valueHint(_ kind: String)
+impl Attribute for valueHint {}
+
+/// Lists allowed textual values for help, completion, and schema publication.
+const data possibleValues(_ values: List<String>)
+impl Attribute for possibleValues {}
 
 /// Omits the declaration from ordinary help and completion output.
 const data hidden()
@@ -60,10 +108,22 @@ export option
 export argument
 export rest
 export flatten
+export required
 export short
 export long
+export alias
+export hiddenAlias
+export deprecated
+export global
 export valueName
 export help
+export longHelp
+export version
+export example
+export section
 export env
+export envDelimiter
+export valueHint
+export possibleValues
 export hidden
 export defaultValue

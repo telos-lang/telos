@@ -1,0 +1,13 @@
+from cli import CliArguments, command
+from cli.attributes import defaultValue
+
+data GreetArgs(@defaultValue("world") name: String) deriving CliArguments
+
+class Commands {
+  @command(name: "greet", summary: "Print a greeting")
+  greet(_ args: GreetArgs) -> Unit {
+    print("Hello, " + args.name)
+  }
+}
+
+export GreetArgs, Commands

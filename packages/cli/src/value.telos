@@ -90,10 +90,15 @@ export fn choiceValue(_ choices: List<String>) -> ValueParser<String> {
   let metavar = allowed.join("|")
 
   ValueParser<String>(metavar, |source| {
+    let mut found = false
     for choice in allowed {
-      if source == choice { return Result<String, String>::Ok(source) }
+      if source == choice { found = true }
     }
-    Result<String, String>::Error("expected one of " + allowed.join(", "))
+    if found {
+      Result<String, String>::Ok(source)
+    } else {
+      Result<String, String>::Error("expected one of " + allowed.join(", "))
+    }
   })
 }
 
@@ -148,6 +153,17 @@ impl CliValue for Float {
   }
 
   Self.cliValueName -> String = "NUMBER"
+}
+
+impl CliValue for Bool {
+  Self.parseCli(_ source: String) -> Result<Bool, String> {
+    match Bool.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.message)
+    }
+  }
+
+  Self.cliValueName -> String = "BOOL"
 }
 
 export CliValue

@@ -21,6 +21,119 @@ data PositionalMode {
   Rest
 }
 
+data AliasVisibility {
+  Visible
+  Hidden
+}
+
+data DeprecationInfo(
+  message: String,
+  replacement: Option<String>,
+)
+
+data AliasSpec(
+  spelling: String,
+  visibility: AliasVisibility,
+  deprecation: Option<DeprecationInfo>,
+)
+
+data ValueHint {
+  None
+  File
+  Dir
+  Path
+  Command
+}
+
+data OptionMeta(
+  aliases: List<AliasSpec>,
+  global: Bool,
+  envVar: Option<String>,
+  envDelimiter: Option<String>,
+  defaultDisplay: Option<String>,
+  possibleValues: List<String>,
+  valueHint: ValueHint,
+  deprecation: Option<DeprecationInfo>,
+  section: Option<String>,
+)
+
+data PositionalMeta(
+  defaultDisplay: Option<String>,
+  possibleValues: List<String>,
+  valueHint: ValueHint,
+  deprecation: Option<DeprecationInfo>,
+)
+
+data CommandMeta(
+  aliases: List<AliasSpec>,
+  hidden: Bool,
+  deprecation: Option<DeprecationInfo>,
+  version: Option<String>,
+)
+
+data CliSchemaExtras(
+  longDescription: String,
+  examples: List<String>,
+  hidden: Bool,
+  deprecation: Option<DeprecationInfo>,
+  aliases: List<AliasSpec>,
+  optionMeta: IndexedDict<Symbol, OptionMeta>,
+  positionalMeta: IndexedDict<Symbol, PositionalMeta>,
+  commandMeta: IndexedDict<String, CommandMeta>,
+)
+
+export fn emptyOptionMeta() -> OptionMeta {
+  OptionMeta(
+    aliases: List<AliasSpec>(),
+    global: false,
+    envVar: None,
+    envDelimiter: None,
+    defaultDisplay: None,
+    possibleValues: List<String>(),
+    valueHint: ValueHint::None,
+    deprecation: None,
+    section: None,
+  )
+}
+
+export fn emptyPositionalMeta() -> PositionalMeta {
+  PositionalMeta(
+    defaultDisplay: None,
+    possibleValues: List<String>(),
+    valueHint: ValueHint::None,
+    deprecation: None,
+  )
+}
+
+export fn emptyCommandMeta() -> CommandMeta {
+  CommandMeta(
+    aliases: List<AliasSpec>(),
+    hidden: false,
+    deprecation: None,
+    version: None,
+  )
+}
+
+export fn emptySchemaExtras() -> CliSchemaExtras {
+  CliSchemaExtras(
+    longDescription: "",
+    examples: List<String>(),
+    hidden: false,
+    deprecation: None,
+    aliases: List<AliasSpec>(),
+    optionMeta: IndexedDict<Symbol, OptionMeta>(),
+    positionalMeta: IndexedDict<Symbol, PositionalMeta>(),
+    commandMeta: IndexedDict<String, CommandMeta>(),
+  )
+}
+
+fn isAsciiAlnumChar(_ ch: String) -> Bool {
+  match ch.codePointAt(0) {
+    Option::Some(b) => (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+    Option::None => false
+  }
+}
+
 data OptionSpec(
   key: Symbol,
   long: String,
@@ -104,8 +217,11 @@ class CliSchema {
   _positionals: List<PositionalSpec>
   _commands: List<CommandSpec>
   _constraints: List<CliConstraint>
+  _extras: CliSchemaExtras
   _long: IndexedDict<String, OptionSpec>
   _short: IndexedDict<String, OptionSpec>
+  _optionAliases: IndexedDict<String, (spec: OptionSpec, alias: AliasSpec)>
+  _commandAliases: IndexedDict<String, (canonical: String, alias: AliasSpec)>
   _keys: IndexedDict<Symbol, Bool>
   _display: IndexedDict<Symbol, String>
 
@@ -125,8 +241,38 @@ class CliSchema {
     _positionals = copyPositionals(positionals)
     _commands = copyCommands(commands)
     _constraints = copyConstraints(constraints)
+    _extras = emptySchemaExtras()
     _long = IndexedDict<String, OptionSpec>()
     _short = IndexedDict<String, OptionSpec>()
+    _optionAliases = IndexedDict<String, (spec: OptionSpec, alias: AliasSpec)>()
+    _commandAliases = IndexedDict<String, (canonical: String, alias: AliasSpec)>()
+    _keys = IndexedDict<Symbol, Bool>()
+    _display = IndexedDict<Symbol, String>()
+    self.validateStructure
+  }
+
+  init Self(
+    _ name: String,
+    _ summary: String,
+    _ version: Option<String>,
+    _ options: List<OptionSpec>,
+    _ positionals: List<PositionalSpec>,
+    _ commands: List<CommandSpec>,
+    _ constraints: List<CliConstraint>,
+    extras: CliSchemaExtras,
+  ) {
+    _name = name
+    _summary = summary
+    _version = version
+    _options = copyOptions(options)
+    _positionals = copyPositionals(positionals)
+    _commands = copyCommands(commands)
+    _constraints = copyConstraints(constraints)
+    _extras = extras
+    _long = IndexedDict<String, OptionSpec>()
+    _short = IndexedDict<String, OptionSpec>()
+    _optionAliases = IndexedDict<String, (spec: OptionSpec, alias: AliasSpec)>()
+    _commandAliases = IndexedDict<String, (canonical: String, alias: AliasSpec)>()
     _keys = IndexedDict<Symbol, Bool>()
     _display = IndexedDict<Symbol, String>()
     self.validateStructure
@@ -134,14 +280,65 @@ class CliSchema {
 
   name -> String = _name
   summary -> String = _summary
+  longDescription -> String = _extras.longDescription
+  examples -> List<String> = _extras.examples
+  hidden -> Bool = _extras.hidden
+  deprecation -> Option<DeprecationInfo> = _extras.deprecation
+  aliases -> List<AliasSpec> = _extras.aliases
   version -> Option<String> = _version
   options -> List<OptionSpec> = copyOptions(_options)
   positionals -> List<PositionalSpec> = copyPositionals(_positionals)
   commands -> List<CommandSpec> = copyCommands(_commands)
   constraints -> List<CliConstraint> = copyConstraints(_constraints)
 
+  optionMeta(_ key: Symbol) -> OptionMeta {
+    match _extras.optionMeta.get(key) {
+      Option::Some(meta) => meta
+      Option::None => emptyOptionMeta()
+    }
+  }
+
+  positionalMeta(_ key: Symbol) -> PositionalMeta {
+    match _extras.positionalMeta.get(key) {
+      Option::Some(meta) => meta
+      Option::None => emptyPositionalMeta()
+    }
+  }
+
+  commandMeta(_ name: String) -> CommandMeta {
+    match _extras.commandMeta.get(name) {
+      Option::Some(meta) => meta
+      Option::None => emptyCommandMeta()
+    }
+  }
+
   option(long name: String) -> Option<OptionSpec> = _long.get(name)
   option(short name: String) -> Option<OptionSpec> = _short.get(name)
+  optionAlias(long name: String) -> Option<(spec: OptionSpec, alias: AliasSpec)> = _optionAliases.get(name)
+  resolveCommand(_ name: String) -> Option<(canonical: String, alias: Option<AliasSpec>)> {
+    for cmd in _commands {
+      if cmd.name == name { return Some((canonical: cmd.name, alias: None)) }
+    }
+    match _commandAliases.get(name) {
+      Option::Some(entry) => Some((canonical: entry.canonical, alias: Some(entry.alias)))
+      Option::None => None
+    }
+  }
+
+  globalOptions -> List<(spec: OptionSpec, meta: OptionMeta)> {
+    let out = List<(spec: OptionSpec, meta: OptionMeta)>()
+    for spec in _options {
+      let meta = self.optionMeta(spec.key)
+      if meta.global { out.append((spec: spec, meta: meta)) }
+    }
+    out
+  }
+
+  withRenamed(_ newName: String, _ newSummary: String) -> CliSchema {
+    CliSchema(newName, newSummary, _version, _options, _positionals, _commands, _constraints, extras: _extras)
+  }
+
+  extrasSnapshot -> CliSchemaExtras = _extras
 
   positional(at index: Int) -> Option<PositionalSpec> {
     if index < 0 or index >= _positionals.size { return None }
@@ -187,10 +384,15 @@ class CliSchema {
       }
       Option::None => ()
     }
+    self.validateOptions
+    self.validateOptionAliases
+    self.validatePositionals
+    self.validateCommands
+    self.validateConstraints
+    return ()
+  }
 
-    let mut optionalSeen = false
-    let mut restSeen = false
-
+  private validateOptions -> Unit {
     for spec in _options {
       if _keys.hasKey(spec.key) {
         throw Error("cli: duplicate binding key " + spec.key.toString)
@@ -235,11 +437,11 @@ class CliSchema {
           if short.byteCount != 1 {
             throw Error("cli: short option must be exactly one byte")
           }
+          if not isAsciiAlnumChar(short) {
+            throw Error("cli: short option -" + short + " must be a single ASCII alphanumeric character")
+          }
           if short == "h" {
             throw Error("cli: -h is reserved")
-          }
-          if short == "-" or short == "=" or short == " " or short == "\t" or short == "\n" or short == "\r" {
-            throw Error("cli: invalid short option -" + short)
           }
           if _short.hasKey(short) {
             throw Error("cli: duplicate short option -" + short)
@@ -249,7 +451,36 @@ class CliSchema {
         Option::None => ()
       }
     }
+    return ()
+  }
 
+  private validateOptionAliases -> Unit {
+    // Validate option aliases after canonical long names so aliases cannot collide with either.
+    for spec in _options {
+      let meta = self.optionMeta(spec.key)
+      for a in meta.aliases {
+        if a.spelling.size == 0 or a.spelling.startsWith("-") or a.spelling.contains("=") or
+           a.spelling.contains(" ") or a.spelling.contains("\t") or a.spelling.contains("\n") or a.spelling.contains("\r") {
+          throw Error("cli: invalid option alias --" + a.spelling)
+        }
+        if a.spelling == "help" {
+          throw Error("cli: --help is reserved")
+        }
+        if a.spelling == "version" and _version.isSome {
+          throw Error("cli: --version is reserved when the schema declares a version")
+        }
+        if _long.hasKey(a.spelling) or _optionAliases.hasKey(a.spelling) {
+          throw Error("cli: colliding option alias --" + a.spelling)
+        }
+        let _ = _optionAliases.insert((spec: spec, alias: a), for: a.spelling)
+      }
+    }
+    return ()
+  }
+
+  private validatePositionals -> Unit {
+    let mut optionalSeen = false
+    let mut restSeen = false
     for spec in _positionals {
       if _keys.hasKey(spec.key) {
         throw Error("cli: duplicate binding key " + spec.key.toString)
@@ -281,7 +512,10 @@ class CliSchema {
         }
       }
     }
+    return ()
+  }
 
+  private validateCommands -> Unit {
     let commandNames = IndexedDict<String, Bool>()
     for command in _commands {
       if command.name.size == 0 {
@@ -297,6 +531,23 @@ class CliSchema {
       let _ = commandNames.insert(true, for: command.name)
     }
 
+    for command in _commands {
+      let meta = self.commandMeta(command.name)
+      for a in meta.aliases {
+        if a.spelling.size == 0 or a.spelling.startsWith("-") or a.spelling.contains("=") or
+           a.spelling.contains(" ") or a.spelling.contains("\t") or a.spelling.contains("\n") or a.spelling.contains("\r") {
+          throw Error("cli: invalid subcommand alias " + a.spelling)
+        }
+        if commandNames.hasKey(a.spelling) or _commandAliases.hasKey(a.spelling) {
+          throw Error("cli: colliding subcommand alias " + a.spelling)
+        }
+        let _ = _commandAliases.insert((canonical: command.name, alias: a), for: a.spelling)
+      }
+    }
+    return ()
+  }
+
+  private validateConstraints -> Unit {
     for constraint in _constraints {
       match constraint {
         CliConstraint::Requires(source, required) => {
@@ -323,7 +574,6 @@ class CliSchema {
           self.validateConstraintMembers(members, "AllOrNone", 2)
       }
     }
-
     return ()
   }
 
@@ -349,8 +599,16 @@ class CliSchema {
   }
 
   validate(_ matches: RawMatches) -> Result<Unit, CliError> {
+    self.validateWithEnv(matches, env: |_| { None })
+  }
+
+  validateWithEnv(_ matches: RawMatches, env: (String) -> Option<String>) -> Result<Unit, CliError> {
     for spec in _options {
-      if spec.isRequired and not matches.has(spec.key) {
+      let envSatisfied = match self.optionMeta(spec.key).envVar {
+        Option::Some(varName) => env.call(varName).isSome
+        Option::None => false
+      }
+      if spec.isRequired and not matches.has(spec.key) and not envSatisfied {
         return Result::Error(CliError::MissingOption(spec.long))
       }
     }
@@ -370,44 +628,50 @@ class CliSchema {
       match constraint {
         CliConstraint::Requires(source, required) => {
           if matches.has(source) and not matches.has(required) {
-            return Result::Error(CliError::ConstraintViolation(
-              self.displayName(source) + " requires " + self.displayName(required)
+            return Result::Error(CliError::SchemaConstraintViolation(
+              constraint,
+              self.displayName(source) + " requires " + self.displayName(required),
             ))
           }
         }
         CliConstraint::Conflicts(left, right) => {
           if matches.has(left) and matches.has(right) {
-            return Result::Error(CliError::ConstraintViolation(
-              self.displayName(left) + " conflicts with " + self.displayName(right)
+            return Result::Error(CliError::SchemaConstraintViolation(
+              constraint,
+              self.displayName(left) + " conflicts with " + self.displayName(right),
             ))
           }
         }
         CliConstraint::AtLeastOne(members) => {
           if self.presentCount(members, matches) == 0 {
-            return Result::Error(CliError::ConstraintViolation(
-              "at least one of " + self.namesOf(members) + " is required"
+            return Result::Error(CliError::SchemaConstraintViolation(
+              constraint,
+              "at least one of " + self.namesOf(members) + " is required",
             ))
           }
         }
         CliConstraint::AtMostOne(members) => {
           if self.presentCount(members, matches) > 1 {
-            return Result::Error(CliError::ConstraintViolation(
-              "at most one of " + self.namesOf(members) + " may be supplied"
+            return Result::Error(CliError::SchemaConstraintViolation(
+              constraint,
+              "at most one of " + self.namesOf(members) + " may be supplied",
             ))
           }
         }
         CliConstraint::ExactlyOne(members) => {
           if self.presentCount(members, matches) != 1 {
-            return Result::Error(CliError::ConstraintViolation(
-              "exactly one of " + self.namesOf(members) + " is required"
+            return Result::Error(CliError::SchemaConstraintViolation(
+              constraint,
+              "exactly one of " + self.namesOf(members) + " is required",
             ))
           }
         }
         CliConstraint::AllOrNone(members) => {
           let present = self.presentCount(members, matches)
           if present != 0 and present != members.size {
-            return Result::Error(CliError::ConstraintViolation(
-              "these options must be supplied together: " + self.namesOf(members)
+            return Result::Error(CliError::SchemaConstraintViolation(
+              constraint,
+              "these options must be supplied together: " + self.namesOf(members),
             ))
           }
         }
@@ -417,6 +681,14 @@ class CliSchema {
   }
 }
 
+export AliasVisibility
+export DeprecationInfo
+export AliasSpec
+export ValueHint
+export OptionMeta
+export PositionalMeta
+export CommandMeta
+export CliSchemaExtras
 export OptionMode
 export OptionRequirement
 export PositionalMode

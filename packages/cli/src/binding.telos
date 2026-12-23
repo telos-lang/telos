@@ -2,13 +2,39 @@
 
 from .decoder import Decoder
 from .error import CliError
-from .schema import OptionMode, OptionRequirement, OptionSpec, PositionalMode, PositionalSpec
+from .raw_matches import RawMatches
+from .schema import (
+  AliasSpec,
+  AliasVisibility,
+  DeprecationInfo,
+  OptionMeta,
+  OptionMode,
+  OptionRequirement,
+  OptionSpec,
+  PositionalMeta,
+  PositionalMode,
+  PositionalSpec,
+  ValueHint,
+  emptyOptionMeta(),
+  emptyPositionalMeta(),
+)
 from .value import ValueParser
 
 fn parseValue<T>(_ name: String, _ source: String, _ parser: ValueParser<T>) -> Result<T, CliError> {
   match parser.parse(source) {
     Result::Ok(value) => Result::Ok(value)
     Result::Error(reason) => Result::Error(CliError::InvalidValue(name, source, reason))
+  }
+}
+
+fn parseEnvBool(_ name: String, _ raw: String) -> Result<Bool, CliError> {
+  let lower = raw.lowercase()
+  if lower == "true" or lower == "1" {
+    Result::Ok(true)
+  } else if lower == "false" or lower == "0" {
+    Result::Ok(false)
+  } else {
+    Result::Error(CliError::InvalidValue(name, raw, "expected true, false, 1, or 0"))
   }
 }
 
@@ -22,7 +48,17 @@ class OptionBinding<T> {
   mut _valueName: String
   mut _help: String
   mut _hidden: Bool
+  _aliases: List<AliasSpec>
+  mut _global: Bool
+  mut _envVar: Option<String>
+  mut _envDelimiter: Option<String>
+  mut _defaultDisplay: Option<String>
+  mut _possibleValues: List<String>
+  mut _valueHint: ValueHint
+  mut _deprecation: Option<DeprecationInfo>
+  mut _section: Option<String>
   _decoder: Decoder<T>
+  mut _envFallback: Option<(String, Option<String>) -> Result<Option<T>, CliError>>
 
   init Self(
     _ key: Symbol,
@@ -42,7 +78,17 @@ class OptionBinding<T> {
     _valueName = valueName
     _help = ""
     _hidden = false
+    _aliases = List<AliasSpec>()
+    _global = false
+    _envVar = None
+    _envDelimiter = None
+    _defaultDisplay = None
+    _possibleValues = List<String>()
+    _valueHint = ValueHint::None
+    _deprecation = None
+    _section = None
     _decoder = decoder
+    _envFallback = None
   }
 
   key -> Symbol = _key
@@ -53,7 +99,82 @@ class OptionBinding<T> {
   valueName(_ name: String) -> OptionBinding<T> { _valueName = name; self }
   help(_ text: String) -> OptionBinding<T> { _help = text; self }
   hidden -> OptionBinding<T> { _hidden = true; self }
-  decoder -> Decoder<T> = _decoder
+  global -> OptionBinding<T> { _global = true; self }
+  env(_ name: String) -> OptionBinding<T> { _envVar = Some(name); self }
+  envDelimiter(_ sep: String) -> OptionBinding<T> { _envDelimiter = Some(sep); self }
+  defaultDisplay(_ text: String) -> OptionBinding<T> { _defaultDisplay = Some(text); self }
+  section(_ heading: String) -> OptionBinding<T> { _section = Some(heading); self }
+  valueHint(_ hint: ValueHint) -> OptionBinding<T> { _valueHint = hint; self }
+  possibleValues(_ values: List<String>) -> OptionBinding<T> {
+    let copy = List<String>()
+    for v in values { copy.append(v) }
+    _possibleValues = copy
+    self
+  }
+  alias(_ name: String) -> OptionBinding<T> {
+    _aliases.append(AliasSpec(spelling: name, visibility: AliasVisibility::Visible, deprecation: None))
+    self
+  }
+  hiddenAlias(_ name: String) -> OptionBinding<T> {
+    _aliases.append(AliasSpec(spelling: name, visibility: AliasVisibility::Hidden, deprecation: None))
+    self
+  }
+  deprecated(_ message: String) -> OptionBinding<T> {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: None))
+    self
+  }
+  deprecated(_ message: String, replacement: String) -> OptionBinding<T> {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: Some(replacement)))
+    self
+  }
+  package withEnvFallback(_ fallback: (String, Option<String>) -> Result<Option<T>, CliError>) -> OptionBinding<T> {
+    _envFallback = Some(fallback)
+    self
+  }
+
+  decoder -> Decoder<T> {
+    let base = _decoder
+    let key = _key
+    let envNameOpt = _envVar
+    let envDelim = _envDelimiter
+    let fallbackOpt = _envFallback
+    let envName = match envNameOpt {
+      Option::Some(n) => n
+      Option::None => return base
+    }
+    let fallback = match fallbackOpt {
+      Option::Some(f) => f
+      Option::None => return base
+    }
+    Decoder<T>(envAware: |matches, env| {
+      if matches.has(key) {
+        base.runWithEnv(matches, env: env)
+      } else {
+        match env.call(envName) {
+          Option::Some(rawEnv) => match fallback.call(rawEnv, envDelim) {
+            Result::Ok(Option::Some(val)) => Result::Ok(val)
+            Result::Ok(Option::None) => base.runWithEnv(matches, env: env)
+            Result::Error(err) => Result::Error(err)
+          }
+          Option::None => base.runWithEnv(matches, env: env)
+        }
+      }
+    })
+  }
+
+  meta -> OptionMeta {
+    OptionMeta(
+      aliases: _aliases,
+      global: _global,
+      envVar: _envVar,
+      envDelimiter: _envDelimiter,
+      defaultDisplay: _defaultDisplay,
+      possibleValues: _possibleValues,
+      valueHint: _valueHint,
+      deprecation: _deprecation,
+      section: _section,
+    )
+  }
 
   spec -> OptionSpec {
     OptionSpec(
@@ -76,6 +197,10 @@ class ArgumentBinding<T> {
   _mode: PositionalMode
   mut _help: String
   mut _hidden: Bool
+  mut _defaultDisplay: Option<String>
+  mut _possibleValues: List<String>
+  mut _valueHint: ValueHint
+  mut _deprecation: Option<DeprecationInfo>
   _decoder: Decoder<T>
 
   init Self(_ key: Symbol, _ name: String, _ mode: PositionalMode, _ decoder: Decoder<T>) {
@@ -84,6 +209,10 @@ class ArgumentBinding<T> {
     _mode = mode
     _help = ""
     _hidden = false
+    _defaultDisplay = None
+    _possibleValues = List<String>()
+    _valueHint = ValueHint::None
+    _deprecation = None
     _decoder = decoder
   }
 
@@ -92,7 +221,32 @@ class ArgumentBinding<T> {
 
   help(_ text: String) -> ArgumentBinding<T> { _help = text; self }
   hidden -> ArgumentBinding<T> { _hidden = true; self }
+  defaultDisplay(_ text: String) -> ArgumentBinding<T> { _defaultDisplay = Some(text); self }
+  valueHint(_ hint: ValueHint) -> ArgumentBinding<T> { _valueHint = hint; self }
+  possibleValues(_ values: List<String>) -> ArgumentBinding<T> {
+    let copy = List<String>()
+    for v in values { copy.append(v) }
+    _possibleValues = copy
+    self
+  }
+  deprecated(_ message: String) -> ArgumentBinding<T> {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: None))
+    self
+  }
+  deprecated(_ message: String, replacement: String) -> ArgumentBinding<T> {
+    _deprecation = Some(DeprecationInfo(message: message, replacement: Some(replacement)))
+    self
+  }
   decoder -> Decoder<T> = _decoder
+
+  meta -> PositionalMeta {
+    PositionalMeta(
+      defaultDisplay: _defaultDisplay,
+      possibleValues: _possibleValues,
+      valueHint: _valueHint,
+      deprecation: _deprecation,
+    )
+  }
 
   spec -> PositionalSpec {
     PositionalSpec(key: _key, name: _name, mode: _mode, help: _help, hidden: _hidden)
@@ -103,7 +257,12 @@ export fn flag(_ key: Symbol, _ long: String) -> OptionBinding<Bool> {
   OptionBinding<Bool>(
     key, long, OptionMode::Flag, OptionRequirement::Optional, false, "",
     Decoder<Bool>(|matches| { Result::Ok(matches.count(key) > 0) }),
-  )
+  ).withEnvFallback(|raw, _| {
+    match parseEnvBool(long, raw) {
+      Result::Ok(val) => Result::Ok(Some(val))
+      Result::Error(err) => Result::Error(err)
+    }
+  })
 }
 
 export fn countFlag(_ key: Symbol, _ long: String) -> OptionBinding<Int> {
@@ -122,7 +281,12 @@ export fn requiredOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser
         Option::None => Result::Error(CliError::MissingOption(long))
       }
     }),
-  )
+  ).withEnvFallback(|raw, _| {
+    match parseValue(long, raw, parser) {
+      Result::Ok(val) => Result::Ok(Some(val))
+      Result::Error(err) => Result::Error(err)
+    }
+  })
 }
 
 export fn optionalOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<Option<T>> {
@@ -139,7 +303,12 @@ export fn optionalOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser
         }
       }
     }),
-  )
+  ).withEnvFallback(|raw, _| {
+    match parseValue(long, raw, parser) {
+      Result::Ok(val) => Result::Ok(Some(Some(val)))
+      Result::Error(err) => Result::Error(err)
+    }
+  })
 }
 
 export fn defaultOption<T>(
@@ -156,7 +325,12 @@ export fn defaultOption<T>(
         Option::Some(raw) => parseValue(long, raw, parser)
       }
     }),
-  )
+  ).withEnvFallback(|raw, _| {
+    match parseValue(long, raw, parser) {
+      Result::Ok(val) => Result::Ok(Some(val))
+      Result::Error(err) => Result::Error(err)
+    }
+  })
 }
 
 fn repeatedDecoder<T>(
@@ -166,21 +340,50 @@ fn repeatedDecoder<T>(
 ) -> Decoder<List<T>> {
   Decoder<List<T>>(|matches| {
     let out = List<T>()
+    let mut firstError: Option<CliError> = None
     for raw in matches.values(key) {
-      match parseValue(long, raw, parser) {
-        Result::Ok(value) => out.append(value)
-        Result::Error(error) => return Result<List<T>, CliError>::Error(error)
+      if firstError.isNone {
+        match parseValue(long, raw, parser) {
+          Result::Ok(value) => out.append(value)
+          Result::Error(error) => firstError = Some(error)
+        }
       }
     }
-    Result::Ok(out)
+    match firstError {
+      Option::Some(error) => Result<List<T>, CliError>::Error(error)
+      Option::None => Result<List<T>, CliError>::Ok(out)
+    }
+  })
+}
+
+fn repeatedBinding<T>(
+  _ key: Symbol,
+  _ long: String,
+  _ parser: ValueParser<T>,
+  _ requirement: OptionRequirement,
+) -> OptionBinding<List<T>> {
+  let decoder = repeatedDecoder(key, long, parser)
+  OptionBinding<List<T>>(
+    key, long, OptionMode::Value, requirement, true, parser.metavar, decoder,
+  ).withEnvFallback(|raw, delimiter| {
+    let values = RawMatches()
+    match delimiter {
+      Option::None => values.add(raw, for: key)
+      Option::Some(sep) => {
+        for part in raw.split(sep) {
+          values.add(part.toString, for: key)
+        }
+      }
+    }
+    match decoder.run(values) {
+      Result::Ok(items) => Result::Ok(Some(items))
+      Result::Error(err) => Result::Error(err)
+    }
   })
 }
 
 export fn repeatedOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<List<T>> {
-  OptionBinding<List<T>>(
-    key, long, OptionMode::Value, OptionRequirement::Optional, true, parser.metavar,
-    repeatedDecoder(key, long, parser),
-  )
+  repeatedBinding(key, long, parser, OptionRequirement::Optional)
 }
 
 export fn requiredRepeatedOption<T>(
@@ -188,10 +391,7 @@ export fn requiredRepeatedOption<T>(
   _ long: String,
   _ parser: ValueParser<T>,
 ) -> OptionBinding<List<T>> {
-  OptionBinding<List<T>>(
-    key, long, OptionMode::Value, OptionRequirement::Required, true, parser.metavar,
-    repeatedDecoder(key, long, parser),
-  )
+  repeatedBinding(key, long, parser, OptionRequirement::Required)
 }
 
 export fn argument<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<T> {
@@ -220,13 +420,19 @@ export fn optionalArgument<T>(_ key: Symbol, _ name: String, _ parser: ValuePars
 export fn rest<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<List<T>> {
   ArgumentBinding<List<T>>(key, name, PositionalMode::Rest, Decoder<List<T>>(|matches| {
     let out = List<T>()
+    let mut firstError: Option<CliError> = None
     for raw in matches.values(key) {
-      match parseValue(name, raw, parser) {
-        Result::Ok(value) => out.append(value)
-        Result::Error(error) => return Result<List<T>, CliError>::Error(error)
+      if firstError.isNone {
+        match parseValue(name, raw, parser) {
+          Result::Ok(value) => out.append(value)
+          Result::Error(error) => firstError = Some(error)
+        }
       }
     }
-    Result::Ok(out)
+    match firstError {
+      Option::Some(error) => Result<List<T>, CliError>::Error(error)
+      Option::None => Result<List<T>, CliError>::Ok(out)
+    }
   }))
 }
 

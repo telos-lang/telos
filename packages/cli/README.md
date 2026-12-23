@@ -102,6 +102,38 @@ The package exposes:
 
 `@command` rejects malformed static command names during registration. `RegistrationTargetIdentity` remains descriptive and capability-free.
 
-Compiler-owned `deriving CliArguments`, argv transport, executable registration binding, artifact schema projection, and Archon integration remain external toolchain work.
+## Derive a parser
+
+```telos
+from cli.arguments import CliArguments
+from cli.attributes import defaultValue, flag
+
+data GreetArgs(
+  @defaultValue("world") name: String,
+  @flag shout: Bool,
+) deriving CliArguments
+
+GreetArgs.cli.run(|args| {
+  let message = "hello, " + args.name
+  print(if args.shout { message.uppercase() } else { message })
+})
+```
+
+The [derived example](examples/derived-cli/src/main.telos) groups commands
+under a sum. Run it from the repository root.
+
+```sh
+archon run --toolchain . --manifest-path packages/cli/examples/derived-cli/Archon.toml --offline -- greet --name Telos --shout
+```
+
+Use `parse(args)` for explicit input and `parseWithEnv(args, env: lookup)`
+for a supplied environment. Command-line values take precedence over the
+environment, which takes precedence over defaults. A repeated option reads
+one environment value unless you specify a delimiter.
+
+After building the example, use `telos inspect FILE cli` to see the published
+tree. Select `--target AppCmd` for `telos cli doc` or `telos cli completions`.
+The [manual example](examples/manual-cli/src/main.telos) builds its schema at
+runtime and publishes no derived target.
 
 See `docs/` for architecture and reference details.

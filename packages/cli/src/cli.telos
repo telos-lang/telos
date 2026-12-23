@@ -1,12 +1,13 @@
 @!documentation("Primary typed command-line parser abstraction.")
 
+from universe.collection.indexed_dict import IndexedDict
 from .completion import CompletionItem, completionItems(_)
 from .constraint import CliConstraint
 from .decoder import Decoder
-from .error import CliError
+from .error import CliError, DeprecationWarning
 from .help import renderHelp(_,_)
-from .schema import CliSchema, CommandSpec, OptionSpec, PositionalSpec
-from .scanner import ScanResult, SpecialRequest, scan(_,_)
+from .schema import AliasSpec, CliSchema, CliSchemaExtras, CommandMeta, CommandSpec, OptionMeta, OptionSpec, PositionalMeta, PositionalSpec
+from .scanner import ScanResult, SpecialRequest, scanWithEnvAndWarnings(_,_,env:_,warnings:_)
 
 data CliOutcome<T> {
   Value(_ value: T)
@@ -14,10 +15,62 @@ data CliOutcome<T> {
   Version(_ text: String)
 }
 
-class Cli<T> {
+fn editDistanceBounded(_ a: String, _ b: String, _ limit: Int) -> Int {
+  let n = a.byteCount
+  let m = b.byteCount
+  if (n - m) > limit or (m - n) > limit { return limit + 1 }
+  let mut prev = List<Int>()
+  let mut j = 0
+  while j <= m {
+    prev.append(j)
+    j = j + 1
+  }
+  let mut i = 1
+  while i <= n {
+    let cur = List<Int>()
+    cur.append(i)
+    let mut rowMin = i
+    let mut k = 1
+    while k <= m {
+      let cost = if a.byteSlice(i - 1, i) == b.byteSlice(k - 1, k) { 0 } else { 1 }
+      let delCost = prev.at(k) + 1
+      let insCost = cur.at(k - 1) + 1
+      let subCost = prev.at(k - 1) + cost
+      let mut best = delCost
+      if insCost < best { best = insCost }
+      if subCost < best { best = subCost }
+      cur.append(best)
+      if best < rowMin { rowMin = best }
+      k = k + 1
+    }
+    if rowMin > limit { return limit + 1 }
+    prev = cur
+    i = i + 1
+  }
+  prev.at(m)
+}
+
+fn closestMatch(_ target: String, _ candidates: List<String>) -> Option<String> {
+  let mut bestName: Option<String> = None
+  let mut bestDist = 3
+  let mut checked = 0
+  for candidate in candidates {
+    if checked >= 64 { break }
+    let d = editDistanceBounded(target, candidate, 2)
+    if d < bestDist {
+      bestDist = d
+      bestName = Some(candidate)
+    }
+    checked = checked + 1
+  }
+  bestName
+}
+
+class Cli<+T> {
   _schema: CliSchema
   _decoder: Option<Decoder<T>>
   _children: List<Cli<T>>
+  _childrenByName: IndexedDict<String, Cli<T>>
 
   package init Self(
     _ schema: CliSchema,
@@ -27,14 +80,28 @@ class Cli<T> {
     _schema = schema
     _decoder = decoder
     _children = children
+    let byName = IndexedDict<String, Cli<T>>()
+    for child in children {
+      let _ = byName.insert(child, for: child.name)
+      let cmeta = schema.commandMeta(child.name)
+      for a in cmeta.aliases {
+        let _ = byName.insert(child, for: a.spelling)
+      }
+    }
+    _childrenByName = byName
   }
 
   name -> String = _schema.name
   summary -> String = _schema.summary
   schema -> CliSchema = _schema
+  package decoder -> Option<Decoder<T>> = _decoder
   isGroup -> Bool = _decoder.isNone
   help -> String = renderHelp(_schema, _schema.name)
   completions -> List<CompletionItem> = completionItems(_schema)
+
+  renamed(_ newName: String, _ newSummary: String) -> Cli<T> {
+    Cli<T>(_schema.withRenamed(newName, newSummary), _decoder, _children)
+  }
 
   map<U>(_ transform: (T) -> U) -> Cli<U> {
     let mappedChildren = List<Cli<U>>()
@@ -50,16 +117,105 @@ class Cli<T> {
     Cli<U>(_schema, mappedDecoder, mappedChildren)
   }
 
+  formatError(_ error: CliError) -> String {
+    match error {
+      CliError::UnknownOption(token) => {
+        if token.startsWith("--") {
+          let bare = token.byteSlice(2, token.byteCount)
+          let candidates = List<String>()
+          for opt in _schema.options {
+            if not opt.hidden { candidates.append(opt.long) }
+          }
+          match closestMatch(bare, candidates) {
+            Option::Some(suggestion) => error.message + " (did you mean '--" + suggestion + "'?)"
+            Option::None => error.message
+          }
+        } else {
+          error.message
+        }
+      }
+      CliError::UnknownSubcommand(name) => {
+        let candidates = List<String>()
+        for cmd in _schema.commands {
+          if not _schema.commandMeta(cmd.name).hidden { candidates.append(cmd.name) }
+        }
+        match closestMatch(name, candidates) {
+          Option::Some(suggestion) => error.message + " (did you mean '" + suggestion + "'?)"
+          Option::None => error.message
+        }
+      }
+      _ => error.message
+    }
+  }
+
   parse(_ args: List<String>) -> Result<CliOutcome<T>, CliError> {
-    self.parseAt(_schema.name, args)
+    self.parseAt(_schema.name, args, env: |_| { None }, warnings: List<DeprecationWarning>())
+  }
+
+  parseWithEnv(_ args: List<String>, env: (String) -> Option<String>) -> Result<CliOutcome<T>, CliError> {
+    self.parseAt(_schema.name, args, env: env, warnings: List<DeprecationWarning>())
+  }
+
+  parseWithWarnings(
+    _ args: List<String>,
+    env: (String) -> Option<String>,
+    warnings: List<DeprecationWarning>,
+  ) -> Result<CliOutcome<T>, CliError> {
+    self.parseAt(_schema.name, args, env: env, warnings: warnings)
+  }
+
+  /// Parses the current VM's host-supplied program arguments (`System.args`).
+  parseSystemArgs -> Result<CliOutcome<T>, CliError> {
+    self.parse(System.args)
+  }
+
+  /// Parses `System.args` with `System.env` fallback.
+  parseSystem -> Result<CliOutcome<T>, CliError> {
+    self.parseWithEnv(System.args, env: |name| { System.env(name) })
+  }
+
+  /// Parses `System.args` with `System.env` fallback, returning the typed value on success.
+  ///
+  /// Emits deprecation warnings to `stderr`. Prints help or version text to `stdout`
+  /// and exits with status `0`; prints usage/parse errors (with suggestions) to `stderr`
+  /// and exits with status `2`.
+  parseOrExit -> T {
+    let warnings = List<DeprecationWarning>()
+    let result = self.parseWithWarnings(System.args, env: |name| { System.env(name) }, warnings: warnings)
+    for w in warnings {
+      eprint(w.rendered)
+    }
+    match result {
+      Result::Ok(CliOutcome::Value(value)) => value
+      Result::Ok(CliOutcome::Help(text)) => {
+        print(text)
+        System.exit(0)
+      }
+      Result::Ok(CliOutcome::Version(text)) => {
+        print(text)
+        System.exit(0)
+      }
+      Result::Error(error) => {
+        eprint("error: " + self.formatError(error))
+        System.exit(2)
+      }
+    }
+  }
+
+  /// Parses `System.args` via `parseOrExit` and invokes `action` with the typed value.
+  run(_ action: (T) -> Unit) -> Unit {
+    let value = self.parseOrExit
+    action(value)
   }
 
   private parseAt(
     _ path: String,
     _ args: List<String>,
+    env: (String) -> Option<String>,
+    warnings: List<DeprecationWarning>,
   ) -> Result<CliOutcome<T>, CliError> {
     if isGroup {
-      return self.parseGroup(path, args)
+      return self.parseGroup(path, args, env: env, warnings: warnings)
     }
 
     let decoder = match _decoder {
@@ -67,7 +223,7 @@ class Cli<T> {
       Option::None => throw Error("cli: leaf command has no decoder")
     }
 
-    match scan(_schema, args) {
+    match scanWithEnvAndWarnings(_schema, args, env: env, warnings: warnings) {
       Result::Error(error) => Result::Error(error)
       Result::Ok(ScanResult::Special(SpecialRequest::Help)) =>
         Result::Ok(CliOutcome<T>::Help(renderHelp(_schema, path)))
@@ -78,7 +234,7 @@ class Cli<T> {
         }
       }
       Result::Ok(ScanResult::Parsed(matches)) => {
-        match decoder.run(matches) {
+        match decoder.runWithEnv(matches, env: env) {
           Result::Ok(value) => Result::Ok(CliOutcome<T>::Value(value))
           Result::Error(error) => Result::Error(error)
         }
@@ -89,6 +245,8 @@ class Cli<T> {
   private parseGroup(
     _ path: String,
     _ args: List<String>,
+    env: (String) -> Option<String>,
+    warnings: List<DeprecationWarning>,
   ) -> Result<CliOutcome<T>, CliError> {
     if args.size == 0 {
       return Result::Error(CliError::MissingSubcommand)
@@ -108,27 +266,34 @@ class Cli<T> {
       return Result::Error(CliError::UnknownOption(first))
     }
 
-    match self.child(named: first) {
-      Option::None => Result::Error(CliError::UnknownSubcommand(first))
-      Option::Some(command) => {
-        let remaining = List<String>()
-        let mut index = 1
-        while index < args.size {
-          remaining.append(args.at(index))
-          index = index + 1
+    match _schema.resolveCommand(first) {
+      Option::Some(resolved) => {
+        match resolved.alias {
+          Option::Some(a) => match a.deprecation {
+            Option::Some(info) => warnings.append(DeprecationWarning(spelling: a.spelling, message: info.message, replacement: info.replacement))
+            Option::None => ()
+          }
+          Option::None => ()
         }
-        command.parseAt(path + " " + command.name, remaining)
+        match _schema.commandMeta(resolved.canonical).deprecation {
+          Option::Some(info) => warnings.append(DeprecationWarning(spelling: resolved.canonical, message: info.message, replacement: info.replacement))
+          Option::None => ()
+        }
+        match _childrenByName.get(resolved.canonical) {
+          Option::None => Result::Error(CliError::UnknownSubcommand(first))
+          Option::Some(command) => {
+            let remaining = List<String>()
+            let mut index = 1
+            while index < args.size {
+              remaining.append(args.at(index))
+              index = index + 1
+            }
+            command.parseAt(path + " " + command.name, remaining, env: env, warnings: warnings)
+          }
+        }
       }
+      Option::None => Result::Error(CliError::UnknownSubcommand(first))
     }
-  }
-
-  private child(named childName: String) -> Option<Cli<T>> {
-    for child in _children {
-      if child.name == childName {
-        return Some(child)
-      }
-    }
-    None
   }
 }
 
@@ -143,10 +308,27 @@ export fn group<T>(
 
   let specs = List<CommandSpec>()
   let ownedChildren = List<Cli<T>>()
+  let cmdMeta = IndexedDict<String, CommandMeta>()
   for child in children {
     specs.append(CommandSpec(name: child.name, summary: child.summary))
     ownedChildren.append(child)
+    let cs = child.schema
+    let _ = cmdMeta.insert(
+      CommandMeta(aliases: cs.aliases, hidden: cs.hidden, deprecation: cs.deprecation, version: cs.version),
+      for: child.name,
+    )
   }
+
+  let extras = CliSchemaExtras(
+    longDescription: "",
+    examples: List<String>(),
+    hidden: false,
+    deprecation: None,
+    aliases: List<AliasSpec>(),
+    optionMeta: IndexedDict<Symbol, OptionMeta>(),
+    positionalMeta: IndexedDict<Symbol, PositionalMeta>(),
+    commandMeta: cmdMeta,
+  )
 
   let schema = CliSchema(
     name,
@@ -156,6 +338,7 @@ export fn group<T>(
     List<PositionalSpec>(),
     specs,
     List<CliConstraint>(),
+    extras: extras,
   )
 
   Cli<T>(schema, None, ownedChildren)
@@ -173,10 +356,27 @@ export fn versionedGroup<T>(
 
   let specs = List<CommandSpec>()
   let ownedChildren = List<Cli<T>>()
+  let cmdMeta = IndexedDict<String, CommandMeta>()
   for child in children {
     specs.append(CommandSpec(name: child.name, summary: child.summary))
     ownedChildren.append(child)
+    let cs = child.schema
+    let _ = cmdMeta.insert(
+      CommandMeta(aliases: cs.aliases, hidden: cs.hidden, deprecation: cs.deprecation, version: cs.version),
+      for: child.name,
+    )
   }
+
+  let extras = CliSchemaExtras(
+    longDescription: "",
+    examples: List<String>(),
+    hidden: false,
+    deprecation: None,
+    aliases: List<AliasSpec>(),
+    optionMeta: IndexedDict<Symbol, OptionMeta>(),
+    positionalMeta: IndexedDict<Symbol, PositionalMeta>(),
+    commandMeta: cmdMeta,
+  )
 
   let schema = CliSchema(
     name,
@@ -186,6 +386,7 @@ export fn versionedGroup<T>(
     List<PositionalSpec>(),
     specs,
     List<CliConstraint>(),
+    extras: extras,
   )
 
   Cli<T>(schema, None, ownedChildren)

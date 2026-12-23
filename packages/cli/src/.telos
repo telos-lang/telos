@@ -10,19 +10,37 @@ expose .decoder
 expose .binding
 expose .help
 expose .completion
+expose .response
 expose .cli
 expose .builder
 expose .arguments
 expose .attributes
 expose .command
 expose .catalog
+expose .dispatcher
 
-from .error import CliError
+from .error import CliError, DeprecationWarning
 from .raw_matches import RawMatches
 from .value import ValueParser, CliValue, cliValue(), customValue(_,_), choiceValue(_), stringValue(), intValue(), floatValue(), boolValue()
 from .constraint import CliConstraint
-from .schema import OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
-from .scanner import SpecialRequest, ScanResult, scan(_,_)
+from .schema import (
+  AliasVisibility,
+  DeprecationInfo,
+  AliasSpec,
+  ValueHint,
+  OptionMeta,
+  PositionalMeta,
+  CommandMeta,
+  CliSchemaExtras,
+  OptionMode,
+  OptionRequirement,
+  PositionalMode,
+  OptionSpec,
+  PositionalSpec,
+  CommandSpec,
+  CliSchema,
+)
+from .scanner import SpecialRequest, ScanResult, scan(_,_), scanWithEnv(_,_,env:_), scanWithEnvAndWarnings(_,_,env:_,warnings:_)
 from .decoder import Decoder, constantDecoder(_), decode(...)
 from .binding import (
   OptionBinding,
@@ -39,27 +57,32 @@ from .binding import (
   rest(_, _, _),
 )
 from .help import renderHelp(_,_)
-from .completion import CompletionKind, CompletionItem, completionItems(_)
+from .completion import CompletionKind, CompletionItem, RichCompletionItem, completionItems(_), richCompletionItems(_,_)
+from .response import expandResponseArgs(_, readFile:_)
 from .cli import CliOutcome, Cli, group(_,_,_), versionedGroup(_,_,_,_)
 from .builder import CliBuilder, CliGroupBuilder
 from .arguments import CliArguments
 from .command import command, CommandKey, CommandMetadata
 from .catalog import CommandDescriptor, CommandCatalog
+from .dispatcher import CommandDispatchError, CommandDispatcher
 
-export CliError
+export CliError, DeprecationWarning
 export RawMatches
 export ValueParser, CliValue, cliValue(), customValue(_,_), choiceValue(_), stringValue(), intValue(), floatValue(), boolValue()
 export CliConstraint
+export AliasVisibility, DeprecationInfo, AliasSpec, ValueHint, OptionMeta, PositionalMeta, CommandMeta, CliSchemaExtras
 export OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
-export SpecialRequest, ScanResult, scan(_,_)
+export SpecialRequest, ScanResult, scan(_,_), scanWithEnv(_,_,env:_), scanWithEnvAndWarnings(_,_,env:_,warnings:_)
 export Decoder, constantDecoder(_)
 export OptionBinding, ArgumentBinding
 export flag(_, _), countFlag(_, _), requiredOption(_, _, _), optionalOption(_, _, _), defaultOption(_, _, _, _), repeatedOption(_, _, _), requiredRepeatedOption(_, _, _)
 export argument(_, _, _), optionalArgument(_, _, _), rest(_, _, _)
 export renderHelp(_,_)
-export CompletionKind, CompletionItem, completionItems(_)
+export CompletionKind, CompletionItem, RichCompletionItem, completionItems(_), richCompletionItems(_,_)
+export expandResponseArgs(_, readFile:_)
 export CliOutcome, Cli, group(_,_,_), versionedGroup(_,_,_,_)
 export CliBuilder, CliGroupBuilder
 export CliArguments
 export command, CommandKey, CommandMetadata
 export CommandDescriptor, CommandCatalog
+export CommandDispatchError, CommandDispatcher

@@ -1,0 +1,11 @@
+[package]
+name = "manual-cli-demo"
+namespace = "manual_cli_demo"
+version = "0.1.0"
+
+[[bin]]
+name = "manual-cli-demo"
+entry = "manual_cli_demo.main"
+
+[dependencies]
+cli = { path = "../.." }

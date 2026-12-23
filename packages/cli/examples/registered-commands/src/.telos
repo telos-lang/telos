@@ -1,0 +1,2 @@
+@!documentation("Example of a typed command discovered in a separate initialized module.")
+expose .handlers

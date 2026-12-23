@@ -59,7 +59,7 @@ Value-taking options require a non-empty metavar. Flag specs must not carry one.
 
 `Decoder<T>` exposes `run`, `map`, `tryMap`, and aggregate `validated`. `constantDecoder` supports commands without parsed fields.
 
-Fixed-arity typed composition is available through `decode2` … `decode8`.
+Fixed-arity typed composition is available through overloaded `decode(...)` (2–8 arguments).
 
 ## Builders
 
@@ -126,3 +126,14 @@ Help is a deterministic projection of `CliSchema`. Required options are explicit
 - `descriptors`
 
 The catalog deliberately cannot execute its `RegistrationTargetIdentity` values.
+
+## Environment-aware decoding
+
+`Decoder<T>(envAware: run)` accepts a function of type
+`(RawMatches, (String) -> Option<String>) -> Result<T, CliError>`.
+Pass the lookup through `runWithEnv(matches, env: lookup)` when composing
+decoders. `run(matches)` supplies an empty lookup.
+
+`repeatedOption` and `requiredRepeatedOption` use the same element parser
+for command-line values and environment values. With `.env("TAGS")` alone,
+`a,b` is one value. Adding `.envDelimiter(",")` yields two values.

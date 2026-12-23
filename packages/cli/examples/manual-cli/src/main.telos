@@ -1,0 +1,84 @@
+from cli import (
+  Cli,
+  CliBuilder,
+  CliGroupBuilder,
+  choiceValue(_),
+  countFlag(_, _),
+  defaultOption(_, _, _, _),
+  flag(_, _),
+  intValue(),
+  stringValue(),
+  argument(_, _, _),
+  rest(_, _, _),
+)
+
+data ServeConfig(
+  port: Int,
+  mode: String,
+  verbose: Int,
+  dryRun: Bool,
+)
+
+data Action {
+  Serve(_ config: ServeConfig)
+  Echo(_ text: String, _ extras: List<String>)
+}
+
+fn serveCli() -> Cli<ServeConfig> {
+  let builder = CliBuilder("serve")
+    .about("Run the demo server")
+    .version("0.1.0")
+  let port = defaultOption(#port, "port", intValue(), 8080)
+    .short("p")
+    .env("DEMO_PORT")
+    .defaultDisplay("8080")
+    .help("TCP port to listen on")
+  let mode = defaultOption(#mode, "mode", choiceValue(["fast", "safe"]), "safe")
+    .alias("profile")
+    .help("Execution mode")
+  let verbose = countFlag(#verbose, "verbose")
+    .short("v")
+    .help("Increase log verbosity")
+  let dryRun = flag(#dryRun, "dry-run")
+    .help("Validate configuration without starting")
+  builder.option(port)
+  builder.option(mode)
+  builder.option(verbose)
+  builder.option(dryRun)
+  builder.build4(
+    port.decoder,
+    mode.decoder,
+    verbose.decoder,
+    dryRun.decoder,
+    using: |p, m, v, d| { ServeConfig(port: p, mode: m, verbose: v, dryRun: d) },
+  )
+}
+
+fn echoCli() -> Cli<Action> {
+  let builder = CliBuilder("echo").about("Echo positional arguments")
+  let text = argument(#text, "TEXT", stringValue()).help("Primary message")
+  let extras = rest(#extras, "EXTRA", stringValue()).help("Additional messages")
+  builder.argument(text)
+  builder.argument(extras)
+  builder.build2(
+    text.decoder,
+    extras.decoder,
+    using: |t, e| { Action::Echo(t, e) },
+  )
+}
+
+let app = CliGroupBuilder<Action>("manual-cli-demo")
+  .about("Manual typed CLI showcase for Telos")
+  .version("0.1.0")
+  .command(serveCli().map(|cfg| { Action::Serve(cfg) }))
+  .command(echoCli())
+  .build
+
+app.run(|action| {
+  match action {
+    Action::Serve(cfg) =>
+      print("SERVE port=" + cfg.port.toString + " mode=" + cfg.mode + " verbose=" + cfg.verbose.toString + " dryRun=" + cfg.dryRun.toString)
+    Action::Echo(text, extras) =>
+      print("ECHO text=" + text + " extras=" + extras.join(","))
+  }
+})

@@ -9,5 +9,8 @@ version = "0.1.0"
 name = "uuid"
 entry = "uuid.main"
 
+[dependencies]
+cli = { path = "../cli" }
+
 [dev-dependencies]
 testkit = { path = "../testkit" }

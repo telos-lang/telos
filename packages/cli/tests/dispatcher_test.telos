@@ -1,0 +1,70 @@
+from testkit import test
+from cli import CliArguments, CommandDispatcher, CommandDispatchError
+import cli_tests.duplicate_registration_fixture as duplicates
+from cli_tests.duplicate_registration_fixture import DuplicateCommands
+import cli_tests.registration_contract_test as registrations
+from cli_tests.registration_contract_test import CommandArguments, SampleCommands
+from cli_tests.support import require(_,_)
+
+data DifferentArgs(name: String) deriving CliArguments
+
+@test
+fn testDispatchResolvesARegisteredUnaryMethodOnItsOwner() -> Unit {
+  let dispatcher = CommandDispatcher(registrations)
+  let owner = SampleCommands()
+  let result = dispatcher.dispatch<CommandArguments>("sample", [], receiver: owner, env: |name| { Option<String>::None })
+  require(owner.calls == 1, "exactly one invocation")
+  require(result.isOk, "registered method accepted its own parser")
+}
+
+@test
+fn testDispatchRejectsAnUnknownNameBeforeParsing() -> Unit {
+  let dispatcher = CommandDispatcher(registrations)
+  let result = dispatcher.dispatch<CommandArguments>("absent", [], receiver: SampleCommands(), env: |name| { Option<String>::None })
+  match result {
+    Result::Error(CommandDispatchError::UnknownCommand) => ()
+    _ => require(false, "unknown command")
+  }
+}
+
+@test
+fn testDispatchRejectsTheWrongParserAndReceiver() -> Unit {
+  let dispatcher = CommandDispatcher(registrations)
+  let wrongParser = dispatcher.dispatch<DifferentArgs>("sample", ["--name", "test"], receiver: SampleCommands(), env: |name| { Option<String>::None })
+  let wrongReceiver = dispatcher.dispatch<CommandArguments>("sample", [], receiver: "invalid", env: |name| { Option<String>::None })
+  for result in [wrongParser, wrongReceiver] {
+    match result {
+      Result::Error(CommandDispatchError::ContractMismatch) => ()
+      _ => require(false, "mismatched registration contract")
+    }
+  }
+}
+
+@test
+fn testDispatchDistinguishesClassMethodsArgumentErrorsAndHandlerFailures() -> Unit {
+  let dispatcher = CommandDispatcher(registrations)
+  let owner = SampleCommands()
+  let status = dispatcher.dispatch<CommandArguments>("status", [], receiver: owner, env: |name| { Option<String>::None })
+  require(status.isOk, "class method resolves separately")
+  let invalid = dispatcher.dispatch<CommandArguments>("sample", ["--invalid"], receiver: owner, env: |name| { Option<String>::None })
+  match invalid {
+    Result::Error(CommandDispatchError::ArgumentError(_)) => ()
+    _ => require(false, "argument error")
+  }
+  require(owner.calls == 0, "parsing failed before invocation")
+  let failure = dispatcher.dispatch<CommandArguments>("fail", [], receiver: owner, env: |name| { Option<String>::None })
+  match failure {
+    Result::Error(CommandDispatchError::HandlerFailure) => ()
+    _ => require(false, "handler failure")
+  }
+}
+
+@test
+fn testDispatchClassifiesDuplicateCommandRegistrationsWithoutThrowingDuringConstruction() -> Unit {
+  let dispatcher = CommandDispatcher(duplicates)
+  let result = dispatcher.dispatch<CommandArguments>("dup", [], receiver: DuplicateCommands(), env: |name| { Option<String>::None })
+  match result {
+    Result::Error(CommandDispatchError::DuplicateRegistration) => ()
+    _ => require(false, "duplicate registration")
+  }
+}

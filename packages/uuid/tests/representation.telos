@@ -68,8 +68,8 @@ fn mutableByteBuffer() -> Unit {
 fn metadataAndOrdering() -> Unit {
   let canonical = "550e8400-e29b-41d4-a716-446655440000"
   let value = UUID.parseCanonical(canonical).unwrap
-  if UUID.nil.version != None or not UUID.nil.isNil { throw Error("nil metadata") }
-  if UUID.max.version != None or not UUID.max.isMax { throw Error("max metadata") }
+  if UUID.nil.version != Option<UUIDVersion>::None or not UUID.nil.isNil { throw Error("nil metadata") }
+  if UUID.max.version != Option<UUIDVersion>::None or not UUID.max.isMax { throw Error("max metadata") }
   if not (UUID.parse("ffffffff-ffff-ffff-ffff-fffffffffffe").unwrap.variant === UUIDVariant::Future) {
     throw Error("reserved variant not preserved")
   }

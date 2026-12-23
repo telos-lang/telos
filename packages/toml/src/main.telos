@@ -1,13 +1,24 @@
+from cli.arguments import CliArguments
+from cli.attributes import defaultValue, flag, help, short
 from .toml import Toml
 from parse.core.result import RunResult
 
-let input = "# config\ntitle = \"demo\"\n[server]\nport = 8_080\nhosts = [\n  'a', # first\n  \"b\\tc\",\n]\n[[peers]]\nmeta = { id = -1, ok = true }\n"
+@help("Validate and summarize TOML text")
+data TomlArgs(
+  @short("i") @defaultValue("title = \"demo\"\n[server]\nport = 8080\n") @help("TOML document text") input: String,
+  @short("c") @flag @help("Check syntax only without printing statement count") check: Bool,
+) deriving CliArguments
 
-match Toml.parse(input) {
-  RunResult::Ok(parsed) => {
-    print(parsed.statements.size)
+TomlArgs.cli.run(|args| {
+  match Toml.parse(args.input) {
+    RunResult::Ok(parsed) => {
+      if not args.check {
+        print(parsed.statements.size)
+      }
+    }
+    RunResult::Err(error) => {
+      eprint("error: " + error.describe)
+      System.exit(1)
+    }
   }
-  RunResult::Err(error) => {
-    print(error.describe)
-  }
-}
+})

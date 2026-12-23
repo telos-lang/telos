@@ -1,0 +1,38 @@
+from cli.arguments import CliArguments
+from cli.attributes import argument, countFlag, defaultValue, flag, help, rest, short
+
+@help("HTTP server arguments")
+data ServeArgs(
+  @short("p") @defaultValue(8080) @help("TCP port") port: Int,
+  @short("v") @flag @help("Enable verbose logging") verbose: Bool,
+  @countFlag @help("Debug verbosity level") debugLevel: Int,
+  @argument @help("Config file path") configPath: String,
+  @rest @help("Extra positional arguments") extras: List<String>,
+) deriving CliArguments
+
+@help("Derived CLI demo command tree")
+data AppCmd {
+  @help("Run greeting command")
+  Greet(
+    @short("n") @defaultValue("world") @help("Recipient name") name: String,
+    @flag @help("Uppercase greeting") shout: Bool,
+  )
+  @help("Show build status")
+  Status
+  @help("Inspect exact host argv bytes")
+  RawArgs
+} deriving CliArguments
+
+AppCmd.cli.run(|cmd| {
+  match cmd {
+    AppCmd::Greet(name: name, shout: shout) => {
+      let msg = "hello, " + name
+      print(if shout { msg.uppercase() } else { msg })
+    }
+    AppCmd::Status => print("status: ok")
+    AppCmd::RawArgs => {
+      let bytesList = System.argsBytes
+      print("argc=" + bytesList.size.toString)
+    }
+  }
+})
