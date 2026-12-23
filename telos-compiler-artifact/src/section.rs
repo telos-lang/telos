@@ -21,6 +21,10 @@ pub enum SectionKind {
     Attributes,
     /// Private TestEntryId -> stable callable execution authority.
     TestEntries,
+    /// Compiler-proven descriptive CLI schema (optional, source-free inspection).
+    CliSchema,
+    /// Certified registration target -> stable callable execution authority (optional, C9).
+    RegistrationEntries,
     Unknown(u32),
 }
 
@@ -36,6 +40,8 @@ impl SectionKind {
     pub const TAG_ATTRIBUTES: u32 = 9;
     pub const TAG_TEST_CATALOG_V2: u32 = 10;
     pub const TAG_TEST_ENTRIES: u32 = 11;
+    pub const TAG_CLI_SCHEMA: u32 = 12;
+    pub const TAG_REGISTRATION_ENTRIES: u32 = 13;
 
     pub const fn tag(self) -> u32 {
         match self {
@@ -50,6 +56,8 @@ impl SectionKind {
             Self::Attributes => Self::TAG_ATTRIBUTES,
             Self::TestCatalogV2 => Self::TAG_TEST_CATALOG_V2,
             Self::TestEntries => Self::TAG_TEST_ENTRIES,
+            Self::CliSchema => Self::TAG_CLI_SCHEMA,
+            Self::RegistrationEntries => Self::TAG_REGISTRATION_ENTRIES,
             Self::Unknown(tag) => tag,
         }
     }
@@ -67,6 +75,8 @@ impl SectionKind {
             Self::TAG_ATTRIBUTES => Self::Attributes,
             Self::TAG_TEST_CATALOG_V2 => Self::TestCatalogV2,
             Self::TAG_TEST_ENTRIES => Self::TestEntries,
+            Self::TAG_CLI_SCHEMA => Self::CliSchema,
+            Self::TAG_REGISTRATION_ENTRIES => Self::RegistrationEntries,
             other => Self::Unknown(other),
         }
     }
@@ -88,6 +98,8 @@ impl SectionKind {
             Self::Attributes => "ATTRIBUTES",
             Self::TestCatalogV2 => "TEST_CATALOG_V2",
             Self::TestEntries => "TEST_ENTRIES_V1",
+            Self::CliSchema => "CLI_SCHEMA",
+            Self::RegistrationEntries => "REGISTRATION_ENTRIES_V1",
             Self::Unknown(_) => "UNKNOWN",
         }
     }

@@ -65,6 +65,10 @@ bitflags::bitflags! {
         const ATTRIBUTE_PUBLICATION      = 1 << 6;
         /// Artifact provides V2 catalog direct-entry execution authority.
         const DIRECT_ENTRIES_V2          = 1 << 7;
+        /// Compiler-proven descriptive CLI schema section (`CLI_SCHEMA`).
+        const CLI_SCHEMA                 = 1 << 8;
+        /// Certified registration callable authority section (`REGISTRATION_ENTRIES_V1`).
+        const REGISTRATION_ENTRIES       = 1 << 9;
     }
 }
 

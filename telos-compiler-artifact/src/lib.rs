@@ -1,6 +1,7 @@
 //! `.telosc` persisted semantic compiler image artifact container and codec.
 
 pub mod attribute;
+pub mod cli_schema;
 pub mod codec;
 pub mod container;
 pub mod digest;
@@ -18,6 +19,7 @@ pub mod module_world_v8;
 pub mod payload;
 pub mod presentation;
 pub mod query;
+pub mod registration_entries_v1;
 pub mod section;
 pub mod semantic;
 pub mod test_catalog;

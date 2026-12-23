@@ -215,6 +215,13 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V4
                 }
                 SectionKind::TestEntries => schema_version == crate::test_entries_v1::TEST_ENTRIES_SCHEMA_V1,
+                SectionKind::CliSchema => {
+                    schema_version == crate::cli_schema::CLI_SCHEMA_SCHEMA_V1
+                        || schema_version == crate::cli_schema::CLI_SCHEMA_SCHEMA_V2
+                }
+                SectionKind::RegistrationEntries => {
+                    schema_version == crate::registration_entries_v1::REGISTRATION_ENTRIES_SCHEMA_V1
+                }
                 SectionKind::Executable => {
                     schema_version == crate::executable::EXECUTABLE_SCHEMA_V1
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V2
@@ -423,6 +430,28 @@ impl<'a> TeloscContainerView<'a> {
             return Err(ContainerError::CapabilitySectionMismatch {
                 section: SectionKind::Attributes,
                 reason: "ATTRIBUTES section requires TeloscCapabilities::ATTRIBUTE_PUBLICATION",
+            }
+            .into());
+        }
+        let has_cli_schema = directory.iter().any(|entry| entry.kind == SectionKind::CliSchema);
+        if header.capabilities.contains(TeloscCapabilities::CLI_SCHEMA) && !has_cli_schema {
+            return Err(ContainerError::MissingRequiredSection(SectionKind::CliSchema).into());
+        }
+        if has_cli_schema && !header.capabilities.contains(TeloscCapabilities::CLI_SCHEMA) {
+            return Err(ContainerError::CapabilitySectionMismatch {
+                section: SectionKind::CliSchema,
+                reason: "CLI_SCHEMA section requires TeloscCapabilities::CLI_SCHEMA",
+            }
+            .into());
+        }
+        let has_reg_entries = directory.iter().any(|entry| entry.kind == SectionKind::RegistrationEntries);
+        if header.capabilities.contains(TeloscCapabilities::REGISTRATION_ENTRIES) && !has_reg_entries {
+            return Err(ContainerError::MissingRequiredSection(SectionKind::RegistrationEntries).into());
+        }
+        if has_reg_entries && !header.capabilities.contains(TeloscCapabilities::REGISTRATION_ENTRIES) {
+            return Err(ContainerError::CapabilitySectionMismatch {
+                section: SectionKind::RegistrationEntries,
+                reason: "REGISTRATION_ENTRIES_V1 section requires TeloscCapabilities::REGISTRATION_ENTRIES",
             }
             .into());
         }
