@@ -9798,6 +9798,7 @@ class Keys {
             receiver,
             arguments: vec![call_argument],
             type_bindings: vec![],
+            evidence: vec![],
             range: site.source_range,
         });
         let outcome = evaluator.evaluate();

@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 580usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 585usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -18776,6 +18776,77 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Module,
                 side: NativeDispatch::Instance,
+                selector: "bindRegisteredUnary(_,_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[
+                    ::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int),
+                    ::telos_native_meta::TypeExprSpec::Unknown,
+                ],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "K",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "M",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "A",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                ],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[
+                        ::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int),
+                        ::telos_native_meta::TypeExprSpec::Unknown,
+                    ],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Binds a unary registration from this module's committed K/M publication.\n An ordinal selects within the same filtered sequence as attributeRegistrations.\n The expected argument type is supplied by the caller's reified A.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Module,
+                side: NativeDispatch::Instance,
                 selector: "dependencies",
                 arm: "",
             },
@@ -20382,6 +20453,122 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::System,
                 side: NativeDispatch::Class,
+                selector: "args",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Applied {
+                origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::List),
+                arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::String)],
+            },
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Applied {
+                    origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::List),
+                    arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::String)],
+                },
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `System.class::args` — returns program arguments supplied by the\n embedding host as a fresh `List<String>` using lossy UTF-8 conversion.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Getter,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Instance("List"),
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::System,
+                side: NativeDispatch::Class,
+                selector: "argsBytes",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Applied {
+                origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::List),
+                arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Bytes)],
+            },
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Applied {
+                    origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::List),
+                    arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Bytes)],
+                },
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `System.class::argsBytes` — returns exact program arguments\n supplied by the embedding host as a fresh `List<Bytes>`.\n\n Unix: raw OS bytes (`OsStrExt::as_bytes()`).\n Windows: UTF-16LE code units (`encode_windows_arg_bytes`).",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Getter,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Instance("List"),
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::System,
+                side: NativeDispatch::Class,
                 selector: "call()",
                 arm: "",
             },
@@ -20421,6 +20608,114 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             runtime_intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(" Signature: `System.class::call()` — always an error; `System` is not instantiable."),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::System,
+                side: NativeDispatch::Class,
+                selector: "env(_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::String)],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Applied {
+                origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Option),
+                arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::String)],
+            },
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::String)],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Applied {
+                    origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Option),
+                    arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::String)],
+                },
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(" Signature: `System.class::env(_)` — reads a variable from this VM's\n immutable launch environment snapshot, or `None` when absent."),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Instance("Option"),
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::System,
+                side: NativeDispatch::Class,
+                selector: "exit(_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int)],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Never,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int)],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Never,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Never,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `System.class::exit(_)` — validates an integral status in\n `0..=255`, then transitions the VM into controlled non-catchable exit and\n runs runtime shutdown owners once. Never calls `std::process::exit`.",
+            ),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,

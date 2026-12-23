@@ -445,6 +445,10 @@ pub struct SemanticSnapshot {
     pub import_phase_products: Arc<telos_modules::authority::ModuleAuthorityMap<ModuleId, telos_modules::linker::ModuleImportPhaseProduct>>,
     /// Runtime dependency requirements discovered during semantic analysis.
     pub generated_runtime_requirements: Arc<[telos_modules::RuntimeDependencyRequirement]>,
+    /// Validated `deriving CliArguments` plans keyed by canonical target declaration.
+    pub cli_derivation_plans: Arc<BTreeMap<DeclarationId, crate::cli_derive_plan::CliDerivationPlan>>,
+    /// Synthetic `cli` root module alias bindings injected during `CliArguments` elaboration.
+    pub cli_derivation_aliases: Arc<BTreeMap<ModuleId, crate::cli_derive::CliDerivationAliasBinding>>,
     pub status: SnapshotStatus,
 }
 
@@ -588,6 +592,8 @@ impl SemanticSnapshot {
             module_routes: Arc::new(BTreeMap::new()),
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
+            cli_derivation_plans: Arc::new(BTreeMap::new()),
+            cli_derivation_aliases: Arc::new(BTreeMap::new()),
             status: SnapshotStatus::Complete,
         }
     }
@@ -673,6 +679,8 @@ impl SemanticSnapshot {
             module_routes: Arc::new(BTreeMap::new()),
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
+            cli_derivation_plans: Arc::new(BTreeMap::new()),
+            cli_derivation_aliases: Arc::new(BTreeMap::new()),
             status: SnapshotStatus::Complete,
         }
     }

@@ -1001,7 +1001,7 @@ impl Box {
 }
 
 #[test]
-fn enum_conformance_keeps_class_side_trait_requirement_error() {
+fn enum_root_conformance_allows_class_side_trait_requirement() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
@@ -1021,12 +1021,39 @@ impl ProbeIdentity for ProbeEnum {
         .analyze();
 
     assert!(
+        !fixture
+            .analysis
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::EnumCaseStaticBehaviorUnsupported),
+        "enum-root conformances must allow class-side trait requirements; diagnostics: {:?}",
+        fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn enum_inherent_class_side_requirement_remains_rejected() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"data ProbeEnum {
+  Empty
+}
+
+impl ProbeEnum {
+  Self.empty -> ProbeEnum
+}
+"#,
+        )
+        .analyze();
+
+    assert!(
         fixture
             .analysis
             .snapshot
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::EnumCaseStaticBehaviorUnsupported),
-        "enum targets must continue to reject class-side trait requirements"
+        "bodyless inherent class-side requirements on enum roots must remain rejected"
     );
 }
 

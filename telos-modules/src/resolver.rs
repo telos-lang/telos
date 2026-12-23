@@ -758,13 +758,13 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
             return Err(load_err);
         }
 
-        let parsed = Arc::new(ParsedModuleUnit {
-            id: module_id.clone(),
-            kind: unit.kind,
-            source: Some(unit.source),
-            text: source_text,
-            program: Arc::new(parse_result.program),
-        });
+        let parsed = Arc::new(ParsedModuleUnit::new(
+            module_id.clone(),
+            unit.kind,
+            Some(unit.source),
+            source_text,
+            Arc::new(parse_result.program),
+        ));
 
         self.parsed_cache.insert(module_id.clone(), Ok(parsed.clone()));
         Ok(parsed)

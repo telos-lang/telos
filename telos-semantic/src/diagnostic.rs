@@ -307,6 +307,50 @@ pub enum DiagnosticCode {
     IntrinsicOutsideUniverse,
     /// Invalid compile-time literal value passed to a printing intrinsic option.
     InvalidIntrinsicOptionValue,
+    /// A `deriving` target does not resolve to a compiler-authorized derivation trait.
+    AttrDerivingUnknown,
+    /// A `deriving` target cannot be derived for this declaration kind.
+    AttrDerivingInapplicable,
+    /// Duplicate `CliArguments` derivation on the same declaration.
+    CliDeriveDuplicateDerivation,
+    /// `@flag` applied to a non-`Bool` field.
+    CliDeriveFlagNonBool,
+    /// `@countFlag` applied to a non-`Int` field.
+    CliDeriveCountFlagNonInt,
+    /// `@rest` applied to a non-`List<T>` field.
+    CliDeriveRestNonList,
+    /// `@required` applied outside a repeated option (`List<T>`) field.
+    CliDeriveRequiredNonList,
+    /// Field scalar type does not conform to `cli.value::CliValue`.
+    CliDeriveUnsupportedValueType,
+    /// Multiple mutually exclusive CLI field role attributes on one field.
+    CliDeriveConflictingRoles,
+    /// Duplicate long option spelling in one CLI command.
+    CliDeriveDuplicateLong,
+    /// Duplicate short option spelling in one CLI command.
+    CliDeriveDuplicateShort,
+    /// Duplicate subcommand spelling in one CLI command group.
+    CliDeriveDuplicateCommand,
+    /// Duplicate or colliding alias in one CLI command or group.
+    CliDeriveDuplicateAlias,
+    /// Reserved CLI option spelling (`--help`, `-h`, or `--version` on versioned command).
+    CliDeriveReservedSpelling,
+    /// Invalid CLI spelling (empty, leading `-`, `=`, whitespace, or invalid `@short` byte).
+    CliDeriveInvalidSpelling,
+    /// More than one `@rest` positional in a single command.
+    CliDeriveMultipleRest,
+    /// Invalid positional ordering (required after optional, or positional after `@rest`).
+    CliDerivePositionalOrder,
+    /// `@defaultValue(...)` does not match the field's declared type.
+    CliDeriveDefaultTypeMismatch,
+    /// `@flatten` target type does not conform to `cli.arguments::CliArguments`.
+    CliDeriveFlattenMissingEvidence,
+    /// `@flatten` merges colliding option, alias, key, or positional definitions.
+    CliDeriveFlattenCollision,
+    /// Recursive `@flatten` cycle detected.
+    CliDeriveFlattenCycle,
+    /// Unsupported `data` shape for `deriving CliArguments` (generic, pack, GADT, facade, empty sum).
+    CliDeriveUnsupportedShape,
     /// Lint warning emitted through the canonical diagnostic pipeline.
     Lint(LintCode),
 }
@@ -518,6 +562,28 @@ impl DiagnosticCode {
             Self::AttributeDuplicate => "attr.duplicate",
             Self::IntrinsicOutsideUniverse => "intrinsic.outside_universe",
             Self::InvalidIntrinsicOptionValue => "intrinsic.invalid_option_value",
+            Self::AttrDerivingUnknown => "attr.deriving.unknown",
+            Self::AttrDerivingInapplicable => "attr.deriving.inapplicable",
+            Self::CliDeriveDuplicateDerivation => "cli.derive.duplicate_derivation",
+            Self::CliDeriveFlagNonBool => "cli.derive.flag_non_bool",
+            Self::CliDeriveCountFlagNonInt => "cli.derive.count_flag_non_int",
+            Self::CliDeriveRestNonList => "cli.derive.rest_non_list",
+            Self::CliDeriveRequiredNonList => "cli.derive.required_non_list",
+            Self::CliDeriveUnsupportedValueType => "cli.derive.unsupported_value_type",
+            Self::CliDeriveConflictingRoles => "cli.derive.conflicting_roles",
+            Self::CliDeriveDuplicateLong => "cli.derive.duplicate_long",
+            Self::CliDeriveDuplicateShort => "cli.derive.duplicate_short",
+            Self::CliDeriveDuplicateCommand => "cli.derive.duplicate_command",
+            Self::CliDeriveDuplicateAlias => "cli.derive.duplicate_alias",
+            Self::CliDeriveReservedSpelling => "cli.derive.reserved_spelling",
+            Self::CliDeriveInvalidSpelling => "cli.derive.invalid_spelling",
+            Self::CliDeriveMultipleRest => "cli.derive.multiple_rest",
+            Self::CliDerivePositionalOrder => "cli.derive.positional_order",
+            Self::CliDeriveDefaultTypeMismatch => "cli.derive.default_type_mismatch",
+            Self::CliDeriveFlattenMissingEvidence => "cli.derive.flatten_missing_evidence",
+            Self::CliDeriveFlattenCollision => "cli.derive.flatten_collision",
+            Self::CliDeriveFlattenCycle => "cli.derive.flatten_cycle",
+            Self::CliDeriveUnsupportedShape => "cli.derive.unsupported_shape",
             Self::Lint(lint) => lint.as_str(),
         }
     }
@@ -729,6 +795,28 @@ impl DiagnosticCode {
             "attr.duplicate" => Self::AttributeDuplicate,
             "intrinsic.outside_universe" => Self::IntrinsicOutsideUniverse,
             "intrinsic.invalid_option_value" => Self::InvalidIntrinsicOptionValue,
+            "attr.deriving.unknown" => Self::AttrDerivingUnknown,
+            "attr.deriving.inapplicable" => Self::AttrDerivingInapplicable,
+            "cli.derive.duplicate_derivation" => Self::CliDeriveDuplicateDerivation,
+            "cli.derive.flag_non_bool" => Self::CliDeriveFlagNonBool,
+            "cli.derive.count_flag_non_int" => Self::CliDeriveCountFlagNonInt,
+            "cli.derive.rest_non_list" => Self::CliDeriveRestNonList,
+            "cli.derive.required_non_list" => Self::CliDeriveRequiredNonList,
+            "cli.derive.unsupported_value_type" => Self::CliDeriveUnsupportedValueType,
+            "cli.derive.conflicting_roles" => Self::CliDeriveConflictingRoles,
+            "cli.derive.duplicate_long" => Self::CliDeriveDuplicateLong,
+            "cli.derive.duplicate_short" => Self::CliDeriveDuplicateShort,
+            "cli.derive.duplicate_command" => Self::CliDeriveDuplicateCommand,
+            "cli.derive.duplicate_alias" => Self::CliDeriveDuplicateAlias,
+            "cli.derive.reserved_spelling" => Self::CliDeriveReservedSpelling,
+            "cli.derive.invalid_spelling" => Self::CliDeriveInvalidSpelling,
+            "cli.derive.multiple_rest" => Self::CliDeriveMultipleRest,
+            "cli.derive.positional_order" => Self::CliDerivePositionalOrder,
+            "cli.derive.default_type_mismatch" => Self::CliDeriveDefaultTypeMismatch,
+            "cli.derive.flatten_missing_evidence" => Self::CliDeriveFlattenMissingEvidence,
+            "cli.derive.flatten_collision" => Self::CliDeriveFlattenCollision,
+            "cli.derive.flatten_cycle" => Self::CliDeriveFlattenCycle,
+            "cli.derive.unsupported_shape" => Self::CliDeriveUnsupportedShape,
             "lint.deprecated" => Self::Lint(LintCode::Deprecated),
             "lint.dbg_in_release" => Self::Lint(LintCode::DbgInRelease),
             _ => return None,

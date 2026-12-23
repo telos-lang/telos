@@ -10259,6 +10259,8 @@ fn validate_and_import_semantic_world_inner_scoped(
         module_routes: Arc::new(BTreeMap::new()),
         import_phase_products: snap_import_phase_products,
         generated_runtime_requirements: snap_generated_runtime_requirements,
+        cli_derivation_plans: Arc::new(BTreeMap::new()),
+        cli_derivation_aliases: Arc::new(BTreeMap::new()),
         // Imported rows are not promoted to Complete until every canonical
         // source-free owner family passes the final completeness check below.
         status: crate::snapshot::SnapshotStatus::Partial { blocked_modules: 0 },

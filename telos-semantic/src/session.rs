@@ -2534,7 +2534,7 @@ impl SemanticWorkspaceSession {
     #[allow(deprecated)]
     fn update_candidate_with_budget_and_cancel_and_delta(
         &mut self,
-        input: SemanticWorkspaceInput,
+        mut input: SemanticWorkspaceInput,
         budget: QueryBudget,
         cancel: &CancellationToken,
         module_delta: Option<SemanticModuleDelta>,
@@ -2597,9 +2597,38 @@ impl SemanticWorkspaceSession {
                 .collect()
         });
         let delta_driven = module_delta.is_some();
-        let delta_changed_modules = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.changed_modules.clone());
+        let mut delta_changed_modules = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.changed_modules.clone());
         let delta_identity_changes = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.identity_changes.clone());
         let delta_removed_modules = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.removed_modules.clone());
+
+        // Plan and elaborate canonical `deriving CliArguments` declarations once
+        // inside the semantic layer before structure sharding so every downstream
+        // phase (conformance, body checking, CLI_SCHEMA, lowering, LSP) consumes
+        // the exact same elaborated AST and single validated plan table.
+        let external_conformances = self.external_seed.as_ref().map(|seed| seed.conformance_index.as_ref());
+        let mut cli_derivation_workspace = crate::cli_derive_plan::plan_workspace_cli_derivations(
+            &input.linked,
+            input.semantic_linked.as_deref(),
+            &input.sources,
+            &input.interfaces,
+            external_conformances,
+        );
+        let cli_derivation_aliases =
+            crate::cli_derive::elaborate_cli_derivations_into_workspace(&cli_derivation_workspace.plans, &mut input.sources, &mut input.linked);
+        if let Some(prev) = previous_snapshot.as_ref() {
+            let mut affected_cli_modules: BTreeSet<ModuleId> = BTreeSet::new();
+            for (decl, plan) in &cli_derivation_workspace.plans {
+                if prev.cli_derivation_plans.get(decl) != Some(plan) {
+                    affected_cli_modules.insert(plan.module.clone());
+                }
+            }
+            for (decl, prev_plan) in prev.cli_derivation_plans.iter() {
+                if !cli_derivation_workspace.plans.contains_key(decl) {
+                    affected_cli_modules.insert(prev_plan.module.clone());
+                }
+            }
+            delta_changed_modules.extend(affected_cli_modules);
+        }
         #[cfg(feature = "perf-observability")]
         perf_inputs.finish(telos_observability::PerfOutcome::Success);
 
@@ -8971,18 +9000,6 @@ impl SemanticWorkspaceSession {
                                     let target_owner = head.target.declaration().clone();
                                     let impl_signature = head.generic_signature.clone();
                                     let contribution = crate::impls::ConformanceContribution::from_resolved(head, authorized);
-                                    let has_class_side_requirements = trait_surfaces
-                                        .get(&contribution.trait_ref.declaration)
-                                        .is_some_and(|surface| surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Class));
-                                    if has_class_side_requirements && enum_semantics.enum_info(contribution.target.declaration()).is_some() {
-                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                            module_id.clone(),
-                                            DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
-                                            "class-side trait requirements are not supported on enum targets",
-                                            impl_def.range,
-                                        ));
-                                        continue;
-                                    }
                                     let mut source_associated_type_plan = source_plans.get(&contribution.head_id).map(|(_, _, plan)| plan.clone());
                                     let source_formation_site = if trait_surfaces.contains(&contribution.trait_ref.declaration) {
                                         Some(
@@ -9154,20 +9171,6 @@ impl SemanticWorkspaceSession {
                                     let Some(surface) = trait_surfaces.get(&rule_head.trait_ref.declaration) else {
                                         continue;
                                     };
-                                    let target_declaration = context.store.nominal_origin_declaration(rule_head.target_template).cloned();
-                                    if surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Class)
-                                        && target_declaration
-                                            .as_ref()
-                                            .is_some_and(|declaration| enum_semantics.enum_info(declaration).is_some())
-                                    {
-                                        diags_by_module.entry(module_id.clone()).or_default().push(SemanticDiagnostic::error_in(
-                                            module_id.clone(),
-                                            DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
-                                            "class-side trait requirements are not supported on enum targets",
-                                            impl_def.range,
-                                        ));
-                                        continue;
-                                    }
                                     let Some((_, _, source_associated_type_plan)) = source_plans.get(&rule_head.head_id).cloned() else {
                                         continue;
                                     };
@@ -10906,6 +10909,7 @@ impl SemanticWorkspaceSession {
                     &mut field_lifecycle,
                     &constructor_initializations,
                     &callable_analyses,
+                    &deferred_pass1_bodies,
                 );
             }
             let mut native_body_cache = crate::checker::context::NativeCheckingContextCache::for_semantic_phase(
@@ -11916,6 +11920,7 @@ impl SemanticWorkspaceSession {
                 &mut field_lifecycle,
                 &constructor_initializations,
                 &callable_analyses,
+                &deferred_downstream,
             );
             if !changed_owners.is_empty() {
                 let clients = callable_analyses
@@ -12418,14 +12423,15 @@ impl SemanticWorkspaceSession {
             }
             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
             convergence_work.generic_proofs.extend(deferred_proofs);
-            convergence_work.callable_bodies.extend(deferred_bodies);
             let changed_owners = refresh_settled_instance_field_lifecycle(
                 &self.db,
                 &default_field_lifecycle,
                 &mut field_lifecycle,
                 &constructor_initializations,
                 &callable_analyses,
+                &deferred_bodies,
             );
+            convergence_work.callable_bodies.extend(deferred_bodies);
             if !changed_owners.is_empty() {
                 let clients = callable_analyses
                     .keys()
@@ -15362,17 +15368,62 @@ impl SemanticWorkspaceSession {
                     };
                     let mut recorder =
                         crate::attribute_context::HookRecorder::new(application.application_id.clone(), selected.protocol, context, target, selected.view.kind);
+                    let type_bindings: Vec<(crate::types::id::TypeParameterId, TypeId)> = selected
+                        .evidence
+                        .impl_environment
+                        .bindings
+                        .iter()
+                        .map(|(parameter, ty)| (*parameter, *ty))
+                        .collect();
+                    let mut root_evidence = Vec::new();
+                    if let Some(contribution) = conformance_index.get(&selected.evidence.source_head)
+                        && let Some(generic_signature) = &contribution.generic_signature
+                    {
+                        let mut substitution = crate::types::substitution::TypeSubstitution::new();
+                        for &(parameter, ty) in &type_bindings {
+                            substitution.bind(parameter, ty);
+                        }
+                        for constraint in generic_signature.constraints.iter() {
+                            let crate::types::parameter::GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+                                continue;
+                            };
+                            let subject = match subject {
+                                crate::types::parameter::TypeTerm::Canonical(ty) => {
+                                    crate::types::parameter::TypeTerm::Canonical(substitution.apply(store, *ty))
+                                }
+                                other => other.clone(),
+                            };
+                            let trait_args = trait_ref.arguments.iter().map(|ty| substitution.apply(store, *ty)).collect::<Vec<_>>();
+                            let specialized_trait_ref = crate::traits::TraitRef::new(trait_ref.declaration.clone(), trait_args);
+                            let key = crate::generic_evidence::GenericConformanceKey::new(subject, specialized_trait_ref);
+                            let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
+                                None,
+                                Some(&conformance_index),
+                                Some(&conformance_witness_plans),
+                                Some(&trait_surfaces),
+                                Some(&declarations),
+                                Some(&hierarchy),
+                                Some(store),
+                            );
+                            proof_context.derived_rules = Some(&derived_conformance_rules);
+                            proof_context.budget = budget;
+                            proof_context.cancellation = cancel.clone();
+                            match crate::generic_evidence::prove_conformance_with_context(&key, &mut proof_context) {
+                                crate::generic_evidence::GenericConformanceProof::Proven(evidence) => {
+                                    root_evidence.push((key, evidence));
+                                }
+                                _ => {
+                                    break 'hook HookOutcome::Failed("a required conformance proof for the attribute hook could not be established".into());
+                                }
+                            }
+                        }
+                    }
                     let call = crate::static_eval::StaticRootCall {
                         callable,
                         receiver: configuration,
                         arguments: vec![target, context],
-                        type_bindings: selected
-                            .evidence
-                            .impl_environment
-                            .bindings
-                            .iter()
-                            .map(|(parameter, ty)| (*parameter, *ty))
-                            .collect(),
+                        type_bindings,
+                        evidence: root_evidence,
                         range: application.range,
                     };
                     let mut eval_budget = budget;
@@ -15844,7 +15895,7 @@ impl SemanticWorkspaceSession {
         }
         if let Some(semantic_linked) = input.semantic_linked.as_ref() {
             let is_complete = input.blocked_modules.is_empty();
-            let (import_phase_products, generated_runtime_requirements) =
+            let (import_phase_products, mut generated_runtime_requirements) =
                 crate::phase_evidence::compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     semantic_linked,
                     &input.sources,
@@ -15856,6 +15907,34 @@ impl SemanticWorkspaceSession {
                     is_complete,
                     input.attribute_execution_mode,
                 );
+            for (module_id, alias) in &cli_derivation_aliases {
+                if module_id == &alias.cli_root_module {
+                    continue;
+                }
+                let target = telos_modules::RuntimeRequirementTarget::Module(alias.cli_root_module.clone());
+                let product = target.conservative_product();
+                let req = telos_modules::RuntimeDependencyRequirement {
+                    importer: module_id.clone(),
+                    dependency: alias.cli_root_module.clone(),
+                    range: alias.range,
+                    reason: telos_modules::RuntimeDependencyReason::RuntimeDeclarationReference,
+                    read_target: Some(telos_modules::LinkedReadSpec::Module(alias.cli_root_module.clone())),
+                    provenance: telos_modules::RuntimeRequirementProvenance {
+                        consumer: module_id.clone(),
+                        producer: telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead,
+                        target,
+                        product,
+                        timing: telos_modules::RuntimeRequirementTiming::DuringModuleInitializer,
+                    },
+                };
+                let already_covered = generated_runtime_requirements.iter().any(|existing| {
+                    existing.obligation_key() == req.obligation_key()
+                        || (existing.importer == req.importer && existing.read_target == req.read_target)
+                });
+                if !already_covered {
+                    generated_runtime_requirements.push(req);
+                }
+            }
             snapshot_obj.import_phase_products = Arc::new(import_phase_products.into());
             snapshot_obj.generated_runtime_requirements = Arc::from(generated_runtime_requirements);
         }
@@ -15923,6 +16002,54 @@ impl SemanticWorkspaceSession {
         snapshot_obj.attribute_argument_packs = Arc::new(attribute_argument_packs);
         snapshot_obj.attribute_publications = Arc::new(attribute_publications);
         snapshot_obj.testing_registrations = Arc::new(testing_registrations);
+        let post_cli_diags = crate::cli_derive_plan::validate_cli_derivation_plans_post_analysis(
+            &mut cli_derivation_workspace.plans,
+            &input.linked,
+            snapshot_obj.conformance_index.as_ref(),
+            &snapshot_obj.static_constants,
+            snapshot_obj.static_values.as_ref(),
+        );
+        for (module, list) in post_cli_diags {
+            cli_derivation_workspace.diagnostics.entry(module).or_default().extend(list);
+        }
+        if !cli_derivation_workspace.diagnostics.is_empty() {
+            let mut diagnostics = (*snapshot_obj.diagnostics).clone();
+            for (module, new_diags) in cli_derivation_workspace.diagnostics {
+                let mut module_diagnostics = diagnostics
+                    .get(&module)
+                    .map(|existing| existing.iter().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                let mut contribution = semantic_diagnostic_contributions
+                    .get(&module)
+                    .map(|existing| existing.iter().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                for diagnostic in new_diags {
+                    if !module_diagnostics
+                        .iter()
+                        .any(|existing| existing.primary_range == diagnostic.primary_range && existing.code == diagnostic.code)
+                    {
+                        module_diagnostics.push(diagnostic.clone());
+                    }
+                    if !contribution
+                        .iter()
+                        .any(|existing| existing.primary_range == diagnostic.primary_range && existing.code == diagnostic.code)
+                    {
+                        contribution.push(diagnostic);
+                    }
+                }
+                module_diagnostics.sort_by(|left, right| {
+                    (left.primary_range, left.code.as_str(), &left.message).cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                });
+                contribution.sort_by(|left, right| {
+                    (left.primary_range, left.code.as_str(), &left.message).cmp(&(right.primary_range, right.code.as_str(), &right.message))
+                });
+                diagnostics.insert(module.clone(), Arc::from(module_diagnostics.into_boxed_slice()));
+                semantic_diagnostic_contributions.insert(module, Arc::from(contribution.into_boxed_slice()));
+            }
+            snapshot_obj.diagnostics = Arc::new(diagnostics);
+        }
+        snapshot_obj.cli_derivation_plans = Arc::new(cli_derivation_workspace.plans);
+        snapshot_obj.cli_derivation_aliases = Arc::new(cli_derivation_aliases);
         let snapshot = Arc::new(snapshot_obj);
 
         // These are observational counters. The current snapshot builder
@@ -21189,12 +21316,22 @@ macro_rules! measured_body_session_value {
 /// has a current, complete analysis. Replayed constructors can settle after
 /// pass 1, so callers must refresh their input facts in the same convergence
 /// transaction rather than retain MissingInitializer from the provisional pass.
+///
+/// While an already-completed constructor is merely awaiting same-revision
+/// revalidation (`needs_current_revalidation`) and is not actively blocked in
+/// `deferred_bodies` — for example because an instance method on the same
+/// class transitioned after reading the settled lifecycle — defer retracting
+/// the owner's lifecycle until that revalidation completes. Eagerly retracting
+/// back to defaults before the constructor has re-run creates a non-monotonic
+/// oscillation cycle between constructor revalidation and instance-method
+/// invalidation.
 fn refresh_settled_instance_field_lifecycle(
     db: &SemanticDb,
     defaults: &crate::checker::field_lifecycle::FieldLifecycleTable,
     lifecycle: &mut crate::checker::field_lifecycle::FieldLifecycleTable,
     constructors: &crate::signature::ConstructorInitializationTable,
     analyses: &HashMap<CallableId, Arc<crate::checker::CallableAnalysis>>,
+    deferred_bodies: &BTreeSet<CallableId>,
 ) -> BTreeSet<DeclarationId> {
     measured_body_session_value!(SemanticBodySessionFieldLifecycle, {
         use crate::signature::ConstructorOrigin;
@@ -21209,14 +21346,32 @@ fn refresh_settled_instance_field_lifecycle(
             if paths.iter().any(|path| path.origin != ConstructorOrigin::SourceInitializer) {
                 continue;
             }
-            let ready = paths
-                .iter()
-                .map(|path| {
-                    let analysis = analyses.get(&path.initializer)?;
-                    (analysis.status.is_complete() && db.is_current(&QueryKey::CallableBody(path.initializer.clone()))).then_some(analysis.as_ref())
-                })
-                .collect::<Option<Vec<_>>>();
-            let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(defaults, &owner, ready.unwrap_or_default());
+            let mut ready = Vec::with_capacity(paths.len());
+            let mut awaiting_revalidation = false;
+            let mut unsettled = false;
+            for path in &paths {
+                let key = QueryKey::CallableBody(path.initializer.clone());
+                let Some(analysis) = analyses.get(&path.initializer).filter(|analysis| analysis.status.is_complete()) else {
+                    unsettled = true;
+                    break;
+                };
+                if db.is_current(&key) {
+                    ready.push(analysis.as_ref());
+                } else if db.needs_current_revalidation(&key) && !deferred_bodies.contains(&path.initializer) {
+                    awaiting_revalidation = true;
+                } else {
+                    unsettled = true;
+                    break;
+                }
+            }
+            if !unsettled && awaiting_revalidation {
+                continue;
+            }
+            let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(
+                defaults,
+                &owner,
+                if unsettled { Vec::new() } else { ready },
+            );
             for (field, fact) in finalized.fields {
                 if lifecycle.fields.get(&field) != Some(&fact) {
                     changed.insert(owner.clone());

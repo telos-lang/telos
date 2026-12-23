@@ -404,10 +404,11 @@ fn class_with_custom_equality_cannot_derive_identity_evidence() {
 
 #[test]
 fn unknown_and_inapplicable_derivations_are_rejected() {
-    assert_eq!(
-        error_kinds("data p(_ x: Int) deriving Ord\n"),
-        [SyntaxErrorKind::UnknownDerivation { name: "Ord".into() }]
-    );
+    // Non-builtin derivations (such as `Ord` or `CliArguments`) are preserved
+    // on the AST for semantic resolution by canonical `DeclarationId`.
+    assert!(error_kinds("data p(_ x: Int) deriving Ord\n").is_empty());
+    assert!(error_kinds("data args(port: Int) deriving CliArguments\n").is_empty());
+    assert!(error_kinds("class c {} deriving CliArguments\n").is_empty());
     assert_eq!(error_kinds("data p(_ x: Int) deriving Init\n")[0].code(), "attr.deriving.inapplicable");
     assert_eq!(error_kinds("data p(*Base) deriving Eq\n")[0].code(), "attr.deriving.inapplicable");
     assert_eq!(error_kinds("data d {\n  A\n  B\n} deriving Hash\n")[0].code(), "attr.deriving.inapplicable");

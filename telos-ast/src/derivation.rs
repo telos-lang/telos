@@ -48,7 +48,10 @@ const HASH_FOLD_MODULUS: &str = "2147483647";
 /// Seed of the derived hash fold; also the hash of a component-free product.
 const HASH_FOLD_SEED: &str = "17";
 
-/// The compiler derivations a `deriving` clause may request.
+/// The built-in parser-phase derivations a `deriving` clause may request.
+/// Non-builtin derivation targets (such as `cli.arguments::CliArguments`) are
+/// preserved on the AST and resolved by canonical semantic `DeclarationId` in
+/// `telos-semantic`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Derivation {
     Init,
@@ -60,6 +63,9 @@ enum Derivation {
 
 impl Derivation {
     fn classify(derivation: &DerivationSyntax) -> Option<Self> {
+        if !derivation.target.members.is_empty() {
+            return None;
+        }
         match derivation.target.leaf_name() {
             "Init" => Some(Self::Init),
             "Enum" => Some(Self::Enum),
@@ -106,19 +112,11 @@ fn reject(errors: &mut Vec<SyntaxError>, derivation: &DerivationSyntax, reason: 
     });
 }
 
-fn unknown(errors: &mut Vec<SyntaxError>, derivation: &DerivationSyntax) {
-    errors.push(SyntaxError {
-        kind: SyntaxErrorKind::UnknownDerivation {
-            name: derivation.target.leaf_name().to_string(),
-        },
-        range: derivation.range.start..derivation.range.end,
-    });
-}
-
 fn expand_data(definition: &AlgebraicDef, generated: &mut Vec<ImplDef>, errors: &mut Vec<SyntaxError>) {
     for derivation in &definition.derivations {
         let Some(kind) = Derivation::classify(derivation) else {
-            unknown(errors, derivation);
+            // Preserve unrecognized derivations for semantic resolution against
+            // the closed compiler-authorized registry keyed by `DeclarationId`.
             continue;
         };
         match kind {
@@ -207,7 +205,8 @@ fn expand_class(definition: &ClassDef, generated: &mut Vec<ImplDef>, errors: &mu
     };
     for derivation in &definition.derivations {
         let Some(kind) = Derivation::classify(derivation) else {
-            unknown(errors, derivation);
+            // Semantic phase resolves non-builtin derivation targets and
+            // reports `attr.deriving.inapplicable` or `attr.deriving.unknown`.
             continue;
         };
         match kind {

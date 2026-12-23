@@ -440,6 +440,18 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &["ExecutableLinker", "RuntimeDependencyVerifier"],
     },
     SnapshotFieldManifestRow {
+        field_name: "cli_derivation_plans",
+        disposition: ArtifactAuthorityDisposition::SourceOnly,
+        section_or_source: "source-derived CliArguments plans; persisted for source-free consumers in CLI_SCHEMA",
+        compiler_readers: &["CliSchemaProjection", "LspCliTooling"],
+    },
+    SnapshotFieldManifestRow {
+        field_name: "cli_derivation_aliases",
+        disposition: ArtifactAuthorityDisposition::SourceOnly,
+        section_or_source: "synthetic cli root module alias bindings for source elaboration",
+        compiler_readers: &["ModuleMaterializer"],
+    },
+    SnapshotFieldManifestRow {
         field_name: "attribute_publications",
         disposition: ArtifactAuthorityDisposition::Wire,
         section_or_source: "ATTRIBUTES::semantic_publications",
@@ -1157,6 +1169,8 @@ mod tests {
             "module_routes",
             "import_phase_products",
             "generated_runtime_requirements",
+            "cli_derivation_plans",
+            "cli_derivation_aliases",
             "status",
         ];
 

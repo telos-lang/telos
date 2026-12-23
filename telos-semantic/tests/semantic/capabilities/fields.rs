@@ -816,3 +816,78 @@ class Source {
     assert!(source.parameter_fields.is_empty());
     assert!(signatures.get(&source.initializer).is_some(), "source initializer signature is canonical");
 }
+
+#[test]
+fn constructor_calling_same_class_instance_getter_converges_and_establishes_field_lifecycle() {
+    // Regression for SccIterations oscillation when a constructor calls an
+    // instance getter on another instance of the same class (e.g. `child.name`
+    // in `Cli<+T>.init`), creating a dependency cycle between constructor
+    // revalidation and settled instance-field lifecycle publication.
+    let f = Fixture::new(
+        r#"
+class Meta {
+  _title: String
+  init Self(_ title: String) { _title = title }
+  title -> String = _title
+}
+
+class TreeNode<+T> {
+  _meta: Meta
+  _children: List<TreeNode<T>>
+  _childNames: List<String>
+
+  init Self(_ meta: Meta, _ children: List<TreeNode<T>>) {
+    _meta = meta
+    _children = children
+    let names = List<String>()
+    for child in children {
+      names.append(child.name)
+    }
+    _childNames = names
+  }
+
+  name -> String = _meta.title
+  childNames -> List<String> = _childNames
+}
+"#,
+    );
+
+    f.assert_no_error_diagnostics();
+    let name_getter = f.callable("TreeNode", "name", DispatchSide::Instance);
+    let meta_read = f.expression(name_getter, "_meta");
+    assert_eq!(meta_read.knowledge.ty(), Some(f.ty("Meta")));
+    assert!(!meta_read.knowledge.is_unknown());
+
+    let child_names = f.callable("TreeNode", "childNames", DispatchSide::Instance);
+    let list_read = f.expression(child_names, "_childNames");
+    assert!(!list_read.knowledge.is_unknown());
+}
+
+#[test]
+fn constructor_calling_refuted_instance_helper_does_not_establish_field_contract() {
+    let f = Fixture::new(
+        r#"
+class Node {
+  _value: Int
+  _other: String
+
+  init Self(_ peer: Node) {
+    _other = "ok"
+    _value = peer.badValue()
+  }
+
+  badValue() -> Int {
+    _other
+  }
+
+  read() -> Int { _value }
+}
+"#,
+    );
+
+    let read = f.callable("Node", "read", DispatchSide::Instance);
+    assert!(
+        !f.expression(read, "_value").knowledge.is_established(),
+        "a constructor field write depending on a refuted same-class method must not establish the field"
+    );
+}

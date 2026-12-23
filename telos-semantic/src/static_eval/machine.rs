@@ -492,6 +492,11 @@ pub struct StaticEvaluator<'a> {
     // A compiler-issued root call (privileged hook) that replaces the body's
     // root work.
     root_call: Option<StaticRootCall>,
+    // The originating root call's certified generic specialization and
+    // conformance proofs. Preserved for registration publication so helper
+    // calls inside a hook cannot replace the hook's authority.
+    root_call_environment: Option<StaticSpecializationEnvironmentKey>,
+    root_call_evidence: Option<std::sync::Arc<BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>>,
 }
 
 /// A compiler-issued root invocation of one Telos-bodied callable.
@@ -505,6 +510,8 @@ pub struct StaticRootCall {
     pub arguments: Vec<StaticValueRef>,
     /// Closed type bindings of the callable's generic environment.
     pub type_bindings: Vec<(crate::types::id::TypeParameterId, TypeId)>,
+    /// Discharged conformance proofs of the callable's generic environment.
+    pub evidence: Vec<(crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence)>,
     /// Span charged to the call frame.
     pub range: SourceRange,
 }
@@ -1324,6 +1331,8 @@ impl<'a> StaticEvaluator<'a> {
             },
             effect_host: None,
             root_call: None,
+            root_call_environment: None,
+            root_call_evidence: None,
         }
     }
 
@@ -1426,6 +1435,8 @@ impl<'a> StaticEvaluator<'a> {
             },
             effect_host: None,
             root_call: None,
+            root_call_environment: None,
+            root_call_evidence: None,
         }
     }
 
@@ -1501,6 +1512,8 @@ impl<'a> StaticEvaluator<'a> {
             source_eval_lane: SourceEvalLane::Value,
             effect_host: None,
             root_call: None,
+            root_call_environment: None,
+            root_call_evidence: None,
         }
     }
 
@@ -1575,6 +1588,8 @@ impl<'a> StaticEvaluator<'a> {
             source_eval_lane: SourceEvalLane::Value,
             effect_host: None,
             root_call: None,
+            root_call_environment: None,
+            root_call_evidence: None,
         }
     }
 
@@ -8315,6 +8330,9 @@ impl<'a> StaticEvaluator<'a> {
             *ty = self.normalize_specialized_type(*ty)?;
         }
         let environment = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
+        let evidence = std::sync::Arc::new(call.evidence.into_iter().collect::<BTreeMap<_, _>>());
+        self.root_call_environment = Some(environment.clone());
+        self.root_call_evidence = Some(evidence.clone());
         let key = StaticCallKey {
             callable: call.callable.clone(),
             receiver: Some(call.receiver),
@@ -8333,7 +8351,7 @@ impl<'a> StaticEvaluator<'a> {
             program,
             receiver: Some(call.receiver),
             environment,
-            evidence: std::sync::Arc::new(BTreeMap::new()),
+            evidence,
         });
         self.active_calls.insert(key.clone());
         self.push_trace(StaticEvalTraceFrame::Expression(call.range))?;
@@ -8348,6 +8366,7 @@ impl<'a> StaticEvaluator<'a> {
     /// selected proof instead of entering the context method's Telos body.
     fn staged_context_call_evidence(
         &mut self,
+        operation: crate::attribute_context::AttributeContextOperation,
         site: &crate::static_callable::StaticCallSite,
         caller_environment: &StaticSpecializationEnvironmentKey,
         caller_evidence: &BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
@@ -8376,8 +8395,6 @@ impl<'a> StaticEvaluator<'a> {
             let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
             *ty = self.normalize_specialized_type(substituted)?;
         }
-        let normalized = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
-
         let mut conformances = BTreeMap::new();
         for binding in conformance_bindings {
             let evidence = match &binding.source {
@@ -8406,6 +8423,17 @@ impl<'a> StaticEvaluator<'a> {
                 }));
             }
         }
+
+        if operation == crate::attribute_context::AttributeContextOperation::Publish {
+            merge_publish_root_evidence(
+                &site.target,
+                self.root_call_environment.as_ref(),
+                self.root_call_evidence.as_deref(),
+                &mut type_bindings,
+                &mut conformances,
+            )?;
+        }
+        let normalized = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
 
         Ok(crate::attribute_context::StagedCallEvidence {
             type_bindings: normalized.type_bindings().to_vec().into_boxed_slice(),
@@ -8698,7 +8726,7 @@ impl<'a> StaticEvaluator<'a> {
             }
             None => None,
         };
-        let evidence = self.staged_context_call_evidence(site, caller_environment, caller_evidence)?;
+        let evidence = self.staged_context_call_evidence(staged.1, site, caller_environment, caller_evidence)?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let host = self
             .effect_host
@@ -10744,6 +10772,42 @@ fn static_range_bound(store: &StaticValueStore, value: StaticValueRef) -> Result
     }
 }
 
+fn merge_publish_root_evidence(
+    target: &crate::identity::CallableId,
+    root_environment: Option<&StaticSpecializationEnvironmentKey>,
+    root_evidence: Option<&BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>,
+    type_bindings: &mut Vec<(crate::types::id::TypeParameterId, TypeId)>,
+    conformances: &mut BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
+) -> Result<(), Stop> {
+    if let Some(root_environment) = root_environment {
+        for &(parameter, ty) in root_environment.type_bindings() {
+            if let Some((_, existing)) = type_bindings.iter().find(|(existing_param, _)| *existing_param == parameter) {
+                if *existing != ty {
+                    return Err(Stop::invalid(StaticEvalError::AttributeContextMisuse {
+                        callable: target.clone(),
+                        reason: format!("conflicting hook specialization binding for {parameter:?}").into(),
+                    }));
+                }
+            } else {
+                type_bindings.push((parameter, ty));
+            }
+        }
+    }
+    if let Some(root_evidence) = root_evidence {
+        for (key, evidence) in root_evidence.iter() {
+            if let Some(previous) = conformances.insert(key.clone(), evidence.clone())
+                && previous != *evidence
+            {
+                return Err(Stop::invalid(StaticEvalError::AttributeContextMisuse {
+                    callable: target.clone(),
+                    reason: format!("conflicting hook conformance evidence for {key:?}").into(),
+                }));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod terminal_outcome_tests {
     use super::*;
@@ -10957,5 +11021,74 @@ mod terminal_outcome_tests {
             reason: "dynamic projection boundary".into(),
         };
         assert_eq!(outcome_from_stop(Stop::Dynamic(obligation.clone())), StaticEvalOutcome::Dynamic(obligation),);
+    }
+
+    #[test]
+    fn publish_merges_root_hook_specialization_and_conformance_evidence_and_rejects_conflicts() {
+        use crate::generic_evidence::{AssumedConformanceEvidence, AssumedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey};
+        use crate::identity::{CallableId, CallableLocalId, CallableOwnerId, DeclarationId, DispatchSide, ModuleId};
+        use crate::traits::TraitRef;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner, TypeTerm};
+        use telos_common::selector::Selector;
+
+        let module = ModuleId::universe_root();
+        let decl = DeclarationId::new(module.clone(), "command".into());
+        let target = CallableId {
+            owner: CallableOwnerId::Declaration(decl.clone()),
+            side: DispatchSide::Instance,
+            selector: Selector::getter("publish").unwrap(),
+            local: CallableLocalId::PRIMARY,
+        };
+        let param_owner = TypeParameterOwner::Declaration(decl.clone());
+        let mut store = crate::types::TypeStore::new();
+        let param_a = store.intern_type_parameter(TypeParameterData::new(param_owner.clone(), 0, "A", KindId::TYPE));
+        let ty_args = store.nominal(DeclarationId::new(module.clone(), "Args".into()));
+        let ty_other = store.nominal(DeclarationId::new(module.clone(), "Other".into()));
+
+        let trait_ref = TraitRef::new(DeclarationId::new(module, "CliArguments".into()), Vec::<TypeId>::new());
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(ty_args), trait_ref);
+        let evidence_a = GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+            key: key.clone(),
+            origin: AssumedConformanceOrigin::GenericParameter { owner: param_owner.clone() },
+        });
+        let evidence_b = GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+            key: key.clone(),
+            origin: AssumedConformanceOrigin::GenericParameter {
+                owner: TypeParameterOwner::Callable(target.clone()),
+            },
+        });
+
+        let root_env = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), [(param_a, ty_args)], std::iter::empty()).unwrap();
+        let mut root_ev = BTreeMap::new();
+        root_ev.insert(key.clone(), evidence_a.clone());
+
+        // Helper-call publish with empty local bindings inherits hook bindings & evidence.
+        let mut type_bindings = Vec::new();
+        let mut conformances = BTreeMap::new();
+        assert!(super::merge_publish_root_evidence(&target, Some(&root_env), Some(&root_ev), &mut type_bindings, &mut conformances).is_ok());
+        assert_eq!(type_bindings, vec![(param_a, ty_args)]);
+        assert_eq!(conformances.get(&key), Some(&evidence_a));
+
+        // Duplicate identical binding & evidence deduplicates cleanly.
+        assert!(super::merge_publish_root_evidence(&target, Some(&root_env), Some(&root_ev), &mut type_bindings, &mut conformances).is_ok());
+        assert_eq!(type_bindings.len(), 1);
+        assert_eq!(conformances.len(), 1);
+
+        // Conflicting type binding fails closed with AttributeContextMisuse.
+        let mut conflict_types = vec![(param_a, ty_other)];
+        let mut empty_conf = BTreeMap::new();
+        assert!(matches!(
+            super::merge_publish_root_evidence(&target, Some(&root_env), None, &mut conflict_types, &mut empty_conf),
+            Err(Stop::Invalid(StaticEvalError::AttributeContextMisuse { .. }))
+        ));
+
+        // Conflicting conformance evidence fails closed with AttributeContextMisuse.
+        let mut empty_types = Vec::new();
+        let mut conflict_conf = BTreeMap::new();
+        conflict_conf.insert(key, evidence_b);
+        assert!(matches!(
+            super::merge_publish_root_evidence(&target, None, Some(&root_ev), &mut empty_types, &mut conflict_conf),
+            Err(Stop::Invalid(StaticEvalError::AttributeContextMisuse { .. }))
+        ));
     }
 }
