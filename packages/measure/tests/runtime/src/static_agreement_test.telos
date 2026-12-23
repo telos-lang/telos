@@ -1,14 +1,51 @@
+from testkit import test
 from measure.exact.rational import Rational
+from measure.quantity.measure import Measure, PointMeasure
 from measure.standard.si.base import m, km, h, kg, s
 from measure.standard.si.geometry import m2
 from measure.standard.si.mechanics import kmph, mps, mps2, N, kPa, J, Mechanics
-from measure.standard.si.temperature import degC, degF, deltaC
-from testkit import Suite
+from measure.standard.si.temperature import K, degC, degF, deltaC
 from .support import Test
 
-let suite = Suite("static_agreement")
+// Every value below must be computed by the compiler.
+const distance = kmph(90) * h(2)
+const weight = kg(1500) * mps2(10)
+const load = kPa(2) * m2(3)
+const speed = km(30) / h(2)
+const work = Mechanics.work(N(10), over: m(3))
+const thermal = degC(20) - degF(50)
 
-suite.case("runtime calculations agree with static algebra values") || {
+const distanceKm: Rational = distance.in(km)
+const weightN: Rational = weight.in(N)
+const loadN: Rational = load.in(N)
+const speedKmph: Rational = speed.in(kmph)
+const workJ: Rational = work.in(J)
+const thermalDeltaC: Rational = thermal.in(deltaC)
+
+// Static assertions: a wrong compile-time value is a compile error.
+class Verifier {
+  const Self.verify() -> Bool {
+    if not distanceKm.isEqualTo(Rational.whole(180)) { throw Error("distance") }
+    if not weightN.isEqualTo(Rational.whole(15000)) { throw Error("weight") }
+    if not loadN.isEqualTo(Rational.whole(6000)) { throw Error("load") }
+    if not speedKmph.isEqualTo(Rational.whole(15)) { throw Error("speed") }
+    if not workJ.isEqualTo(Rational.whole(30)) { throw Error("work") }
+    if not thermalDeltaC.isEqualTo(Rational.whole(10)) { throw Error("thermal") }
+    true
+  }
+}
+const staticallyVerified: Bool = Verifier.verify()
+
+const measuredDistance = Measure(Rational.whole(5), km)
+const measuredDistanceInMeters = measuredDistance.quantity.in(m)
+const measuredTemperature = PointMeasure(Rational.whole(20), degC)
+const measuredTemperatureInKelvin = measuredTemperature.point.in(K)
+
+@test
+fn testRuntimeCalculationsAgreeWithStaticAlgebraValues() -> Unit {
+  Test.expect(staticallyVerified, "static algebra must be verified")
+  Test.expect(measuredDistanceInMeters == Rational.whole(5000), "static measured distance")
+  Test.expect(measuredTemperatureInKelvin == degC(20).in(K), "static measured temperature")
   let runtimeDistance = kmph(90) * h(2)
   let runtimeWeight = kg(1500) * mps2(10)
   let runtimeLoad = kPa(2) * m2(3)
@@ -30,5 +67,3 @@ suite.case("runtime calculations agree with static algebra values") || {
   Test.expect(runtimeWorkJ == Rational.whole(30), "runtime work == 30 J")
   Test.expect(runtimeThermalDeltaC == Rational.whole(10), "runtime thermal == 10 deltaC")
 }
-
-export suite

@@ -1,9 +1,9 @@
 from snowflake import SnowflakeLayout, SnowflakeNode, SnowflakeId, SnowflakeGenerationError
 from universe.diagnostic.argument import ArgumentError
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("snowflake")
-suite.case("layout") || {
+@test
+fn testLayout() -> Unit {
 let epoch = 1288834974657
 let node = SnowflakeNode(nodeId: 1)
 let first = node.generateAt(epoch)
@@ -105,5 +105,3 @@ ids.add(SnowflakeId.fromInt(4096).unwrap)
 if ids.size != 1 { throw Error("Snowflake equality/hash key") }
 
 }
-
-export suite

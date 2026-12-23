@@ -1,10 +1,9 @@
 from semver.version import Version
 from semver.errors import VersionComponent, VersionParseError
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("semver.version")
-
-suite.case("strict parsing and byte positions") || {
+@test
+fn testStrictParsingAndBytePositions() -> Unit {
   match Version.parse("") {
     Result::Error(VersionParseError::Empty) => {}
     _ => { throw Error("empty version must be rejected") }
@@ -43,7 +42,8 @@ suite.case("strict parsing and byte positions") || {
   }
 }
 
-suite.case("prerelease ordering and build equality") || {
+@test
+fn testPrereleaseOrderingAndBuildEquality() -> Unit {
   let short = Version.parse("1.2.3-alpha").unwrap
   let longer = Version.parse("1.2.3-alpha.1").unwrap
   let numeric = Version.parse("1.2.3-1").unwrap
@@ -56,5 +56,3 @@ suite.case("prerelease ordering and build equality") || {
   if not firstBuild.samePrecedence(secondBuild) { throw Error("build metadata is ignored for precedence") }
   if firstBuild.toString != "1.2.3+linux.01" { throw Error("build identifier spelling must be retained") }
 }
-
-export suite

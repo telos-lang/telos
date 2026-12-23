@@ -1,29 +1,30 @@
+from testkit import test
 from measure.exact.rational import Rational
 from measure.standard.si.base import m, km, h
 from measure.standard.si.mechanics import mps, kmph, N
-from testkit import Suite
 from .support import Test
 
-let suite = Suite("unit")
-
-suite.case("cancellation") || {
+@test
+fn testCancellation() -> Unit {
   Test.expect((m / h * h).equivalent(m.expression), "unit cancellation")
 }
 
-suite.case("scale cancellation") || {
+@test
+fn testScaleCancellation() -> Unit {
   Test.expect((km / h * h).scale == Rational.thousand, "scale cancellation")
 }
 
-suite.case("km/h scale") || {
+@test
+fn testKmHScale() -> Unit {
   Test.expect(kmph.expression.scale == Rational.of(5, over: 18), "km/h exact scale")
 }
 
-suite.case("product dimension") || {
+@test
+fn testProductDimension() -> Unit {
   Test.expect((N * m).dimension.equivalent(N.expression.dimension * m.expression.dimension), "unit product dimension")
 }
 
-suite.case("power scale") || {
+@test
+fn testPowerScale() -> Unit {
   Test.expect((m ** 2).scale == Rational.one, "base square scale")
 }
-
-export suite

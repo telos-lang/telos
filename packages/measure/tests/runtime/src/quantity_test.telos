@@ -1,50 +1,54 @@
+from testkit import test
 from measure.exact.rational import Rational
 from measure.standard.si.base import m, km, h, kg
 from measure.standard.si.geometry import m2
 from measure.standard.si.mechanics import mps, kmph, mps2, N, kPa, J, Nm, Mechanics
-from testkit import Suite
 from .support import Test
 
-let suite = Suite("quantity")
-
-suite.case("mixed unit add") || {
+@test
+fn testMixedUnitAdd() -> Unit {
   let mixed = km(5) + m(300)
   Test.expect(mixed.in(m) == Rational.whole(5300), "mixed unit addition")
 }
 
-suite.case("velocity times time") || {
+@test
+fn testVelocityTimesTime() -> Unit {
   let distance = mps(100) * h(4)
   Test.expect(distance.in(km) == Rational.whole(1440), "velocity × time -> length")
 }
 
-suite.case("mass times acceleration") || {
+@test
+fn testMassTimesAcceleration() -> Unit {
   let force = kg(1500) * mps2(2)
   Test.expect(force.in(N) == Rational.whole(3000), "mass × acceleration -> force")
 }
 
-suite.case("length over time") || {
+@test
+fn testLengthOverTime() -> Unit {
   let speed = km(30) / h(2)
   Test.expect(speed.in(kmph) == Rational.whole(15), "length / time -> velocity via canonical law output")
 }
 
-suite.case("pressure times area") || {
+@test
+fn testPressureTimesArea() -> Unit {
   let load = kPa(2) * m2(3)
   Test.expect(load.in(N) == Rational.whole(6000), "pressure × area -> force")
 }
 
-suite.case("scalar scaling") || {
+@test
+fn testScalarScaling() -> Unit {
   let doubled = m(5).scaled(by: Rational.whole(2))
   Test.expect(doubled.in(m) == Rational.whole(10), "named scalar scaling")
 }
 
-suite.case("work") || {
+@test
+fn testWork() -> Unit {
   let work = Mechanics.work(N(10), over: m(3))
   Test.expect(work.in(J) == Rational.whole(30), "named work semantic")
 }
 
-suite.case("torque") || {
+@test
+fn testTorque() -> Unit {
   let torque = Mechanics.torque(N(10), arm: m(3))
   Test.expect(torque.in(Nm) == Rational.whole(30), "named torque semantic")
 }
-
-export suite

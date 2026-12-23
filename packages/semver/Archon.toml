@@ -13,9 +13,5 @@ entry = "semver.main"
 namespace = "semver_tests"
 path = "tests/src"
 
-[[test]]
-name = "runtime"
-entry = "semver_tests.main"
-
 [dev-dependencies]
 testkit = { path = "../testkit" }

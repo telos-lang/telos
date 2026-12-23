@@ -1,8 +1,0 @@
-from testkit import Harness
-import semver_tests.version_test as VersionTest
-import semver_tests.requirement_test as RequirementTest
-
-let harness = Harness()
-harness.register(VersionTest.suite)
-harness.register(RequirementTest.suite)
-harness.run

@@ -8,4 +8,3 @@ expose .quantity_test
 expose .temperature_test
 expose .standard_test
 expose .measure_test
-expose .main

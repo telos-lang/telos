@@ -1,26 +1,26 @@
+from testkit import test
 from measure.exact.rational import Rational
 from measure.standard.kinds import Force
 from measure.standard.si.base import kg, m, s
 from measure.standard.si.mechanics import N
-from testkit import Suite
 from .support import Test
 
-let suite = Suite("structural")
 let forceExpr = kg * m / (s ** 2)
 
-suite.case("structural observation") || {
+@test
+fn testStructuralObservation() -> Unit {
   let raw = forceExpr(25)
   Test.expect(raw.in(N) == Rational.whole(25), "structural quantity expresses in named unit")
 }
 
-suite.case("refinement") || {
+@test
+fn testRefinement() -> Unit {
   let force = forceExpr(25).refined(to: Force())
   Test.expect(force.in(N) == Rational.whole(25), "UnitExpr callable structural refinement")
 }
 
-suite.case("dimension retention") || {
+@test
+fn testDimensionRetention() -> Unit {
   let raw = forceExpr(25)
   Test.expect(raw.dimension.equivalent(Force().dimension), "structural dimension retained")
 }
-
-export suite

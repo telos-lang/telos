@@ -82,8 +82,6 @@ fn metadataAndOrdering() -> Unit {
   }
   if UUID.nil == UUID.max or UUID.nil.hash == UUID.max.hash { throw Error("value hashing") }
   if not (UUID.nil < value and value < UUID.max) { throw Error("unsigned ordering") }
-  let ids = Set<UUID>()
-  ids.add(value)
-  ids.add(UUID.parse(canonical).unwrap)
+  let ids = Set<UUID>().adding(value).adding(UUID.parse(canonical).unwrap)
   if ids.size != 1 or not ids.contains(value) { throw Error("Set UUID key equality") }
 }

@@ -13,9 +13,5 @@ entry = "snowflake.main"
 namespace = "snowflake_tests"
 path = "tests/src"
 
-[[test]]
-name = "runtime"
-entry = "snowflake_tests.main"
-
 [dev-dependencies]
 testkit = { path = "../testkit" }

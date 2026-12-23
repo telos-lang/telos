@@ -1,13 +1,13 @@
 from snowflake import SnowflakeId, SnowflakeLayout, TypedSnowflake, TypedSnowflakeNode
-from testkit import Suite
+from testkit import test
 
 data OrderTag()
 data UserTag()
 data CompactFormat()
 data TwitterFormat()
 
-let suite = Suite("snowflake")
-suite.case("typed") || {
+@test
+fn testTyped() -> Unit {
 let layout = SnowflakeLayout.configured(epochMillis: 100, nodeBits: 3, sequenceBits: 4)
 let worker = TypedSnowflakeNode<UserTag, CompactFormat>.configured(5, layout)
 let first: TypedSnowflake<UserTag, CompactFormat> = worker.generateAt(102)
@@ -27,5 +27,3 @@ let order: TypedSnowflake<OrderTag, TwitterFormat> = TypedSnowflakeNode<OrderTag
 if order.value != SnowflakeId.fromInt(4096).unwrap { throw Error("typed Twitter generation") }
 
 }
-
-export suite

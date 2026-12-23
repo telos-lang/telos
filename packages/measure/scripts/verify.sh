@@ -15,9 +15,9 @@ MANIFEST="$PACKAGE/Archon.toml"
 
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST"
 "$ARCHON_BIN" build --toolchain "$REPO" --manifest-path "$MANIFEST"
-"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test runtime
+"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --tests
 
-for project in custom-units custom-units-consumer static-algebra; do
+for project in custom-units custom-units-consumer; do
   "$ARCHON_BIN" build --toolchain "$REPO" --manifest-path "$PACKAGE/tests/projects/$project/Archon.toml"
 done
 

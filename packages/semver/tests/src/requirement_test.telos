@@ -1,11 +1,10 @@
 from semver.version import Version
 from semver.requirement import Requirement
 from semver.errors import RequirementParseError
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("semver.requirement")
-
-suite.case("inclusive and exclusive endpoints") || {
+@test
+fn testInclusiveAndExclusiveEndpoints() -> Unit {
   let base = Version.of(1, 2, 3)
   let next = Version.of(1, 2, 4)
   if not Requirement.atLeast(base).matches(base) { throw Error("atLeast includes its endpoint") }
@@ -15,7 +14,8 @@ suite.case("inclusive and exclusive endpoints") || {
   if not Requirement.atMost(base).matches(base) { throw Error("atMost includes its endpoint") }
 }
 
-suite.case("mixed union policy stays local to the prerelease core") || {
+@test
+fn testMixedUnionPolicyStaysLocalToThePrereleaseCore() -> Unit {
   let stable = Requirement.atLeast(Version.of(1, 0, 0))
   let prerelease = Requirement.atLeast(Version.parse("2.0.0-rc.1").unwrap)
   let combined = stable.union(prerelease)
@@ -28,7 +28,8 @@ suite.case("mixed union policy stays local to the prerelease core") || {
   if not combined.matches(Version.of(2, 1, 0)) { throw Error("union retains stable versions") }
 }
 
-suite.case("textual comparator set prerelease permission") || {
+@test
+fn testTextualComparatorSetPrereleasePermission() -> Unit {
   let prerelease = Version.parse("1.2.3-rc.2").unwrap
   let parsed = Requirement.parse(">=1.2.3-rc.1 <1.2.3").unwrap
   let separatelyIntersected = Requirement.atLeast(Version.parse("1.2.3-rc.1").unwrap)
@@ -41,7 +42,8 @@ suite.case("textual comparator set prerelease permission") || {
   }
 }
 
-suite.case("zero-major caret bounds") || {
+@test
+fn testZeroMajorCaretBounds() -> Unit {
   let minor = Requirement.parse("^0.2.3").unwrap
   if not minor.matches(Version.of(0, 2, 3)) { throw Error("caret includes its lower endpoint") }
   if not minor.matches(Version.of(0, 2, 9)) { throw Error("0.2 caret admits later patches") }
@@ -55,7 +57,8 @@ suite.case("zero-major caret bounds") || {
   if major.matches(Version.of(1, 0, 0)) { throw Error("^0 excludes major one") }
 }
 
-suite.case("semantic emptiness and malformed requirements") || {
+@test
+fn testSemanticEmptinessAndMalformedRequirements() -> Unit {
   let alpha = Version.parse("1.0.0-alpha").unwrap
   let noStableCandidate = Requirement.greaterThan(alpha).intersection(Requirement.before(Version.of(1, 0, 0)))
   if not noStableCandidate.isEmpty { throw Error("stable-only interval without a stable candidate is empty") }
@@ -67,5 +70,3 @@ suite.case("semantic emptiness and malformed requirements") || {
     _ => { throw Error("interior wildcard must be rejected") }
   }
 }
-
-export suite

@@ -2,10 +2,10 @@ from nanoid.id import NanoId
 from nanoid.alphabet import Alphabet
 from nanoid.generator import NanoIdGenerator
 from .support.test import Test
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("nanoid")
-suite.case("basic") || {
+@test
+fn testBasic() -> Unit {
   // Test default length
   let id = NanoId.generate()
   Test.expectEqual(id.byteCount, 21, "default id length")
@@ -31,5 +31,3 @@ suite.case("basic") || {
     i = i + 1
   }
 }
-
-export suite

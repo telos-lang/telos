@@ -1,5 +1,4 @@
 @!documentation("Semantic version conformance tests.")
 
-expose .main
 expose .version_test
 expose .requirement_test

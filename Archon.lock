@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:c0a6713765748f5df9b3c8046dc16ddac7dbc16351abf4644c93380f25bd0cda"
+resolution-digest = "blake3:03af6ea583aacbdd70d91336562f953483822d7fe53a81d29811d59c1cfe45c5"
 
 [[member]]
 name = "attribute-ergonomics-demo"
@@ -87,7 +87,7 @@ name = "prolog"
 namespace = "prolog"
 version = "0.1.0"
 path = "packages/telogue"
-resolution-digest = "blake3:149c50d670458fea9b12d7eab96025a8fe11a614a32889c1a54627259e6db931"
+resolution-digest = "blake3:811d5e77c61592394017aa390f919f4d6ef127efca26700a659d8dea61cafab1"
 
 [[member]]
 name = "semver"

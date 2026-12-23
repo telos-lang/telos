@@ -1,9 +1,9 @@
 from snowflake import SnowflakeId
 from universe.collection.bytes import Bytes
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("snowflake")
-suite.case("conversion") || {
+@test
+fn testConversion() -> Unit {
 let id = SnowflakeId.parse("1116766490855473152").unwrap
 if id.value != 1116766490855473152 or id.toString != "1116766490855473152" {
   throw Error("decimal conversion")
@@ -71,5 +71,3 @@ if SnowflakeId.fromBytes(Bytes(7)).isOk or SnowflakeId.fromBytes(Bytes.fromList(
 }
 
 }
-
-export suite

@@ -3,13 +3,13 @@ from nanoid.alphabet import Alphabet
 from nanoid.generator import NanoIdGenerator
 from nanoid.errors import NanoIdParseError
 from .support.test import Test
-from testkit import Suite
+from testkit import test
 
 data UserTag()
 data OrderTag()
 
-let suite = Suite("nanoid")
-suite.case("typed-ids") || {
+@test
+fn testTypedIds() -> Unit {
   // Typed generation selects the result-only generic from its expected type.
   let userId: Id<UserTag> = NanoId.typed()
   Test.expectEqual(userId.value.byteCount, 21, "default typed id length")
@@ -69,5 +69,3 @@ suite.case("typed-ids") || {
     _ => { throw Error("alphabet failure must be typed") }
   }
 }
-
-export suite

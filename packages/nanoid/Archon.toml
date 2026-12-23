@@ -13,9 +13,5 @@ entry = "nanoid.main"
 namespace = "nanoid_tests"
 path = "tests/src"
 
-[[test]]
-name = "runtime"
-entry = "nanoid_tests.main"
-
 [dev-dependencies]
 testkit = { path = "../testkit" }

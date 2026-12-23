@@ -4,7 +4,7 @@ import toml_tests.support.test as Testing
 from parse.core.result import RunResult
 from toml.toml import Toml
 from toml.value import TomlValue
-from testkit import Suite
+from testkit import test
 
 /// Typed assertions over parsed TOML values.
 class Values {
@@ -65,8 +65,8 @@ class Values {
   }
 }
 
-let suite = Suite("toml-values")
-suite.case("strings") || {
+@test
+fn testStrings() -> Unit {
   Values.str("\"demo\"", "demo")
   Values.str("\"a\\tb\"", "a\tb")
   Values.str("\"q\\\"x\\\\\"", "q\"x\\")
@@ -74,13 +74,15 @@ suite.case("strings") || {
   Values.str("'C:\\path'", "C:\\path")
 }
 
-suite.case("string-errors") || {
+@test
+fn testStringErrors() -> Unit {
   Values.rejects("\"open", "unterminated basic string")
   Values.rejects("\"bad \\q\"", "unknown escape")
   Values.rejects("'two\nlines'", "multi-line literal string")
 }
 
-suite.case("scalars") || {
+@test
+fn testScalars() -> Unit {
   Values.integer("42", 42)
   Values.integer("-17", -17)
   Values.integer("+5", 5)
@@ -90,7 +92,8 @@ suite.case("scalars") || {
   Values.rejects("trueish", "Boolean followed by key bytes")
 }
 
-suite.case("arrays") || {
+@test
+fn testArrays() -> Unit {
   Testing.Test.expect(Values.arraySize("[]") == 0, "empty array")
   Testing.Test.expect(Values.arraySize("[1, 2, 3]") == 3, "flat array")
   Testing.Test.expect(Values.arraySize("[1, 2,]") == 2, "trailing comma")
@@ -100,9 +103,8 @@ suite.case("arrays") || {
   Values.rejects("[1 2]", "missing array separator")
 }
 
-suite.case("inline-tables") || {
+@test
+fn testInlineTables() -> Unit {
   Testing.Test.expect(Values.tableShape("{ a = 1, b.c = \"x\" }", 1) == "2/2", "inline table with dotted key")
   Testing.Test.expect(Values.tableShape("{}", 0) == "0", "empty inline table")
 }
-
-export suite

@@ -2,10 +2,10 @@ from nanoid.id import NanoId
 from nanoid.alphabet import Alphabet
 from nanoid.generator import NanoIdGenerator
 from .support.test import Test
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("nanoid")
-suite.case("boundaries") || {
+@test
+fn testBoundaries() -> Unit {
   // Boundary: Length 0
   let emptyId = NanoId.generate(0)
   Test.expectEqual(emptyId, "", "length 0 produces empty string")
@@ -32,5 +32,3 @@ suite.case("boundaries") || {
   let fullId = fullGen.generate()
   Test.expectEqual(fullId.byteCount, 15, "max alphabet id length")
 }
-
-export suite

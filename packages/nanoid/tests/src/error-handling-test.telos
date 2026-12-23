@@ -3,10 +3,10 @@ from nanoid.alphabet import Alphabet
 from nanoid.generator import NanoIdGenerator
 from nanoid.errors import InvalidAlphabetError, InvalidIdLengthError
 from .support.test import Test
-from testkit import Suite
+from testkit import test
 
-let suite = Suite("nanoid")
-suite.case("error-handling") || {
+@test
+fn testErrorHandling() -> Unit {
   // Empty alphabet
   let mut caught = false
   try {
@@ -70,5 +70,3 @@ suite.case("error-handling") || {
   }
   Test.expect(caught, "size > 1MB must raise InvalidIdLengthError")
 }
-
-export suite

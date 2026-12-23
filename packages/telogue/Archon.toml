@@ -13,6 +13,5 @@ entry = "prolog.main"
 namespace = "prolog_tests"
 path = "tests/runtime/src"
 
-[[test]]
-name = "runtime"
-entry = "prolog_tests.main"
+[dev-dependencies]
+testkit = { path = "../testkit" }
