@@ -1,5 +1,5 @@
 from snowflake import SnowflakeId, SnowflakeLayout, TypedSnowflake, TypedSnowflakeNode
-from testkit import test
+from universe.testing import test
 
 data OrderTag()
 data UserTag()

@@ -1,0 +1,51 @@
+@!suite("uuid.properties")
+
+from uuid import UUID
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import example, property, propertyOptions, propertySettings(maxExamples: _)
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+@example("example.com")
+@example("")
+fn v5DeterministicAndNamespaceSensitive(name: String) -> Unit {
+  let a = UUID.v5(namespace: UUID.namespaceDNS, name: name)
+  let b = UUID.v5(namespace: UUID.namespaceDNS, name: name)
+  let c = UUID.v5(namespace: UUID.namespaceURL, name: name)
+  expect(a == b)
+  expectEqual(a.toString, b.toString)
+  expect(a != c)
+  expect(not a.isNil)
+  expect(not a.isMax)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn v5FormatParseRoundtrip(name: String) -> Unit {
+  let u = UUID.v5(namespace: UUID.namespaceDNS, name: name)
+  expect(UUID.parse(u.toString).unwrap == u)
+  expect(UUID.parseCanonical(u.toString).unwrap == u)
+  expect(UUID.parse(u.simple).unwrap == u)
+  expect(UUID.parse(u.urn).unwrap == u)
+  expect(UUID.parse(u.braced).unwrap == u)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn v5BytesRoundtrip(name: String) -> Unit {
+  let u = UUID.v5(namespace: UUID.namespaceDNS, name: name)
+  let bytes = u.toBytes()
+  expectEqual(bytes.size, 16)
+  expect(UUID.fromBytes(bytes).unwrap == u)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn parseNeverPanicsOnArbitraryText(raw: String) -> Unit {
+  match UUID.parse(raw) {
+    Result::Ok(u) => {
+      expect(UUID.parseCanonical(u.toString).unwrap == u)
+    }
+    Result::Error(_) => ()
+  }
+}

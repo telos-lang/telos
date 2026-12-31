@@ -1,6 +1,6 @@
 from state import CompositeDisposable, Disposable, MappedSignal, WatchCell
 from .support.assertions import Test
-from testkit import test
+from universe.testing import test
 from universe.collection.list import List
 
 class DisposalProbe {

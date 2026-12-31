@@ -3,14 +3,14 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:03af6ea583aacbdd70d91336562f953483822d7fe53a81d29811d59c1cfe45c5"
+resolution-digest = "blake3:b27fcd9f110ad7e69253b701073902d83378b8173a19d76738b2894f4cd4b848"
 
 [[member]]
 name = "attribute-ergonomics-demo"
 namespace = "attribute_ergonomics"
 version = "0.1.0"
 path = "packages/attributes"
-resolution-digest = "blake3:934a2faa9d543a99dd90eddbeeb0ccf6f409f30a2a2df4cb5d5bfc4964fcaf9c"
+resolution-digest = "blake3:b9d10e8f93d9aa1580c9d8d57a79badd402056cc488687c7b594574c2098bd01"
 
 [[member]]
 name = "attribute-lab"
@@ -24,7 +24,7 @@ name = "cli"
 namespace = "cli"
 version = "0.1.0"
 path = "packages/cli"
-resolution-digest = "blake3:20bcec0474983a193dfa9ba3320cceb1c305acc613a10c91ad4a6d8e2eeba5b2"
+resolution-digest = "blake3:a5592048c39bf343e6efec7762e929f6ec988e629b535573d8e3f2c106a17aec"
 
 [[member]]
 name = "experiments"
@@ -38,63 +38,63 @@ name = "http"
 namespace = "http"
 version = "0.1.0"
 path = "packages/http"
-resolution-digest = "blake3:d735d3c8b89a6ca391cedbfa3d50ba4bbf61bfcd11cf0bb77087917536681d8a"
+resolution-digest = "blake3:b8a10dcf99e10294f2e5d607258fdd3be2676f6c4a656935c90b69fec7859655"
 
 [[member]]
 name = "hypothesis"
 namespace = "hypothesis"
 version = "0.1.0"
 path = "packages/hypothesis"
-resolution-digest = "blake3:ddca46ae2388812b21fad099b480994185463e48811b232d168cae6c09574ab1"
+resolution-digest = "blake3:757b428d19f1c9cb3854f21d1f9347d45798c1ee469b4f39abe526c6b8a89653"
 
 [[member]]
 name = "measure"
 namespace = "measure"
 version = "0.1.0"
 path = "packages/measure"
-resolution-digest = "blake3:72f306030610bc8e0a12d19fba07d3cef2fa89ecf7f6be77a27300262c5be2bb"
+resolution-digest = "blake3:db77e308f6e09618a88b311d04bdc38c20369681db3cf8223c1df4a9f3116edf"
 
 [[member]]
 name = "nanoid"
 namespace = "nanoid"
 version = "0.1.0"
 path = "packages/nanoid"
-resolution-digest = "blake3:4ddbc8f2ba4d5fd2c2fed833187ae8867f03df7126d6239774e4dae446d7327d"
+resolution-digest = "blake3:352050500ea0b8be6bdc45fb9ee249902c8fb6f7b7f093616c63e64906c6111d"
 
 [[member]]
 name = "numerics"
 namespace = "numerics"
 version = "0.1.0"
 path = "packages/numerics"
-resolution-digest = "blake3:14691ba20992aec559277593f78e695993234c9e1f562d3627a4de0449602726"
+resolution-digest = "blake3:679a4260ae0c2602002de2e3af350e3b116cb2c74e4ca820b2e9d3bae0e3cf2c"
 
 [[member]]
 name = "parse"
 namespace = "parse"
 version = "0.1.0"
 path = "packages/parse"
-resolution-digest = "blake3:0579d2ad89bfcfbb47fadca408c0a4298d64a5de9054889de298e6556dba5f4c"
+resolution-digest = "blake3:df307b5b651ce6927e04b7fe1422af863f8db7be20776f328e6a6c1ecb95adae"
 
 [[member]]
 name = "parse-kernel"
 namespace = "parse_kernel"
 version = "0.1.0"
 path = "packages/parse-kernel"
-resolution-digest = "blake3:5802fe866f0b30e19e106cdc2419998d6baaa1e7d88e9f6e05799855eeaef880"
+resolution-digest = "blake3:b29a3e56fab9810a908a1ebcef3ceda51dcfcff9dd276a929aaffcd7cf692388"
 
 [[member]]
 name = "prolog"
 namespace = "prolog"
 version = "0.1.0"
 path = "packages/telogue"
-resolution-digest = "blake3:811d5e77c61592394017aa390f919f4d6ef127efca26700a659d8dea61cafab1"
+resolution-digest = "blake3:149c50d670458fea9b12d7eab96025a8fe11a614a32889c1a54627259e6db931"
 
 [[member]]
 name = "semver"
 namespace = "semver"
 version = "0.1.0"
 path = "packages/semver"
-resolution-digest = "blake3:10a5546f52ebe66cfdcee63c8c798e8b12fe6516d0fc180415aa1c427a8b41a4"
+resolution-digest = "blake3:e1a3fde343502f782d373a7464eb323ef7e2ed0edd2dde76dd5c6bd6f57659bb"
 
 [[member]]
 name = "similarity"
@@ -108,21 +108,21 @@ name = "slotmap"
 namespace = "slotmap"
 version = "0.1.1"
 path = "packages/slotmap"
-resolution-digest = "blake3:f7e5bba5d496584a21bfc3fe018f8cf41b215642483806c7edec4a29fa0b55ab"
+resolution-digest = "blake3:ba1cf8b667a607573e396474823bf29f06e5a42237e5a3afb95df5d691f66836"
 
 [[member]]
 name = "snowflake"
 namespace = "snowflake"
 version = "0.1.0"
 path = "packages/snowflake"
-resolution-digest = "blake3:e16d8629b6e84c17abb36c93c2e5c5f50109f5969318f958cb637216d55be063"
+resolution-digest = "blake3:659c6f6cd3a71cb9abb77b077750047827dfaec8c49fd00340a418d77ff29c1a"
 
 [[member]]
 name = "state"
 namespace = "state"
 version = "0.1.0"
 path = "packages/state"
-resolution-digest = "blake3:423d9b626316a5da7404b4718afcfd72c8f8e529df803e4220828654cc443fe7"
+resolution-digest = "blake3:b7cbe0ea4ae036a2623f654e096ccebf686aa2112e16d41016c2f49d747dd4e5"
 
 [[member]]
 name = "telos"
@@ -136,28 +136,21 @@ name = "telos-parser"
 namespace = "telos_parser"
 version = "0.1.0"
 path = "packages/telos-parser"
-resolution-digest = "blake3:cdd2e97fe66964c3f9e81c806588d3279f24c584622131fc334108b530fcdf82"
+resolution-digest = "blake3:aa14c2384bc8b45a96b06f9965e77c8e6fe54ed2a1cf82a98eade5e90cff75bf"
 
 [[member]]
 name = "telos-semantic"
 namespace = "telos_semantic"
 version = "0.1.0"
 path = "packages/telos-semantic"
-resolution-digest = "blake3:749701baccc990242a33e6c698305edb9abbcdb377caa4a8b0de3552f482eaa7"
-
-[[member]]
-name = "testkit"
-namespace = "testkit"
-version = "0.1.0"
-path = "packages/testkit"
-resolution-digest = "blake3:f1b3f468cf5b2b933c25245cce786bdde1630a5580758042f4a91cedcd9f29d8"
+resolution-digest = "blake3:2e1a623e2477a13c6dd2911ab1f43ca10297371df921d1cc930b76a0ebdc22dd"
 
 [[member]]
 name = "toml"
 namespace = "toml"
 version = "0.1.0"
 path = "packages/toml"
-resolution-digest = "blake3:e45dd9d95d720dc4f9e4f3ba8b9bc7575595452355a9f1cddb50f6f6f3a15c84"
+resolution-digest = "blake3:2d8e47f5422ec722238e074d1530a7f54a6dc649747cd1ee7e8c7e62854d90f0"
 
 [[member]]
 name = "universe"
@@ -171,25 +164,25 @@ name = "uri"
 namespace = "uri"
 version = "0.1.0"
 path = "packages/uri"
-resolution-digest = "blake3:cb30ab41d55db10cf3392fec3f24da52863639917ad20c921e16d7d5c6bd93d3"
+resolution-digest = "blake3:107f25476deda64ab1c9e28ee1545796b66ac4606bc7c3790be2a29e084148ae"
 
 [[member]]
 name = "uuid"
 namespace = "uuid"
 version = "0.1.0"
 path = "packages/uuid"
-resolution-digest = "blake3:933a4905dbcb57934558cfe257904abfcd9baa7cae9e208f50d09673db9937d2"
+resolution-digest = "blake3:a01c2a24318cff38aa2a914b64495e23cc6e35ac07257974b6c60e5427de5ca2"
 
 [[member]]
 name = "weave"
 namespace = "weave"
 version = "0.1.0"
 path = "packages/weave"
-resolution-digest = "blake3:4a6db10bcd58c7b1369d0ffcd9f4462f52690060196d4532466651e12ccd86d4"
+resolution-digest = "blake3:28d509bb4be2b707b843cb173080f70397dd4ecbb23f6697c01b6bad55767ebd"
 
 [[member]]
 name = "weave-composable-api"
 namespace = "weave_composable_api"
 version = "0.1.0"
 path = "packages/weave-composable-api"
-resolution-digest = "blake3:39877d97fb67cd61de5c4ba0c6a9f3695991b2969ba3c37f0253df9b520a35be"
+resolution-digest = "blake3:6cf8a98f5fea556dee700c5f4aef36dc505566252a9b9291f5267e12e1b3cc86"

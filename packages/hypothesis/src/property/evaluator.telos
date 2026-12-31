@@ -9,7 +9,7 @@ from ..core.phase import Phase
 from ..core.status import ExampleStatus
 import ..choices.provider as Providers
 from ..strategies.strategy import Strategy
-from testkit import AssertionRaised, SourceIdentity
+from universe.testing import AssertionRaised, SourceIdentity
 
 export data DrawOutcome<T> {
   Value(_ value: T, _ example: Example)
@@ -25,7 +25,7 @@ export data PredicateOutcome {
   AssertionRaised(_ site: SourceIdentity, _ reason: String)
 }
 
-export class Evaluator<T, S> {
+export class Evaluator<T, S>() {
   private classifyDrawError(_ error: Error) -> DrawOutcome<T> {
     if error is Discard {
       return DrawOutcome<T>::Discarded(error.message)

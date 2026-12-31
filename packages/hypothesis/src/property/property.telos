@@ -3,7 +3,7 @@ from ..core.assume import Assume
 from ..core.result import PropertyResult
 from ..choices.provider import ChoiceProvider, ChoiceProviderFactory
 from ..choices.provider import SystemRandomChoiceProviderFactory
-from testkit import TestContext
+from universe.testing import TestContext
 import .specification as Specifications
 from .search import SearchEngine
 import ..strategies.strategy as StrategyModule
@@ -12,36 +12,36 @@ from universe.attribute import Attribute, CallableTarget, ParameterTarget, Regis
 from universe.module import Module
 
 /// Marks a callable as a generated property.
-export data property()
+export const data property()
 impl Attribute for property {}
 
 /// Singleton search/shrink configuration for a `@property` declaration.
-export data propertyOptions(_ settings: Settings)
+export const data propertyOptions(_ settings: Settings)
 impl Attribute for propertyOptions {}
 
 /// Repeatable fixed regression example for a `@property` declaration.
-export data example(_ value: Any)
+export const data example(_ value: Any)
 impl Attribute for example {}
 
 /// Explicit parameter strategy override for one `@property` parameter.
-export data strategy(_ value: Any)
+export const data strategy(_ value: Any)
 impl Attribute for strategy {}
 
 /// Canonical primary registration key and metadata for Hypothesis properties.
-export data PropertyRegistrationKey()
-export data PropertyRegistrationMetadata()
+export const data PropertyRegistrationKey()
+export const data PropertyRegistrationMetadata()
 
 /// Canonical options contribution key and metadata for Hypothesis properties.
-export data PropertyOptionsKey()
-export data PropertyOptionsMetadata(_ settings: Settings)
+export const data PropertyOptionsKey()
+export const data PropertyOptionsMetadata(_ settings: Settings)
 
 /// Canonical explicit example contribution key and metadata for Hypothesis properties.
-export data PropertyExampleKey()
-export data PropertyExampleMetadata(_ value: Any)
+export const data PropertyExampleKey()
+export const data PropertyExampleMetadata(_ value: Any)
 
 /// Canonical parameter strategy contribution key and metadata for Hypothesis properties.
-export data PropertyStrategyKey()
-export data PropertyStrategyMetadata(_ value: Any)
+export const data PropertyStrategyKey()
+export const data PropertyStrategyMetadata(_ value: Any)
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for property {
   register(

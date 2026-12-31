@@ -1,6 +1,6 @@
 from state import Cell, OnceCell, LateInit, ResetCell, TakeCell, DirtyCell
 from .support.assertions import Test
-from testkit import test
+from universe.testing import test
 
 
 @test

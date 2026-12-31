@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 import hypothesis.core.settings as SettingsModule
 import hypothesis_tests.support.test as Testing
 

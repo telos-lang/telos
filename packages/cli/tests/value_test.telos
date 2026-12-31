@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from cli import CliValue, boolValue(), choiceValue(_), cliValue(), floatValue(), intValue(), stringValue()
 from cli_tests.support import require(_,_)
 

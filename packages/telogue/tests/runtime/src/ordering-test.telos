@@ -9,7 +9,7 @@ from prolog.term import Structure, LogicList
 from prolog.variable import Variable
 from prolog.term_order import TermOrder
 from .support import Test
-from testkit import test
+from universe.testing import test
 
 @test
 fn testOrdering() -> Unit {

@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.core.assume import Assume, FilterDiscard
 from hypothesis.core.health import HealthFailure
 from hypothesis.core.phase import Phase

@@ -22,7 +22,7 @@ impl ShrinkEdit {
 
 /// Removes one optional payload or one collection element at a time, and moves
 /// sum (`OneOf`) controllers toward earlier branches.
-export class StructuralShrinkPass {
+export class StructuralShrinkPass() {
   edits(example: Example, limit: Int) -> List<ShrinkEdit> {
     let output = List<ShrinkEdit>()
     let parents = List<Region>()
@@ -182,7 +182,7 @@ export class StructuralShrinkPass {
 
 /// Shrinks byte-string choices: toward the target bytes, shorter, and with each
 /// byte lowered toward its target byte (zero past the target's length).
-export class BytesShrinkPass {
+export class BytesShrinkPass() {
   edits(example: Example, limit: Int) -> List<ShrinkEdit> {
     let output = List<ShrinkEdit>()
     let mut index = 0
@@ -293,7 +293,7 @@ class BytePieces {
 }
 
 /// Simplifies integer-like choices toward their targets in deterministic order.
-export class IntegerShrinkPass {
+export class IntegerShrinkPass() {
   edits(example: Example, limit: Int) -> List<ShrinkEdit> {
     let controls = List<Int>()
     let mut regionIndex = 0

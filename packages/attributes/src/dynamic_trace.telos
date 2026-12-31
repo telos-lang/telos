@@ -1,7 +1,7 @@
 from universe.attribute import Attribute, CallableTarget, DeclarationInvocation, DeclarationIntercept, DynamicContext, DynamicBehavior
 from universe.callable.dispatch import CallSite, Intercepted
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 
 let dynamicTraceEvents = List<String>()
 

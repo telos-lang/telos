@@ -1,4 +1,4 @@
-from testkit import example
+from universe.testing import example
 import weave_composable_api as W
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration

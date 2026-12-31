@@ -1,6 +1,6 @@
-import testkit.assertions as Assertions
+import universe.testing.assertions as Assertions
 
-/// Assertions shared by weave tests; thin wrappers over `testkit.assertions`, so failures
+/// Assertions shared by weave tests; thin wrappers over `universe.testing.assertions`, so failures
 /// are structured `AssertionRaised` errors instead of bare `Error` strings.
 class Test {
   /// Fails with `message` unless `condition` holds.

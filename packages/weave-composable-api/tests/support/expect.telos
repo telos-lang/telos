@@ -1,9 +1,9 @@
 //! Structured expectations over test doubles.
 //!
-//! Each check raises a testkit `AssertionRaised`, so a failed expectation reaches the
+//! Each check raises a `universe.testing` `AssertionRaised`, so a failed expectation reaches the
 //! runner as an assertion failure with rendered operands instead of a bare error.
 
-from testkit.assertions import expectEqual(_, _, message), fail(_)
+from universe.testing.assertions import expectEqual(_, _, message), fail(_)
 from universe.selector import Selector
 from weave_composable_api import CallLog, Divergence, Replay, Tape
 

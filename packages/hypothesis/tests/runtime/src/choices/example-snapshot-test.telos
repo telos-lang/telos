@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.choices.choice import Choice
 import hypothesis.choices.example as Examples
 import hypothesis_tests.support.test as Testing

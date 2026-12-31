@@ -1,4 +1,4 @@
-from testkit import bench
+from universe.testing import bench
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation

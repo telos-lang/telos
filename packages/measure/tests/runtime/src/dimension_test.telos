@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from measure.dimension.dimension import Dimension
 from .support import Test
 

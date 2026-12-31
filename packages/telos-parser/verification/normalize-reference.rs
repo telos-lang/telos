@@ -41,7 +41,6 @@ fn binary(op: &BinaryOp) -> &'static str {
 fn relation(op: &RelationOp) -> &'static str {
     match op {
         RelationOp::Binary(op) => binary(op),
-        RelationOp::Matches => "matches",
         RelationOp::Understands => "understands",
     }
 }

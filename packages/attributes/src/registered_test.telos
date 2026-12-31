@@ -3,7 +3,7 @@ from universe.attribute import Attribute, NullaryMethodTarget, RegistrationConte
 /// Demonstrates registration-based test discovery.
 ///
 /// It is intentionally named `registeredTest` rather than `test` so it does
-/// not collide with the existing `testkit.test` marker.
+/// not collide with the existing `universe.testing.test` marker.
 export const data registeredTest(_ name: String)
 impl Attribute for registeredTest {}
 

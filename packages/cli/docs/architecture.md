@@ -37,7 +37,7 @@ The foundation is `Cli<T>`, not reflection or attributes. Host/process transport
 6. Typed defaults remain typed.
 7. Constraints use canonical binding keys while diagnostics project user-facing names.
 8. Leaf/group construction authority is package-owned; an empty command group is invalid.
-9. Manual construction and future compiler derivation share `Cli<T>` semantics.
+9. Manual construction and compiler derivation share `Cli<T>` semantics.
 10. Attributes do not manufacture fields, callables, or conformances.
 11. `@command` is registration, not interception, and validates its static command name.
 12. `RegistrationTargetIdentity` remains descriptive; this package never treats it as invocation authority.
@@ -50,7 +50,7 @@ cli.attributes              @command
       │                        │
       │ passive metadata       │ RegistrationDerive
       ↓                        ↓
-future compiler derive    CommandCatalog
+compiler derivation    CommandCatalog
       │                        │
       └──────→ CliArguments ←──┘
                   │

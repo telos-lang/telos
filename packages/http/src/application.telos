@@ -59,14 +59,18 @@ export class Application {
 
   handle(_ request: Request) -> Future<Response> {
     let context = RequestContext(request: request, params: PathParams())
-    let mut operation: Future<Response>
+    let mut outcome: Option<Result<Future<Response>, Error>> = Option<Result<Future<Response>, Error>>::None
 
     try {
-      operation = _root.call(context)
+      outcome = Option::Some(Result::Ok(_root.call(context)))
     } catch error {
-      return Future.value(_onError.call(error))
+      outcome = Option::Some(Result::Error(error))
     }
 
-    operation.catch(|error| _onError.call(error))
+    match outcome {
+      Option::Some(Result::Ok(operation)) => operation.catch(|error| _onError.call(error))
+      Option::Some(Result::Error(error)) => Future.value(_onError.call(error))
+      Option::None => Future.value(_onError.call(Error("handler produced no operation")))
+    }
   }
 }

@@ -1,6 +1,6 @@
 from universe.attribute import Attribute, CallableTarget, LayoutContext, LayoutDerive, LayoutSlot, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 
 let observedCounts = List<Int>()
 

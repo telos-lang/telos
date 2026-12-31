@@ -1,0 +1,59 @@
+@!suite("http.properties")
+
+from http import (
+  Headers,
+  HttpMethod,
+  QueryParams,
+  RequestTarget,
+  decodeFormComponent(_),
+  decodePathComponent(_),
+  decodeQueryComponent(_),
+)
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import example, property, propertyOptions, propertySettings(maxExamples: _)
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+@example("value")
+fn headerLookupIsCaseInsensitive(rawValue: String) -> Unit {
+  let value = "v" + rawValue.replace("\r", "").replace("\n", "")
+  let headers = Headers().adding("x-custom-key", value)
+  expect(headers.first("X-CUSTOM-KEY") == Option::Some(value))
+  expect(headers.first("x-custom-key") == Option::Some(value))
+  expect(headers.first("X-Custom-Key") == Option::Some(value))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn queryParamsPreserveIntegerValues(n: Int) -> Unit {
+  let raw = "n=" + n.toString
+  match QueryParams.parse(raw) {
+    Result::Ok(params) => {
+      expect(params.first("n") == Option::Some(n.toString))
+    }
+    Result::Error(err) => throw err
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn decodersNeverPanicOnArbitraryText(raw: String) -> Unit {
+  let _ = decodePathComponent(raw)
+  let _ = decodeQueryComponent(raw)
+  let _ = decodeFormComponent(raw)
+  ()
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn requestTargetParseNeverPanics(raw: String) -> Unit {
+  let _ = RequestTarget.parse(raw)
+  ()
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn httpMethodParseNeverPanics(raw: String) -> Unit {
+  let _ = HttpMethod.parse(raw)
+  ()
+}

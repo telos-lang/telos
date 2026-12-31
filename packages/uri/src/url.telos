@@ -6,7 +6,7 @@ from .errors import URIParseError, URIConstructionError, URIResolveError
 from .lexical import byteAt(_, _), isDigit(_), isHexDigit(_), findByte(_, _, _, _)
 from .query import Parameters, parseParameters(_)
 from .encoding import PercentDecodeError
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data URLParseError {
   Syntax(_ cause: URIParseError)

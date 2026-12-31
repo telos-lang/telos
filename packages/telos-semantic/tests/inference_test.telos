@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from telos_parser import SourceDocument
 from telos_semantic.inference import (
   GenericCallInstantiation,

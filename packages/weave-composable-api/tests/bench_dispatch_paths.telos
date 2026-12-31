@@ -1,4 +1,4 @@
-from testkit import bench
+from universe.testing import bench
 from universe.message import Message
 from universe.selector import Selector
 from weave_composable_api import Composite, MethodIndex, Multimethod, Registry, Send, handles

@@ -13,7 +13,7 @@ from ..engine.complexity import ExampleComplexity
 from ..engine.shrink_pass import BytesShrinkPass, IntegerShrinkPass, ShrinkEdit, StructuralShrinkPass
 from ..strategies.primitives import BoolStrategy
 from ..strategies.strategy import Strategy
-from testkit import TestId, TestLane
+from universe.testing import TestId, TestLane
 
 /// Type-erased `ChoiceProvider` bridging Edge, SystemRandom, and Replay sources
 /// onto one concrete provider type for dynamic property execution.
@@ -543,22 +543,28 @@ export class DynamicPropertySession {
             provider: boxed,
             buffer: ChoiceBuffer(),
           )
+          let mut drawn: Option<List<Any>> = Option<List<Any>>::None
+          let mut replayError: Option<String> = Option<String>::None
           try {
             let args = _strategy.draw(drawData: drawData)
             if not drawData.fullyConsumed {
+              replayError = Option<String>::Some("replay token tape contains unconsumed choices (incompatible strategy)")
+            } else {
+              _activeArgs = args
+              _activeExample = drawData.example
+              drawn = Option<List<Any>>::Some(args)
+            }
+          } catch error {
+            replayError = Option<String>::Some("replay failed: " + error.message)
+          }
+          match drawn {
+            Option::Some(_) => return drawn
+            Option::None => {
               Assume.leaveEvaluation(_assumeToken)
-              _failureOutput = Option<String>::Some("replay token tape contains unconsumed choices (incompatible strategy)")
+              _failureOutput = replayError
               _phase = 6
               return Option<List<Any>>::None
             }
-            _activeArgs = args
-            _activeExample = drawData.example
-            return Option<List<Any>>::Some(args)
-          } catch error {
-            Assume.leaveEvaluation(_assumeToken)
-            _failureOutput = Option<String>::Some("replay failed: " + error.message)
-            _phase = 6
-            return Option<List<Any>>::None
           }
         }
         Option::None => {
@@ -585,7 +591,7 @@ export class DynamicPropertySession {
           let detail = if _errored > 0 and _valid == 0 {
             "every completed attempt raised a generation error: \(_lastGenError)"
           } else {
-            "attempt budget exhausted (\(_attempted)/\(_settings.maxAttempts))"
+            "attempt budget exhausted (\(_attempted)/\(_settings.maxAttempts), valid=\(_valid), discarded=\(_discarded), errored=\(_errored), lastError=\(_lastGenError))"
           }
           _failureOutput = Option<String>::Some(detail)
           _phase = 6
@@ -598,19 +604,26 @@ export class DynamicPropertySession {
           _edgeIndex += 1
           let boxed = boxProvider(provider)
           let drawData = DrawData<BoxedChoiceProvider>(provider: boxed, buffer: ChoiceBuffer())
+          let mut drawn: Option<List<Any>> = Option<List<Any>>::None
+          let mut failed = false
           try {
             let args = _strategy.draw(drawData: drawData)
             if not Assume.rejected {
               _activeArgs = args
               _activeExample = drawData.example
-              return Option<List<Any>>::Some(args)
+              drawn = Option<List<Any>>::Some(args)
             }
-            Assume.leaveEvaluation(_assumeToken)
-            _discarded += 1
           } catch error {
-            Assume.leaveEvaluation(_assumeToken)
+            failed = true
             _lastGenError = error.message
             _errored += 1
+          }
+          match drawn {
+            Option::Some(_) => return drawn
+            Option::None => {
+              Assume.leaveEvaluation(_assumeToken)
+              if not failed { _discarded += 1 }
+            }
           }
         } else {
           let ordinal = _freshIndex
@@ -628,19 +641,26 @@ export class DynamicPropertySession {
             provider: boxed,
             buffer: ChoiceBuffer(),
           )
+          let mut drawn: Option<List<Any>> = Option<List<Any>>::None
+          let mut failed = false
           try {
             let args = _strategy.draw(drawData: drawData)
             if not Assume.rejected {
               _activeArgs = args
               _activeExample = drawData.example
-              return Option<List<Any>>::Some(args)
+              drawn = Option<List<Any>>::Some(args)
             }
-            Assume.leaveEvaluation(_assumeToken)
-            _discarded += 1
           } catch error {
-            Assume.leaveEvaluation(_assumeToken)
+            failed = true
             _lastGenError = error.message
             _errored += 1
+          }
+          match drawn {
+            Option::Some(_) => return drawn
+            Option::None => {
+              Assume.leaveEvaluation(_assumeToken)
+              if not failed { _discarded += 1 }
+            }
           }
         }
         if _discarded > _settings.maxDiscards {
@@ -671,16 +691,19 @@ export class DynamicPropertySession {
             provider: boxed,
             buffer: ChoiceBuffer(),
           )
+          let mut drawn: Option<List<Any>> = Option<List<Any>>::None
           try {
             let args = _strategy.draw(drawData: drawData)
             if drawData.fullyConsumed and not Assume.rejected {
               _activeArgs = args
               _activeExample = drawData.example
-              return Option<List<Any>>::Some(args)
+              drawn = Option<List<Any>>::Some(args)
             }
-            Assume.leaveEvaluation(_assumeToken)
           } catch error {
-            Assume.leaveEvaluation(_assumeToken)
+          }
+          match drawn {
+            Option::Some(_) => return drawn
+            Option::None => Assume.leaveEvaluation(_assumeToken)
           }
         } else if _shrinkPassIndex < _passes.size {
           _shrinkEdits = _passes[_shrinkPassIndex].call(_bestExample, _settings.maxShrinkEvaluations - _shrinkEvals)
@@ -706,16 +729,22 @@ export class DynamicPropertySession {
         provider: boxed,
         buffer: ChoiceBuffer(),
       )
+      let mut drawn: Option<List<Any>> = Option<List<Any>>::None
       try {
         let args = _strategy.draw(drawData: drawData)
         _activeArgs = args
-        return Option<List<Any>>::Some(args)
+        drawn = Option<List<Any>>::Some(args)
       } catch error {
-        Assume.leaveEvaluation(_assumeToken)
-        let token = encodeReplayToken(_testIdHex, _bestExample)
-        _failureOutput = Option<String>::Some("falsified with counterexample \(renderArgs(_bestArgs)): \(_bestMessage)\nreplay: archon test --replay \(token)")
-        _phase = 6
-        return Option<List<Any>>::None
+      }
+      match drawn {
+        Option::Some(_) => return drawn
+        Option::None => {
+          Assume.leaveEvaluation(_assumeToken)
+          let token = encodeReplayToken(_testIdHex, _bestExample)
+          _failureOutput = Option<String>::Some("falsified with counterexample \(renderArgs(_bestArgs)): \(_bestMessage)\nreplay: archon test --replay \(token)")
+          _phase = 6
+          return Option<List<Any>>::None
+        }
       }
     }
 

@@ -30,4 +30,4 @@ compatibility reports. The VM supplies launch arguments, an environment
 snapshot and controlled exit. The package owns decoding and error messages.
 
 See the [platform status](../../../docs/workflow/plans/tooling/cli/STATUS.md)
-for verification and outstanding registration work.
+for current verification and outstanding release gates.

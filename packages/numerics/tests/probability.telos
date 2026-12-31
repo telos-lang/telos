@@ -1,6 +1,6 @@
 from numerics.probability import Bernoulli, invLogit, logit, normalizeWeights
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect, expectEqual
 
 @test
 fn probabilityTransformsAndNormalization() -> Unit {

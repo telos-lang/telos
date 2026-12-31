@@ -1,4 +1,4 @@
-from testkit import example
+from universe.testing import example
 from weave_composable_api import lru, cached
 
 class Catalog {

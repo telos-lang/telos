@@ -1,6 +1,6 @@
 from snowflake import SnowflakeId
 from universe.collection.bytes import Bytes
-from testkit import test
+from universe.testing import test
 
 @test
 fn testConversion() -> Unit {

@@ -1,0 +1,86 @@
+@!suite("toml.properties")
+
+from parse.core.result import RunResult
+from toml.toml import Toml
+from toml.value import TomlStatement, TomlValue
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import example, property, propertyOptions, propertySettings(maxExamples: _)
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+@example(0)
+@example(-42)
+fn integerRoundtrip(value: Int) -> Unit {
+  match Toml.parseValue(value.toString) {
+    RunResult::Ok(TomlValue::Integer(parsed)) => expectEqual(parsed, value)
+    RunResult::Ok(_) => throw Error("expected TomlValue::Integer for " + value.toString)
+    RunResult::Err(err) => throw Error("integer failed to parse: " + err.describe)
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 10))
+fn booleanRoundtrip(flag: Bool) -> Unit {
+  let text = if flag { "true" } else { "false" }
+  match Toml.parseValue(text) {
+    RunResult::Ok(TomlValue::Boolean(parsed)) => expectEqual(parsed, flag)
+    RunResult::Ok(_) => throw Error("expected TomlValue::Boolean for " + text)
+    RunResult::Err(err) => throw Error("boolean failed to parse: " + err.describe)
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn assignmentDocumentRoundtrip(value: Int) -> Unit {
+  let docText = "key = " + value.toString + "\n"
+  match Toml.parse(docText) {
+    RunResult::Ok(doc) => {
+      expectEqual(doc.statements.size, 1)
+      match doc.statements.at(0).value {
+        TomlStatement::Assignment(key, val) => {
+          expectEqual(key.size, 1)
+          match val {
+            TomlValue::Integer(parsed) => expectEqual(parsed, value)
+            _ => throw Error("expected integer assignment value")
+          }
+        }
+        _ => throw Error("expected Assignment statement")
+      }
+    }
+    RunResult::Err(err) => throw Error("document failed to parse: " + err.describe)
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn commentAndWhitespaceInvariance(value: Int) -> Unit {
+  let plain = "x = " + value.toString + "\n"
+  let decorated = "# header\n\nx = " + value.toString + "   # trailing\n\n"
+  match Toml.parse(plain) {
+    RunResult::Ok(d1) => {
+      match Toml.parse(decorated) {
+        RunResult::Ok(d2) => expectEqual(d1.statements.size, d2.statements.size)
+        RunResult::Err(err) => throw Error("decorated document failed: " + err.describe)
+      }
+    }
+    RunResult::Err(err) => throw Error("plain document failed: " + err.describe)
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 10))
+fn parseValueNeverPanicsOnArbitraryText(raw: String) -> Unit {
+  match Toml.parseValue(raw) {
+    RunResult::Ok(_) => ()
+    RunResult::Err(_) => ()
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 10))
+fn parseDocumentNeverPanicsOnArbitraryText(raw: String) -> Unit {
+  match Toml.parse(raw) {
+    RunResult::Ok(_) => ()
+    RunResult::Err(_) => ()
+  }
+}

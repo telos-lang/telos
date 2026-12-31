@@ -2,7 +2,7 @@
 from .syntax import Query
 from .encoding import percentEncode(_), percentDecode(_), formEncode(_), formDecode(_), PercentDecodeError
 from .lexical import findByte(_, _, _, _), byteAt(_, _)
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data Parameter(_ name: String, _ value: Option<String>)
 /// Entries are copied on construction and when exposed; no caller can mutate storage.

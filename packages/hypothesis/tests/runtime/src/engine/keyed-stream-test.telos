@@ -1,5 +1,5 @@
-from testkit import test
-from testkit import TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+from universe.testing import test
+from universe.testing import TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
 from hypothesis.choices.provider import GenerationSeed, SystemRandomChoiceProviderFactory
 from hypothesis.core.phase import Phase
 from hypothesis.core.result import PropertyResult

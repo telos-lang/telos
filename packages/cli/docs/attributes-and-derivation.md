@@ -30,7 +30,7 @@ trait CliArguments {
 }
 ```
 
-A manual implementation is always valid. A future compiler-owned derivation must synthesize behavior equivalent to an ordinary implementation of this trait and must use the same `CliSchema` / `Decoder<T>` semantics.
+A manual implementation is always valid. Compiler-owned derivation synthesizes an ordinary implementation of this trait using the same `CliSchema` and `Decoder<T>` semantics. The [language specification](../../../docs/spec/lang/traits/derivation.md#cli-argument-conformance) defines the eligible declarations and identity rules.
 
 Expected type-directed interpretation:
 
@@ -46,7 +46,7 @@ Expected type-directed interpretation:
 | `@rest x: List<T>` | trailing positional remainder |
 | `@flatten x: T` | merge nested `T |= CliArguments` schema |
 
-The current library additionally has `requiredRepeatedOption` for manual schemas. A compiler derivation needs an explicit rule before inferring non-empty repeated options; ordinary `@option x: List<T>` should not silently change cardinality.
+The current library additionally has `requiredRepeatedOption` for manual schemas. Derivation leaves non-empty repeated options to explicit construction. Ordinary `@option x: List<T>` should not silently change cardinality.
 
 ## Typed defaults
 
@@ -58,8 +58,8 @@ The current library additionally has `requiredRepeatedOption` for manual schemas
 
 ## Environment fallback
 
-`@env(name)` is reserved typed metadata for integration with the general read-only environment surface. The core scanner remains deterministic over explicit argv and does not read process state.
+`@env(name)` supplies a fallback when the option is absent from argv. `parseWithEnv` accepts an explicit environment lookup, and `parseSystem` supplies `System.env`. The core scanner does not read process state.
 
 ## Compiler ownership
 
-The package does not implement `deriving CliArguments` itself. That is deliberate: ATTR001 does not grant an attribute arbitrary authority to create a conformance. The compiler should consume these passive attributes when implementing the derivation and produce ordinary library values.
+The package does not implement `deriving CliArguments` itself. That is deliberate: ATTR001 does not grant an attribute arbitrary authority to create a conformance. The compiler consumes these passive attributes in its derivation plan and produces ordinary library values.

@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.core.failure import Failure, PropertyFailureOrigin
 from hypothesis.core.phase import Phase
 from hypothesis.core.status import ExampleStatus

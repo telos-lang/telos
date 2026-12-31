@@ -8,5 +8,3 @@ version = "0.1.0"
 [dependencies]
 telos-parser = { path = "../telos-parser" }
 
-[dev-dependencies]
-testkit = { path = "../testkit" }

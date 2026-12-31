@@ -1,5 +1,5 @@
 from universe.random import Xoshiro256PlusPlus
-from testkit import TestContext, TestId, TestLane
+from universe.testing import TestContext, TestId, TestLane
 from ..core.phase import Phase
 import .choice as Choices
 import .request as Requests

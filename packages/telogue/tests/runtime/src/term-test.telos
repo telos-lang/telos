@@ -7,7 +7,7 @@ from prolog.base import KnowledgeBase
 from prolog.term import Structure, LogicList
 from prolog.variable import Variable
 from .support import Test
-from testkit import test
+from universe.testing import test
 
 @test
 fn testTerm() -> Unit {

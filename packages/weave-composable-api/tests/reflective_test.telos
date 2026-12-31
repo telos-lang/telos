@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from universe.message import Message
 from universe.selector import Selector
 from weave_composable_api import MethodIndex, Send, TypeText

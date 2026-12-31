@@ -1,7 +1,7 @@
 from semver.version import Version
 from semver.requirement import Requirement
 from semver.errors import RequirementParseError
-from testkit import test
+from universe.testing import test
 
 @test
 fn testInclusiveAndExclusiveEndpoints() -> Unit {

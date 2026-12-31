@@ -12,5 +12,10 @@ entry = "uuid.main"
 [dependencies]
 cli = { path = "../cli" }
 
+[tests]
+namespace = "uuid_tests"
+path = "tests/src"
+
 [dev-dependencies]
-testkit = { path = "../testkit" }
+hypothesis = { path = "../hypothesis" }
+

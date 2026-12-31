@@ -9,7 +9,7 @@ from prolog.engine import LogicEngine
 from prolog.control import Goals
 from prolog.term import (Structure, LogicList)
 from .support import Test
-from testkit import test
+from universe.testing import test
 
 data Person {
   Alice

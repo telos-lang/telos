@@ -2,7 +2,7 @@ from uri.errors import URIParseError
 from uri.lexical import validatePath(_, _), normalizePercentEscapes(_), hasPrefix(_, _), byteAt(_, _), findLastByte(_, _, _, _)
 from .segment import PathSegment
 from uri.resolution import removeDotSegments(_)
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data Path private(_ encodedValue: String)
 impl Path {

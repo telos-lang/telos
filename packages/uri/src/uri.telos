@@ -1,5 +1,5 @@
 //! Generic URI and reference values. No scheme-specific parsing policy.
-from testkit import example, bench
+from universe.testing import example, bench
 from universe.traits import Eq, Hash
 from .syntax import Scheme, Host, RegisteredName, IPv4Literal, IPv6Literal, IPvFutureLiteral, Port, UserInfo, Authority, Path, PathSegment, Query, Fragment, Body, RelativeBody, AuthorityPath, AbsolutePath, RootlessPath, RelativePath
 from .errors import URIParseError, URIConstructionError, URIResolveError

@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
@@ -14,7 +14,7 @@ from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.filter import FilterStrategy
 from hypothesis.strategies.flatmap import FlatMapStrategy
 from hypothesis.strategies.primitives import IndexStrategy, IntStrategy
-from testkit import (
+from universe.testing import (
   AssertionRaised,
   AssertionRelation,
   FailureDetail,

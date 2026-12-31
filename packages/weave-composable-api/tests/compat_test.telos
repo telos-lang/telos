@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from universe.reflect.type_descriptor import TypeDescriptor
 from weave_composable_api import Conformance, SurfaceCompat, Viewer
 from .support.fixtures import Accounts, Circle, Ledger, SavingsAccounts, Shape, Square, Text

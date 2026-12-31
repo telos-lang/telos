@@ -14,7 +14,11 @@ while index < args.size {
   tail.append(args.at(index))
   index = index + 1
 }
-let outcome = dispatcher.dispatch<GreetArgs>(args.at(0), tail, receiver: Commands(), env: |name| { System.env(name) })
+
+let outcome = dispatcher
+  .dispatch<GreetArgs>(args.at(0), tail, receiver: Commands())
+    env: |name| System.env(name)
+
 match outcome {
   Result::Ok(_) => ()
   Result::Error(error) => {

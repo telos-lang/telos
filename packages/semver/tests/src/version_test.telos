@@ -1,6 +1,6 @@
 from semver.version import Version
 from semver.errors import VersionComponent, VersionParseError
-from testkit import test
+from universe.testing import test
 
 @test
 fn testStrictParsingAndBytePositions() -> Unit {

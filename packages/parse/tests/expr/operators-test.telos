@@ -8,7 +8,7 @@ import parse_tests.support.test as Testing
 from parse.core.rule import Rule
 from parse.run import Parse
 from parse.source.list_source import ListSource
-from testkit import test
+from universe.testing import test
 
 
 data Token {

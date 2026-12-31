@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from universe.concurrency import Future
 from http import Application, Handler, Response, Status
 from http.testing import TestClient, RecordingMiddleware

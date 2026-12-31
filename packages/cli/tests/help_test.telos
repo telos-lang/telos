@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from cli import (
   CliBuilder,
   CliOutcome,

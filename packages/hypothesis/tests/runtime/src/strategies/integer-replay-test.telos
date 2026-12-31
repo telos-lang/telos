@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.choices.provider import ScriptedChoiceProvider
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.data import DrawData

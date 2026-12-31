@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from telos_semantic.identity import SemanticTypeId
 from telos_semantic.constraint import ConstraintEnvironmentId
 from telos_semantic.query import QueryKey, RelationKind

@@ -4,3 +4,4 @@ expose .routing_test
 expose .endpoint_test
 expose .application_test
 expose .testing_test
+expose .property_test

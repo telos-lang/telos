@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from weave import Inspector, Snapshot, SnapshotDiff
 from weave.fixtures import Circle, Square
 from .support import Test

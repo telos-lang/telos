@@ -1,0 +1,85 @@
+@!suite("snowflake.properties")
+
+from snowflake import SnowflakeLayout, SnowflakeNode, SnowflakeId
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import example, property, propertyOptions, propertySettings(maxExamples: _), strategy
+from hypothesis.strategies import IntStrategy
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+@example((0, 0))
+@example((1000, 42))
+fn twitterLayoutRoundtrip(
+  @strategy(IntStrategy(min: 0, max: 100000, shrinkTowards: 0)) delta: Int,
+  @strategy(IntStrategy(min: 0, max: 1023, shrinkTowards: 0)) nodeId: Int,
+) -> Unit {
+  let epoch = SnowflakeLayout.twitter.epochMillis
+  let ts = epoch + delta
+  let node = SnowflakeNode(nodeId: nodeId)
+  let first = node.generateAt(ts)
+  let second = node.generateAt(ts)
+  expectEqual(first.timeMillis, ts)
+  expectEqual(first.node, nodeId)
+  expectEqual(first.step, 0)
+  expectEqual(second.timeMillis, ts)
+  expectEqual(second.node, nodeId)
+  expectEqual(second.step, 1)
+  expect(first < second)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn monotonicOrderAcrossTimestamps(
+  @strategy(IntStrategy(min: 0, max: 50000, shrinkTowards: 0)) d1: Int,
+  @strategy(IntStrategy(min: 1, max: 50000, shrinkTowards: 1)) gap: Int,
+  @strategy(IntStrategy(min: 0, max: 1023, shrinkTowards: 0)) nodeId: Int,
+) -> Unit {
+  let epoch = SnowflakeLayout.twitter.epochMillis
+  let node = SnowflakeNode(nodeId: nodeId)
+  let first = node.generateAt(epoch + d1)
+  let second = node.generateAt(epoch + d1 + gap)
+  expect(first < second)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+@example(0)
+@example(1116766490855473152)
+fn baseEncodingsRoundtrip(
+  @strategy(IntStrategy(min: 0, max: 1000000000, shrinkTowards: 0)) raw: Int,
+) -> Unit {
+  let id = SnowflakeId.fromInt(raw).unwrap
+  expectEqual(id.value, raw)
+  expectEqual(SnowflakeId.parse(id.toString).unwrap, id)
+  expectEqual(SnowflakeId.parseBase2(id.base2).unwrap, id)
+  expectEqual(SnowflakeId.parseBase32(id.base32).unwrap, id)
+  expectEqual(SnowflakeId.parseBase36(id.base36).unwrap, id)
+  expectEqual(SnowflakeId.parseBase58(id.base58).unwrap, id)
+  expectEqual(SnowflakeId.parseBase64(id.base64).unwrap, id)
+  expectEqual(SnowflakeId.parseJSON(id.json).unwrap, id)
+  expectEqual(SnowflakeId.fromBytes(id.toBytes()).unwrap, id)
+  expectEqual(SnowflakeId.parseTextBytes(id.toTextBytes()).unwrap, id)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn customLayoutRoundtrip(
+  @strategy(IntStrategy(min: 1, max: 10, shrinkTowards: 1)) nodeBits: Int,
+  @strategy(IntStrategy(min: 1, max: 10, shrinkTowards: 1)) seqBits: Int,
+  @strategy(IntStrategy(min: 0, max: 10000, shrinkTowards: 0)) delta: Int,
+) -> Unit {
+  let layout = SnowflakeLayout.configured(epochMillis: 0, nodeBits: nodeBits, sequenceBits: seqBits)
+  let node = SnowflakeNode.configured(nodeId: 0, layout: layout)
+  let id = node.generateAt(delta)
+  expectEqual(id.timeMillis(using: layout), delta)
+  expectEqual(id.node(using: layout), 0)
+  expectEqual(id.step(using: layout), 0)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn negativeIdsRejected(
+  @strategy(IntStrategy(min: -1000000, max: -1, shrinkTowards: -1)) raw: Int,
+) -> Unit {
+  expect(not SnowflakeId.fromInt(raw).isOk)
+}

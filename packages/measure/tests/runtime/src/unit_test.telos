@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from measure.exact.rational import Rational
 from measure.standard.si.base import m, km, h
 from measure.standard.si.mechanics import mps, kmph, N

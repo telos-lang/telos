@@ -4,7 +4,7 @@ from .uri import URI, URIReference, uri(_)
 from .url import URL, url(_)
 from .urn import URN, urn(_)
 from .syntax import Scheme, Fragment
-from testkit import example
+from universe.testing import example
 
 export trait ResourceIdentifier {
   scheme -> Scheme

@@ -1,5 +1,5 @@
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 import attribute_ergonomics.route as Route
 import attribute_ergonomics.registered_test as RegisteredTest
 from attribute_ergonomics.route import routeKey, routeMetadata

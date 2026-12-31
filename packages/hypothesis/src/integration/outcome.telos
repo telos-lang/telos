@@ -1,6 +1,6 @@
 from ..core.health import HealthFailure
 from ..core.result import PropertyResult
-from testkit import (
+from universe.testing import (
   FailureDetail,
   FailureOrigin,
   PassedTest,
@@ -10,7 +10,7 @@ from testkit import (
   TestOutcome,
 )
 
-/// Maps `PropertyResult<T>` into `testkit.TestOutcome` per the P0 frozen contract.
+/// Maps `PropertyResult<T>` into `universe.testing.TestOutcome` per the P0 frozen contract.
 export class OutcomeAdapter {
   Self.healthKind(_ health: HealthFailure) -> Symbol {
     match health {

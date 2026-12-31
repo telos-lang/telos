@@ -1,6 +1,6 @@
 from uri import URI, URL, URN, Path, Query, Port, URIConstructionError, uri(_), url(_), urn(_), relativeReference(_), scheme(_), host(_), port(_), authority(_), path(_), segment(_), query(_), fragment(_), userInfo(_), namespace(_), name(_, _), percentEncode(_), percentDecode(_), reference(_), resolveGenericReference(_, _)
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect, expectEqual
 
 fn checked<T, E>(_ result: Result<T, E>) -> T {
   match result {

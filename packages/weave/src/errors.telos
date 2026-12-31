@@ -2,7 +2,15 @@
 
 /// Root of every error that weave itself raises. Errors raised by a woven
 /// target are never wrapped in this type unless a policy says so.
-base class WeaveError is Error {}
+base class WeaveError is Error {
+  init Self() {
+    super()
+  }
+
+  init Self(_ msg: String) {
+    super(msg)
+  }
+}
 
 /// A precondition or postcondition registered with `Contracts` failed.
 class ContractViolation is WeaveError {}
@@ -14,7 +22,15 @@ class CircuitOpenError is WeaveError {}
 ///
 /// This is a base error so more-specific admission-control failures can retain
 /// compatibility with callers that handle the general rate-limit family.
-base class RateLimitedError is WeaveError {}
+base class RateLimitedError is WeaveError {
+  init Self() {
+    super()
+  }
+
+  init Self(_ msg: String) {
+    super(msg)
+  }
+}
 
 /// A finite call quota was exhausted without reaching the target.
 ///
@@ -26,7 +42,15 @@ class QuotaExceededError is RateLimitedError {}
 ///
 /// Circuit breakers count this family as downstream failure even though retry
 /// and other policies still recognize it as a `WeaveError`.
-base class DownstreamFailureError is WeaveError {}
+base class DownstreamFailureError is WeaveError {
+  init Self() {
+    super()
+  }
+
+  init Self(_ msg: String) {
+    super(msg)
+  }
+}
 
 /// A `Retry` policy used every attempt and the last downstream attempt still failed.
 class RetryExhaustedError is DownstreamFailureError {}

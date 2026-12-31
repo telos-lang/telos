@@ -1,6 +1,6 @@
 from uuid import UUID, UUIDVersion, UUIDVariant
 from universe.collection.bytes import Bytes
-from testkit import test
+from universe.testing import test
 
 @test
 fn representation() -> Unit {

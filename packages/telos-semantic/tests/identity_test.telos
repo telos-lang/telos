@@ -1,6 +1,6 @@
 //! Initial positive identity construction probe.
 
-from testkit import test
+from universe.testing import test
 from telos_semantic import PackageId
 
 export fn identityRoundTrip() -> Bool {

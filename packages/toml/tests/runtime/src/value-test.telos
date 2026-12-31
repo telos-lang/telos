@@ -4,7 +4,7 @@ import toml_tests.support.test as Testing
 from parse.core.result import RunResult
 from toml.toml import Toml
 from toml.value import TomlValue
-from testkit import test
+from universe.testing import test
 
 /// Typed assertions over parsed TOML values.
 class Values {

@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
 from hypothesis.choices.example import Example
@@ -14,7 +14,7 @@ from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
 from hypothesis.integration.outcome import OutcomeAdapter
-from testkit import ErrorType, FailureOrigin, TestId, TestLane, TestOutcome
+from universe.testing import ErrorType, FailureOrigin, TestId, TestLane, TestOutcome
 from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock

@@ -1,6 +1,6 @@
 from universe.attribute import Attribute, PendingGetterTarget, DerivedGetterInvocation, GetterImplementationBody, ImplementationContext, ImplementationDerive
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 
 export const data defaultInt(_ value: Int)
 impl Attribute for defaultInt {}

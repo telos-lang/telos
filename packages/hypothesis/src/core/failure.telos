@@ -1,6 +1,6 @@
 from universe.behavior import Behavior
 import .phase as Phases
-from testkit import ErrorType, FailureOrigin, SourceIdentity, TestId
+from universe.testing import ErrorType, FailureOrigin, SourceIdentity, TestId
 
 fn sameOptionalSite(_ left: Option<SourceIdentity>, _ right: Option<SourceIdentity>) -> Bool {
   match left {

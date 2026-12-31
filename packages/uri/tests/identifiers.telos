@@ -1,7 +1,7 @@
 from uri import URI, URL, URN, URIReference, RelativeReference, Scheme, Body, Authority, Host, Port, Path, Fragment, Query, Namespace, Name, URIKind, URLParseError, URIConstructionError, ResourceIdentifier, uri(_), url(_), urn(_), reference(_), classify(_), asURL(_), asURN(_), resolve(_, _)
 import uri as resources
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect, expectEqual
 
 fn checked<T, E>(_ value: Result<T, E>) -> T {
   match value {

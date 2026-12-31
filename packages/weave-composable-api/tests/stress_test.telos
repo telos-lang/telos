@@ -1,5 +1,5 @@
 from universe.collection import MutMap
-from testkit import test, tag, timeout
+from universe.testing import test, tag, timeout
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.duration import Duration

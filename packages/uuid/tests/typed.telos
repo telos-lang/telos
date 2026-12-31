@@ -1,5 +1,5 @@
 from uuid import UUIDParseError, UUIDv7, UUIDv7ParseError, TaggedUUID, UUIDv7Generator
-from testkit import test
+from universe.testing import test
 
 data UserTag()
 data OrderTag()

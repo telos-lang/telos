@@ -1,0 +1,117 @@
+@!suite("slotmap.properties")
+
+from slotmap.slot_map import SlotKey, SlotMap
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import property, propertyOptions, propertySettings(maxExamples: _)
+
+data ItemTag()
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn insertGetContainsAndLen(value: Int) -> Unit {
+  let map = SlotMap<ItemTag, Int>()
+  expect(map.isEmpty)
+  let key = map.insert(value)
+  expect(not map.isEmpty)
+  expectEqual(map.len, 1)
+  expect(map.containsKey(key))
+  match map.get(key) {
+    Option::Some(v) => expectEqual(v, value)
+    Option::None => throw Error("inserted key must resolve")
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn removeInvalidatesKeyAndDoubleRemoveIsNone(value: Int) -> Unit {
+  let map = SlotMap<ItemTag, Int>()
+  let key = map.insert(value)
+  match map.remove(key) {
+    Option::Some(v) => expectEqual(v, value)
+    Option::None => throw Error("first remove must return value")
+  }
+  expect(map.isEmpty)
+  expectEqual(map.len, 0)
+  expect(not map.containsKey(key))
+  expect(map.get(key).isNone)
+  expect(map.remove(key).isNone)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn reusedSlotInvalidatesStaleKey(first: Int, second: Int) -> Unit {
+  let map = SlotMap<ItemTag, Int>()
+  let k1 = map.insert(first)
+  let _ = map.remove(k1)
+  let k2 = map.insert(second)
+  expect(not map.containsKey(k1))
+  expect(map.get(k1).isNone)
+  expect(map.containsKey(k2))
+  match map.get(k2) {
+    Option::Some(v) => expectEqual(v, second)
+    Option::None => throw Error("reused slot key must resolve")
+  }
+  expectEqual(map.len, 1)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn clearInvalidatesAllKeys(a: Int, b: Int, c: Int) -> Unit {
+  let map = SlotMap<ItemTag, Int>()
+  let ka = map.insert(a)
+  let kb = map.insert(b)
+  let kc = map.insert(c)
+  expectEqual(map.len, 3)
+  map.clear()
+  expect(map.isEmpty)
+  expectEqual(map.len, 0)
+  expect(not map.containsKey(ka))
+  expect(not map.containsKey(kb))
+  expect(not map.containsKey(kc))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn insertSequenceMatchesModel(values: List<Int>) -> Unit {
+  let map = SlotMap<ItemTag, Int>()
+  let keys = List<SlotKey<ItemTag>>()
+  let mut i = 0
+  while i < values.size {
+    keys.append(map.insert(values[i]))
+    i += 1
+  }
+  expectEqual(map.len, values.size)
+  let mut j = 0
+  while j < values.size {
+    match map.get(keys[j]) {
+      Option::Some(v) => expectEqual(v, values[j])
+      Option::None => throw Error("model key missing")
+    }
+    j += 1
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn retainMatchesPredicate(values: List<Int>) -> Unit {
+  let map = SlotMap<ItemTag, Int>()
+  let keys = List<SlotKey<ItemTag>>()
+  let mut expectedCount = 0
+  let mut i = 0
+  while i < values.size {
+    keys.append(map.insert(values[i]))
+    if values[i] >= 0 { expectedCount += 1 }
+    i += 1
+  }
+  map.retain(|_: SlotKey<ItemTag>, v: Int| { v >= 0 })
+  expectEqual(map.len, expectedCount)
+  let mut j = 0
+  while j < values.size {
+    if values[j] >= 0 {
+      expect(map.containsKey(keys[j]))
+    } else {
+      expect(not map.containsKey(keys[j]))
+    }
+    j += 1
+  }
+}

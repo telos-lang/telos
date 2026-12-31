@@ -1,6 +1,6 @@
 from snowflake import SnowflakeLayout, SnowflakeNode, SnowflakeId, SnowflakeGenerationError
 from universe.diagnostic.argument import ArgumentError
-from testkit import test
+from universe.testing import test
 
 @test
 fn testLayout() -> Unit {
@@ -99,9 +99,9 @@ if not overflow or endNode.generateAt(lastTime).step != 1 {
   throw Error("timestamp overflow must preserve generator state")
 }
 
-let ids = Set<SnowflakeId>()
-ids.add(first)
-ids.add(SnowflakeId.fromInt(4096).unwrap)
+let ids = MutSet<SnowflakeId>()
+let _ = ids.insert(first)
+let _ = ids.insert(SnowflakeId.fromInt(4096).unwrap)
 if ids.size != 1 { throw Error("Snowflake equality/hash key") }
 
 }

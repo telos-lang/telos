@@ -3,9 +3,6 @@ name = "weave"
 namespace = "weave"
 version = "0.1.0"
 
-[dependencies]
-testkit = { path = "../testkit" }
-
 [lib]
 
 [tests]

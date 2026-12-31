@@ -1,4 +1,4 @@
-from testkit import bench
+from universe.testing import bench
 from universe.time.clock import SystemClock
 from weave_composable_api import Weave, cached, lru
 from weave_composable_api.intercept import Memoize

@@ -2,3 +2,4 @@
 
 expose .version_test
 expose .requirement_test
+expose .property_test

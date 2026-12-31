@@ -92,7 +92,6 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
   rm -rf "$work"; mkdir -p "$work"
   cp -R "$pkg/." "$work/"
   rm -rf "$work/.telos"                       # build state belongs to the real package
-  edit "$work/Archon.toml" "s#path = \"../testkit\"#path = \"$root/packages/testkit\"#"
   mkdir -p "$work/examples"
   printf 'expose .probe\n' > "$work/examples/.telos"
   cat >> "$work/Archon.toml" <<EOF

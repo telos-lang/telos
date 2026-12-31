@@ -1,0 +1,58 @@
+@!suite("nanoid.properties")
+
+from nanoid.id import NanoId
+from nanoid.alphabet import Alphabet
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import example, property, propertyOptions, propertySettings(maxExamples: _), strategy
+from hypothesis.strategies import IntStrategy
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+@example(0)
+@example(21)
+fn generatedLengthMatchesRequested(
+  @strategy(IntStrategy(min: 0, max: 64, shrinkTowards: 0)) size: Int,
+) -> Unit {
+  let id = NanoId.generate(size)
+  expectEqual(id.byteCount, size)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 20))
+fn generatedSymbolsBelongToUrlAlphabet(
+  @strategy(IntStrategy(min: 1, max: 48, shrinkTowards: 1)) size: Int,
+) -> Unit {
+  let alphabet = Alphabet.urlSafe.symbols
+  let id = NanoId.generate(size)
+  expectEqual(id.byteCount, size)
+  let mut i = 0
+  while i < id.byteCount {
+    let ch = id.slice(i, i + 1).toString
+    expect(alphabet.contains(ch))
+    i += 1
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn consecutiveIdsDiffer(
+  @strategy(IntStrategy(min: 16, max: 32, shrinkTowards: 16)) size: Int,
+) -> Unit {
+  let a = NanoId.generate(size)
+  let b = NanoId.generate(size)
+  expect(a != b)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 15))
+fn negativeSizeRejected(
+  @strategy(IntStrategy(min: -100, max: -1, shrinkTowards: -1)) size: Int,
+) -> Unit {
+  let mut rejected = false
+  try {
+    let _ = NanoId.generate(size)
+  } catch error {
+    rejected = true
+  }
+  expect(rejected)
+}

@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.choices.choice import Choice
 import hypothesis.choices.provider as Providers
 from hypothesis.core.phase import Phase

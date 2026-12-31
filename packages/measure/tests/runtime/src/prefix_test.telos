@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from measure.exact.rational import Rational
 from measure.standard.prefixes import kilo, milli
 from measure.standard.si.base import m

@@ -1,7 +1,7 @@
 //! Explicit percent codecs. The generic codec does not treat '+' as space.
 from universe.collection.bytes import Bytes
 from .lexical import byteAt(_, _), hasValidEscape(_, _), encodeText(_), encodePathSegment(_), encodeFormText(_)
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data PercentDecodeError {
   InvalidEscape(_ position: Int)

@@ -1,4 +1,4 @@
-from testkit import bench
+from universe.testing import bench
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from weave_composable_api import (

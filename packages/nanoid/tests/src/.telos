@@ -7,3 +7,4 @@ expose .boundaries_test
 expose .error_handling_test
 expose .distribution_test
 expose .typed_ids_test
+expose .property_test

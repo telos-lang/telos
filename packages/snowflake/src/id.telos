@@ -1,4 +1,5 @@
 from universe.collection.bytes import Bytes
+from universe.traits import Hash
 from .codec import SnowflakeCodec
 from .errors import SnowflakeParseError
 from .layout import SnowflakeLayout
@@ -124,6 +125,10 @@ impl SnowflakeId {
   hash -> Int = self.raw.hash
   compare(_ other: SnowflakeId) -> Ordering = self.raw.compare(other.value)
   <(_ other: SnowflakeId) -> Bool = self.compare(other) === Ordering::Less
+}
+
+impl Hash for SnowflakeId {
+  hash -> Int = self.raw.hash
 }
 
 export SnowflakeId

@@ -187,7 +187,9 @@ class Teller {
 }
 
 /// A shape that can report its area.
-base class Shape {
+abstract base class Shape {
+  protected init Self() {}
+
   /// Area in square units.
   area -> Int
 

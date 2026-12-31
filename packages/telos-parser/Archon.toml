@@ -5,9 +5,6 @@ version = "0.1.0"
 
 [lib]
 
-[dev-dependencies]
-testkit = { path = "../testkit" }
-
 [[bin]]
 name = "telos-parser"
 entry = "telos_parser.main"

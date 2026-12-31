@@ -4,7 +4,7 @@ import parse_tests.support.test as Testing
 from parse.core.cursor import Cursor
 from parse.run import Parse
 from parse.source.list_source import ListSource
-from testkit import test
+from universe.testing import test
 
 from parse_tests.core.source_factory import Token, SourceFactory
 

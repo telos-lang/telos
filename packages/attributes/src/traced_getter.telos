@@ -1,6 +1,6 @@
 from universe.attribute import Attribute, GetterTarget, GetterImplementationInvocation, GetterImplementationTransform, ImplementationContext, ImplementationDerive
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 
 let getterEvents = List<String>()
 

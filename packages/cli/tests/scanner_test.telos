@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from cli import CliSchema, OptionMode, OptionRequirement, OptionSpec, PositionalMode, PositionalSpec, ScanResult, scan(_, _)
 from cli_tests.support import require(_,_)
 

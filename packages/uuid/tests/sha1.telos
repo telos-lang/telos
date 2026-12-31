@@ -1,6 +1,6 @@
 from universe.collection.bytes import Bytes
 from universe.crypto.sha1 import SHA1
-from testkit import test
+from universe.testing import test
 
 @test
 fn sha1KnownVectors() -> Unit {

@@ -33,7 +33,7 @@ class NanoIdGenerator {
   }
 
   Self.default -> NanoIdGenerator {
-    if _default == None {
+    if _default == Option<NanoIdGenerator>::None {
       _default = NanoIdGenerator(Alphabet.urlSafe, 21)
     }
     _default

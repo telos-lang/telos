@@ -4,7 +4,7 @@ from universe.traits import Eq, Hash
 from .syntax import Scheme, Body, RootlessPath, Path, Query, Fragment
 from .errors import URIParseError, decimalText(_)
 from .lexical import byteAt(_, _), findByte(_, _, _, _), isAlpha(_), isDigit(_), isPchar(_), hasValidEscape(_, _), normalizePercentEscapes(_), lowercaseAscii(_)
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data URNParseError {
   Syntax(_ cause: URIParseError)

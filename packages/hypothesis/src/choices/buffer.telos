@@ -3,7 +3,7 @@ import .example as Examples
 from .region import Region
 
 /// Mutable choice storage owned by one generation or replay attempt.
-class ChoiceBuffer {
+class ChoiceBuffer() {
   mut _choices: List<Choices.Choice> = List<Choices.Choice>()
 
   /// Number of choices currently stored.

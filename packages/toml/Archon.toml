@@ -11,11 +11,12 @@ name = "toml"
 entry = "toml.main"
 
 [dependencies]
+cli = { path = "../cli" }
 parse = { path = "../parse" }
-
-[dev-dependencies]
-testkit = { path = "../testkit" }
 
 [tests]
 namespace = "toml_tests"
 path = "tests/runtime/src"
+
+[dev-dependencies]
+hypothesis = { path = "../hypothesis" }

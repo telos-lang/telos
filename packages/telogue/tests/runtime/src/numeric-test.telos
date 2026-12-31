@@ -8,7 +8,7 @@ from prolog.base import KnowledgeBase
 from prolog.variable import Variable
 from prolog.errors import LogicDomainError, LogicTypeError
 from .support import Test
-from testkit import test
+from universe.testing import test
 
 @test
 fn testNumeric() -> Unit {

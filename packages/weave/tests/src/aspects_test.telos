@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock

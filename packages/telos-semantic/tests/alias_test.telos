@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 import telos_semantic
 from telos_parser import (
   SourceDocument,

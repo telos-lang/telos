@@ -1,4 +1,3 @@
-
 [package]
 name = "http"
 namespace = "http"
@@ -6,12 +5,12 @@ version = "0.1.0"
 
 [lib]
 
-[dev-dependencies]
-testkit = { path = "../testkit" }
-
 [tests]
 namespace = "http_tests"
 path = "tests/src"
+
+[dev-dependencies]
+hypothesis = { path = "../hypothesis" }
 
 [examples]
 namespace = "http_examples"

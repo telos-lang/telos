@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from cli import argument(_, _, _), countFlag(_, _), defaultOption(_, _, _, _), intValue(), optionalOption(_, _, _), repeatedOption(_, _, _), rest(_, _, _), stringValue()
 from cli.raw_matches import RawMatches
 from cli_tests.support import require(_,_)

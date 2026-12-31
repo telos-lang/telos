@@ -7,7 +7,7 @@ from parse.run import Parse
 from parse.source.list_source import ListSource
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import test
+from universe.testing import test
 
 
 data Token {

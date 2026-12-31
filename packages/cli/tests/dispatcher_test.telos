@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from cli import CliArguments, CommandDispatcher, CommandDispatchError
 import cli_tests.duplicate_registration_fixture as duplicates
 from cli_tests.duplicate_registration_fixture import DuplicateCommands

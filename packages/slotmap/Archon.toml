@@ -16,5 +16,10 @@ namespace = "slotmap_examples"
 name = "self_key"
 entry = "slotmap_examples.self_key"
 
+[tests]
+namespace = "slotmap_tests"
+path = "tests/src"
+
 [dev-dependencies]
-testkit = { path = "../testkit" }
+hypothesis = { path = "../hypothesis" }
+

@@ -1,7 +1,15 @@
 //! Domain errors raised by `measure`.
 
 /// Base class for measurement-domain failures.
-base class MeasureError is Error {}
+base class MeasureError is Error {
+  init Self() {
+    super()
+  }
+
+  init Self(_ msg: String) {
+    super(msg)
+  }
+}
 
 /// Raised when a structural dimension cannot satisfy a requested semantic kind
 /// or unit.

@@ -6,7 +6,7 @@ from parse.core.rule import Rule
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import test
+from universe.testing import test
 
 
 @test

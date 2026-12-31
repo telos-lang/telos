@@ -11,7 +11,7 @@ from prolog.id import VariableScopeId
 from prolog.errors import LogicResourceError
 from prolog.sequence import LogicSequence
 from .support import Test
-from testkit import test
+from universe.testing import test
 
 // Published sequences and terms do not retain their callers' mutable lists.
 @test

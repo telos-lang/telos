@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from universe.selector import Selector
 from weave import (
   Broadcast, Composite, Failover, Handles, Multimethod, Registry, Viewer,

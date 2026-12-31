@@ -38,4 +38,4 @@ verification replays.
 `Errored` cases. A provider or strategy error surfaces as `Errored`. A raised
 predicate error is a falsification with a typed failure origin. A rejected
 assumption or filter counts as a discard. `OutcomeAdapter` maps property
-results to `testkit.TestOutcome`.
+results to `universe.testing.TestOutcome`.

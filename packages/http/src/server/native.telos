@@ -12,7 +12,7 @@ from .handle import ServerHandle
 from .driver import ServerDriver
 
 export class NativeServerDriver is ServerDriver {
-  init Self() { super() }
+  init Self() {}
 
   start(_ application: Application, _ config: ServerConfig) -> Result<ServerHandle, ServerStartError> {
     match config.validate {

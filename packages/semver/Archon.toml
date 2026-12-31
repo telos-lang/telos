@@ -9,9 +9,13 @@ version = "0.1.0"
 name = "semver"
 entry = "semver.main"
 
+[dependencies]
+cli = { path = "../cli" }
+
 [tests]
 namespace = "semver_tests"
 path = "tests/src"
 
 [dev-dependencies]
-testkit = { path = "../testkit" }
+hypothesis = { path = "../hypothesis" }
+

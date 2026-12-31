@@ -16,7 +16,6 @@ export class MockServerDriver is ServerDriver {
   mut _starts: Int
 
   init Self() {
-    super()
     _application = Option<Application>::None
     _config = Option<ServerConfig>::None
     _handle = Option<MockServerHandle>::None

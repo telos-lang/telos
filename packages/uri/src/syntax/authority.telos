@@ -3,7 +3,7 @@ from uri.lexical import byteAt(_, _), findByte(_, _, _, _), validateAsciiInputAt
 from .host import Host
 from .port import Port
 from .userinfo import UserInfo
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data Authority private(_ userInfoValue: Option<UserInfo>, _ hostValue: Host, _ portValue: Option<Port>)
 impl Authority {

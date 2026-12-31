@@ -3,10 +3,5 @@ name = "weave-composable-api"
 namespace = "weave_composable_api"
 version = "0.1.0"
 
-[dependencies]
-
-[dev-dependencies]
-testkit = { path = "../testkit" }
-
 [lib]
 

@@ -1,5 +1,5 @@
 import weave_composable_api as W
-from testkit import test
+from universe.testing import test
 from universe.concurrency import Backoff
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration

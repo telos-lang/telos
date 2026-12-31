@@ -1,4 +1,4 @@
-/// Assertion helpers for runtime cases. Reporting belongs to `testkit`; a
+/// Assertion helpers for runtime cases. Reporting belongs to `universe.testing`; a
 /// failed expectation raises, and the harness records that case as failed.
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {

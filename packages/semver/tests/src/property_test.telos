@@ -1,0 +1,221 @@
+@!suite("semver.properties")
+
+from semver.version import Version
+from semver.requirement import Requirement
+from universe.testing.assertions import expect(_), expectEqual(_, _)
+from hypothesis import example, property, propertyOptions, propertySettings(maxExamples: _), strategy
+from hypothesis.strategies import IntStrategy
+
+@property
+@propertyOptions(propertySettings(maxExamples: 30))
+@example((0, 0, 0))
+@example((1, 2, 3))
+fn versionFormatParseRoundtrip(
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let v = Version.of(major, minor, patch)
+  let reparsed = Version.parse(v.toString)
+  match reparsed {
+    Result::Ok(parsed) => {
+      expect(v.same(parsed))
+      expectEqual(parsed.major, major)
+      expectEqual(parsed.minor, minor)
+      expectEqual(parsed.patch, patch)
+    }
+    Result::Error(_) => {
+      throw Error("formatted version failed to parse: " + v.toString)
+    }
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 30))
+fn precedenceReflexiveAndAntisymmetric(
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) aMaj: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) aMin: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) bMaj: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) bMin: Int,
+) -> Unit {
+  let a = Version.of(aMaj, aMin, 0)
+  let b = Version.of(bMaj, bMin, 0)
+  expect(a.samePrecedence(a))
+  expect(not a.precedes(a))
+  expect(not a.succeeds(a))
+  if a.precedes(b) {
+    expect(b.succeeds(a))
+    expect(not b.precedes(a))
+    expect(not a.samePrecedence(b))
+  } else if b.precedes(a) {
+    expect(a.succeeds(b))
+  } else {
+    expect(a.samePrecedence(b))
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 30))
+fn nextVersionsStrictlyAdvance(
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let v = Version.of(major, minor, patch)
+  expect(v.precedes(v.nextPatch))
+  expect(v.nextPatch.precedes(v.nextMinor))
+  expect(v.nextMinor.precedes(v.nextMajor))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 30))
+fn requirementEndpointLaws(
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 1000, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let v = Version.of(major, minor, patch)
+  expect(Requirement.exactly(v).matches(v))
+  expect(Requirement.atLeast(v).matches(v))
+  expect(Requirement.atMost(v).matches(v))
+  expect(not Requirement.greaterThan(v).matches(v))
+  expect(not Requirement.before(v).matches(v))
+  expect(Requirement.greaterThan(v).matches(v.nextPatch))
+  expect(Requirement.before(v.nextPatch).matches(v))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn parseNeverPanicsOnArbitraryText(raw: String) -> Unit {
+  match Version.parse(raw) {
+    Result::Ok(v) => {
+      // Any accepted string must re-parse cleanly to an equal core version.
+      match Version.parse(v.toString) {
+        Result::Ok(reparsed) => expect(v.same(reparsed))
+        Result::Error(_) => throw Error("parsed version did not round-trip: " + v.toString)
+      }
+    }
+    Result::Error(_) => ()
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn precedenceTransitive(
+  @strategy(IntStrategy(min: 0, max: 20, shrinkTowards: 0)) aMaj: Int,
+  @strategy(IntStrategy(min: 0, max: 20, shrinkTowards: 0)) bMaj: Int,
+  @strategy(IntStrategy(min: 0, max: 20, shrinkTowards: 0)) cMaj: Int,
+) -> Unit {
+  let a = Version.of(aMaj, 0, 0)
+  let b = Version.of(bMaj, 0, 0)
+  let c = Version.of(cMaj, 0, 0)
+  if a.precedes(b) and b.precedes(c) {
+    expect(a.precedes(c))
+  }
+  if a.samePrecedence(b) and b.samePrecedence(c) {
+    expect(a.samePrecedence(c))
+  }
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 30))
+fn versionComparisonMatchesCoreFields(
+  @strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) aMaj: Int,
+  @strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) aMin: Int,
+  @strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) aPat: Int,
+  @strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) bMaj: Int,
+  @strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) bMin: Int,
+  @strategy(IntStrategy(min: 0, max: 50, shrinkTowards: 0)) bPat: Int,
+) -> Unit {
+  let a = Version.of(aMaj, aMin, aPat)
+  let b = Version.of(bMaj, bMin, bPat)
+  let expectedLess = aMaj < bMaj or (aMaj == bMaj and aMin < bMin) or (aMaj == bMaj and aMin == bMin and aPat < bPat)
+  let expectedEq = aMaj == bMaj and aMin == bMin and aPat == bPat
+  expectEqual(a.precedes(b), expectedLess)
+  expectEqual(a.samePrecedence(b), expectedEq)
+  expectEqual(a.same(b), expectedEq)
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn buildMetadataIgnoredForPrecedence(
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let base = Version.of(major, minor, patch)
+  let b1 = base.withBuild("linux.1")
+  let b2 = base.withBuild("linux.2")
+  expect(b1.hasBuild)
+  expect(b2.hasBuild)
+  expect(b1.samePrecedence(base))
+  expect(b1.samePrecedence(b2))
+  expect(not b1.same(b2))
+  expect(b1.withoutBuild.same(base))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn prereleasePrecedesRelease(
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let release = Version.of(major, minor, patch)
+  let pre = release.withPrerelease("alpha")
+  expect(pre.isPrerelease)
+  expect(not release.isPrerelease)
+  expect(pre.precedes(release))
+  expect(pre.withoutPrerelease.same(release))
+  expect(pre.sameCore(release))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn compatibleWithBoundLaws(
+  @strategy(IntStrategy(min: 1, max: 100, shrinkTowards: 1)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let v = Version.of(major, minor, patch)
+  let req = Requirement.compatibleWith(v)
+  expect(req.matches(v))
+  expect(req.matches(v.nextPatch))
+  expect(req.matches(v.nextMinor))
+  expect(not req.matches(v.nextMajor))
+  expect(not req.matches(Version.of(major - 1, minor, patch)))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn approximatelyBoundLaws(
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let v = Version.of(major, minor, patch)
+  let req = Requirement.approximately(v)
+  expect(req.matches(v))
+  expect(req.matches(v.nextPatch))
+  expect(not req.matches(v.nextMinor))
+  expect(not req.matches(v.nextMajor))
+}
+
+@property
+@propertyOptions(propertySettings(maxExamples: 25))
+fn unionAndIntersectionLaws(
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) major: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) minor: Int,
+  @strategy(IntStrategy(min: 0, max: 100, shrinkTowards: 0)) patch: Int,
+) -> Unit {
+  let v = Version.of(major, minor, patch)
+  let next = v.nextPatch
+  let both = Requirement.exactly(v).union(Requirement.exactly(next))
+  expect(both.matches(v))
+  expect(both.matches(next))
+  expect(not both.matches(next.nextPatch))
+  expect(Requirement.greaterThan(v).intersection(Requirement.before(v)).isEmpty)
+  expect(Requirement.exactly(v).intersection(Requirement.greaterThan(v)).isEmpty)
+  expect(Requirement.any.matches(v))
+  expect(not Requirement.none.matches(v))
+}

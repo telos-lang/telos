@@ -15,5 +15,3 @@ path = "tests"
 name = "runtime"
 entry = "cli_tests"
 
-[dev-dependencies]
-testkit = { path = "../testkit" }

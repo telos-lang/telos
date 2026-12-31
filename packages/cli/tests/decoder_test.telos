@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from cli import CliError, Decoder, constantDecoder(_)
 from cli.decoder import decode(_, _, using:_), decode(_, _, _, using:_)
 from cli.raw_matches import RawMatches

@@ -175,7 +175,7 @@ class Registry {
         throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor(of: command)))")
       }
       Option::Some(binding) => {
-        match Message<Selector, (C), R>(for: binding.selector, with: (command,)) {
+        match Message<Selector, (C,), R>(for: binding.selector, with: (command,)) {
           Result::Ok(message) => binding.method.invoke(message, on: binding.target)
           Result::Error(error) => throw error
         }
@@ -202,7 +202,7 @@ class Registry {
     }
     let ordered = self.mostSpecificFirst(matched)
     for binding in ordered {
-      match Message<Selector, (E), Any>(for: binding.selector, with: (event,)) {
+      match Message<Selector, (E,), Any>(for: binding.selector, with: (event,)) {
         Result::Ok(message) => {
           binding.method.invoke(message, on: binding.target)
         }

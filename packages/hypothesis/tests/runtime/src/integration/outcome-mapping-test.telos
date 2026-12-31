@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.example import Example
 from hypothesis.core.failure import Failure, PropertyFailureOrigin
@@ -7,7 +7,7 @@ from hypothesis.core.phase import Phase
 from hypothesis.core.result import PropertyResult
 from hypothesis.core.statistics import Statistics
 from hypothesis.integration.outcome import OutcomeAdapter
-from testkit import (
+from universe.testing import (
   FailureDetail,
   FailureOrigin,
   PropertyFailureDetail,

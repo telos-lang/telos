@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from measure.exact.rational import Rational
 from measure.standard.kinds import Force
 from measure.standard.si.base import kg, m, s

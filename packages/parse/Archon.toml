@@ -13,9 +13,6 @@ entry = "parse.main"
 [examples]
 namespace = "parse_examples"
 
-[dev-dependencies]
-testkit = { path = "../testkit" }
-
 [[example]]
 name = "digits"
 entry = "parse_examples.digits"

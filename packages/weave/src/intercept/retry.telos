@@ -42,7 +42,9 @@ impl Backoff {
 }
 
 /// Where a `Retry` waits between attempts.
-base class Sleeper {
+abstract base class Sleeper {
+  protected init Self() {}
+
   /// Waits for `duration`.
   pause(_ duration: Duration) -> Unit
 }

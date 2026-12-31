@@ -5,7 +5,7 @@ from parse.core.result import RunResult
 from parse.core.span import Spanned
 from toml.toml import Toml
 from toml.value import TomlDocument, TomlStatement
-from testkit import test
+from universe.testing import test
 
 /// Typed assertions over parsed TOML documents.
 class Documents {

@@ -1,6 +1,6 @@
 from uri import Path, PathSegment, Query, Parameter, Parameters, Port, percentEncode(_), percentEncodePathSegment(_), percentDecode(_), percentDecodeBytes(_), formEncode(_), formDecode(_), parameters(_), parseParameters(_), parseForm(_), url(_), origin(_), effectivePort(_), sameOrigin(_, _), requestTarget(_)
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect, expectEqual
 
 fn checked<T, E>(_ result: Result<T, E>) -> T {
   match result {

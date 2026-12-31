@@ -42,9 +42,8 @@ version = "0.1.0"
 
 [dependencies]
 telos-parser = { path = %s }
-testkit = { path = %s }
 
-""" % (json.dumps(str(PACKAGE)), json.dumps(str(ROOT / "packages/testkit")))
+""" % json.dumps(str(PACKAGE))
     (directory / "Archon.toml").write_text(manifest)
     (directory / "src").mkdir()
     (directory / "src/.telos").write_text('@!documentation("Isolated parser corpus consumer.")\n')
@@ -52,7 +51,7 @@ testkit = { path = %s }
     target.mkdir(parents=True)
     (target / ".telos").write_text("")
     lines = [
-        "from testkit import test",
+        "from universe.testing import test",
         "from telos_parser import SourceDocument, TokenIndex, TokenKind, parseModule(_)",
     ]
     for number, path in enumerate(paths, 1):

@@ -1,4 +1,4 @@
-from testkit import test
+from universe.testing import test
 from measure.exact.rational import Rational
 from measure.standard.accepted import mi
 from measure.standard.information import KiB, B, bps

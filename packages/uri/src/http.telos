@@ -3,7 +3,7 @@ from universe.traits import Eq, Hash
 from .url import URL, url(_)
 from .syntax import Scheme, Host
 from .lexical import byteAt(_, _), findByte(_, _, _, _)
-from testkit import example, bench
+from universe.testing import example, bench
 
 export data HTTPURIError {
   NotHTTP

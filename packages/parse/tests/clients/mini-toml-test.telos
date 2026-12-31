@@ -6,7 +6,7 @@ from parse.core.error import ParseError
 from parse.core.result import RunResult
 from parse.run import Parse
 from parse.source.text_source import TextSource
-from testkit import test
+from universe.testing import test
 
 
 @test

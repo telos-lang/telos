@@ -2,7 +2,7 @@ from nanoid.id import NanoId
 from nanoid.alphabet import Alphabet
 from nanoid.generator import NanoIdGenerator
 from .support.test import Test
-from testkit import test
+from universe.testing import test
 
 @test
 fn testBoundaries() -> Unit {

@@ -3,7 +3,7 @@ from nanoid.alphabet import Alphabet
 from nanoid.generator import NanoIdGenerator
 from nanoid.errors import NanoIdParseError
 from .support.test import Test
-from testkit import test
+from universe.testing import test
 
 data UserTag()
 data OrderTag()
