@@ -823,7 +823,12 @@ impl IncrementalBuilder {
         // 8. Encode candidate into staging
         let t_encode_start = std::time::Instant::now();
         let candidate_path = staging.path.join("candidate.telosc");
-        fs::write(&candidate_path, &candidate_bytes)?;
+        let mut candidate_file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&candidate_path)?;
+        candidate_file.write_all(&candidate_bytes)?;
         let encode_overhead = t_encode_start.elapsed().as_nanos() as u64;
         check_failpoint(FailPoint::AfterEncode)?;
 
@@ -851,8 +856,8 @@ impl IncrementalBuilder {
             }
         }
 
-        // 10. Publish artifact to objects/<ab>/<artifact-digest>
-        state.publish_object(&artifact_digest, &candidate_bytes)?;
+        // 10. Publish staged candidate to objects/<ab>/<artifact-digest>
+        state.publish_object_from_staged(&artifact_digest, &candidate_path, candidate_file, &candidate_bytes)?;
         let incremental_graph_digest = candidate_graph.as_deref().map(|bytes| state.publish_query_graph(bytes)).transpose()?;
 
         // Create and write generation manifest

@@ -420,6 +420,37 @@ impl PackageStateDir {
         self.object_path(digest).exists()
     }
 
+    /// Atomically publishes a staged candidate file into content-addressed
+    /// storage, falling back to a sibling temporary file only if renaming
+    /// across paths fails (for example, cross-device links).
+    pub fn publish_object_from_staged(
+        &self,
+        digest: &ArtifactDigest,
+        staged_path: &Path,
+        staged_file: std::fs::File,
+        bytes: &[u8],
+    ) -> Result<PathBuf, StateDirError> {
+        let dest = self.object_path(digest);
+        if fs::read(&dest).is_ok_and(|stored| ArtifactDigest::digest(&stored) == *digest) {
+            // A corrupt object at the same address must be replaced, including
+            // when a cold rebuild reproduces the original artifact bytes.
+            drop(staged_file);
+            let _ = fs::remove_file(staged_path);
+            return Ok(dest);
+        }
+        let parent = dest.parent().unwrap();
+        fs::create_dir_all(parent)?;
+        if staged_file.sync_all().is_ok() {
+            drop(staged_file);
+            if fs::rename(staged_path, &dest).is_ok() {
+                return Ok(dest);
+            }
+        } else {
+            drop(staged_file);
+        }
+        self.publish_object(digest, bytes)
+    }
+
     /// Atomically publishes an object into content-addressed storage.
     pub fn publish_object(&self, digest: &ArtifactDigest, bytes: &[u8]) -> Result<PathBuf, StateDirError> {
         let dest = self.object_path(digest);
