@@ -1,3 +1,5 @@
+//! Common operations available on every Telos value.
+
 from universe.symbol import Symbol
 from universe.behavior import Behavior
 from universe.message import Message

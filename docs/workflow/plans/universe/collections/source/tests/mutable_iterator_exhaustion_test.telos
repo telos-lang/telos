@@ -9,8 +9,8 @@ from universe.collection.buffer import Buffer
 from universe.collection.indexed_dict import IndexedDict
 from universe.collection.ordered_set import OrderedSet
 from universe.collection.mutable_bag import MutableBag
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn listIteratorCannotReviveAfterAppend() -> Unit {

@@ -1,0 +1,6 @@
+3398 build inputs. Only telos-core/src/typing/runtime_conformance.rs changed.
+Rust tests {'lib': 7, 'core': 3}
+before 85 guest tests and 6 assertion windows. Full Ecom failed before execution.
+after 85 guest tests and 6 assertion windows. Full Ecom failed before execution.
+672 timing windows with matching builds and unchanged inventories of 24 guest artifacts and locks
+4 in-window diagnostic samples with identical guest and provider

@@ -1,3 +1,5 @@
+//! Observe items without changing their traversal order.
+
 from .iter import Iter
 
 class InspectIter<I> {

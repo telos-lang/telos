@@ -1,14 +1,15 @@
 //! Proposed tests for secondary source-level essential collections.
 
-from universe.collection.binary_heap import BinaryHeap
-from universe.collection.deque import Deque
-from universe.collection.bitset import BitSet
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.collection.binary_heap import MutBinaryHeap
+from universe.collection.priority_queue import MutPriorityQueue
+from universe.collection.deque import MutDeque
+from universe.collection.bitset import MutBitSet
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn binaryHeapMaintainsMaximum() -> Unit {
-  let heap = BinaryHeap<Int>()
+  let heap = MutBinaryHeap<Int>()
   heap.push(4)
   heap.push(1)
   heap.push(9)
@@ -23,7 +24,7 @@ fn binaryHeapMaintainsMaximum() -> Unit {
 
 @test
 fn dequeSupportsBothEnds() -> Unit {
-  let deque = Deque<Int>()
+  let deque = MutDeque<Int>()
   deque.pushBack(2)
   deque.pushFront(1)
   deque.pushBack(3)
@@ -39,7 +40,7 @@ fn dequeSupportsBothEnds() -> Unit {
 
 @test
 fn bitSetTracksMembershipAndCount() -> Unit {
-  let bits = BitSet()
+  let bits = MutBitSet()
   expect(bits.insert(1), message: "new bit inserted")
   expect(bits.insert(62), message: "last bit in first word")
   expect(bits.insert(63), message: "first bit in second word")
@@ -58,7 +59,7 @@ fn bitSetTracksMembershipAndCount() -> Unit {
 @test
 fn binaryHeapBulkConstructionAndPushPopMatchPrioritySemantics() -> Unit {
   let source = [4, 1, 9, 3, 7, 2]
-  let heap = BinaryHeap<Int>.from(source)
+  let heap = MutBinaryHeap<Int>.from(source)
 
   expectEqual(heap.size, 6)
   expectEqual(heap.peek, Option::Some(9))
@@ -74,13 +75,13 @@ fn binaryHeapBulkConstructionAndPushPopMatchPrioritySemantics() -> Unit {
 
 @test
 fn bitSetAlgebraMatchesSetRelationsAcrossWordBoundaries() -> Unit {
-  let left = BitSet()
+  let left = MutBitSet()
   left.insert(1)
   left.insert(62)
   left.insert(63)
   left.insert(130)
 
-  let right = BitSet()
+  let right = MutBitSet()
   right.insert(62)
   right.insert(64)
   right.insert(130)
@@ -109,4 +110,39 @@ fn bitSetAlgebraMatchesSetRelationsAcrossWordBoundaries() -> Unit {
   expect(intersection.isSubset(of: left), message: "intersection subset left")
   expect(intersection.isSubset(of: right), message: "intersection subset right")
   expect(difference.isDisjoint(with: right), message: "difference disjoint right")
+}
+
+@test
+fn priorityQueueOrdersByPriorityThenAdmission() -> Unit {
+  let queue = MutPriorityQueue<Object, Int>()
+  let first = Object()
+  let second = Object()
+  let low = Object()
+  queue.enqueue(first, priority: 7)
+  queue.enqueue(low, priority: 3)
+  queue.enqueue(second, priority: 7)
+  let snapshot = queue.freeze
+  queue.clear
+  let copy = snapshot.thaw
+  copy.enqueue(Object(), priority: 7)
+  expect(copy.dequeue.unwrap.value === first, message: "oldest tie")
+  expect(copy.dequeue.unwrap.value === second, message: "second tie")
+  expectEqual(copy.dequeue.unwrap.priority, 7)
+  expect(copy.dequeue.unwrap.value === low, message: "lowest priority")
+  expect(copy.dequeue.isNone, message: "empty priority queue")
+  expectEqual(snapshot.size, 3)
+}
+
+@test
+fn heapFreezePreservesTopologyAndPopulation() -> Unit {
+  let heap = MutBinaryHeap<Int>()
+  heap.push(2)
+  heap.push(4)
+  heap.push(4)
+  let old = heap.freeze
+  expectEqual(heap.replaceTop(1).unwrap, 4)
+  expectEqual(heap.drainSorted.at(2), 1)
+  expect(heap.isEmpty, message: "drain consumes the mutable heap")
+  expectEqual(old.sorted.at(2), 2)
+  expectEqual(old.thaw.pop.unwrap, 4)
 }

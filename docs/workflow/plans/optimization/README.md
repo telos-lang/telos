@@ -9,7 +9,7 @@ Choose the subsystem that owns the cost. Check the linked ticket before starting
 | Archon | Can a fresh process reuse validated work at a net saving? | [State](compiler/archon/STATUS.md), [outstanding tickets](compiler/archon/tickets/README.md), [measurement protocol](compiler/archon/MEASUREMENT-PROTOCOL.md) |
 | Semantics | Which proof, transfer and lookup costs remain after the focused changes? | [Analysis budget](semantic/analysis-budget/STATUS.md), [execution](semantic/execution/STATUS.md) |
 | IDE | Where does a warm edit spend time before hint publication? | [Inference and publication](ide/inference/README.md) |
-| Runtime | Which bytecode, call, allocation and numeric paths still need work or measurement? | [Execution](runtime/execution/STATUS.md), [intrinsics](runtime/intrinsics/README.md) |
+| Runtime | Does canonical evidence layout work repeat enough to justify reuse? | [Plan after Priority 1](runtime/next/layout-decision.md), [execution](runtime/execution/STATUS.md), [intrinsics](runtime/intrinsics/README.md) |
 | Data | Which materialization costs justify implementation? | [Evaluation proposals](data/evaluation/STATUS.md) |
 
 Separate build, analysis, compilation and execution times. Record revision, artifact identity, cache state, workload, sample count and timer boundaries. Keep the broader qualification ticket open when a structural change still lacks its required measurements.

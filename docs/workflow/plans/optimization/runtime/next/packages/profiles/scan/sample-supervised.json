@@ -1,0 +1,44 @@
+{
+  "row": "scan",
+  "policy": "supervised",
+  "delay": 6.65,
+  "sha256": "b68314f7367e5c5f7860ff549d02f55550288e8df1122f7ac01e8e6309effe14",
+  "scale": 48,
+  "items": 6144,
+  "cmd": [
+    "/private/tmp/telos-priority0.dHs34kJk/archon-symbols",
+    "bench",
+    "--toolchain",
+    "/private/tmp/telos-priority0.dHs34kJk/workloads/profiles",
+    "--manifest-path",
+    "/private/tmp/telos-priority0.dHs34kJk/workloads/profiles/consumers/parse-kernel/Archon.toml",
+    "--lib",
+    "--offline",
+    "--timeout",
+    "0",
+    "--filter",
+    "scanDigits"
+  ],
+  "load": [
+    4.6728515625,
+    4.7880859375,
+    5.7431640625
+  ],
+  "sample_status": 0,
+  "sample_stdout": "",
+  "sample_stderr": "Sampling process 87107 for 1 second with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 87107 written to file /private/tmp/telos-priority0.dHs34kJk/workloads/profiles/scan-supervised-87107.txt\n",
+  "status": 0,
+  "stdout": "running bench target `lib`\n  plan: 1 of 2 catalog entries selected\n  BENCH check-parse-kernel::lib::probe::<module-behavior>::scanDigits(): 1902009583 ns/iter (5 measured, 3 warmup, 9510047916 ns total) [00c3ae730f88b7dcfdae5128babc5ad6]\n  lib: 1 passed, 0 failed, 0 skipped, 1 filtered out\nbench result: ok. 1 passed\n",
+  "stderr": "BENCH_CONTROL supervised 00c3ae730f88b7dcfdae5128babc5ad6\n",
+  "wall_ns": 17560446792,
+  "start_after_marker_ns": 6655142834,
+  "finish_after_marker_ns": 7989116459,
+  "exit_after_marker_ns": 15203301709,
+  "start_margin_ns": 961889041,
+  "end_margin_ns": 1520931457,
+  "test_id": "00c3ae730f88b7dcfdae5128babc5ad6",
+  "artifact": {
+    "consumers/parse-kernel/.telos/build/debug/dev/check_parse_kernel-0.1.0/unit-lib-check-parse-kernel.telosc": "4a9eed37ab7abc9f2cbb411a30d0d942005d1ed5daba6ebc61d4c92e40159706",
+    "packages/parse-kernel/.telos/build/debug/parse_kernel-0.1.0.telosc": "c5947d40bd51af144552203edcf9f8db58b42a943055311c2b874a7751753aab"
+  }
+}

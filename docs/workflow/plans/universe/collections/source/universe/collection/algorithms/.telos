@@ -1,0 +1,9 @@
+//! Single-pass comparisons, encounter-order reduction and bounded List edits.
+
+export (startsWith(_, _), endsWith(_, _), commonPrefixLength(_, _), mismatch(_, _), reversed(_)) from .sequence
+export (reverseInPlace(_), rotateLeft(_, _), rotateRight(_, _), copyWithin(_, from, to, count), fill(_, with)) from .reorder
+export (deduplicated(_), deduplicatedAdjacent(_), frequencies(_)) from .dedup
+
+export BinarySearchResult from .ordering_core
+export (stableSorted(_), sortInPlace(_), lowerBound(_, _), upperBound(_, _)) from .ordering
+export (equalRange(_, _), binarySearch(_, _), min(_), max(_), minMax(_)) from .ordering

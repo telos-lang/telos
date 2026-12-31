@@ -1,30 +1,39 @@
-# Architectural source drafts
+# Collection sources
 
-These files are implementation-grade source designs kept inside the planning workspace. They mirror intended production modules but are **not** currently wired into `packages/universe` or `telos-core`.
+Use the [family guide](../collections/api.md) for behavior and the
+[execution instructions](../IMPLEMENTER.md) for checks. The files here
+are source implementations and runtime design artifacts. Production status
+belongs to [COLL007](../../../../../implementation/COLL007-universe-collections/STATUS.md).
 
-## Staged package mirror
-
-The current full-package staging copy is [universe-modernized](universe-modernized/README.md). It preserves canonical `universe.*` paths, overlays the collection, text, and iterator drafts below, and excludes generated package caches. It remains planning source until its semantic and runtime gates close.
-
-## Quality gates
-
-- Every Telos draft must pass `telos dev parse` against the current grammar.
-- Every Telos draft must satisfy `scripts/check-source-docs.py`: module `//!` documentation plus Telosdoc on exported declarations.
-- Every Rust architecture draft must pass `rustfmt --check`.
-- Drafts are not expected to semantically compile until their required C01/C02 native/semantic seams exist.
-- Production placement/visibility can change when a checkpoint closes.
+The [iterator entry point](universe/iteration/iter.telos) adds six adapters.
+The [map](universe-modernized/src/collection/map.telos) and
+[writable map](universe-modernized/src/collection/mutable_map.telos) in the
+staged package own the views, filters and guarded callback operations.
+See [usage and costs](../collections/utilities.md) and [execution status](../STATUS.md).
+The two iteration facades retain their respective base imports. The shared
+adapter bodies, algorithms, prefix map and Rope must match byte for byte.
 
 ## Telos collection drafts
 
 ```text
 source/universe/collection/
   btree_order.telos
-  btree_storage.telos
+  dense_storage.telos
+  btree_storage.telos       // historical import, same nominal storage
   btree_map.telos
   mutable_btree_map.telos
   btree_set.telos
+  heap_core.telos
   binary_heap.telos
+  priority_queue.telos
   deque.telos
+  queue.telos
+  stack.telos
+  snapshot.telos
+  multi_map.telos
+  string_prefix_map.telos
+  algorithms/                // sequence, reorder and dedup
+  traits.telos
   ring_buffer.telos
   disjoint_set.telos
   bitset.telos
@@ -57,27 +66,17 @@ source/universe/collection/
 - Index/Collect;
 - recursive structural invariant validation.
 
-`mutable_btree_map.telos` is the correctness-first mutable peer around one persistent root plus mutation version. `btree_set.telos` reuses the exact map kernel with Unit payload.
+Both map peers live in `btree_map.telos`. The old mutable import forwards
+to that module. Set peers use the same tree with Unit payloads.
 
-### `binary_heap.telos`
+### Other collection families
 
-Pure Telos max-heap over List, retaining stable ordered evidence. It isolates comparison/indexed-loop cost from tree allocation complexity.
-
-### `deque.telos`
-
-Pure Telos two-stack deque. This is deliberately the control baseline before any generic circular-buffer substrate is considered.
-
-### `ring_buffer.telos`
-
-Pure Telos bounded circular sequence over preinitialized `Buffer<Option<T>>`. It provides O(1) endpoint operations and a fail-fast logical-order iterator without adding a circular native storage type. This is the benchmark/control implementation before any lower-level ring substrate is considered.
-
-### `disjoint_set.telos`
-
-Pure Telos union-find over `MutMap<T, Int>` plus dense Lists. Union-by-size and path compression make it a focused consumer of hash lookup, mutation and proven-index compiler optimization rather than a new runtime primitive.
-
-### `bitset.telos`
-
-Compact mutable integer-domain set using existing Int bit operations and List words. The draft now also includes source-level union/intersection/difference/symmetric-difference/subset/disjoint algebra. Packed storage/popcount assistance remains measurement-driven.
+- [Queue, Stack, Deque](../collections/deque.md) share Chain and List storage.
+- [RingBuffer](../collections/ring-buffer.md) copies only live slots on freeze.
+- [BinaryHeap](../collections/binary-heap.md) and [PriorityQueue](../collections/priority-queue.md) share one comparison-safe sift implementation.
+- [BitSet](../collections/bitset.md) uses Int population count and zero-bit scans.
+- [DisjointSet](../collections/disjoint-set.md) stages index admission and stores complete rows.
+- [MultiMap](../collections/multi-map.md) stores immutable per-key vectors.
 
 ### Indexed-access alignment drafts
 
@@ -99,7 +98,8 @@ Runtime-sized persistent indexed sequence, distinct from static `Vector<T,N>`.
 
 The source draft now includes:
 
-- 32-way trie + <=32 tail;
+- 32-way trie and a tail of up to 32 elements,
+- single-pass chunk construction for both Collect implementations,
 - persistent append/right-spine overflow;
 - indexed lookup and path-copy update;
 - persistent removingLast/rightmost-leaf promotion;
@@ -122,23 +122,17 @@ Internal stable-order interval algebra for future RangeMap/IntervalTree migratio
 
 ```text
 source/universe/text/
+  .telos
   rope.telos
   string_builder.telos
 ```
 
-`rope.telos` is a pure-source persistent UTF-8 AVL rope with:
-
-- immutable String leaves;
-- cached bytes/chars/height;
-- height-aware persistent join;
-- UTF-8 boundary-aware byte slicing;
-- persistent insert/remove/replace;
-- O(height)-state chunk iteration;
-- explicit O(n) String flatten;
-- RopeBuilder pairwise finalization;
-- recursive AVL/metric invariant validation.
-
-It intentionally does **not** conform to today's `Text`, because `Text.asSubstring -> Substring` requires one contiguous String. See `architecture/implementation/text-capability-migration.md`.
+[Rope](universe/text/rope.telos) stores String leaves in a persistent AVL
+tree. Byte range edits share complete subtrees. Chunk traversal uses
+O(height) pending space. The reusable builder joins consecutive segments
+by binary carry. See [the Rope guide](../collections/rope.md) for examples
+and costs and [the text migration](../architecture/implementation/text-capability-migration.md)
+for the contiguous Substring requirement.
 
 `string_builder.telos` is a typed-chunk replacement draft: it stores `List<String>` rather than `List<Dynamic>`, preserves exactly-once `toString` conversion order, retains byte capacity only as a non-observable optimization hint, and keeps one explicit contiguous-String finalization boundary.
 
@@ -166,10 +160,14 @@ source/tests/
   btree_model_test.telos
   btree_structure_test.telos
   essential_collections_test.telos
+  heap_checks.telos
+  ordering_checks.telos
+  rope_checks.telos
   indexed_access_migration_test.telos
   list_map_utility_test.telos
   mutable_bag_version_test.telos
   mutable_iterator_exhaustion_test.telos
+  ordered_interval_algebra_test.telos
   positional_collections_test.telos
   rope_test.telos
   persistent_vector_test.telos
@@ -237,7 +235,7 @@ source/telos-core/
 
 ## Architectural seams
 
-`btree_order.telos` and `btree_storage.telos` intentionally look native because they represent unresolved cross-layer capabilities.
+`btree_order.telos` declares a retained-order capability pending runtime support. `dense_storage.telos` mirrors the existing nominal native seam.
 
 The implementation program should make each seam *smaller*, not move collection policy underneath it.
 
@@ -260,4 +258,4 @@ After a checkpoint closes, update the source draft to accepted architecture, the
 
 ## Verification
 
-`scripts/validate-source-drafts.sh` parses every `.telos` draft, checks Telosdoc coverage, and rustfmt-checks every `.rs` draft. The central plan validator invokes it when the current `target/debug/telos` exists.
+`scripts/validate-source-drafts.sh` parses every `.telos` draft, checks Telosdoc coverage, and rustfmt-checks every `.rs` draft. The plan validator requires a Telos binary. Set `TELOS` to override `target/debug/telos`.

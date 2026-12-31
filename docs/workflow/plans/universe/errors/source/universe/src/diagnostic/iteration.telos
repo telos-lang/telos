@@ -1,0 +1,6 @@
+//! Iteration failures preserve the last attempted row and the first exhausted lane.
+from .attributes import error
+
+/// Both coordinates are zero based. No extra element is consumed to build a message.
+@error("zip lane \(exhausted) ended at row \(position)", code: "E_ZIP_LENGTH")
+export data ZipLengthMismatch(position: Int, exhausted: Int)

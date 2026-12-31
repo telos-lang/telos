@@ -1,0 +1,18 @@
+from universe.testing import bench
+from universe.testing.assertions import expectEqual(_, _)
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.selector import Selector
+
+class Probe() {
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
+    let result = "missing " + msg.selector.toString
+    if result is R { return result }
+    throw MessageNotUnderstood(msg.selector.toString)
+  }
+}
+
+@bench
+fn positiveControl() -> Unit {
+  expectEqual((Probe().frobnicate()).toString, "missing frobnicate()")
+}

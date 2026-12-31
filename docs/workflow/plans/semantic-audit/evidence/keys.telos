@@ -1,0 +1,19 @@
+from universe.type import Type, Never
+fn form<T>() -> Type { T }
+fn lookup(_ a: Type, _ b: Type) -> Unit {
+  let entries = IndexedDict<Type, Int>()
+  print(a == b)
+  print(a.hash == b.hash)
+  let _ = entries.insert(1, for: a)
+  print(entries.hasKey(a))
+  print(entries.hasKey(b))
+  print(entries.insert(2, for: b).isSome)
+  print(entries.size)
+}
+let pair: Type = form<(Bool, Never)>()
+let bottom: Type = Never
+lookup(pair, pair)
+lookup(form<Int | Bool>(), form<Bool | Int>())
+lookup(pair, bottom)
+lookup(bottom, pair)
+lookup(form<Bool>(), form<Int>())

@@ -10,6 +10,18 @@ cp packages/cli/examples/derived-cli/src/.telos packages/cli/examples/derived-cl
 sed "s|path = \"../..\"|path = \"$root/packages/cli\"|" packages/cli/examples/derived-cli/Archon.toml >"$work/demo/Archon.toml"
 "$bin/archon" build --toolchain . --manifest-path "$work/demo/Archon.toml" --offline
 cp "$work/demo/.telos/build/debug/derived_cli_demo-0.1.0.telosc" "$work/only/app.telosc"
+# Build a second version of the same target with a breaking short option.
+python3 - "$work/demo/src/main.telos" <<'PYCHANGE'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1])
+text = source.read_text()
+assert text.count('@short("n")') == 1
+source.write_text(text.replace('@short("n")', '@short("q")'))
+PYCHANGE
+"$bin/archon" build --toolchain . --manifest-path "$work/demo/Archon.toml" --offline
+cp "$work/demo/.telos/build/debug/derived_cli_demo-0.1.0.telosc" "$work/only/changed.telosc"
 rm -rf "$work/demo"
 cd "$work/only"
 "$bin/telos" inspect app.telosc cli >human
@@ -33,6 +45,23 @@ for kind in bash zsh fish powershell markdown man diff; do
     cmp "archon-$kind" "telos-$kind"
 done
 bash -n telos-bash
+for tool in archon telos; do
+    "$bin/$tool" cli diff app.telosc changed.telosc --format json >"$tool-changed.json"
+    python3 - "$tool-changed.json" <<'PYDIFF'
+import json
+import sys
+
+with open(sys.argv[1]) as report:
+    diff = json.load(report)
+assert diff["breaking_count"] > 0, diff
+assert any("accepted syntax" in change["message"] for change in diff["changes"]), diff
+PYDIFF
+    if "$bin/$tool" cli diff app.telosc changed.telosc --fail-on-breaking > /dev/null; then
+        echo "Expected a breaking diff to fail for $tool" >&2
+        exit 1
+    fi
+done
+cmp archon-changed.json telos-changed.json
 
 # Source-free registered command invocation via prebuilt artifact.
 cd "$root"
@@ -41,9 +70,7 @@ cp packages/cli/examples/registered-commands/src/.telos packages/cli/examples/re
 sed "s|path = \"../..\"|path = \"$root/packages/cli\"|" packages/cli/examples/registered-commands/Archon.toml >"$work/reg/Archon.toml"
 "$bin/archon" build --toolchain . --manifest-path "$work/reg/Archon.toml" --offline
 cp "$work/reg/.telos/build/debug/registered_commands-0.1.0.telosc" "$work/only/reg.telosc"
-if [ ! -f "$root/packages/cli/.telos/build/debug/cli-0.1.0.telosc" ]; then
-    "$bin/archon" build --toolchain . --manifest-path "$root/packages/cli/Archon.toml" --offline
-fi
+"$bin/archon" build --toolchain . --manifest-path "$root/packages/cli/Archon.toml" --offline
 cp "$root/packages/cli/.telos/build/debug/cli-0.1.0.telosc" "$work/only/cli.telosc"
 rm -rf "$work/reg"
 cd "$work/only"

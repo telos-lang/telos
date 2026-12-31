@@ -214,67 +214,103 @@ For virtual List splice temporaries, guards are staged independently at construc
 
 The guard mechanism must be reusable beyond List specialization and should integrate with existing send-site/DispatchWorld lookup machinery rather than become a collection-specific opcode family.
 
-## Decisions requiring semantic ratification
+### D033 — Public naming and role boundaries
 
-### R001 — lifetime of ordering evidence
+New pairs use the bare name for the immutable Value and `Mut` for the
+identity-bearing Object. A frozen snapshot need not promise fast persistent
+edits. [The API guide](collections/api.md) enumerates both kinds. Existing
+List, Array, Vector, MutableBag, Buffer, Bytes, IndexedDict and OrderedSet
+keep their names and behavior. No literal, generic bound or prelude change
+follows from introducing a family.
 
-A sorted persistent collection requires a stable ordering relation. The planning architecture now prefers retained frozen bilateral dispatch composed from canonical trait/conformance evidence plus one immutable DispatchWorld; see `architecture/implementation/ordered-evidence-runtime.md` and `frozen-bilateral.md`.
+### D034 — Endpoints and construction
 
-This is still a language/runtime semantic decision and must be ratified before production C01 implementation. No implementer may silently fall back to latest-world `<=>` or invent a BTree-specific comparator.
+Queue restricts Deque to FIFO. Stack uses Chain for persistent links and
+List for a writable tail. A persistent pop returns the item and remaining
+value together. Collect consumes its source once and preserves the documented
+traversal order, including top-first stacks. Empty operations use Option.
+A full ring reports an error unless the caller selects an overwrite operation.
 
-### R002 — reusable sealed storage surface
+### D035 — Shared kernels and visibility
 
-Required direction: a bounded mutable builder can publish immutable runtime-sized storage with no mutable alias to published contents. The C02 baseline uses copy-freeze; a later consuming/zero-copy seal is permitted only when ownership/alias invalidation is proven. Exact public/internal API names and whether the implementation extends `BufferObject` or introduces a distinct storage class remain provisional until C02.
+Both B-tree maps occupy one source module. The old mutable import re-exports
+the writable declarations. Set peers project Unit-valued maps. Both heaps
+use one comparison-parameterized kernel. MultiMap holds persistent groups.
+Union-find stages the key index and appends one complete row. Keep storage,
+ordering capabilities, heap entries and partition rows out of the facade.
 
-### R003 — mutation semantics for mutable iterators
+### D036 — Preserve typed entries and chunk boundaries
 
-Likely direction: mirror `MutMap`'s fail-fast mutation-version model. Exact mutation events and exhausted-iterator behavior should be ratified for the new family before tests freeze behavior.
+Pair collectors keep an `Option<(key: K, value: V)>` step and unwrap it only
+after checking presence. This preserves both labels across the generic
+cursor boundary. Bulk collection never depends on a second traversal.
+Vector construction uses a bounded chunk and the same full-tail promotion
+operation as append. A completed chunk can be shared. The mutable builder
+does not hand out writable storage.
 
-### R004 — general Text versus contiguous text
+## Decisions at runtime and language boundaries
 
-The current `Text` trait requires `asSubstring -> Substring`, which semantically assumes one contiguous backing String.
+The following choices govern this plan. The owning language and runtime
+layers must establish their respective proofs before public promotion.
 
-Preferred migration:
+### R001 — Retain one ordering relation
 
-```text
-Text             // bytes/chars/streaming text capability
-ContiguousText   // Text + nonallocating asSubstring
-```
+Resolved in [COLL007.C1.P11](../../../../implementation/COLL007-universe-collections/COLL007.C1-foundations/COLL007.C1.P11-walkthrough.md).
+The checked operator prototype retains both orientations. At acquisition its
+block binds the lexical types, witnesses and an immutable dispatch world.
+Each lineage may keep an older method table alive until its last holder
+dies. Publication can proceed while those holders exist. New acquisitions
+use the latest world. A user-defined key must continue to obey the laws
+of `Ord`, including stability of the state that its comparison reads.
 
-String and Substring implement both; Rope implements Text only after cursor/line consumers are generalized.
+Capture the effective bilateral dispatch plan, trait evidence and immutable
+world as one capability for each new ordered lineage. Preserve it through
+edits, freeze and thaw. Use it for every boundary and priority comparison.
+Unordered raises before publication. Resolve priority ties by serial alone.
+[Runtime contract](architecture/implementation/ordered-evidence-runtime.md)
+and [bilateral activation](architecture/implementation/frozen-bilateral.md)
+own the implementation requirements. The source declaration cannot supply
+missing runtime support.
 
-This changes a core Universe trait contract and therefore requires language/library specification ratification before production Rope declares Text conformance.
+### R002 — Copy initialized storage
 
-### R005 — MutableBag live iteration versus fail-fast iteration
+Reuse `universe.collection.dense_storage`. No independent B-tree storage
+class exists in the plan. Copy the initialized prefix, preserve exact type
+arguments and trace only live values. An alias to a mutable builder stays
+usable. Any consuming transfer requires a separate ownership contract.
 
-The authoritative `MutableBag` specification currently states that occurrence iteration follows a **live-iteration rule**. The base `Iter` protocol deliberately leaves mutation-during-iteration behavior to each collection specification.
+### R003 — Cursor policy
 
-A fail-fast mutation-version design has now been drafted because it aligns with `MutMap`/`MutSet` and avoids position/count drift after mutation, but promoting it would change `MutableBag` semantics rather than merely repair an implementation bug.
+Writable endpoints, rings, vector and sorted keyed peers invalidate an active
+cursor after a successful observable edit. An empty removal, rejected push,
+empty clear or identical tree/vector replacement leaves the version alone.
+The first None ends all checks. A saved BitSet cursor copies normalized
+words. MultiMap and StringPrefixMap cursors share their starting versions.
+The snapshots keep reading old contents after the owner changes. Map views
+supply a new owner cursor on each traversal. No implicit heap or
+partition traversal is defined.
 
-Ratification must decide between:
+### R004 — Keep the contiguous Text contract
 
-1. retain live iteration and specify its exact structural-mutation behavior more explicitly; or
-2. amend `MutableBag` to fail fast on successful non-no-op membership/count mutation, with exhausted iterators remaining exhausted.
+Rope exposes chunks and explicit flattening. Do not add Text conformance
+until a streaming protocol and its consumers have a separate approved
+migration. String and Substring retain the current view contract.
 
-The planning source/runtime/versioning drafts are **proposal artifacts only** until R005 is resolved.
+### R005 — Preserve live MutableBag traversal
 
-`Buffer` is not part of R005: its specification explicitly requires each `next` to observe the current initialized prefix, so Buffer iteration remains live.
+Keep the accepted live occurrence policy until the first None. The staged
+package uses the live repair. The versioned alternative under source remains
+a historical experiment. Buffer and List keep their own iteration rules.
 
-`List` currently delegates to the base iterator laws without defining mutation behavior; do not infer fail-fast semantics for List without a separate specification decision.
+### R006 — Preserve the entire key relation
 
-### R006 — lifetime of Hash / canonical key-equivalence evidence
-
-Hash-keyed collections cache canonical key hashes and retain key-equivalence classes across future operations. The authoritative `Hash` contract describes one inseparable lawful key witness, while the current runtime performs nonnumeric `hash`/equality lookup sends through the latest DispatchWorld.
-
-A collection built under world W1 therefore cannot lawfully keep W1 cached hashes while an incompatible W2 supplies the lookup relation. This is a persistent-proof dependency under WORLD-PROOF-STABLE, analogous to R001 for ordered topology.
-
-Preferred direction: derive a retained canonical key-evidence capability from admitted `Hash<K>` evidence, preserving query admission, hash and the effective Eq/KeyEq (or numeric SameValueZero) relation under one compatible world/evidence lineage. Persistent/mutable conversion preserves the same evidence; it must not copy historical cached hashes while reacquiring unrelated latest-world key behavior.
-
-See `architecture/implementation/hash-evidence-runtime.md`.
-
-Before production optimization may cache final Map/Set digests, devirtualize key callbacks, or statically prehash user-defined keys, R006 must be closed either by explicit retained evidence or by a publication-compatibility mechanism proving the same semantic effect.
-
-Mechanical allocation improvements that do not alter which key callbacks/evidence are used may proceed independently.
+A stored hash, admitted domain and effective equality relation must stay
+compatible through lookup and conversion. This includes numeric key rules.
+Do not statically prehash, devirtualize user callbacks or cache final
+digests without retained evidence or an equivalent publication guarantee.
+[Hash evidence](architecture/implementation/hash-evidence-runtime.md)
+records the runtime work. Mechanical allocation improvements must preserve
+callback order, failures and reentry.
 
 ## Ratified structural observation dependency — 2026-12-01
 

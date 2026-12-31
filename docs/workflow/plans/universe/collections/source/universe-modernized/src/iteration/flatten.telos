@@ -1,3 +1,5 @@
+//! Traverse nested sources in encounter order.
+
 from .iter import Iter
 from .iterate import Iterate
 

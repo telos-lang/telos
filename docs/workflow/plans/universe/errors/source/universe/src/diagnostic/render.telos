@@ -1,0 +1,70 @@
+//! Diagnostics have explicit destinations. Ordinary console calls keep their Display semantics.
+from .error import (AnyError, Raised)
+from universe.text.writer import TextWriter
+from universe.io.console import (PrettyOptions, ColorMode)
+
+/// Inline is always plain, including when the requested color is Always.
+export data DiagnosticStyle {
+  Human
+  Inline
+  Verbose
+}
+
+/// Source and Debug details require separate opt-in.
+export data ErrorFormatOptions(
+  style: DiagnosticStyle,
+  color: ColorMode,
+  includeSource: Bool,
+  debugOptions: Option<PrettyOptions>,
+)
+
+impl ErrorFormatOptions {
+  Self.default -> ErrorFormatOptions = ErrorFormatOptions(
+    style: DiagnosticStyle::Human, color: ColorMode::Auto,
+    includeSource: false, debugOptions: Option::None)
+  Self.inline -> ErrorFormatOptions = ErrorFormatOptions.default.with(style: DiagnosticStyle::Inline)
+  Self.verbose -> ErrorFormatOptions = ErrorFormatOptions.default.with(style: DiagnosticStyle::Verbose)
+
+  with(style: DiagnosticStyle) -> ErrorFormatOptions = ErrorFormatOptions(
+    style: style, color: self.color, includeSource: self.includeSource, debugOptions: self.debugOptions)
+  with(color: ColorMode) -> ErrorFormatOptions = ErrorFormatOptions(
+    style: self.style, color: color, includeSource: self.includeSource, debugOptions: self.debugOptions)
+  with(includeSource: Bool) -> ErrorFormatOptions = ErrorFormatOptions(
+    style: self.style, color: self.color, includeSource: includeSource, debugOptions: self.debugOptions)
+  with(debugOptions: Option<PrettyOptions>) -> ErrorFormatOptions = ErrorFormatOptions(
+    style: self.style, color: self.color, includeSource: self.includeSource, debugOptions: debugOptions)
+}
+
+// The VM shares this bounded renderer with the non-reentrant uncaught path.
+// Destination selection is independent of the payload. No writes occur here.
+native fn renderDiagnostic(_ input: AnyError | Raised,
+  _ options: ErrorFormatOptions, _ stderr: Bool) -> String
+
+/// Render one diagnostic as a string without a trailing newline.
+export fn formatError(_ input: AnyError | Raised) -> String =
+  formatError(input, options: ErrorFormatOptions.default)
+
+/// Format for a nonterminal destination.
+export fn formatError(_ input: AnyError | Raised, options: ErrorFormatOptions) -> String =
+  renderDiagnostic(input, options, false)
+
+/// Write a complete diagnostic to the supplied sink.
+export fn writeError(_ input: AnyError | Raised, to writer: any TextWriter) -> Unit {
+  writeError(input, to: writer, options: ErrorFormatOptions.default)
+}
+
+/// Invoke the writer once, after rendering. A failing writer propagates normally.
+export fn writeError(_ input: AnyError | Raised, to writer: any TextWriter,
+                     options: ErrorFormatOptions) -> Unit {
+  writer.write(formatError(input, options: options) + "\n")
+}
+
+/// Write a complete diagnostic to the configured stderr.
+export fn eprintError(_ input: AnyError | Raised) -> Unit {
+  eprintError(input, options: ErrorFormatOptions.default)
+}
+
+/// Let the existing console intrinsic own the newline and flush.
+export fn eprintError(_ input: AnyError | Raised, options: ErrorFormatOptions) -> Unit {
+  eprint(renderDiagnostic(input, options, true), flush: true)
+}

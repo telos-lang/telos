@@ -1,0 +1,30 @@
+{
+  "cmd": [
+    "/private/tmp/telos-priority0.dHs34kJk/archon-symbols",
+    "bench",
+    "--toolchain",
+    "/private/tmp/telos-priority0.dHs34kJk/guests",
+    "--manifest-path",
+    "/private/tmp/telos-priority0.dHs34kJk/guests/examples/without-reports/Archon.toml",
+    "--lib",
+    "--offline",
+    "--timeout",
+    "0",
+    "--filter",
+    "pricingStressBatch"
+  ],
+  "sha256": "b68314f7367e5c5f7860ff549d02f55550288e8df1122f7ac01e8e6309effe14",
+  "delay": 5.68,
+  "policy": "supervised",
+  "stdout": "running bench target `lib`\n  plan: 1 of 84 catalog entries selected\n  BENCH ecom::lib::stress::<module-behavior>::pricingStressBatch(): 1616399741 ns/iter (5 measured, 3 warmup, 8081998708 ns total) [ef7059edd7708c6510c0e0aa987f98f9]\n  lib: 1 passed, 0 failed, 0 skipped, 83 filtered out\nbench result: ok. 1 passed\n",
+  "stderr": "BENCH_CONTROL supervised ef7059edd7708c6510c0e0aa987f98f9\n",
+  "status": 0,
+  "sample_status": 0,
+  "sample_stdout": "",
+  "sample_stderr": "Sampling process 81190 for 1 second with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 81190 written to file /private/tmp/telos-priority0.dHs34kJk/sample-supervised.txt\n",
+  "start_after_marker_ns": 5685120125,
+  "finish_after_marker_ns": 7098510709,
+  "exit_after_marker_ns": 12903935125,
+  "start_margin_ns": 863183708,
+  "end_margin_ns": 983487999
+}

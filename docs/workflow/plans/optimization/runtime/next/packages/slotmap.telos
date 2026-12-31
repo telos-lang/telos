@@ -1,0 +1,28 @@
+from universe.testing import bench, test
+from universe.testing.assertions import expectEqual(_, _)
+from slotmap.slot_map import SlotMap
+
+data Entities()
+
+fn run(_ count: Int) -> Unit {
+  let slots = SlotMap<Entities, Int>()
+  let first = slots.insert(42)
+  expectEqual(slots.remove(first), Option::Some(42))
+  let mut i = 0
+  let mut total = 0
+  while i < count {
+    let key = slots.insert(i)
+    if slots.containsKey(first) { throw Error("stale key became live") }
+    total = total + slots.get(key).unwrap
+    if slots.remove(key).unwrap != i { throw Error("wrong generation") }
+    i = i + 1
+  }
+  expectEqual(slots.len, 0)
+  expectEqual(total, count * (count - 1) ~/ 2)
+}
+
+@test
+fn checkChurn() -> Unit { run(4) }
+
+@bench
+fn churnSlots() -> Unit { run(256) }

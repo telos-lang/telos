@@ -1,0 +1,9 @@
+from universe.testing import bench
+from universe.testing.assertions import expectEqual(_, _)
+
+data Empty()
+
+@bench
+fn positiveControl() -> Unit {
+  expectEqual(Empty() === Empty(), true)
+}

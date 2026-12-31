@@ -1,3 +1,5 @@
+//! Iterable sources and operations over their items.
+
 from .iter import Iter
 from .indexed import IndexedIter
 from universe.traits import Hash

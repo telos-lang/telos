@@ -1,0 +1,7 @@
+//! Test the sift mechanics independently of ordered collection admission.
+
+from universe.collection.heap_checks import HeapChecks
+
+HeapChecks.run()
+let passed = true
+export passed

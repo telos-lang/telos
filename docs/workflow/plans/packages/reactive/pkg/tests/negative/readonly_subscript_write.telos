@@ -1,0 +1,11 @@
+from reactive.proxy import reactive(of: _), readonlyView(_)
+
+class Table {
+  mut _n: Int = 0
+  init Self() {}
+  [_ key: Int] -> Int = _n
+  [_ key: Int]=(_ amount: Int) -> Unit { _n = amount }
+}
+let (table, handle) = reactive<Table::Surface, Table>(of: Table())
+let view = readonlyView<Table::Surface>(table)
+view[3] = 8

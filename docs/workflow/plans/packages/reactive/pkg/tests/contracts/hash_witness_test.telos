@@ -1,0 +1,29 @@
+from universe.testing import test
+from universe.testing.assertions import expect(_)
+from universe.traits import Hash, Eq
+from universe.collection import MutSet
+
+data Entry {
+  A(_ value: Int)
+  B(_ value: Int)
+}
+
+impl Eq for Entry {
+  ==(_ other: Any) -> Bool = self === other
+}
+impl Hash for Entry {
+  hash -> Int {
+    match self {
+      Entry::A(n) => n * 2
+      Entry::B(n) => n * 2 + 1
+    }
+  }
+}
+
+@test fn setHonorsTraitHashWitness() -> Unit {
+  let keys = MutSet<Entry>()
+  let first = Entry::A(3)
+  expect(keys.insert(first))
+  expect(not keys.insert(first))
+  expect(keys.insert(Entry::B(3)))
+}

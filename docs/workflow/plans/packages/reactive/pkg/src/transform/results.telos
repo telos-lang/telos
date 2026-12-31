@@ -1,0 +1,24 @@
+//! A concrete result map for pure services. Each call returns an owned
+//! Computed<T>, exposing disposal as well as ReadSignal<T> operations.
+
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformSend, TransformedSurface
+from ..graph import Computed, ReactiveRuntime
+from .options import TransformOptions
+
+export type Same<T> = T
+
+data ComputedResults(_ runtime: ReactiveRuntime, _ options: TransformOptions)
+
+impl<S> TransformSend<S, Same, Computed> for ComputedResults {
+  transformSend<Site, Arm>(around t: Transformation<S, Same, Computed, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Computed>>,
+          Arm |= Intercepted<TransformedSurface<S, Same, Computed>>,
+          Arm |= MappedArmOf<S, Same, Computed>
+  {
+    let args = t.arguments
+    self.options.derive<<Arm::Source as CallSite<S>>::Result>(
+      in: self.runtime, label: "transformed result", compute: || { t.proceed(with: args) })
+  }
+}
+
+export ComputedResults

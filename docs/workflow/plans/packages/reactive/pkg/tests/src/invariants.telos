@@ -1,0 +1,9 @@
+//! One integration target for the whole package.
+import .core_test as Core
+import .graph_test as Graph
+import .scope_test as Scope
+import .proxy_test as ProxySuite
+import .property_test as Properties
+import .attr_test as Attributes
+import .transform_test as Transforms
+import .interop_test as Interop

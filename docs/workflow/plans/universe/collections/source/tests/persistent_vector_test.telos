@@ -1,8 +1,8 @@
 //! Proposed correctness fixtures for runtime-sized PersistentVector.
 
 from universe.collection.persistent_vector import PersistentVector
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn persistentVectorCrossesTrieBoundaries() -> Unit {

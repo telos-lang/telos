@@ -1,0 +1,3 @@
+error[compiler.executable.invalid]: prototype 367 instruction 105 has invalid Tuple projection authority: actual receiver producer does not match the checked projection receiver: producer=None, actual=None, expected=ExpressionId { owner: BodyId(0), local: LocalExpressionId(48) }, code=[Pop, GetLocal { operand0: 4 }, Constant { operand0: 21 }, InvokeSpecialized { operand0: 1, operand1: 22, operand2: 5 }, GetLocal { operand0: 4 }, Constant { operand0: 23 }, InvokeSpecialized { operand0: 1, operand1: 24, operand2: 6 }, GetLocal { operand0: 4 }, GetTupleSlot { labeled: true, index: 0 }]
+  note: this is a compiler defect: the compiler generated an executable image that failed validation
+  context: while building `ecom`; phase: artifact validation

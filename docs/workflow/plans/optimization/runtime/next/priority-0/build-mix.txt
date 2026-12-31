@@ -1,0 +1,10 @@
+Tue Dec 29 19:22:41 UTC 2026
+Building mix with runtime-bench-driver,opcode-histogram
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-cli)
+   Compiling archon v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/archon)
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-repl)
+    Finished `release` profile [optimized] target(s) in 11m 14s
+19ccc707e1caf8e483bc2168c905fbe205a8c56b6bcfa39a72f10359b0a25f16  /tmp/telos-priority0.dHs34kJk/target/archon-mix
+Tue Dec 29 19:33:56 UTC 2026

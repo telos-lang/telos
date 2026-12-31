@@ -1,0 +1,5 @@
+from reactive import ComputedId, Signal
+
+fn consume(_ id: ComputedId) -> Unit {}
+let source = Signal<Int>.of(0)
+consume(source.id)

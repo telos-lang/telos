@@ -1,0 +1,2 @@
+//! Independent check of unequal-length pairing.
+expose .main

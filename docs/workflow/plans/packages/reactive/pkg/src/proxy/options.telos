@@ -1,0 +1,34 @@
+from universe.selector import Selector, SelectorPattern
+
+/// The default query families are get, is and compute. All other methods batch.
+data ProxyOptions private(
+  queryPattern: Option<SelectorPattern>,
+  batchActions: Bool,
+  trackSubscripts: Bool,
+)
+
+impl ProxyOptions {
+  Self.default -> ProxyOptions =
+    ProxyOptions(queryPattern: Option::None, batchActions: true, trackSubscripts: true)
+
+  Self.unbatched -> ProxyOptions =
+    ProxyOptions(queryPattern: Option::Some(SelectorPattern.from(#_(...))), batchActions: false, trackSubscripts: true)
+
+  with(queryPattern: SelectorPattern) -> ProxyOptions =
+    ProxyOptions(queryPattern: Option::Some(queryPattern), batchActions: self.batchActions, trackSubscripts: self.trackSubscripts)
+
+  with(batchActions: Bool) -> ProxyOptions =
+    ProxyOptions(queryPattern: self.queryPattern, batchActions: batchActions, trackSubscripts: self.trackSubscripts)
+
+  with(trackSubscripts: Bool) -> ProxyOptions =
+    ProxyOptions(queryPattern: self.queryPattern, batchActions: self.batchActions, trackSubscripts: trackSubscripts)
+
+  package isQuery(_ sel: Selector) -> Bool {
+    match self.queryPattern {
+      Option::Some(pattern) => pattern.matches(sel)
+      Option::None => sel matches (#get... | #is... | #compute...)
+    }
+  }
+}
+
+export ProxyOptions

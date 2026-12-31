@@ -1,0 +1,89 @@
+from ..core import EqPolicy
+from ..graph import ReactiveRuntime, Signal, Computed, EffectHandle
+from .harness import Harness
+
+/// The two arms preserve a one-unit difference. Each join passes n + 1
+/// downstream so the oracle stays bounded even over 1,000 layers.
+fn diamond(_ rt: ReactiveRuntime, _ previous: Computed<Int>) -> Computed<Int> {
+  let left = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { previous.get() + 1 })
+  let right = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { previous.get() })
+  Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    let n = left.get()
+    if n - right.get() != 1 { throw Error("mixed diamond") }
+    n
+  })
+}
+
+export fn diamondChain(_ h: Harness) -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+  let depth = h.size(1000, smoke: 4)
+  let mut tail = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { input.get() })
+  let mut i = 0
+  while i < depth {
+    tail = diamond(rt, tail)
+    i = i + 1
+  }
+  let mut runs = 0
+  let mut last = 0
+  let sink = EffectHandle.inRuntime(rt, run: || {
+    runs = runs + 1
+    last = tail.get()
+  })
+  h.measure("diamond_1000", operations: 1, run: || {
+    input.set(input.peek() + 1)
+  }, verify: || { runs == input.peek() + 1 and last == input.peek() + depth })
+  sink.dispose()
+}
+
+fn leaf(_ rt: ReactiveRuntime, _ input: Signal<Int>, _ offset: Int) -> Computed<Int> {
+  Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { input.get() + offset })
+}
+
+export fn wideFanout(_ h: Harness) -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+  let width = h.size(10000, smoke: 16)
+  let nodes = List<Computed<Int>>()
+  while nodes.size < width { nodes.append(leaf(rt, input, nodes.size)) }
+  let mut last = 0
+  let mut runs = 0
+  let sink = EffectHandle.inRuntime(rt, run: || {
+    runs = runs + 1
+    last = 0
+    for node in nodes { last = last + node.get() }
+  })
+  h.measure("wide_fanout", operations: 1, run: || {
+    input.set(input.peek() + 1)
+  }, verify: || {
+    runs == input.peek() + 1 and last == input.peek() * width + (width * (width - 1)) ~/ 2
+  })
+  sink.dispose()
+}
+
+fn increment(_ rt: ReactiveRuntime, _ previous: Computed<Int>, _ record: () -> Unit) -> Computed<Int> {
+  Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    record.call()
+    previous.get() + 1
+  })
+}
+
+export fn earlyCutoff(_ h: Harness) -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+  let depth = h.size(500, smoke: 8)
+  let mut tail = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { input.get() % 2 })
+  let mut calls = 0
+  let mut i = 1
+  while i < depth {
+    tail = increment(rt, tail, || { calls = calls + 1 })
+    i = i + 1
+  }
+  let mut last = tail.get()
+  calls = 0
+  h.measure("early_cutoff", operations: 1, run: || {
+    input.set(input.peek() + 2)
+    last = tail.get()
+    ()
+  }, verify: || { calls == 0 and last == depth - 1 })
+}

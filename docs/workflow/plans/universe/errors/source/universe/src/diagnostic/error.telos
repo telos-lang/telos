@@ -1,0 +1,82 @@
+//! The public error contract and the VM occurrence observed during a raise.
+from universe.text.format import (Display, Debug, DebugFormatter, DebugToken)
+from universe.text.builder import StringBuilder
+from universe.text.writer import TextWriter
+from universe.selector import Selector
+from universe.message import AnyMessage
+from universe.time.duration import Duration
+
+from .protocol import Error, AnyError, MessageError, ErrorDetails, BaseError, UnwrapError
+export Error, AnyError, MessageError, ErrorDetails, BaseError, UnwrapError
+
+/// A single statically selected, destination-owned conversion.
+export trait FromError<S> where Self |= Error, S |= Error {
+  Self.fromError(_ source: S) -> Self
+}
+
+/// Optional cross-domain advice. A caller decides whether replay is safe.
+export trait RetryableError where Self |= Error {
+  isRetryable -> Bool
+  retryAfter -> Option<Duration> = Option::None
+}
+
+/// Immutable location information. The VM omits inaccessible file names.
+export data RaiseOrigin {
+  Source(moduleName: String, file: Option<String>, start: Int, end: Int,
+         line: Option<Int>, column: Option<Int>)
+  Native(selector: Selector)
+  Unavailable
+}
+
+/// Frame information never retains the receiver, arguments or locals.
+export data TraceFrame {
+  Call(name: String, origin: RaiseOrigin)
+  FiberBoundary(origin: RaiseOrigin)
+  AwaitBoundary(origin: RaiseOrigin)
+}
+
+/// A read-only, bounded snapshot materialized on demand.
+export native class Traceback {
+  native size -> Int
+  native at(_ index: Int) -> TraceFrame
+  native truncated -> Bool
+  native unavailableReason -> Option<String>
+}
+
+/// VM-issued occurrence. Rethrow keeps the original site and captured frames.
+export native class Raised {
+  native error -> AnyError
+  native origin -> RaiseOrigin
+  native traceback -> Traceback
+  native help -> Option<String>
+  native displaced -> Option<Raised>
+  final native rethrow() -> Never
+}
+
+/// The actual sent message is retained for authorized inspection only.
+export data MessageNotUnderstood(receiver: Any, sent: AnyMessage)
+
+impl Display for MessageNotUnderstood {
+  format(_ writer: any TextWriter) -> Unit { writer.write("receiver does not understand the message") }
+}
+
+impl Debug for MessageNotUnderstood {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("MessageNotUnderstood").fieldToken("sent", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+impl Error for MessageNotUnderstood {
+  diagnosticCode -> Option<String> = Option::Some("E_MESSAGE_MISSING")
+}
+
+/// Timeout records the duration chosen by the scheduling operation.
+export data Timeout(after: Duration, operation: Option<Selector>)
+
+impl Display for Timeout {
+  format(_ writer: any TextWriter) -> Unit { writer.write("operation timed out after \(self.after.toString)") }
+}
+
+impl Error for Timeout {
+  diagnosticCode -> Option<String> = Option::Some("E_TIMEOUT")
+}

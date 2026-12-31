@@ -3,6 +3,58 @@
 > [T0236 — Complete CLI application platform integration](../../../tasks/open/tooling.cli-application-platform.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
 
 
+## Consolidation candidate verification, 2026-12-23
+
+Worktree `consolidation-candidate`, branch
+`candidate/foundational-consolidation-20261216`, HEAD
+`e253347969913233a515d227e84ec570381784a8`. The working tree contains
+uncommitted changes, so the revision alone does not identify the tested inputs.
+
+**Implementation substantially complete, focused-tested. Release certification
+remains blocked.** T0236 stays open. The language, process, artifact and
+implementation contracts are linked from [CLI platform architecture](../../../../spec/arch/cli-platform.md).
+The [traceability matrix](verification/traceability.md) records the decisions
+and verification scope.
+
+The package test manifest now runs each exported test once. The previous
+aggregate of 680 included repeated discovery of test modules. The current
+single target passed 40 tests. Registered binding now converts stable
+identities with the VM's project context. Schema diffing matches unique source
+references first and falls back to unambiguous paths and aliases. A change of
+parent is reported as breaking even when the command identity survives.
+
+The expanded source-free check passed for both tools, including a breaking
+change between two versions of the same target and source-denied registered
+invocation. Three LSP completion tests passed. A project-backed hover and
+navigation probe could not reach its assertions because semantic publication
+failed with `linked module prerequisite is missing for semantic source ModuleId
+{ project: Universe, path: any }`. The attempted test is preserved as a
+[reproducer patch](verification/lsp-hover-reproducer.patch) and was removed
+from the normal suite after the failure. Its diagnostic came from temporary
+worker logging, which was removed after diagnosis.
+
+Workspace Clippy exited 101 on errors across the workspace, including 114 in
+the `telos-semantic` test build. The tested tree is dirty, and a clean-parent
+comparison was not performed. The `uuid` test again failed on `Set::add`. The `toml` test aborted with a
+stack overflow before reporting test results. These package gates remain
+open outside the CLI implementation scope. See the [receipts](verification/receipts/2026-12-23/)
+for commands and output.
+
+### Remaining release work
+
+1. Resolve or formally classify the shared semantic publication failure.
+   Apply the reproducer patch in a suitable checkout and verify hover,
+   definition and edit invalidation after publication succeeds.
+2. Resolve the workspace lint gate with its owning changes, or formally revise
+   the release scope. Re-run the named gate after the relevant changes.
+3. Retain the failing `uuid` and `toml` example gates until their owners classify
+   or resolve them. The `toml` stack overflow has no established cause.
+4. Recheck the focused gates and record the final decision in T0236. Archive
+   the historical patches and handoff only after the agreed acceptance gates
+   pass or their scope is formally revised.
+
+Earlier entries below retain their original verification scope.
+
 ## Revalidation baseline
 
 Repository: telos-lang/telos  

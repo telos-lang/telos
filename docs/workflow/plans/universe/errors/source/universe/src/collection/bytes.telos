@@ -1,0 +1,852 @@
+//! Mutable sequence of raw 8-bit octets.
+//!
+//! [`Bytes`] provides efficient manipulation, slicing, mutation, and encoding
+//! operations on contiguous byte buffers.
+
+from universe.text.format import (Debug, DebugFormatter, DebugToken)
+
+from universe.iteration import Iterate, SequentialSource, SequentialIter
+from universe.traits import Eq, Hash
+from universe.concurrency import Future
+from universe.diagnostic.argument import ArgumentError, IndexingError
+from universe.diagnostic.error import (Error, AnyError)
+from universe.diagnostic.attributes import error
+from universe.text.errors import Utf8Error
+
+/// Mutable sequence of octets with byte-oriented operations.
+native class Bytes is Object {
+
+  native Self.call(_ value: Dynamic) -> Bytes
+
+  internal native Self.rawFromString(_ value: String) -> Bytes
+  internal native rawSize -> Int
+  internal native rawAt(_ index: Int) -> Int
+  internal native rawSet(_ index: Int, _ value: Int) -> Dynamic
+  internal native rawFill(_ value: Int) -> Dynamic
+  internal native rawSlice(_ start: Int, _ end: Int) -> Bytes
+  internal native rawCopyInto(_ target: Dynamic, _ offset: Int) -> Dynamic
+  internal native rawUtf8 -> Result<String, Utf8Error>
+  internal native rawUtf8Lossy -> String
+  internal native rawEqualsConstantTime(_ other: Bytes) -> Bool
+  size -> Int = self.rawSize
+
+  first -> Option<Int> {
+    if self.size == 0 { return None }
+    return Some(self.at(0))
+  }
+
+  last -> Option<Int> {
+    if self.size == 0 { return None }
+    return Some(self.at(self.size - 1))
+  }
+
+  /// Reads a canonical zero-based byte index.
+  at(_ i: Int) -> Int {
+    if i < 0 or i >= self.size { throw IndexingError::Index(index: i, count: self.size) }
+    return self.rawAt(i)
+  }
+
+  get(_ index: Int) -> Option<Int> {
+    let len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i < 0 or i >= len { return None }
+    return Some(self.rawAt(i))
+  }
+
+  [_ index: Dynamic] -> Dynamic {
+    if Range.hasInstance(index) {
+      return index.rawSliceBounds(self.size).match(
+        ok: |bounds| {
+          let mut start = bounds[0]
+          let mut end = bounds[1]
+          if start > end {
+            end = start
+          }
+          self.rawSlice(start, end)
+        },
+        err: |error| { error.raise() }
+      )
+    }
+    if index >= 0 and index < self.size { return self.rawAt(index) }
+    throw IndexingError::Index(index: index, count: self.size)
+  }
+
+  [_ index: Dynamic, default: Dynamic] -> Dynamic {
+    let mut raw = self.rawAt(index)
+    let mut len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i >= 0 and i < len {
+      return raw
+    }
+    return default
+  }
+
+  get(_ index: Int, orElse: (Int) -> Int) -> Int {
+    let len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i < 0 or i >= len { return orElse.call(index) }
+    return self.rawAt(i)
+  }
+
+  /// Returns a fresh iterator over the bytes.
+  iter -> SequentialIter<Bytes> = self.sequentialCursor
+
+  /// Writes an octet at `i` and returns the byte buffer.
+  set(_ i: Int, _ v: Dynamic) -> Bytes {
+    if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
+      throw ArgumentError.at(#set(_,_), 1, "Bytes#set: value must be an integer in 0..255")
+    }
+    let len = self.size
+    if i < 0 or i >= len {
+      throw IndexingError::Index(index: i, count: self.size)
+    }
+    self.rawSet(i, v)
+    return self
+  }
+
+  /// Writes an octet using the collection assignment protocol.
+  at(_ i: Int, put: Dynamic) -> Bytes { return self.set(i, put) }
+
+  /// Writes an octet using subscript assignment.
+  [_ i: Int]=(_ val: Dynamic) -> Bytes { return self.set(i, val) }
+
+  /// Fills the buffer with one octet and returns the buffer.
+  fill(_ v: Dynamic) -> Bytes {
+    if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
+      throw ArgumentError.at(#fill(_), 0, "Bytes#fill: value must be an integer in 0..255")
+    }
+    self.rawFill(v)
+    return self
+  }
+
+  /// Overwrites every byte with zero and returns the byte buffer.
+  zeroize -> Bytes {
+    self.rawFill(0)
+    return self
+  }
+
+  /// Decodes bytes as UTF-8, returning `None` for invalid data.
+  utf8 -> Option<String> = self.rawUtf8.ok
+
+  /// Decodes bytes as UTF-8, replacing invalid sequences.
+  utf8Lossy -> String = self.rawUtf8Lossy
+
+  /// Returns the half-open slice `[start, end)`.
+  slice(_ start: Int, _ end: Int) -> Bytes {
+    if start < 0 or end < start or end > self.size {
+      throw ArgumentError.at(#slice(_,_), "Bytes#slice: range must satisfy 0 <= start <= end <= size")
+    }
+    return self.rawSlice(start, end)
+  }
+
+  /// Copies this buffer into `dst` starting at `offset`.
+  copyInto(_ dst: Bytes, _ offset: Int) -> Bytes {
+    if not Bytes.hasInstance(dst) {
+      throw ArgumentError.at(#copyInto(_,_), 0, "Bytes#copyInto: destination must be a Bytes")
+    }
+    if offset < 0 or offset + self.size > dst.size {
+      throw ArgumentError.at(#copyInto(_,_), 1, "Bytes#copyInto: offset + size must fit the destination")
+    }
+    self.rawCopyInto(dst, offset)
+    return self
+  }
+
+  /// Returns a new buffer containing this buffer followed by `other`.
+  concat(_ other: Bytes) -> Bytes {
+    if not Bytes.hasInstance(other) {
+      throw ArgumentError.at(#concat(_), 0, "Bytes#concat: argument must be a Bytes")
+    }
+    let out = Bytes(self.size + other.size)
+    self.rawCopyInto(out, 0)
+    other.rawCopyInto(out, self.size)
+    return out
+  }
+
+  /// Compares buffers without early exit on differing bytes.
+  equalsConstantTime(_ other: Bytes) -> Bool = self.rawEqualsConstantTime(other)
+
+  /// Compares byte buffers by length and corresponding octets.
+  ==(_ other: Any) -> Bool {
+    if Bytes.hasInstance(other) {
+      let mut same = self.size == other.size
+      let mut i = 0
+      while same and i < self.size {
+        same = self.at(i) == other.at(i)
+        i = i + 1
+      }
+      return same
+    }
+    return false
+  }
+
+  /// Returns the inverse of structural byte-buffer equality.
+  !=(_ other: Any) -> Bool {
+    return not (self == other)
+  }
+
+  /// Renders the byte count without exposing contents.
+  toString -> String = "Bytes(" + self.size.toString + ")"
+
+  /// Copies the bytes into a list of integers.
+  toList -> List<Int> {
+    let out: List<Int> = []
+    let mut i = 0
+    while i < self.size {
+      out.append(self.at(i))
+      i = i + 1
+    }
+    return out
+  }
+
+  /// Returns an immutable tuple snapshot of the bytes.
+  toTuple -> Dynamic {
+    let items = List<Dynamic>()
+    let mut i = 0
+    while i < self.size {
+      items.append(self.at(i))
+      i = i + 1
+    }
+    return Tuple.fromList(items)
+  }
+
+
+  Self.fromString(_ s: String) -> Bytes {
+    if not String.hasInstance(s) {
+      throw ArgumentError.at(#fromString(_), 0, "Bytes.fromString: argument must be a String")
+    }
+    return Bytes.rawFromString(s)
+  }
+
+  /// Builds a byte buffer from a list of octet values.
+
+  Self.fromList(_ list: Dynamic) -> Bytes {
+    if not List.hasInstance(list) {
+      throw ArgumentError.at(#fromList(_), 0, "Bytes.fromList: argument must be a List")
+    }
+    let out = Bytes(list.size)
+    let mut i = 0
+    while i < list.size {
+      out.set(i, list.at(i))
+      i = i + 1
+    }
+    return out
+  }
+}
+
+impl SequentialSource for Bytes {
+  type Element = Int
+
+  elementAt(_ index: Int) -> Option<Int> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self.at(index))
+  }
+}
+
+impl Iterate for Bytes {
+  type Item = Int
+  type Cursor = SequentialIter<Bytes>
+  iter -> SequentialIter<Bytes> = self.sequentialCursor
+}
+
+class OpenMode {
+  mut _name
+
+  private init Self.named(_ n) { _name = n }
+
+  Self.read -> OpenMode = OpenMode.named("read")
+
+  Self.write -> OpenMode = OpenMode.named("write")
+
+  Self.append -> OpenMode = OpenMode.named("append")
+
+  Self.readWrite -> OpenMode = OpenMode.named("readWrite")
+  name via _name
+  /// Compares open modes by name.
+  ==(_ other: Any) -> Bool {
+    if not OpenMode.hasInstance(other) {
+      return false
+    }
+    _name == other.name
+  }
+
+  /// Returns the inverse of open-mode equality.
+  !=(_ other: Any) -> Bool { return not (self == other) }
+
+  /// Returns the qualified mode name.
+  toString -> String = "OpenMode." + _name
+}
+
+class Path {
+  mut _bytes
+  mut _hash
+
+  init Self.of(_ s) {
+    if not String.hasInstance(s) {
+      throw ArgumentError.at(#of(_), 0, "Path.of: argument must be a String")
+    }
+    _bytes = Bytes.fromString(s)
+    _hash = Path.contentHash(_bytes)
+  }
+
+
+  init Self.ofBytes(_ b) {
+    if not Bytes.hasInstance(b) {
+      throw ArgumentError.at(#ofBytes(_), 0, "Path.ofBytes: argument must be a Bytes")
+    }
+    _bytes = b.slice(0, b.size)
+    _hash = Path.contentHash(_bytes)
+  }
+
+
+  Self.contentHash(_ bytes: Bytes) -> Int {
+    let mut acc = 1
+    let mut i = 0
+    while i < bytes.size {
+      acc = (acc * 31 + bytes.at(i)) % 999999937
+      i = i + 1
+    }
+    return acc
+  }
+
+  bytes -> Bytes = _bytes.slice(0, _bytes.size)
+  hash -> Int = _hash
+
+  /// Compares paths by cached hash and byte contents.
+  ==(_ other: Any) -> Bool {
+    if not Path.hasInstance(other) {
+      return false
+    }
+    if _hash != other.hash {
+      return false
+    }
+    _bytes == other.bytes
+  }
+
+  /// Returns the inverse of path equality.
+  !=(_ other: Any) -> Bool { return not (self == other) }
+
+  /// Reports whether the path starts at the root.
+  isAbsolute -> Bool = _bytes.size > 0 and _bytes.at(0) == 47
+
+  join(_ other: Path) -> Path {
+    if not Path.hasInstance(other) {
+      throw ArgumentError.at(#join(_), 0, "Path#join: argument must be a Path")
+    }
+    if other.isAbsolute {
+      return other
+    }
+    let mut recv = _bytes
+    let mut recvLen = recv.size
+    while recvLen > 0 and recv.at(recvLen - 1) == 47 {
+      recvLen = recvLen - 1
+    }
+    let trimmedRecv = recv.slice(0, recvLen)
+    let sep = Bytes.fromString("/")
+    let combined = trimmedRecv.concat(sep).concat(other.bytes)
+    return Path.ofBytes(combined)
+  }
+
+  parent -> Option<Path> {
+    let mut len = _bytes.size
+    while len > 0 and _bytes.at(len - 1) == 47 {
+      len = len - 1
+    }
+    let mut idx = len - 1
+    while idx >= 0 and _bytes.at(idx) != 47 {
+      idx = idx - 1
+    }
+    if idx < 0 {
+      return Option<Path>::None
+    }
+    if idx == 0 {
+      return Option::Some(Path.of("/"))
+    }
+    let mut pLen = idx
+    while pLen > 0 and _bytes.at(pLen - 1) == 47 {
+      pLen = pLen - 1
+    }
+    if pLen == 0 {
+      return Option::Some(Path.of("/"))
+    }
+    return Option::Some(Path.ofBytes(_bytes.slice(0, pLen)))
+  }
+
+  fileName -> Option<Path> {
+    let mut len = _bytes.size
+    if len > 0 and _bytes.at(len - 1) == 47 {
+      return Option<Path>::None
+    }
+    let mut idx = len - 1
+    while idx >= 0 and _bytes.at(idx) != 47 {
+      idx = idx - 1
+    }
+    if idx < 0 and len == 0 {
+      return Option<Path>::None
+    }
+    let nameBytes = _bytes.slice(idx + 1, len)
+    if nameBytes.size == 0 {
+      return Option<Path>::None
+    }
+    return Option::Some(Path.ofBytes(nameBytes))
+  }
+
+  extension -> Option<String> {
+    let nb = match self.fileName {
+      Option::Some(namePath) => namePath.bytes
+      Option::None => return Option<String>::None
+    }
+    let mut idx = nb.size - 1
+    while idx >= 0 and nb.at(idx) != 46 {
+      idx = idx - 1
+    }
+    if idx <= 0 or idx == nb.size - 1 {
+      return Option<String>::None
+    }
+    let extBytes = nb.slice(idx + 1, nb.size)
+    return extBytes.utf8
+  }
+
+  components -> List<Path> {
+    let mut res = List<Path>()
+    let mut i = 0
+    let mut len = _bytes.size
+    while i < len {
+      while i < len and _bytes.at(i) == 47 {
+        i = i + 1
+      }
+      if i < len {
+        let mut start = i
+        while i < len and _bytes.at(i) != 47 {
+          i = i + 1
+        }
+        res.append(Path.ofBytes(_bytes.slice(start, i)))
+      }
+    }
+    return res
+  }
+
+  toString -> String = _bytes.utf8Lossy
+}
+
+impl Eq for Path {}
+impl Hash for Path {}
+
+/// Resource and in-memory byte-stream types.
+
+native base class Resource is Object {
+  mut _handle
+  protected init Self() {}
+  internal native attach(_ kind: String) -> Unit
+  internal native rawClose() -> Dynamic
+  internal native rawIsClosed -> Bool
+  internal native ensureOpen -> Unit
+  close -> Result<Unit, AnyError> {
+    self.rawClose()
+    return Result::Ok(())
+  }
+  isClosed -> Bool = self.rawIsClosed
+}
+
+/// Only close, flush and write outcomes are stream conditions here.
+export data StreamError {
+  @error("resource is closed", code: "E_STREAM_CLOSED")
+  UseAfterClose
+  @error("writer has \(pending) pending bytes", help: "finish the writer before closing it")
+  Unflushed(pending: Int)
+  @error("another stream operation is in progress")
+  ConcurrentOperation(operation: String)
+  @error("writer reported an invalid count for \(submitted) submitted bytes")
+  InvalidByteCount(count: Any, submitted: Int)
+  @error("writer made no progress with \(remaining) bytes remaining")
+  WriteZero(remaining: Int)
+}
+
+impl Debug for StreamError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("StreamError").field("message", self.message)
+      .fieldToken("count", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+class BytesReader is Resource {
+  mut _data
+  mut _pos
+
+  init Self(_ source) {
+    super()
+    if not Bytes.hasInstance(source) {
+      throw ArgumentError.at(#call(_), 0, "BytesReader source must be a Bytes")
+    }
+    self.attach("BytesReader")
+    _data = source.slice(0, source.size)
+    _pos = 0
+  }
+
+  /// Reads up to the destination capacity and returns the byte count.
+  read(_ dst: Bytes) -> Future<Int> {
+    if not Bytes.hasInstance(dst) {
+      throw ArgumentError.at(#read(_), 0, "dst must be a Bytes")
+    }
+    self.ensureOpen
+    if self.isClosed {
+      throw StreamError::UseAfterClose
+    }
+    let mut remaining = _data.size - _pos
+    let mut n = dst.size
+    if remaining < n {
+      n = remaining
+    }
+    if n > 0 {
+      _data.slice(_pos, _pos + n).copyInto(dst, 0)
+      _pos = _pos + n
+    }
+    Future<Int>.value(n)
+  }
+}
+
+class BytesWriter is Resource {
+  mut _chunks
+
+  init Self() {
+    super()
+    self.attach("BytesWriter")
+    _chunks = List<Dynamic>()
+  }
+
+  /// Appends a copy of `src` and returns the number of bytes written.
+  write(_ src: Bytes) -> Future<Int> {
+    if not Bytes.hasInstance(src) {
+      throw ArgumentError.at(#write(_), 0, "src must be a Bytes")
+    }
+    self.ensureOpen
+    if self.isClosed {
+      throw StreamError::UseAfterClose
+    }
+    _chunks.rawPush(src.slice(0, src.size))
+    return Future<Int>.value(src.size)
+  }
+
+  flush -> Future<Dynamic> {
+    return Future<Dynamic>.value(Option<Dynamic>::None)
+  }
+
+  toBytes -> Bytes {
+    let mut total = 0
+    let mut it = _chunks.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut c = step.unwrap
+      total = total + c.size
+      step = it.next
+    }
+    let mut res = Bytes(total)
+    let mut offset = 0
+    let mut copyIt = _chunks.iter
+    let mut copyStep = copyIt.next
+    while copyStep.isSome {
+      let mut c = copyStep.unwrap
+      c.copyInto(res, offset)
+      offset = offset + c.size
+      copyStep = copyIt.next
+    }
+    return res
+  }
+}
+
+class BufferedWriter is Resource {
+  mut _inner
+  mut _buf
+  mut _len
+  mut _busy
+
+  init Self(_ inner) {
+    super()
+    self.attach("BufferedWriter")
+    _inner = inner
+    _buf = Bytes(8192)
+    _len = 0
+    _busy = false
+  }
+
+  pending -> Int = _len
+
+  restorePending(_ chunk: Bytes, _ offset: Int) -> Unit {
+    let remaining = chunk.size - offset
+    if remaining == 0 {
+      _len = 0
+      return ()
+    }
+    chunk.slice(offset, chunk.size).copyInto(_buf, 0)
+    _len = remaining
+    ()
+  }
+
+  drainFrom(_ chunk: Bytes, _ offset: Int) -> Future<Dynamic> {
+    let remaining = chunk.size - offset
+    if remaining == 0 {
+      _len = 0
+      return Future<Dynamic>.value(Option<Dynamic>::None)
+    }
+
+    let mut submitted
+    || {
+      submitted = _inner.write(chunk.slice(offset, chunk.size))
+    }.on(Error) |e, raised| {
+      self.restorePending(chunk, offset)
+      raised.rethrow()
+    }
+
+    return submitted.inspectFailure |error| {
+      self.restorePending(chunk, offset)
+      ()
+    }.then<Dynamic>(|count| {
+      if (not Number.hasInstance(count)) or count < 0 or count > remaining or count % 1 != 0 {
+        self.restorePending(chunk, offset)
+        throw StreamError::InvalidByteCount(count: count, submitted: remaining)
+      }
+      if count == 0 {
+        self.restorePending(chunk, offset)
+        throw StreamError::WriteZero(remaining: remaining)
+      }
+      self.drainFrom(chunk, offset + count)
+    })
+  }
+
+  drainBuffer -> Future<Dynamic> {
+    if _len == 0 {
+      return Future<Dynamic>.value(Option<Dynamic>::None)
+    }
+    let chunk = _buf.slice(0, _len)
+    self.drainFrom(chunk, 0)
+  }
+
+  closeClean -> Result<Unit, AnyError> {
+    let result = _inner.close
+    super.close
+    result
+  }
+
+  /// Writes `src`, buffering small writes and draining large writes.
+  write(_ src: Bytes) -> Future<Int> {
+    if not Bytes.hasInstance(src) {
+      throw ArgumentError.at(#write(_), 0, "src must be a Bytes")
+    }
+    self.ensureOpen
+    if self.isClosed {
+      throw StreamError::UseAfterClose
+    }
+    if _busy {
+      throw StreamError::ConcurrentOperation(operation: "write")
+    }
+    if src.size == 0 {
+      return Future<Int>.value(0)
+    }
+
+    let owned = src.slice(0, src.size)
+
+    if owned.size >= _buf.size {
+      _busy = true
+      if _len == 0 {
+        let mut next: Future<Int> = Future<Int>()
+        || {
+          next = _inner.write(owned)
+        }.on(Error) |e, raised| {
+          _busy = false
+          raised.rethrow()
+        }
+        return next.map<Int>(|count| {
+          if (not Number.hasInstance(count)) or count < 0 or count > owned.size or count % 1 != 0 {
+            throw StreamError::InvalidByteCount(count: count, submitted: owned.size)
+          }
+          _busy = false
+          count
+        }).inspectFailure |error| {
+          _busy = false
+          ()
+        }
+      }
+      let mut operation: Future<Int> = Future<Int>()
+      || {
+        operation = self.drainBuffer.then<Int>(|_| {
+          let next: Future<Int> = _inner.write(owned)
+          next
+        }).map<Int>(|count| {
+          if (not Number.hasInstance(count)) or count < 0 or count > owned.size or count % 1 != 0 {
+            throw StreamError::InvalidByteCount(count: count, submitted: owned.size)
+          }
+          count
+        })
+      }.on(Error) |e, raised| {
+        _busy = false
+        raised.rethrow()
+      }
+      return operation.map<Int>(|count| {
+        _busy = false
+        count
+      }).inspectFailure |error| {
+        _busy = false
+        ()
+      }
+    }
+
+    if _len + owned.size > _buf.size {
+      _busy = true
+      let mut operation: Future<Int> = Future<Int>()
+      || {
+        operation = self.drainBuffer.map<Int>(|_| {
+          owned.copyInto(_buf, 0)
+          _len = owned.size
+          owned.size
+        })
+      }.on(Error) |e, raised| {
+        _busy = false
+        raised.rethrow()
+      }
+      return operation.map<Int>(|count| {
+        _busy = false
+        count
+      }).inspectFailure |error| {
+        _busy = false
+        ()
+      }
+    }
+
+    owned.copyInto(_buf, _len)
+    _len = _len + owned.size
+    Future<Int>.value(owned.size)
+  }
+
+  /// Drains buffered data and flushes the wrapped writer.
+  flush -> Future<Dynamic> {
+    self.ensureOpen
+    if self.isClosed {
+      throw StreamError::UseAfterClose
+    }
+    if _busy {
+      throw StreamError::ConcurrentOperation(operation: "flush")
+    }
+    _busy = true
+    let mut operation
+    || {
+      operation = self.drainBuffer.then<Dynamic>(|_| { _inner.flush }).map<Unit>(|_| {
+        _busy = false
+        ()
+      })
+    }.on(Error) |e, raised| {
+      _busy = false
+      raised.rethrow()
+    }
+    operation.inspectFailure |error| {
+      _busy = false
+      ()
+    }
+  }
+
+  close -> Result<Unit, AnyError> {
+    if self.isClosed {
+      return Result::Ok(())
+    }
+    if _busy {
+      throw StreamError::ConcurrentOperation(operation: "close")
+    }
+    if _len > 0 {
+      throw StreamError::Unflushed(pending: _len)
+    }
+    self.closeClean
+  }
+
+  /// Drains, flushes, and closes the wrapped writer.
+  finish -> Future<Result<Unit, AnyError>> {
+    if self.isClosed {
+      throw StreamError::UseAfterClose
+    }
+    if _busy {
+      throw StreamError::ConcurrentOperation(operation: "finish")
+    }
+    _busy = true
+    let mut operation
+    || {
+      operation = self.drainBuffer.then<Dynamic>(|_| { _inner.flush }).map<Result<Unit, AnyError>>(|_| {
+        self.closeClean
+      }).map<Result<Unit, AnyError>>(|result| {
+        _busy = false
+        result
+      })
+    }.on(Error) |e, raised| {
+      _busy = false
+      raised.rethrow()
+    }
+    operation.inspectFailure |error| {
+      _busy = false
+      ()
+    }
+  }
+}
+
+class BufferedReader is Resource {
+  mut _inner
+  mut _buf
+  mut _pos
+  mut _len
+
+  init Self(_ inner) {
+    super()
+    self.attach("BufferedReader")
+    _inner = inner
+    _buf = Bytes(8192)
+    _pos = 0
+    _len = 0
+  }
+
+  /// Reads from the wrapped reader into `dst`.
+  read(_ dst: Bytes) -> Future<Int> {
+    if not Bytes.hasInstance(dst) {
+      throw ArgumentError.at(#read(_), 0, "dst must be a Bytes")
+    }
+    self.ensureOpen
+    if self.isClosed {
+      throw StreamError::UseAfterClose
+    }
+
+    if _pos < _len {
+      let mut avail = _len - _pos
+      let mut n = dst.size
+      if avail < n {
+        n = avail
+      }
+      _buf.slice(_pos, _pos + n).copyInto(dst, 0)
+      _pos = _pos + n
+      return Future<Int>.value(n)
+    }
+
+    return _inner.read(_buf).then<Int>(|count| {
+      if count == 0 {
+        return Future<Int>.value(0)
+      }
+      _pos = 0
+      _len = count
+      let mut avail = _len
+      let mut n = dst.size
+      if avail < n {
+        n = avail
+      }
+      _buf.slice(_pos, _pos + n).copyInto(dst, 0)
+      _pos = _pos + n
+      Future<Int>.value(n)
+    })
+  }
+
+  close -> Result<Unit, AnyError> {
+    if self.isClosed {
+      return Result::Ok(())
+    }
+    let mut result = _inner.close
+    super.close
+    return result
+  }
+}
+
+export Bytes, Path, OpenMode, BytesReader, BytesWriter, BufferedReader, BufferedWriter

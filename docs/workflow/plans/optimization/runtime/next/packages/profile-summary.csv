@@ -1,0 +1,9 @@
+row,policy,samples,predicate,conformance,typing_union,identity,layout,inherent_domain,receiver_outside,clones_outside,allocator,allocator_outside
+pricing,supervised,638,340,119,459,129,56,32,0,0,85,19
+pricing,unrestricted,807,411,156,567,167,64,39,2,0,118,20
+scan,supervised,639,90,224,314,106,80,36,99,0,145,60
+scan,unrestricted,822,155,288,443,152,106,59,138,2,198,80
+cell,supervised,644,16,199,215,47,77,21,0,127,254,187
+cell,unrestricted,817,21,269,290,97,95,22,0,157,332,243
+slots,supervised,821,25,177,202,37,84,25,1,152,306,256
+slots,unrestricted,813,28,184,212,57,82,19,4,150,307,260

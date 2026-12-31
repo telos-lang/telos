@@ -1,0 +1,8 @@
+[package]
+name = "rope_probe"
+namespace = "rope_probe"
+version = "0.1.0"
+[lib]
+[[bin]]
+name = "rope_probe"
+entry = "rope_probe.main"

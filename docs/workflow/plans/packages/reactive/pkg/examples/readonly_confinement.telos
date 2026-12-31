@@ -1,0 +1,27 @@
+//! Give the consumer a live read capability with a fixed, closed stub set.
+from universe.proxy import Capability
+from reactive import EffectHandle
+from reactive.proxy import reactive(of: _)
+
+class Counter {
+  mut value: Int = 1
+  init Self() {}
+}
+
+protocol Reader {
+  value -> Int
+  ...
+}
+
+let (counter, handle) = reactive<Counter::Surface, Counter>(of: Counter())
+let view = Capability.attenuate<Reader, Counter::Surface>(counter)
+let values = List<Int>()
+let sink = EffectHandle.create(|| { values.append(view.value) })
+counter.value = 4
+let erased: Dynamic = view
+let mut rejected = false
+try { erased.value = 9 } catch error { rejected = true }
+if not rejected or counter.value != 4 or values.size != 2 { throw Error("capability leak") }
+print("read = \(view.value), write rejected = \(rejected)")
+sink.dispose()
+handle.dispose()

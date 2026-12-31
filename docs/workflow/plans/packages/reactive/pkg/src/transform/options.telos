@@ -1,0 +1,36 @@
+//! Scope and equality policy for lazy, repeatable transformations.
+
+from ..core import EqPolicy
+from ..graph import ReactiveRuntime, Computed
+from ..scope import ReactiveScope
+from ..error import CrossRuntimeEdgeError
+
+data TransformOptions private(scope: Option<ReactiveScope>, useStructuralEq: Bool)
+
+impl TransformOptions {
+  Self.default -> TransformOptions =
+    TransformOptions(scope: Option::None, useStructuralEq: false)
+
+  with(scope: ReactiveScope) -> TransformOptions =
+    TransformOptions(scope: Option::Some(scope), useStructuralEq: self.useStructuralEq)
+
+  with(useStructuralEq: Bool) -> TransformOptions =
+    TransformOptions(scope: self.scope, useStructuralEq: useStructuralEq)
+
+  /// Capture the computation, never its evaluated value. Ownership is selected
+  /// when the transformed call is made, before the first read of the result.
+  derive<T>(in runtime: ReactiveRuntime, label: String, compute: () -> T) -> Computed<T> {
+    let owner = if self.scope.isSome then self.scope else runtime.activeScope
+    if let Option::Some(scope) = owner {
+      if not (scope.runtimeId == runtime.id) {
+        throw CrossRuntimeEdgeError("transform scope belongs to a different runtime")
+      }
+    }
+    let policy: EqPolicy<T> = if self.useStructuralEq then EqPolicy::Structural else EqPolicy::Identity
+    let node = Computed<T>.inRuntime(runtime, label: label, policy: policy, compute: compute)
+    if let Option::Some(scope) = owner { scope.own(node) }
+    node
+  }
+}
+
+export TransformOptions

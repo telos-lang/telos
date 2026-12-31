@@ -1,0 +1,30 @@
+main   scan        supervised      40.352    37.255  -7.93% [0.8335,0.9560]  9/10   AA 0.9925,0.9858
+main   scan        unrestricted    38.201    35.502  -7.71% [0.8810,0.9422] 10/10   AA 1.0020,1.0191
+main   generic     supervised      23.995    23.405  -0.65% [0.9362,1.6092]  5/10   AA 1.0158,1.0010
+main   generic     unrestricted    22.770    23.665  +0.43% [0.9868,1.0667]  5/10   AA 0.9856,1.2165
+main   cell        supervised      19.333    18.513  -4.65% [0.8318,0.9826]  9/10   AA 1.0149,1.0038
+main   cell        unrestricted    19.273    18.234  -4.61% [0.9074,1.0538]  7/10   AA 1.0018,1.1419
+main   fiscal      supervised      77.396    75.994  -3.89% [0.8753,0.9995]  8/10   AA 0.9798,1.0165
+main   fiscal      unrestricted    76.382    74.514  -3.61% [0.9195,1.0081]  8/10   AA 1.0076,1.0085
+main   slots       supervised      63.912    61.348  -3.68% [0.8915,0.9793]  9/10   AA 1.0263,1.2070
+main   slots       unrestricted    64.395    61.114  -3.43% [0.9370,1.0360]  8/10   AA 0.9652,1.0284
+main   enterprise  supervised     167.585   155.149  -5.56% [0.8510,0.9806]  9/10   AA 1.2154,0.7997
+main   enterprise  unrestricted   165.125   163.857  -1.08% [0.9231,1.1550]  6/10   AA 0.9970,0.9989
+main   stress      supervised    1604.021  1514.779  -5.03% [0.9179,0.9626]  9/10   AA 0.9846,0.9865
+main   stress      unrestricted  1624.246  1511.145  -4.45% [0.9104,1.0037]  7/10   AA 1.0815,1.0792
+repeat scan        supervised      38.614    36.969  -4.27% [0.9375,1.3946]  7/10   AA 1.0334,1.0032
+repeat scan        unrestricted    37.370    35.046  -6.93% [0.9251,0.9414]  9/10   AA 0.9162,0.9543
+repeat generic     supervised      22.606    22.499  +0.10% [0.9857,1.0077]  4/10   AA 0.9536,0.9468
+repeat generic     unrestricted    22.515    22.638  +0.40% [0.9809,1.0130]  4/10   AA 1.2829,2.4751
+repeat cell        supervised      19.315    18.183  -6.09% [0.9280,0.9536] 10/10   AA 1.0506,0.9996
+repeat cell        unrestricted    19.147    18.043  -6.05% [0.9291,0.9596] 10/10   AA 0.8634,1.1158
+repeat fiscal      supervised      76.512    73.614  -3.89% [0.9439,0.9766] 10/10   AA 1.0371,0.6622
+repeat fiscal      unrestricted    75.111    71.908  -3.75% [0.9481,0.9683] 10/10   AA 0.9303,1.0423
+repeat slots       supervised      63.252    60.769  -3.48% [0.9447,0.9716]  9/10   AA 1.0113,0.8932
+repeat slots       unrestricted    63.422    60.838  -3.40% [0.9448,1.0105]  8/10   AA 0.8542,1.0486
+repeat enterprise  supervised     153.819   148.624  -3.85% [0.9558,0.9730] 10/10   AA 0.9923,1.0151
+repeat enterprise  unrestricted   152.294   147.664  -3.54% [0.9404,0.9739]  9/10   AA 1.0467,0.7277
+repeat stress      supervised    1553.668  1489.589  -3.68% [0.9534,0.9766] 10/10   AA 1.0796,1.0196
+repeat stress      unrestricted  1529.336  1492.366  -4.03% [0.9498,0.9818] 10/10   AA 1.1381,0.9813
+Binaries {'before': '8fb6faeea1230cdd98e33003324de5b97e5be20f3c063b9ec57c0ff22b5005ff', 'after': '7ecdac7f1217722d02f93026e6a1daeddc7e2c2909bc6047dc0bd683ae005725'}
+672 successful timing and repeat-control processes, 336 pairs

@@ -1,0 +1,41 @@
+from universe.proxy import Proxy
+from universe.callable.dispatch import Protocol
+from ..graph import ReactiveRuntime
+from .handle import ReactiveHandle
+from .interceptor import ReactiveInterceptor, ProxyNode
+from .options import ProxyOptions
+
+/// Mediate the declared surface. The target must prove every promised selector.
+export fn reactive<S, T>(of target: T, in runtime: ReactiveRuntime, options: ProxyOptions) -> (S, ReactiveHandle<S>)
+  where S |= Protocol, T <: S
+{
+  let node = ProxyNode.register(in: runtime, options: options)
+  let handle = ReactiveHandle<S>(node)
+  let mut result: Option<S> = Option::None
+  try {
+    let proxy = Proxy<S, T, ReactiveInterceptor<S>>(of: target, via: ReactiveInterceptor<S>(node))
+    if let Option::Some(scope) = runtime.activeScope { scope.own(handle) }
+    result = Option::Some(proxy)
+  } ensure {
+    if result.isNone { handle.dispose() }
+  }
+  (result.unwrap, handle)
+}
+
+export fn reactive<S, T>(of target: T, in runtime: ReactiveRuntime) -> (S, ReactiveHandle<S>)
+  where S |= Protocol, T <: S
+{
+  reactive<S, T>(of: target, in: runtime, options: ProxyOptions.default)
+}
+
+export fn reactive<S, T>(of target: T, options: ProxyOptions) -> (S, ReactiveHandle<S>)
+  where S |= Protocol, T <: S
+{
+  reactive<S, T>(of: target, in: ReactiveRuntime.current, options: options)
+}
+
+export fn reactive<S, T>(of target: T) -> (S, ReactiveHandle<S>)
+  where S |= Protocol, T <: S
+{
+  reactive<S, T>(of: target, in: ReactiveRuntime.current, options: ProxyOptions.default)
+}

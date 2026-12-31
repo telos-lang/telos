@@ -1,0 +1,1 @@
+export type Readers<S> = S::Omit<#_=(_)>::Omit<#[...]=(_)>::Closed

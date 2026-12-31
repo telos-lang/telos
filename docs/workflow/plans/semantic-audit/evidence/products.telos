@@ -1,0 +1,12 @@
+from universe.type import Type, Never
+fn form<T>() -> Type { T }
+let required: Type = form<{ x: Bool, y: Never }>()
+let optional: Type = form<{ x: Bool, y?: Never }>()
+let bottom: Type = Never
+print(required.isSubtype(of: bottom))
+print(bottom.isSubtype(of: required))
+print(required == bottom)
+print(optional.isSubtype(of: bottom))
+let tuple: Type = form<(Bool, Never)>()
+print(tuple.isSubtype(of: bottom))
+print(bottom.isSubtype(of: tuple))

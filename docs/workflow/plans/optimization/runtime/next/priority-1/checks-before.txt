@@ -1,0 +1,15 @@
+full-before enterprise supervised before 0 0 False 8.581 None
+RuntimeError('exit 1')  error[compiler.executable.invalid]: prototype 367 instruction 105 has invalid Tuple projection authority: actual receiver producer does not match the checked projection receiver: producer=None, actual=None, expected=ExpressionId { owner: BodyId(0), local: LocalExpressionId(48) }, code=[Pop, GetLocal { operand0: 4 }, Constant { operand0: 21 }, InvokeSpecialized { operand0: 1, operand1: 22, operand2: 5 }, GetLocal { operand0: 4 }, Constant { operand0: 23 }, InvokeSpecialized { operand0: 1, operand1: 24, operand2: 6 }, GetLocal { operand0: 4 }, GetTupleSlot { labeled: true, index: 0 }]
+  note: this is a compiler defect: the compiler generated an executable image that failed validation
+  context: while building `ecom`; phase: artifact validatio
+test-before generic supervised before 0 0 True 1.739 None
+test-before scan supervised before 0 0 True 2.384 None
+test-before cell supervised before 0 0 True 3.21 None
+test-before slots supervised before 0 0 True 2.311 None
+test-before enterprise supervised before 0 0 True 51.458 None
+parity-before fiscal supervised before 0 0 True 4.441 73259983.4
+parity-before fiscal unrestricted before 0 0 True 3.25 71258958.4
+parity-before enterprise supervised before 0 0 True 3.879 163563608.4
+parity-before enterprise unrestricted before 0 0 True 3.679 140535833.4
+parity-before stress supervised before 0 0 True 13.824 1419633675.0
+parity-before stress unrestricted before 0 0 True 13.885 1427101850.0

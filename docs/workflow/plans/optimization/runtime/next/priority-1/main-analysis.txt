@@ -1,0 +1,16 @@
+main   scan        supervised      40.352    37.255  -7.93% [0.8335,0.9560]  9/10   AA 0.9925,0.9858
+main   scan        unrestricted    38.201    35.502  -7.71% [0.8810,0.9422] 10/10   AA 1.0020,1.0191
+main   generic     supervised      23.995    23.405  -0.65% [0.9362,1.6092]  5/10   AA 1.0158,1.0010
+main   generic     unrestricted    22.770    23.665  +0.43% [0.9868,1.0667]  5/10   AA 0.9856,1.2165
+main   cell        supervised      19.333    18.513  -4.65% [0.8318,0.9826]  9/10   AA 1.0149,1.0038
+main   cell        unrestricted    19.273    18.234  -4.61% [0.9074,1.0538]  7/10   AA 1.0018,1.1419
+main   fiscal      supervised      77.396    75.994  -3.89% [0.8753,0.9995]  8/10   AA 0.9798,1.0165
+main   fiscal      unrestricted    76.382    74.514  -3.61% [0.9195,1.0081]  8/10   AA 1.0076,1.0085
+main   slots       supervised      63.912    61.348  -3.68% [0.8915,0.9793]  9/10   AA 1.0263,1.2070
+main   slots       unrestricted    64.395    61.114  -3.43% [0.9370,1.0360]  8/10   AA 0.9652,1.0284
+main   enterprise  supervised     167.585   155.149  -5.56% [0.8510,0.9806]  9/10   AA 1.2154,0.7997
+main   enterprise  unrestricted   165.125   163.857  -1.08% [0.9231,1.1550]  6/10   AA 0.9970,0.9989
+main   stress      supervised    1604.021  1514.779  -5.03% [0.9179,0.9626]  9/10   AA 0.9846,0.9865
+main   stress      unrestricted  1624.246  1511.145  -4.45% [0.9104,1.0037]  7/10   AA 1.0815,1.0792
+Binaries {'before': '8fb6faeea1230cdd98e33003324de5b97e5be20f3c063b9ec57c0ff22b5005ff', 'after': '7ecdac7f1217722d02f93026e6a1daeddc7e2c2909bc6047dc0bd683ae005725'}
+336 successful timing and repeat-control processes, 168 pairs

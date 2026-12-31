@@ -1,0 +1,101 @@
+//! Independent chunks and full sliding windows over a single-pass cursor.
+
+from ..iter import Iter
+from universe.diagnostic.argument import ArgumentError
+
+/// Yields up to width items per list. A final partial list is retained.
+/// No item of the following chunk is pulled to decide whether a chunk is full.
+export class ChunksIter<I>(
+  _upstream: I,
+  _width: Int,
+)
+  where I |= Iter
+{
+  mut _pending: Option<List<<I as Iter>::Item>> = if _width <= 0 {
+    throw ArgumentError("chunks requires a positive width")
+  } else {
+    Option::None
+  }
+  mut _ended: Bool = false
+
+  next -> Option<List<<I as Iter>::Item>> {
+    if _ended { return Option::None }
+    if _pending.isNone { _pending = Option::Some(List<<I as Iter>::Item>()) }
+    let chunk = _pending.unwrap
+    while chunk.size < _width {
+      let step = _upstream.next
+      if step.isNone {
+        _ended = true
+        break
+      }
+      chunk.append(step.unwrap)
+    }
+    _pending = Option::None
+    if chunk.isEmpty { return Option::None }
+    Option::Some(chunk)
+  }
+}
+
+impl<I> Iter for ChunksIter<I> where I |= Iter {
+  type Item = List<<I as Iter>::Item>
+}
+
+/// Overlapping full windows. No slots are reserved until input arrives.
+/// The private circular buffer never aliases a yielded List.
+export class WindowsIter<I>(
+  _upstream: I,
+  _width: Int,
+)
+  where I |= Iter
+{
+  mut _slots: Option<List<<I as Iter>::Item>> = if _width <= 0 {
+    throw ArgumentError("windows requires a positive width")
+  } else {
+    Option::None
+  }
+  mut _head: Int = 0
+  mut _ended: Bool = false
+
+  next -> Option<List<<I as Iter>::Item>> {
+    if _ended { return Option::None }
+    if _slots.isNone { _slots = Option::Some(List<<I as Iter>::Item>()) }
+    let slots = _slots.unwrap
+    if slots.size == _width {
+      let step = _upstream.next
+      if step.isNone {
+        _ended = true
+        _slots = Option::None
+        return Option::None
+      }
+      slots.at(_head, put: step.unwrap)
+      _head = _head + 1
+      if _head == _width { _head = 0 }
+    } else {
+      while slots.size < _width {
+        let step = _upstream.next
+        if step.isNone {
+          _ended = true
+          _slots = Option::None
+          return Option::None
+        }
+        slots.append(step.unwrap)
+      }
+    }
+    let out = List<<I as Iter>::Item>()
+    let mut i = _head
+    while i < _width {
+      out.append(slots.at(i))
+      i = i + 1
+    }
+    i = 0
+    while i < _head {
+      out.append(slots.at(i))
+      i = i + 1
+    }
+    Option::Some(out)
+  }
+}
+
+impl<I> Iter for WindowsIter<I> where I |= Iter {
+  type Item = List<<I as Iter>::Item>
+}

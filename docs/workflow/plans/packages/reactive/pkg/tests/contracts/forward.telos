@@ -1,0 +1,23 @@
+from universe.callable.dispatch import Protocol
+from universe.selector import Selector, SelectorPattern
+from state.observation import Subscription
+
+protocol ObservableSurface {
+  watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription
+  batch(_ body: () -> Unit) -> Unit
+  version -> Int
+  ...
+}
+
+type Observable<S> = S::Merge<ObservableSurface>
+
+class ObservableCarrier<S, T> where S |= Protocol, T <: S, Observable<S> |= Protocol {
+  _target: T
+  forward S to _target
+  init Self(_ target: T) { _target = target }
+  watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription {
+    throw Error("observable interceptor must handle watch")
+  }
+  batch(_ body: () -> Unit) -> Unit { throw Error("observable interceptor must handle batch") }
+  version -> Int { throw Error("observable interceptor must handle version") }
+}

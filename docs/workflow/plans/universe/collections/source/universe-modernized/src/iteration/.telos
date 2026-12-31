@@ -15,3 +15,6 @@ export (TakeIter, TakeWhileIter) from .take
 export StrictZipIter from .zip
 export IndexedIter from .indexed
 export InspectIter from .inspect
+
+export (ChunksIter, WindowsIter, PeekableIter, IntersperseIter, ScanIter) from .adapters
+export ZipLongestIter from .adapters

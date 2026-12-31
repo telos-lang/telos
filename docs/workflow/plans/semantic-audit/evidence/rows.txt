@@ -1,0 +1,21 @@
+Unit <: Bool: Refuted(TypeMismatch { actual: TypeId(2), expected: TypeId(6) })
+concrete <: target: Refuted(TypeMismatch { actual: TypeId(8), expected: TypeId(7) })
+key domain Bool
+  value true: Member
+  key true: Proven { value: (), evidence: RelationEvidence { notes: [] } }
+  lookup true: Optional(TypeId(2))
+  concrete <: source: Proven { value: (), evidence: RelationEvidence { notes: [] } }
+  source <: target: Refuted(TypeMismatch { actual: TypeId(9), expected: TypeId(7) })
+key domain exact(true)
+  value true: Member
+  key true: Refuted(TypeMismatch { actual: TypeId(6), expected: TypeId(4) })
+  lookup true: Absent
+  concrete <: source: Refuted(TypeMismatch { actual: TypeId(8), expected: TypeId(10) })
+  source <: target: Proven { value: (), evidence: RelationEvidence { notes: [] } }
+key domain exact(false)
+  value true: NotMember
+  key true: Refuted(TypeMismatch { actual: TypeId(6), expected: TypeId(5) })
+  lookup true: Absent
+  concrete <: source: Refuted(TypeMismatch { actual: TypeId(8), expected: TypeId(11) })
+  source <: target: Proven { value: (), evidence: RelationEvidence { notes: [] } }
+required Never field <: Never: Refuted(TypeMismatch { actual: TypeId(12), expected: TypeId(1) })

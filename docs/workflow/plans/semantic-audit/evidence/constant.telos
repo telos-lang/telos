@@ -1,0 +1,18 @@
+from universe.type import Type, Never
+type MeetLeft<A: Type, B: Type>: Bool {
+  let m = A & B
+  m.isSubtype(of: A)
+}
+type Equal<A: Type, B: Type>: Bool { A == B }
+type HashOf<A: Type>: Int { A.hash }
+
+const intoLeft: Bool = MeetLeft<Int | String, Int | Bool>
+const intoRight: Bool = MeetLeft<Int | Bool, Int | String>
+const same: Bool = Equal<(Bool, Never), Never>
+const pairHash: Int = HashOf<(Bool, Never)>
+const neverHash: Int = HashOf<Never>
+print(intoLeft)
+print(intoRight)
+print(same)
+print(pairHash)
+print(neverHash)

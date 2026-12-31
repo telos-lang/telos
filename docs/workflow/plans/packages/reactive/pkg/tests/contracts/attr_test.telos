@@ -1,0 +1,78 @@
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _), expectRaises(_, message)
+from reactive.attr import reactive, computed, action, untracked
+from reactive.graph import ReactiveRuntime, Signal, EffectHandle, Computed
+from reactive.error import WriteInsideComputedError
+
+class Profile {
+  @reactive
+  mut units: Int = 1
+
+  @reactive
+  mut price: Int = 4
+
+  mut evaluations: Int = 0
+
+  init Self() {}
+
+  @computed
+  total -> Int {
+    _evaluations = _evaluations + 1
+    self.units * self.price
+  }
+
+  @action
+  change(_ units: Int, _ price: Int) -> Int {
+    self.units = units
+    self.price = price
+    self.total
+  }
+
+  @untracked
+  sample -> Int = self.units
+
+  @untracked
+  readPrice() -> Int = self.price
+}
+
+@test fn nominalIdentityAndPerReceiverLayoutIsolation() -> Unit {
+  let first = Profile()
+  let second = Profile()
+  let nominal: Any = first
+  expect(nominal is Profile)
+  let seen = List<Int>()
+  let effect = EffectHandle.create(|| { seen.append(first.total) })
+  expectEqual(first.total, 4)
+  expectEqual(first.evaluations, 1)
+  expectEqual(second.change(2, 10), 20)
+  expectEqual(seen.size, 1)
+  expectEqual(first.change(3, 7), 21)
+  expectEqual(first.total, 21)
+  expectEqual(first.evaluations, 2)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 21)
+  expectEqual(second.total, 20)
+  effect.dispose()
+}
+
+@test fn untrackedGetterAndMethodDoNotSubscribe() -> Unit {
+  let profile = Profile()
+  let trigger = Signal<Int>.of(1)
+  let seen = List<Int>()
+  let effect = EffectHandle.create(|| { seen.append(profile.sample + profile.readPrice() + trigger.get()) })
+  profile.units = 2
+  profile.price = 12
+  expectEqual(seen.size, 1)
+  trigger.set(3)
+  expectEqual(seen.at(1), 17)
+  let impure = Computed<Int>.of(|| {
+    profile.units = 99
+    profile.units
+  })
+  let err = expectRaises(|| { impure.get() }, message: "guard field before writing")
+  expect(err is WriteInsideComputedError)
+  expectEqual(profile.units, 2)
+  effect.dispose()
+  trigger.dispose()
+  impure.dispose()
+}

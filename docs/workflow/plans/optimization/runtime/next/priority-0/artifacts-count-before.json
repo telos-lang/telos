@@ -1,0 +1,9 @@
+{
+  "artifacts/universe.telosc": "1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b",
+  "benchmarks/vm/rif-layout-control/Archon.lock": "b78d3ab24ba927e60b8fe619fd96bf2abcc9630b6cec0e77e423afd4330190ef",
+  "examples/ecom/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9",
+  "examples/parity/Archon.lock": "330a7aa9e3e67137268b6e227a51cde1b1d6850f61c4131a4f21b81e07a538a6",
+  "examples/stress/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9",
+  "examples/stress-parity/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9",
+  "examples/without-reports/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9"
+}

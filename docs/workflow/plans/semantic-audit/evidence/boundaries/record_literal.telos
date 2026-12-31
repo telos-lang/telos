@@ -1,0 +1,8 @@
+from universe.type import Type
+fn form<T>() -> Type { T }
+let source: Type = form<{ **[true]: Unit }>()
+let target: Type = form<{ [true]?: Bool, **[Bool]: Any }>()
+let literal: Type = form<{ [true]: Unit }>()
+print(literal.isSubtype(of: source))
+print(source.isSubtype(of: target))
+print(literal.isSubtype(of: target))

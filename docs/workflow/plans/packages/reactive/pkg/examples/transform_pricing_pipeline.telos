@@ -1,0 +1,24 @@
+//! Concrete transforming proxy. This example maps prices to Computed<Int>.
+//! The generic ReadSignal map and LowerArguments contracts have separate probes.
+
+from universe.proxy import Proxy
+from reactive.transform import Same, TransformOptions, ComputedResults
+from reactive.graph import Computed, Signal, ReactiveRuntime
+
+class PriceService {
+  _tax: Signal<Int>
+  init Self(_ tax: Signal<Int>) { _tax = tax }
+  gross(_ net: Int) -> Int = net + _tax.get()
+}
+
+let tax = Signal<Int>.of(5)
+let prices = Proxy.transforming<PriceService::Surface, PriceService, Same, Computed, ComputedResults>(
+  of: PriceService(tax), via: ComputedResults(ReactiveRuntime.current, TransformOptions.default))
+let gross = prices.gross(100)
+tax.set(9)
+if gross.get() != 109 { throw Error("first read was stale") }
+tax.set(12)
+if gross.get() != 112 { throw Error("tax did not invalidate the transformed result") }
+print("gross = \(gross.get())")
+gross.dispose()
+tax.dispose()

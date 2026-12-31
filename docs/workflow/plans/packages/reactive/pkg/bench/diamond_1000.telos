@@ -1,0 +1,3 @@
+from reactive.bin import Harness, diamondChain(_)
+
+diamondChain(Harness(false))

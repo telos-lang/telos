@@ -6,8 +6,8 @@
 from universe.collection.list import List
 from universe.collection.array import Array
 from universe.collection.bytes import Bytes
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn listDirectAtIsStrictWhileGetSupportsNegativeOptionalLookup() -> Unit {

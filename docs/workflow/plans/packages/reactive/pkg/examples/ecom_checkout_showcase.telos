@@ -1,0 +1,64 @@
+//! One transaction joins a typed cart proxy, an attenuated view, a nominal
+//! price calculation and a coupon signal.
+from universe.proxy import Capability, Proxy
+from reactive.attr import action, computed
+from reactive.proxy import reactive(of: _)
+from reactive.graph import Signal, Computed, EffectHandle, ReactiveRuntime
+from reactive.transform import Same, TransformOptions, ComputedResults
+
+protocol Basket {
+  quantity -> Int
+  quantity=(_ q: Int) -> Unit
+  ...
+}
+protocol Inventory {
+  quantity -> Int
+  ...
+}
+class Cart {
+  mut quantity: Int = 1
+  init Self() {}
+}
+
+class Checkout {
+  _cart: Basket
+  _view: Inventory
+  _discount: Signal<Int>
+
+  init Self(_ cart: Basket, _ view: Inventory, _ discount: Signal<Int>) {
+    _cart = cart
+    _view = view
+    _discount = discount
+  }
+
+  @computed
+  due -> Int = _view.quantity * 1500 - _discount.get()
+
+  @action
+  order(_ count: Int, coupon: Int) -> Unit {
+    _cart.quantity = count
+    _discount.set(coupon)
+  }
+}
+
+let (cart, handle) = reactive<Basket, Cart>(of: Cart())
+let inventory = Capability.attenuate<Inventory, Basket>(cart)
+let coupon = Signal<Int>.of(0)
+let checkout = Checkout(cart, inventory, coupon)
+protocol Quote {
+  due -> Int
+  ...
+}
+
+let live = Proxy.transforming<Quote, Checkout, Same, Computed, ComputedResults>(
+  of: checkout, via: ComputedResults(ReactiveRuntime.current, TransformOptions.default))
+let total = live.due
+let prices = List<Int>()
+let receipt = EffectHandle.create(|| { prices.append(total.get()) })
+checkout.order(3, coupon: 250)
+if prices.size != 2 or prices.at(1) != 4250 { throw Error("mixed checkout state") }
+print("checkout cents = \(prices)")
+receipt.dispose()
+total.dispose()
+handle.dispose()
+coupon.dispose()

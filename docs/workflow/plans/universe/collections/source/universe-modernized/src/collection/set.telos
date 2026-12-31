@@ -22,6 +22,7 @@
 //! - `SetIter` traverses encounter order in O(n) total time without allocating
 //!   an Array snapshot or repeatedly indexing an order tree.
 
+from .mutable_set import MutSet
 from universe.iteration import Iter, Iterate
 from universe.traits import Collect, Eq, Hash
 from universe.text.builder import StringBuilder
@@ -295,14 +296,11 @@ impl<T |= Hash> Collect for Set<T> {
   Self.collect<I>(_ source: I) -> Set<T>
     where I |= Iterate<Item = Self::Item>
   {
-    let mut result = Set<T>()
-    let mut it = source.iter
-
-    while let Option::Some(value) = it.next {
-      result = result.adding(value)
-    }
-
-    return result
+    // Build once in encounter order, then publish a single persistent root.
+    let result = MutSet<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { result.insert(value) }
+    result.freeze
   }
 }
 
@@ -332,4 +330,9 @@ impl<T |= Hash> Set<T> {
     out.append("}")
     return out.toString
   }
+}
+
+impl<T |= Hash> Set<T> {
+  /// Creates independent writable storage in encounter order, retaining key representatives.
+  thaw -> MutSet<T> = MutSet<T>.rawFromSet(self)
 }

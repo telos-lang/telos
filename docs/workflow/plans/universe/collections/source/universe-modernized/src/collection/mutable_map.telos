@@ -127,6 +127,71 @@ export native class MutMap<K |= Hash, V> is Object {
   /// Returns a fresh fail-fast traversal of mapped values in encounter order.
   values -> MutMapValuesIter<K, V> = MutMapValuesIter<K, V>(self.iter)
 
+  /// Returns a read-only view of the keys in encounter order.
+  keyView -> MutMapKeysView<K, V> = MutMapKeysView<K, V>(self)
+
+  /// Returns a read-only view of the values in encounter order.
+  valueView -> MutMapValuesView<K, V> = MutMapValuesView<K, V>(self)
+
+  /// Returns a read-only view of the entries in encounter order.
+  entryView -> MutMapEntriesView<K, V> = MutMapEntriesView<K, V>(self)
+
+  /// Copies the values in encounter order. Subsequent edits are independent.
+  valuesList -> List<V> {
+    let result = List<V>()
+    let cursor = self.values
+    while let Option::Some(item) = cursor.next { result.append(item) }
+    result
+  }
+
+  /// Returns the current value or calls make once on a miss. If the
+  /// callback edits this map, that edit stands and the outer insert fails.
+  getOrInsert(_ key: K, default make: () -> V) -> V {
+    let current = self.get(key)
+    if current.isSome { return current.unwrap }
+    let before = mutationVersion
+    let value = make.call()
+    rawAssertVersion(before)
+    self.insert(value, for: key)
+    value
+  }
+
+  /// Applies change once to the previous optional value. Some inserts or
+  /// replaces, None removes. Returns the new optional value.
+  update(_ key: K, with change: (Option<V>) -> Option<V>) -> Option<V> {
+    let current = self.get(key)
+    let before = mutationVersion
+    let replacement = change.call(current)
+    rawAssertVersion(before)
+    if replacement.isSome {
+      self.insert(replacement.unwrap, for: key)
+    } else if current.isSome {
+      self.remove(key)
+    }
+    replacement
+  }
+
+  /// Transforms the stored value or the supplied seed, then returns the result.
+  update(_ key: K, default initial: V, with change: (V) -> V) -> V {
+    let current = self.get(key)
+    let before = mutationVersion
+    let replacement = change.call(if current.isSome { current.unwrap } else { initial })
+    rawAssertVersion(before)
+    self.insert(replacement, for: key)
+    replacement
+  }
+
+  /// Tests a present value once and returns the removed value, if any.
+  remove(_ key: K, if predicate: (V) -> Bool) -> Option<V> {
+    let current = self.get(key)
+    if current.isNone { return Option::None }
+    let before = mutationVersion
+    let accepted = predicate.call(current.unwrap)
+    rawAssertVersion(before)
+    if accepted { return self.remove(key) }
+    Option::None
+  }
+
 
   // -------------------------------------------------------------------------
   // Mutation
@@ -142,8 +207,11 @@ export native class MutMap<K |= Hash, V> is Object {
   {
     let mut it = source.iter
 
-    while let Option::Some(entry) = it.next {
+    let mut step: Option<(key: K, value: V)> = it.next
+    while step.isSome {
+      let entry = step.unwrap
       insert(entry.value, for: entry.key)
+      step = it.next
     }
 
     return self
@@ -403,8 +471,11 @@ impl<K |= Hash, V> Collect for MutMap<K, V> {
     let result = MutMap<K, V>()
     let mut it = source.iter
 
-    while let Option::Some(entry) = it.next {
+    let mut step: Option<(key: K, value: V)> = it.next
+    while step.isSome {
+      let entry = step.unwrap
       result.insert(entry.value, for: entry.key)
+      step = it.next
     }
 
     return result
@@ -456,4 +527,58 @@ impl<K |= Hash, V> MutMap<K, V> {
     out.append("}")
     return out.toString
   }
+}
+
+/// A live view. Each new cursor sees the current map and checks its own version.
+export class MutMapKeysView<K |= Hash, V> {
+  _source: MutMap<K, V>
+
+  internal init Self(_ source: MutMap<K, V>) { _source = source }
+
+  size -> Int = _source.size
+  isEmpty -> Bool = _source.size == 0
+  iter -> MutMapKeysIter<K, V> = _source.keys
+
+  /// Uses the map's key equivalence and lookup complexity.
+  containsKey(_ key: Any) -> Bool = _source.containsKey(key)
+}
+
+impl<K |= Hash, V> Iterate for MutMapKeysView<K, V> {
+  type Item = K
+  type Cursor = MutMapKeysIter<K, V>
+}
+
+/// A live view. Each new cursor sees the current map and checks its own version.
+export class MutMapValuesView<K |= Hash, V> {
+  _source: MutMap<K, V>
+
+  internal init Self(_ source: MutMap<K, V>) { _source = source }
+
+  size -> Int = _source.size
+  isEmpty -> Bool = _source.size == 0
+  iter -> MutMapValuesIter<K, V> = _source.values
+}
+
+impl<K |= Hash, V> Iterate for MutMapValuesView<K, V> {
+  type Item = V
+  type Cursor = MutMapValuesIter<K, V>
+}
+
+/// A live view. Each new cursor sees the current map and checks its own version.
+export class MutMapEntriesView<K |= Hash, V> {
+  _source: MutMap<K, V>
+
+  internal init Self(_ source: MutMap<K, V>) { _source = source }
+
+  size -> Int = _source.size
+  isEmpty -> Bool = _source.size == 0
+  iter -> MutMapIter<K, V> = _source.entries
+
+  /// Tests a key with the map's equivalence, then compares the mapped value.
+  containsEntry(_ entry: (key: K, value: V)) -> Bool = _source.contains(entry)
+}
+
+impl<K |= Hash, V> Iterate for MutMapEntriesView<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MutMapIter<K, V>
 }

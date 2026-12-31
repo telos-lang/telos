@@ -1,38 +1,13 @@
 # Standard collection algorithms and utility implementation
 
-## Purpose
+## Source map
 
-Define the standard **algorithm/view/adaptor** layer separately from concrete storage families.
-
-The Universe already has broad Iterate consumers/adaptors. This plan fills missing reusable sequence/ordering/keyed utilities without:
-
-- duplicating methods on List/Array/Vector/Slice;
-- moving algorithms into Rust;
-- exposing unchecked storage;
-- reacquiring inconsistent Ord/Hash behavior mid-operation.
-
-## Module shape
-
-Proposed source organization:
-
-```text
-packages/universe/src/collection/algorithms/
-  ordering.telos
-  sequence.telos
-  dedup.telos
-  keyed.telos
-
-packages/universe/src/iteration/
-  chunks.telos
-  windows.telos
-  scan.telos
-  intersperse.telos
-  zip_longest.telos
-  peekable.telos
-  repeat.telos
-```
-
-Do not place all helpers into one monolithic collection utility file.
+[The public guide](../../collections/utilities.md) links traversal,
+transformations and map operations. The [algorithm module](../../source/universe/collection/algorithms/)
+groups sequence comparisons, reordering, deduplication and ordered algorithms.
+[Iter](../../source/universe/iteration/iter.telos) exposes the
+[adapters](../../source/universe/iteration/adapters/). Existing Map and
+MutMap modules in the staged package own view and update operations.
 
 ## Capability boundary
 
@@ -83,42 +58,26 @@ Do not implement sort using a new comparator convention that disagrees with BTre
 
 ### stableSorted
 
-Baseline:
-
-```text
-stableSorted<I,T>(source:I) -> List<T>
-where I |= Iterate<Item=T>, T |= Ord
-```
-
-Correctness-first algorithm:
-
-1. collect source once;
-2. capture stable Ord evidence;
-3. bottom-up stable merge sort;
-4. return List.
-
-Why bottom-up merge sort first:
-
-- predictable O(n log n);
-- stable by construction;
-- iterative source code;
-- easy callback-order reference;
-- no recursion depth issue;
-- can exploit exact/upper cardinality reserve.
+Acquire FrozenOrder once on entry, consume the source once into a new
+List and sort the private list in ascending order. Each bottom-up merge
+pass doubles the run width. Compare the two values at a run boundary
+first. Already ordered runs need no copying. Otherwise copy the left run
+to reusable scratch storage. Merge forward, taking the left element on a
+tie. Stop copying when the left run ends because the right tail is already
+in place. Width and end calculations use the remaining length before
+adding. This takes O(n log n) comparisons in the worst case and exactly
+n − 1 comparisons on a nonempty already sorted list.
 
 ### sortInPlace
 
-For MutableIndexedSequence:
-
-```text
-sortInPlace<S,T>(sequence:S) -> Unit
-```
-
-Initial stable implementation may use an auxiliary List buffer.
-
-Later unstable path may use introsort/pdqsort-style source algorithm if benchmarks justify it.
-
-Do not silently switch stable versus unstable behavior.
+List exposes no mutation epoch. Keep an entry snapshot and sort a private
+copy. Before writing, check the length and every original slot by identity.
+Reject a changed list with Error, preserving edits made by comparison code.
+An edit restored to identical slot contents is indistinguishable from no
+edit. The check does not protect mutable fields inside elements. Comparisons
+must keep the order relation stable. After validation, assign only displaced
+slots. This gives stable output and O(n) auxiliary storage. A thrown
+comparison publishes no writes by the sort.
 
 ### Small-run optimization
 
@@ -130,7 +89,7 @@ If callback count/order remains observable, optimization-on/off differential tes
 
 Return an insertion-oriented result rather than only Bool.
 
-Recommended data result:
+The result has two cases.
 
 ```telos
 data BinarySearchResult {
@@ -319,7 +278,7 @@ Lazy stateful fold producing intermediate states.
 
 Callback occurs exactly once per yielded upstream item.
 
-Decide whether initial value itself is yielded; recommend **no**, matching map-like one-output-per-input cardinality.
+The seed is not yielded. A throw consumes the input and leaves the last completed state installed.
 
 ## intersperse(separator)
 
@@ -338,7 +297,7 @@ with checked arithmetic.
 
 Separate from StrictZipIter.
 
-Recommended item:
+The two optional lanes distinguish missing input from a present optional element.
 
 ```text
 (left: Option<L>, right: Option<R>)
@@ -413,7 +372,7 @@ A callback-free conversion path can share/rebuild from cached hashes.
 
 Encounter-order materialization.
 
-Use cardinality reservation hint exactly equal to Map size.
+The Map size can guide allocation. An explicit capacity reservation would add a new failure boundary.
 
 ### inverted grouping
 
@@ -442,7 +401,11 @@ remove(key, if: (V) -> Bool)
 
 ### Callback law
 
-The callback runs exactly once after the current value observation.
+Both update forms call the callback once after reading the current value.
+A default factory runs only on a miss. Conditional removal calls its predicate
+only on a hit. A thrown callback cancels the outer edit. Check the mutation
+version after a successful callback and before any commit, even on a rejected
+removal. Reentrant edits survive the rejected outer write.
 
 ### Hash callback counts
 
@@ -460,20 +423,11 @@ Future internal probe token is allowed only if:
 
 ## View types
 
-Repeatable views should store source, not snapshot materialization, unless the source contract requires snapshot.
-
-Candidate:
-
-```text
-MapKeysView<K,V>
-MapValuesView<K,V>
-MapEntriesView<K,V>
-ReversedIndexedView<S>
-ChunksView<S>
-WindowsView<S>
-```
-
-Mutable source view mutation semantics inherit/declare the source rule; do not guess.
+`MapKeysView`, `MapValuesView` and `MapEntriesView` hold immutable owners.
+Their MutMap peers retain a live owner. Each traversal takes a fresh cursor
+with the original map's checks. Creating a view copies no entries. Existing
+one-shot selectors keep their cursor return types. Reversed indexed views
+and zero-copy batch views still need an aliasing contract.
 
 ## Compiler optimization
 
@@ -529,7 +483,7 @@ No second compile-time algorithm implementation.
 
 - invalid chunk/window size raises ArgumentError before consuming source;
 - compare/hash/callback error stops at the same logical callback;
-- partial mutable sort may be mutated if comparison throws unless a stronger atomic-sort API is explicitly designed;
+- in-place sort performs no permutation writes until comparison and slot validation complete,
 - persistent-returning utilities publish only after successful construction;
 - advisory reservation failure is invisible.
 

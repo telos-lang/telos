@@ -1,0 +1,38 @@
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[project.telos:2:71]
+ 2 | fn projectLeft(_ x: Meet<Int | String, Int | Bool>) -> Int | String { x }
+   :                                                                       -
+   :                                                                       `-- required `Int | String`
+   :                                                                       -
+   :                                                                       `-- assumed `Meet<Int | String, Bool | Int>`
+   `----
+  types:
+    assumed    Meet<Int | String, Bool | Int>
+    required   Int | String
+  because:
+    `Meet<Int | String, Bool | Int>` is not assignable to `Int | String`
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[project.telos:3:70]
+ 3 | fn projectRight(_ x: Meet<Int | String, Int | Bool>) -> Int | Bool { x }
+   :                                                                      -
+   :                                                                      `-- required `Bool | Int`
+   :                                                                      -
+   :                                                                      `-- assumed `Meet<Int | String, Bool | Int>`
+   `----
+  types:
+    assumed    Meet<Int | String, Bool | Int>
+    required   Bool | Int
+  because:
+    `Meet<Int | String, Bool | Int>` is not assignable to `Bool | Int`
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[project.telos:4:19]
+ 4 | print(projectLeft(7))
+   :                   -
+   :                   `-- argument at position 1 does not match expected parameter type `x`
+   `----
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[project.telos:5:20]
+ 5 | print(projectRight(7))
+   :                    -
+   :                    `-- argument at position 1 does not match expected parameter type `x`
+   `----

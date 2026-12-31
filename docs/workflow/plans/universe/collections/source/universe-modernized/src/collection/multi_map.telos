@@ -1,0 +1,224 @@
+//! A key can have several values, including duplicates. Traversal groups
+//! values by first key encounter, then follows insertion order within a key.
+
+from .map import Map, MapIter
+from .persistent_vector import PersistentVector, PersistentVectorIter
+from universe.iteration import Iter, Iterate
+from universe.traits import Hash, Collect
+
+/// A persistent grouped map. Each group is a nonempty persistent vector.
+/// Updating a key shares every unaffected group and preserves the first key
+/// representative. Removing its last value removes the key as well.
+export class MultiMap<K |= Hash, V> is Value {
+  _groups: Map<K, PersistentVector<V>>
+  _count: Int
+
+  init Self() {
+    _groups = Map<K, PersistentVector<V>>()
+    _count = 0
+  }
+
+  private init Self.state(_ groups: Map<K, PersistentVector<V>>, _ count: Int) {
+    _groups = groups
+    _count = count
+  }
+
+  /// Total number of pairs, including duplicates.
+  size -> Int = _count
+  keyCount -> Int = _groups.size
+  isEmpty -> Bool = _count == 0
+  containsKey(_ key: K) -> Bool = _groups.containsKey(key)
+  get(_ key: K) -> Option<PersistentVector<V>> = _groups.get(key)
+
+  /// Returns an empty vector on a miss without admitting the key.
+  values(for key: K) -> PersistentVector<V> {
+    match _groups.get(key) {
+      Option::None => PersistentVector<V>()
+      Option::Some(values) => values
+    }
+  }
+
+  /// Appends one occurrence. Existing duplicates keep their positions.
+  adding(_ value: V, for key: K) -> MultiMap<K, V> {
+    let values = self.values(for: key).appending(value)
+    MultiMap<K, V>.state(_groups.setting(values, for: key), _count + 1)
+  }
+
+  /// Removes the entire group, sharing this value on a miss.
+  removingAll(for key: K) -> MultiMap<K, V> {
+    match _groups.get(key) {
+      Option::None => self
+      Option::Some(values) => MultiMap<K, V>.state(_groups.removing(key), _count - values.size)
+    }
+  }
+
+  /// Removes just the first equal occurrence. Equality runs in encounter
+  /// order and stops at the match. No other group is copied.
+  removing(_ value: V, for key: K) -> MultiMap<K, V> {
+    let current = _groups.get(key)
+    if current.isNone { return self }
+    let values = current.unwrap
+    let cursor = values.iter
+    let mut i = 0
+    while let Option::Some(item) = cursor.next {
+      if item == value {
+        if values.size == 1 {
+          return MultiMap<K, V>.state(_groups.removing(key), _count - 1)
+        }
+        let mut next = values.removingLast
+        while let Option::Some(later) = cursor.next {
+          next = next.setting(later, at: i)
+          i = i + 1
+        }
+        return MultiMap<K, V>.state(_groups.setting(next, for: key), _count - 1)
+      }
+      i = i + 1
+    }
+    self
+  }
+
+  /// Returns immutable groups, retaining key encounter order.
+  groups -> Map<K, PersistentVector<V>> = _groups
+  iter -> MultiMapIter<K, V> = MultiMapIter<K, V>(_groups)
+  thaw -> MutMultiMap<K, V> = MutMultiMap<K, V>.restore(self)
+}
+
+/// A lazy pair cursor. It owns the current group cursor and never builds
+/// a flattened list. It retains the map version it started with.
+export class MultiMapIter<K |= Hash, V> {
+  _groups: MapIter<K, PersistentVector<V>>
+  mut _active: Option<(key: K, items: PersistentVectorIter<V>)>
+  mut _done: Bool = false
+
+  internal init Self(_ groups: Map<K, PersistentVector<V>>) {
+    _groups = groups.iter
+    _active = Option::None
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return Option::None }
+    while true {
+      if let Option::Some(group) = _active {
+        if let Option::Some(value) = group.items.next {
+          return Option::Some((key: group.key, value: value))
+        }
+      }
+      match _groups.next {
+        Option::Some(entry) => { _active = Option::Some((key: entry.key, items: entry.value.iter)) }
+        Option::None => {
+          _active = Option::None
+          _done = true
+          return Option::None
+        }
+      }
+    }
+  }
+}
+
+impl<K |= Hash, V> Iter for MultiMapIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K |= Hash, V> Iterate for MultiMap<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MultiMapIter<K, V>
+}
+
+/// Writable grouped map. Edits publish one new root. Existing groups and
+/// cursors keep their original contents, including through clear and reinsert.
+export class MutMultiMap<K |= Hash, V> is Object {
+  mut _value: MultiMap<K, V>
+  mut _editing: Bool = false
+
+  init Self() { _value = MultiMap<K, V>() }
+  internal init Self.restore(_ source: MultiMap<K, V>) { _value = source }
+
+  size -> Int = _value.size
+  keyCount -> Int = _value.keyCount
+  isEmpty -> Bool = _value.isEmpty
+  containsKey(_ key: K) -> Bool = _value.containsKey(key)
+  get(_ key: K) -> Option<PersistentVector<V>> = _value.get(key)
+  values(for key: K) -> PersistentVector<V> = _value.values(for: key)
+  groups -> Map<K, PersistentVector<V>> = _value.groups
+
+  private beginEdit() -> Unit {
+    if _editing { throw Error("Reentrant MutMultiMap mutation") }
+    _editing = true
+  }
+
+  /// Appends one occurrence to the end of a group.
+  add(_ value: V, for key: K) -> Unit {
+    self.beginEdit()
+    try { _value = _value.adding(value, for: key) } ensure { _editing = false }
+  }
+
+  /// Reports whether one matching occurrence was removed.
+  remove(_ value: V, for key: K) -> Bool {
+    self.beginEdit()
+    try {
+      let count = _value.size
+      _value = _value.removing(value, for: key)
+      return count != _value.size
+    } ensure { _editing = false }
+  }
+
+  /// Returns the number of occurrences removed, zero for an absent key.
+  removeAll(for key: K) -> Int {
+    self.beginEdit()
+    try {
+      let count = _value.size
+      _value = _value.removingAll(for: key)
+      return count - _value.size
+    } ensure { _editing = false }
+  }
+
+  clear -> Unit {
+    if _editing { throw Error("Reentrant MutMultiMap mutation") }
+    if not _value.isEmpty { _value = MultiMap<K, V>() }
+  }
+
+  /// O(1) snapshot. No writable group can escape through this boundary.
+  freeze -> MultiMap<K, V> = _value
+  iter -> MultiMapIter<K, V> = _value.iter
+}
+
+impl<K |= Hash, V> Iterate for MutMultiMap<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MultiMapIter<K, V>
+}
+
+impl<K |= Hash, V> Collect for MultiMap<K, V> {
+  type Item = (key: K, value: V)
+
+  Self.collect<I>(_ source: I) -> MultiMap<K, V>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let mut result = MultiMap<K, V>()
+    let cursor = source.iter
+    let mut step: Option<(key: K, value: V)> = cursor.next
+    while step.isSome {
+      let entry = step.unwrap
+      result = result.adding(entry.value, for: entry.key)
+      step = cursor.next
+    }
+    result
+  }
+}
+
+impl<K |= Hash, V> Collect for MutMultiMap<K, V> {
+  type Item = (key: K, value: V)
+
+  Self.collect<I>(_ source: I) -> MutMultiMap<K, V>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let mut result = MultiMap<K, V>()
+    let cursor = source.iter
+    let mut step: Option<(key: K, value: V)> = cursor.next
+    while step.isSome {
+      let entry = step.unwrap
+      result = result.adding(entry.value, for: entry.key)
+      step = cursor.next
+    }
+    result.thaw
+  }
+}

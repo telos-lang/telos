@@ -1,0 +1,24 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from attribute_ergonomics.clamped import clamped
+from reactive.attr import reactive
+from reactive.graph import EffectHandle
+
+class Meter {
+  @clamped(0, 100)
+  @reactive
+  mut level: Int = 10
+  init Self() {}
+}
+
+@test fn observersReadOnlyTheNormalizedValue() -> Unit {
+  let meter = Meter()
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| { seen.append(meter.level) })
+  meter.level = 150
+  meter.level = -1
+  expectEqual(seen.size, 3)
+  expectEqual(seen.at(1), 100)
+  expectEqual(seen.at(2), 0)
+  sink.dispose()
+}

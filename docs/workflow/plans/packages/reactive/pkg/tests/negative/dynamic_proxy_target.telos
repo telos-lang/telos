@@ -1,0 +1,11 @@
+from reactive.proxy import reactive(of: _)
+
+protocol Reader {
+  items -> Int
+  ...
+}
+class Cart {
+  items -> Int = 1
+}
+let erased: Dynamic = Cart()
+let attempted = reactive<Reader, Dynamic>(of: erased)

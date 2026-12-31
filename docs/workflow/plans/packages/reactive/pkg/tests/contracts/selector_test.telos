@@ -1,0 +1,20 @@
+from universe.testing import test
+from universe.testing.assertions import expect(_)
+from universe.selector import Selector
+
+fn control(_ sel: Selector) -> Bool {
+  match sel {
+    #version => true
+    #watch(_, _) => true
+    #batch(_) => true
+    _ => false
+  }
+}
+
+@test fn exactControlSelectorsRoundTrip() -> Unit {
+  expect(control(Selector.parse("version").unwrap))
+  expect(control(Selector.parse("watch(_,_)").unwrap))
+  expect(control(Selector.parse("batch(_)").unwrap))
+  expect(not control(Selector.parse("version()").unwrap))
+  expect(not control(Selector.parse("version=(_)").unwrap))
+}

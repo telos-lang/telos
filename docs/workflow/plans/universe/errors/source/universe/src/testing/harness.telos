@@ -1,0 +1,338 @@
+from universe.diagnostic.type_error import diagnosticName(_)
+
+from universe.diagnostic.error import AnyError
+from universe.reflect.type_descriptor import TypeDescriptor
+
+from .protocol import TestProtocolError
+
+from .assertion import AssertionRaised
+from .context import TestContext
+from .failure import AssertionFailure, FailureDetail, TestFailure
+from .event import RunStarted, RunFinished, TestStarted, TestEvent
+from .event_stream import TestEventStream
+from .identity import TestId, TestLane, TestRunIdentity, TestInstanceIdentity
+from .render import OutcomeRenderer
+from .origin import FailureOrigin
+from .outcome import PassedTest, SkippedTest, TestOutcome
+from .phase import ErrorType
+from .suite import Suite
+from .wire import EventWire
+
+/// Runs explicitly registered suites and reports each case to `archon test`.
+///
+/// Every case produces one record line: a `##archon-test` marker followed by
+/// tab-separated kind (`pass`, `fail`, `skip`), suite, case, and message.
+/// Anything the cases print themselves is ordinary program output.
+class Harness {
+  mut _suites: List<Suite>
+
+  /// Creates a harness with nothing registered.
+  init Self() {
+    _suites = List<Suite>()
+  }
+
+  /// Registers a suite; suites run in registration order.
+  register(_ suite: Suite) -> Unit {
+    _suites.append(suite)
+  }
+
+  /// Runs every registered case once, in order, and reports each through the
+  /// structured host event channel (see `runFromHost`).
+  run -> Unit {
+    let _ = self.runFromHost
+  }
+
+  /// Runs every registered case once and prints each terminal outcome via `printing`.
+  run(printing renderer: OutcomeRenderer) -> Unit {
+    let events = self.execute(makeRunId(self.hostRunKey), seedRoot: self.hostSeed, laneOrdinal: 0, filter: self.hostFilter, hostChannel: false)
+    let mut index = 0
+    while index < events.size {
+      match OutcomeRenderer.renderEvent(events[index]) {
+        Option::Some(line) => print(line)
+        Option::None => ()
+      }
+      index += 1
+    }
+  }
+
+  /// Runs with host-supplied invocation identity and returns the typed events.
+  runWithIdentity(_ run: TestRunIdentity) -> List<TestEvent> {
+    self.runWithIdentity(run, seedRoot: 0, laneOrdinal: 0)
+  }
+
+  /// Passes host-owned seed and lane inputs explicitly to context-aware cases.
+  runWithIdentity(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int) -> List<TestEvent> {
+    self.runWithIdentity(run, seedRoot: seedRoot, laneOrdinal: laneOrdinal, filter: self.hostFilter)
+  }
+
+  /// The case filter the host (Archon) provided through `ARCHON_TEST_FILTER`,
+  /// or the empty string (select everything) when none was provided.
+  hostFilter -> String {
+    match System.hostVariable("ARCHON_TEST_FILTER") {
+      Option::Some(value) => value
+      Option::None => ""
+    }
+  }
+
+  /// The run identity key from `ARCHON_TEST_RUN`, or `"testing-host-run"` when the
+  /// host provided none.
+  hostRunKey -> String {
+    match System.hostVariable("ARCHON_TEST_RUN") {
+      Option::Some(value) => value
+      Option::None => "testing-host-run"
+    }
+  }
+
+  /// Cases the host asked to skip through `ARCHON_TEST_EXCLUDE`: `suite::case` names,
+  /// newline-delimited with a leading and trailing newline (empty when none).
+  /// Archon sets it when it restarts a target after a case timed out or crashed.
+  hostExclude -> String {
+    match System.hostVariable("ARCHON_TEST_EXCLUDE") {
+      Option::Some(value) => value
+      Option::None => ""
+    }
+  }
+
+  /// Catalog entries Archon's plan left out (`ARCHON_TEST_DESELECT`), in the same
+  /// newline-delimited form as `hostExclude`. These cases never start.
+  hostDeselect -> String {
+    match System.hostVariable("ARCHON_TEST_DESELECT") {
+      Option::Some(value) => value
+      Option::None => ""
+    }
+  }
+
+  /// Whether the delimited `exclude` list names the case at `index`.
+  excludes(_ exclude: String, _ suite: Suite, _ index: Int) -> Bool {
+    exclude.size > 0 and exclude.contains("\n\(suite.name)::\(suite.nameAt(index))\n")
+  }
+
+  /// The root seed from `ARCHON_TEST_SEED`; `0` when absent or not an integer.
+  hostSeed -> Int {
+    match System.hostVariable("ARCHON_TEST_SEED") {
+      Option::Some(text) => parseSeed(text)
+      Option::None => 0
+    }
+  }
+
+  /// Whether the host asked to list cases instead of running them
+  /// (`ARCHON_TEST_LIST` set to anything but the empty string).
+  hostList -> Bool {
+    match System.hostVariable("ARCHON_TEST_LIST") {
+      Option::Some(value) => value.size > 0
+      Option::None => false
+    }
+  }
+
+  /// Whether Archon is executing catalog entries directly via V2 entry points
+  /// (`ARCHON_TEST_DIRECT` set), so module top-level `Harness.run` stays idle.
+  hostDirect -> Bool {
+    match System.hostVariable("ARCHON_TEST_DIRECT") {
+      Option::Some(value) => value.size > 0
+      Option::None => false
+    }
+  }
+
+  /// Names (`suite::case`) of every registered case `filter` selects, in run order.
+  /// Starts nothing and evaluates no case body.
+  listCases(filter: String) -> List<String> {
+    let names = List<String>()
+    let mut suiteIndex = 0
+    while suiteIndex < _suites.size {
+      let suite = _suites[suiteIndex]
+      let mut caseIndex = 0
+      while caseIndex < suite.size {
+        if self.selects(suite, caseIndex, filter: filter) {
+          names.append("\(suite.name)::\(suite.nameAt(caseIndex))")
+        }
+        caseIndex = caseIndex + 1
+      }
+      suiteIndex = suiteIndex + 1
+    }
+    names
+  }
+
+  /// Runs, or lists, according to the host channel: identity from `ARCHON_TEST_RUN`,
+  /// root seed from `ARCHON_TEST_SEED`, selection from `ARCHON_TEST_FILTER`, and
+  /// `ARCHON_TEST_LIST` switches to printing one `suite::case` per line without
+  /// running anything (the returned events are then empty).
+  runFromHost -> List<TestEvent> {
+    if self.hostDirect {
+      return List<TestEvent>()
+    }
+    if self.hostList {
+      let names = self.listCases(filter: self.hostFilter)
+      let mut index = 0
+      while index < names.size {
+        print(names[index])
+        index = index + 1
+      }
+      return List<TestEvent>()
+    }
+    self.execute(makeRunId(self.hostRunKey), seedRoot: self.hostSeed, laneOrdinal: 0, filter: self.hostFilter, hostChannel: true)
+  }
+
+  /// Runs only cases whose `suite::case` name contains `filter` (empty selects all).
+  ///
+  /// Selection happens before execution: an excluded case is never started, never
+  /// evaluated, and emits no events, so its body cannot run, hang or crash. Instance
+  /// ordinals count selected cases only. This is the runtime half of
+  /// `TEST-FILTER-BEFORE-RUN`; Archon hands the filter over as `ARCHON_TEST_FILTER`
+  /// (see `hostFilter` and `runFromHost`).
+  runWithIdentity(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int, filter: String) -> List<TestEvent> {
+    self.execute(run, seedRoot: seedRoot, laneOrdinal: laneOrdinal, filter: filter, hostChannel: false)
+  }
+
+  /// Sends `event` over the host event channel; `false` when the host has no sink
+  /// or the event kind is not carried. Only top-level host runs use the channel,
+  /// so a nested `Harness` inside a test never leaks events into Archon's report.
+  private deliver(_ event: TestEvent) -> Bool {
+    match EventWire.encode(event) {
+      Option::Some(wire) => System.hostEmit(EventWire.channel, wire)
+      Option::None => false
+    }
+  }
+
+  private execute(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int, filter: String, hostChannel: Bool) -> List<TestEvent> {
+    if laneOrdinal < 0 { throw TestProtocolError("test lane ordinal must not be negative") }
+    let stream = TestEventStream(run: run)
+    let started = TestEvent::RunStarted(RunStarted(run: run))
+    stream.emit(started)
+    // Deliver structured events whenever the host provides a channel.
+    let structured = hostChannel and self.deliver(started)
+    let exclude = if hostChannel { "\(self.hostExclude)\(self.hostDeselect)" } else { "" }
+    let mut suiteIndex = 0
+    let mut ordinal = 0
+    while suiteIndex < _suites.size {
+      let suite = _suites[suiteIndex]
+      let mut caseIndex = 0
+      while caseIndex < suite.size {
+        if self.selects(suite, caseIndex, filter: filter) and not self.excludes(exclude, suite, caseIndex) {
+          let test = self.caseIdentity(suite, caseIndex)
+          let instance = TestInstanceIdentity(run: run, test: test, ordinal: ordinal)
+          let context = TestContext(instance: instance, seedRoot: seedRoot, laneOrdinal: laneOrdinal)
+          let startedCase = TestEvent::TestStarted(TestStarted(instance: instance))
+          stream.emit(startedCase)
+          if structured { let _ = self.deliver(startedCase) }
+          let outcome = self.evaluateCase(suite, caseIndex, context: context)
+          let event = TestEvent.terminal(instance: instance, outcome: outcome)
+          stream.emit(event)
+          if structured {
+            let _ = self.deliver(event)
+          }
+          ordinal += 1
+        }
+        caseIndex = caseIndex + 1
+      }
+      suiteIndex = suiteIndex + 1
+    }
+    let finished = TestEvent::RunFinished(RunFinished(run: run))
+    stream.emit(finished)
+    if structured { let _ = self.deliver(finished) }
+    stream.events
+  }
+
+  /// Whether `filter` selects the case at `index`; the empty filter selects every case.
+  selects(_ suite: Suite, _ index: Int, filter: String) -> Bool {
+    filter.size == 0 or "\(suite.name)::\(suite.nameAt(index))".contains(filter)
+  }
+
+  private caseIdentity(_ suite: Suite, _ index: Int) -> TestId {
+    makeCaseId([suite.name, suite.nameAt(index)])
+  }
+
+  /// Evaluates a single case into a structured `TestOutcome` before rendering.
+  evaluateCase(_ suite: Suite, _ index: Int) -> TestOutcome {
+    self.evaluateCaseBody(suite, index, || { suite.bodyAt(index).call() })
+  }
+
+  /// Evaluates a case with the same explicit identity used by its events.
+  evaluateCase(_ suite: Suite, _ index: Int, context: TestContext) -> TestOutcome {
+    if not context.test.sameId(self.caseIdentity(suite, index)) {
+      throw TestProtocolError("test context belongs to a different test case")
+    }
+    self.evaluateCaseBody(suite, index, || { suite.invokeCaseAt(index, context: context) })
+  }
+
+  private evaluateCaseBody(_ suite: Suite, _ index: Int, _ body: () -> Unit) -> TestOutcome {
+    let testId = self.caseIdentity(suite, index)
+    match suite.policyAt(index).skipReason {
+      Option::Some(reason) => {
+        return TestOutcome::Skipped(SkippedTest(test: testId, reason: reason))
+      }
+      Option::None => ()
+    }
+    let mut outcome: TestOutcome = TestOutcome::Passed(PassedTest(test: testId))
+    try {
+      body.call()
+    } catch error {
+      outcome = self.classifyError(testId, error)
+    }
+    outcome
+  }
+
+  private classifyError(_ testId: TestId, _ error: AnyError) -> TestOutcome {
+    if error is AssertionRaised {
+      let origin = FailureOrigin::Assertion(testId, error.site)
+      let failure = AssertionFailure(
+        origin: origin,
+        relation: error.relation,
+        actual: error.actual,
+        expected: error.expected,
+        message: error.detailMessage,
+      )
+      return TestOutcome::Failed(TestFailure(
+        origin: origin,
+        detail: FailureDetail::Assertion(failure),
+        message: Option::Some(error.message),
+      ))
+    }
+    let descriptor = TypeDescriptor(of: error)
+    let errorType = ErrorType(qualifiedName: diagnosticName(descriptor))
+    let origin = FailureOrigin::Raised(testId, errorType, Option::None)
+    TestOutcome::Failed(TestFailure(
+      origin: origin,
+      detail: FailureDetail::Raised(errorType, error.message),
+      message: Option::Some(error.message),
+    ))
+  }
+}
+
+export Harness, parseSeed(_)
+
+/// Parses a decimal seed (optional leading `-`); anything malformed yields `0`.
+/// Hand-rolled because `Int.parse` currently fails at runtime with
+/// "detached module function `rawParse(_,_)` in `universe:int` is unavailable".
+fn parseSeed(_ text: String) -> Int {
+  let mut value = 0
+  let mut negative = false
+  let mut index = 0
+  while index < text.size {
+    match text.codePointAt(index) {
+      Option::Some(code) => {
+        if code == 45 and index == 0 {
+          negative = true
+        } else if code >= 48 and code <= 57 {
+          value = value * 10 + (code - 48)
+        } else {
+          return 0
+        }
+      }
+      Option::None => return 0
+    }
+    index = index + 1
+  }
+  if negative { 0 - value } else { value }
+}
+
+/// Builds a run identity outside the Harness class body (see `makeCaseId`).
+fn makeRunId(_ key: String) -> TestRunIdentity {
+  TestRunIdentity(key: key)
+}
+
+/// Builds a runtime case identity outside the Harness class body. A bare
+/// `TestId(...)` call inside a class body dispatches as a message to `self`,
+/// so construction stays in a module-level function.
+fn makeCaseId(_ path: List<String>) -> TestId {
+  TestId(lane: TestLane::Runtime, namespace: "", path: path)
+}

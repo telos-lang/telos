@@ -1,0 +1,6 @@
+from reactive.attr import computed
+class Misplaced {
+  @computed
+  mut items: Int = 0
+  init Self() {}
+}

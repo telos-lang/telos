@@ -1,0 +1,50 @@
+//! Fine-grained, glitch-free reactive programming library for Telos.
+
+expose .error
+expose .core
+expose .scope
+expose .graph
+expose .proxy
+expose .attr
+expose .transform
+expose .bin
+
+from .proxy import ProxyOptions, ReactiveHandle, reactive(of: _), reactive(of: _, in: _), reactive(of: _, options: _), reactive(of: _, in: _, options: _)
+from .error import (
+  ReactiveError,
+  CycleDetectedError,
+  DisposedNodeError,
+  DisposedScopeError,
+  WriteInsideComputedError,
+  EffectLoopLimitError,
+  CrossRuntimeEdgeError,
+  InvalidSelectorMappingError,
+)
+from .core import (
+  SignalTag, ComputedTag, EffectTag, ScopeTag, ProxyNodeTag,
+  SignalId, ComputedId, EffectId, ScopeId, ProxyNodeId,
+  SourceId, SubscriberId,
+  Epoch, RuntimeId, NodeState,
+  EqPolicy,
+  ReadSignal, WriteSignal,
+)
+from .scope import ReactiveScope
+from .graph import ReactiveRuntime, Signal, ReadOnlySignal, Computed, EffectHandle
+
+export ReactiveError
+export CycleDetectedError, DisposedNodeError, DisposedScopeError
+export WriteInsideComputedError, EffectLoopLimitError
+export CrossRuntimeEdgeError, InvalidSelectorMappingError
+
+export SignalTag, ComputedTag, EffectTag, ScopeTag, ProxyNodeTag
+export SignalId, ComputedId, EffectId, ScopeId, ProxyNodeId
+export SourceId, SubscriberId
+export Epoch, RuntimeId, NodeState
+export EqPolicy
+export ReadSignal, WriteSignal
+
+export ReactiveScope
+export ReactiveRuntime, Signal, ReadOnlySignal, Computed, EffectHandle
+
+export ProxyOptions, ReactiveHandle
+export reactive(of: _), reactive(of: _, in: _), reactive(of: _, options: _), reactive(of: _, in: _, options: _)

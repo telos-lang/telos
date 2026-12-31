@@ -1,0 +1,26 @@
+//! Common source and position ownership for contiguous indexed traversal.
+
+from .cursor import Cursor
+
+/// Base for zero-based positional cursors.
+/// @typeparam S Exact source type.
+/// @typeparam T Exact yielded item type.
+base class IndexedCursor<S, T>
+  protected(
+    source: S,
+    mut index: Int = 0
+  ) is Cursor<T>
+{
+  /// Retrieves the given position. None permanently terminates traversal.
+  protected readAt(_ source: S, _ index: Int) -> Option<T>
+
+  /// Advances position only on a successful present result.
+  protected final pull() -> Option<T> {
+    let result = self.readAt(_source, _index)
+    if result.isSome
+      then _index = _index + 1
+    return result
+  }
+}
+
+export IndexedCursor

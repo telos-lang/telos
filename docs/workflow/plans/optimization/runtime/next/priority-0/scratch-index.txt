@@ -1,0 +1,13 @@
+test genericDispatchControl time unrestricted 0 0 True 1.42
+test signedFiscalRoundingBatch time unrestricted 0 0 True 6.73
+Traceback (most recent call last):
+  File "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/docs/workflow/plans/optimization/runtime/next/priority-0/run.py", line 128, in <module>
+    session(stage)
+    ~~~~~~~^^^^^^^
+  File "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/docs/workflow/plans/optimization/runtime/next/priority-0/run.py", line 123, in session
+    inventory(stage + "-after")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/docs/workflow/plans/optimization/runtime/next/priority-0/run.py", line 34, in inventory
+    assert digest(ROOT / entry["path"]) == entry["sha256"], entry
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': 'examples/stress/.telos/sources.idx', 'sha256': 'cd36496c67edae7ae6f52d18f44a29976a0e3d96c723dab1e2a6eb9350ae40cc'}

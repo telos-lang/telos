@@ -1,0 +1,13 @@
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[reduce.telos:2:33]
+ 2 | fn unbox(_ x: Id<Int>) -> Int { x }
+   :                                 -
+   :                                 `-- required `Int`
+   :                                 -
+   :                                 `-- assumed `Id<Int>`
+   `----
+  types:
+    assumed    Id<Int>
+    required   Int
+  because:
+    `Id<Int>` is not assignable to `Int`

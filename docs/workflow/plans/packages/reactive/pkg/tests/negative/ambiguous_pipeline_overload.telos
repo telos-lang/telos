@@ -1,0 +1,12 @@
+from reactive.transform import liftPipeline(of: _)
+
+protocol AmbiguousFormatter {
+  format(_ x: Int) -> String
+  format(_ x: String) -> String
+  ...
+}
+class Formatter {
+  format(_ x: Int) -> String = x.toString
+  format(_ x: String) -> String = x
+}
+let attempted = liftPipeline<AmbiguousFormatter, Formatter>(of: Formatter())

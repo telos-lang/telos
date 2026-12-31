@@ -1,0 +1,187 @@
+//! Core type, clock, policy, and runtime isolation tests (`REACT-I01`..`REACT-I04`, `REACT-I25`, `REACT-I28`).
+
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
+from reactive.core import (
+  Epoch, NodeState, EqPolicy, SourceId, SubscriberId, ReadSignal,
+)
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+
+class Box {
+  _v: Int
+
+  init Self(_ v: Int) {
+    _v = v
+  }
+
+  v -> Int = _v
+}
+
+fn readAny<R>(_ source: R) -> Int where R |= ReadSignal<Int> {
+  source.get()
+}
+
+@test fn epochMonotonicAndOrdered() -> Unit {
+  let e0 = Epoch.zero
+  let e1 = e0.next
+  let e2 = e1.next
+
+  expectEqual(e0.raw, 0)
+  expectEqual(e1.raw, 1)
+  expectEqual(e2.raw, 2)
+  expect(e0 == Epoch.zero, message: "Epoch.zero equals itself")
+  expect(not (e0 == e1), message: "distinct epochs are not equal")
+  expect(e0 < e1, message: "e0 < e1")
+  expect(e1 < e2, message: "e1 < e2")
+}
+
+@test fn nodeStateLatticeMerge() -> Unit {
+  expectEqual(NodeState::Clean.merge(NodeState::Clean).rank, 0)
+  expectEqual(NodeState::Clean.merge(NodeState::Check).rank, 1)
+  expectEqual(NodeState::Check.merge(NodeState::Clean).rank, 1)
+  expectEqual(NodeState::Check.merge(NodeState::Dirty).rank, 2)
+  expectEqual(NodeState::Dirty.merge(NodeState::Check).rank, 2)
+  expectEqual(NodeState::Dirty.merge(NodeState::Clean).rank, 2)
+}
+
+@test fn eqPolicyModesControlNotification() -> Unit {
+  let rt = ReactiveRuntime()
+
+  // Structural equality suppresses equal writes.
+  let s = Signal<Int>.inRuntime(rt, 10, policy: EqPolicy::Structural, label: "s")
+  let mut sRuns = 0
+  let e1 = EffectHandle.inRuntime(rt, label: "e1", run: || {
+    let _ = s.get()
+    sRuns = sRuns + 1
+  })
+  expectEqual(sRuns, 1)
+  s.set(10)
+  expectEqual(sRuns, 1)
+  s.set(11)
+  expectEqual(sRuns, 2)
+  e1.dispose()
+
+  // Identity equality compares by ===.
+  let b1 = Box(1)
+  let b2 = Box(1)
+  let sb = Signal<Box>.inRuntime(rt, b1, policy: EqPolicy::Identity, label: "sb")
+  let mut bRuns = 0
+  let e2 = EffectHandle.inRuntime(rt, label: "e2", run: || {
+    let _ = sb.get()
+    bRuns = bRuns + 1
+  })
+  expectEqual(bRuns, 1)
+  sb.set(b1)
+  expectEqual(bRuns, 1)
+  sb.set(b2)
+  expectEqual(bRuns, 2)
+  e2.dispose()
+
+  // Custom predicate (case-insensitive / modulo equivalence).
+  let sc = Signal<Int>.inRuntime(
+    rt,
+    2,
+    policy: EqPolicy::Custom(|a: Int, b: Int| { (a % 2) == (b % 2) }),
+    label: "sc",
+  )
+  let mut cRuns = 0
+  let e3 = EffectHandle.inRuntime(rt, label: "e3", run: || {
+    let _ = sc.get()
+    cRuns = cRuns + 1
+  })
+  expectEqual(cRuns, 1)
+  sc.set(4)
+  expectEqual(cRuns, 1)
+  sc.set(5)
+  expectEqual(cRuns, 2)
+  e3.dispose()
+
+  // AlwaysNotify notifies even on identical values.
+  let sa = Signal<Int>.inRuntime(rt, 7, policy: EqPolicy::AlwaysNotify, label: "sa")
+  let mut aRuns = 0
+  let e4 = EffectHandle.inRuntime(rt, label: "e4", run: || {
+    let _ = sa.get()
+    aRuns = aRuns + 1
+  })
+  expectEqual(aRuns, 1)
+  sa.set(7)
+  expectEqual(aRuns, 2)
+  e4.dispose()
+}
+
+@test fn readOnlySignalAndComputedSatisfyReadSignal() -> Unit {
+  let rt = ReactiveRuntime()
+  let count = Signal<Int>.inRuntime(rt, 5, policy: EqPolicy::Structural, label: "count")
+  let ro = count.asReadOnly
+  let doubled = Computed<Int>.inRuntime(
+    rt,
+    label: "doubled",
+    policy: EqPolicy::Structural,
+    compute: || { ro.get() * 2 },
+  )
+
+  expectEqual(readAny(count), 5)
+  expectEqual(readAny(ro), 5)
+  expectEqual(readAny(doubled), 10)
+
+  count.update(|n: Int| { n + 3 })
+  expectEqual(ro.peek(), 8)
+  expectEqual(doubled.get(), 16)
+}
+
+@test fn separateRuntimesNeverCrossTrack() -> Unit {
+  let rtA = ReactiveRuntime()
+  let rtB = ReactiveRuntime()
+
+  expect(not (rtA.id == rtB.id), message: "distinct runtimes have distinct RuntimeIds")
+
+  let sigA = Signal<Int>.inRuntime(rtA, 1, policy: EqPolicy::Structural, label: "sigA")
+  let sigB = Signal<Int>.inRuntime(rtB, 2, policy: EqPolicy::Structural, label: "sigB")
+  expect(SourceId::SourceSignal(sigA.id) == SourceId::SourceSignal(sigA.id), message: "SourceId equality")
+
+  let mut evaluations = 0
+  let compB = Computed<Int>.inRuntime(rtB, policy: EqPolicy::Structural, compute: || {
+    evaluations = evaluations + 1
+    sigA.get() + sigB.get()
+  })
+  expectEqual(compB.get(), 3)
+  sigA.set(10)
+  expectEqual(rtA.epoch.raw, 1)
+  expectEqual(rtB.epoch.raw, 0)
+  expectEqual(compB.get(), 3)
+  expectEqual(evaluations, 1)
+  sigB.set(4)
+  expectEqual(compB.get(), 14)
+  expectEqual(evaluations, 2)
+}
+
+@test fn readOnlyWrapperRejectsErasedWrite() -> Unit {
+  let source = Signal<Int>.of(3)
+  let view: Dynamic = source.asReadOnly
+  let mut rejected = false
+  try {
+    view.set(7)
+  } catch failure {
+    rejected = true
+  }
+  expect(rejected, message: "read-only handle cannot dispatch a write")
+  expectEqual(source.peek(), 3)
+  source.dispose()
+}
+
+@test fn identityConstructorAcceptsValuesWithoutEq() -> Unit {
+  let original = Box(3)
+  let input = Signal<Box>.byIdentity(original)
+  let result = Computed<Box>.byIdentity(|| { input.get() })
+  let log = List<Box>()
+  let effect = EffectHandle.create(|| { log.append(result.get()) })
+  input.set(original)
+  expectEqual(log.size, 1)
+  let next = Box(3)
+  input.set(next)
+  expectEqual(log.size, 2)
+  expect(log.at(1) === next, message: "a distinct reference must replace the cached one")
+  effect.dispose()
+  result.dispose()
+  input.dispose()
+}

@@ -1,0 +1,2 @@
+//! Rope public consumer.
+expose .main

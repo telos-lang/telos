@@ -1,3 +1,5 @@
+//! Transform each item on demand.
+
 from .iter import Iter
 
 class MappedIter<I, U> {

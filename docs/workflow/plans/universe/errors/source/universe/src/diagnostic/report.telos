@@ -1,0 +1,128 @@
+//! Application context. Frames share the original value and optional VM occurrence.
+from .error import (Error, AnyError, Raised, MessageError)
+from .search import (ErrorSearch, searchErrors(_))
+from universe.text.format import (Display, Debug, DebugFormatter)
+from universe.text.writer import TextWriter
+from universe.result import Result
+
+/// An application may combine unrelated providers at one reporting boundary.
+export type Fallible<T> = Result<T, Report>
+
+/// Previous frames are persistent. Occurrence references never form a cause link.
+export data Report internal(
+  original: AnyError,
+  summary: Option<String>,
+  hint: Option<String>,
+  previous: Option<Report>,
+  raised: Option<Raised>,
+)
+
+impl Report {
+  Self.of(_ error: AnyError) -> Report {
+    if error is Report { return error }
+    Report(original: error, summary: Option::None, hint: Option::None,
+      previous: Option::None, raised: Option::None)
+  }
+
+  Self.fromRaised(_ occurrence: Raised) -> Report {
+    let base = Report.of(occurrence.error)
+    Report(original: base.original, summary: base.summary, hint: base.hint,
+      previous: base.previous, raised: Option::Some(occurrence))
+  }
+
+  Self.message(_ text: String) -> Report = Report.of(MessageError(text))
+
+  context(_ text: String) -> Report {
+    Report(original: self.original, summary: Option::Some(text), hint: Option::None,
+      previous: Option::Some(self), raised: self.raised)
+  }
+
+  withHelp(_ text: String) -> Report {
+    Report(original: self.original, summary: self.summary, hint: Option::Some(text),
+      previous: self.previous, raised: self.raised)
+  }
+
+  search<T>() -> ErrorSearch<T> = searchErrors<T>(Option::Some(self.original))
+  find<T>() -> Option<T> = self.search<T>().value
+  has<T>() -> Bool = self.find<T>().isSome
+}
+
+impl Display for Report {
+  format(_ writer: any TextWriter) -> Unit {
+    match self.summary {
+      Option::Some(text) => writer.write(text)
+      Option::None => self.original.format(writer)
+    }
+  }
+}
+
+impl Debug for Report {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("Report").field("message", self.message).finish()
+  }
+}
+
+impl Error for Report {
+  cause -> Option<AnyError> {
+    if let Option::Some(parent) = self.previous {
+      if parent.summary.isSome or parent.hint.isSome {
+        return Option<AnyError>::Some(parent)
+      }
+    }
+    Option<AnyError>::Some(self.original)
+  }
+
+  diagnosticCode -> Option<String> = self.original.diagnosticCode
+
+  help -> Option<String> {
+    let mut cursor = Option::Some(self)
+    while cursor.isSome {
+      let node = cursor.unwrap
+      if node.hint.isSome { return node.hint }
+      cursor = node.previous
+    }
+    self.original.help
+  }
+}
+
+/// Only the failure path calls a lazy context provider.
+export trait Context<T> {
+  withContext(_ make: () -> String) -> Fallible<T>
+  context(_ text: String) -> Fallible<T> = self.withContext(|| { text })
+}
+
+impl<T, E> Context<T> for Result<T, E> where E |= Error {
+  withContext(_ make: () -> String) -> Fallible<T> {
+    match self {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(Report.of(error).context(make.call()))
+    }
+  }
+}
+
+impl<T> Context<T> for Option<T> {
+  withContext(_ make: () -> String) -> Fallible<T> {
+    match self {
+      Option::Some(value) => Result::Ok(value)
+      Option::None => Result::Error(Report.message(make.call()))
+    }
+  }
+}
+
+impl<T> Result<T, Report> {
+  withHelp(_ text: String) -> Fallible<T> {
+    self.mapErr(|report| { report.withHelp(text) })
+  }
+}
+
+/// Construct a failure. The caller writes return explicitly.
+export fn bail<T>(_ failure: String | AnyError) -> Fallible<T> {
+  if failure is String { return Result::Error(Report.message(failure)) }
+  Result::Error(Report.of(failure))
+}
+
+/// Check an application precondition without unwinding or evaluating a success message.
+export fn check(_ condition: Bool, _ make: () -> (String | AnyError)) -> Fallible<Unit> {
+  if condition { return Result::Ok(()) }
+  bail<Unit>(make.call())
+}

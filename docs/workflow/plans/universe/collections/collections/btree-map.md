@@ -1,147 +1,59 @@
-# BTreeMap developer/API plan
+# BTreeMap and MutBTreeMap
 
-This file defines the intended developer surface. It is a planning contract, not yet normative Universe specification.
+[Both peers](../source/universe/collection/btree_map.telos) retain a single
+ordering capability for K. The first key admitted in each comparison class
+remains its stored representative. The latest value wins. Removing the class
+ends that admission. A later insertion chooses a new representative.
 
-## Persistent map
+## Lookups
 
-Proposed core surface:
+Both peers have `size`, `isEmpty`, `get(key)`, `containsKey(key)` and
+indexing. get returns an Option. A missing subscript raises KeyError.
+Lookup requires K so the retained order covers both operands. An unordered
+result violates the contract and must never be treated as a miss.
 
-```telos
-export class BTreeMap<K |= Ord, V> is Value {
-  Self() -> BTreeMap<K, V>
+| Query | Optional entry returned |
+| --- | --- |
+| `firstEntry` | Least key |
+| `lastEntry` | Greatest key |
+| `lowerBound(key)` | Least key greater than or equal to key |
+| `upperBound(key)` | Least key strictly greater than key |
 
-  size -> Int
-  isEmpty -> Bool
+`iter` produces labeled `(key: K, value: V)` pairs in increasing key order.
+`entries(in: interval)` seeks once and follows the same traversal through the
+last admitted endpoint. Interpret inclusion, exclusion, unbounded endpoints
+and empty intervals using the map's retained order. Cursor space is O(height).
+Visiting k entries from a bound takes O(log n + k) at fixed degree.
 
-  get(_ key: K) -> Option<V>
-  containsKey(_ key: K) -> Bool
+## Edits
 
-  setting(_ value: V, for key: K) -> BTreeMap<K, V>
-  removing(_ key: K) -> BTreeMap<K, V>
+| Persistent | Writable | Behavior |
+| --- | --- | --- |
+| `setting(value, for: key)` | `insert(value, for: key)` | New map or optional previous value |
+| `removing(key)` | `remove(key)` | New map or optional removed value |
+| `settingAll(source)` | `setAll(source)` | Apply pairs in encounter order |
+| `removingAll(keys)` | `removeAll(keys)` | Remove the named classes in order |
+| `thaw` | `freeze` | Share a persistent root, retain the same order |
 
-  firstEntry -> Option<(key: K, value: V)>
-  lastEntry -> Option<(key: K, value: V)>
-  lowerBound(_ key: K) -> Option<(key: K, value: V)>
-  upperBound(_ key: K) -> Option<(key: K, value: V)>
+Both peers accept `collect(source)`. The writable peer supports subscript
+assignment, `clear` and `clone`. Batch mutations publish one successful edit
+at a time. An error leaves preceding successful edits visible. A single
+update builds its candidate before publication and checks for intervening
+edits. Missing removal, identical replacement and empty clear preserve
+active cursors. A successful change invalidates an active cursor, including
+a range cursor. Observed exhaustion is permanent.
 
-  iter -> BTreeMapIter<K, V>
-  entries(in interval: Interval<K>) -> BTreeMapRangeIter<K, V>
+Lookup and path-copy edits take O(log n) at fixed degree. Freeze, thaw and
+clone take O(1). Later edits copy the affected paths. [Set](btree-set.md)
+uses the same tree. The tree supplies neither a public mapping Hash nor
+cross-world equality. Compare iteration results in the differential model.
 
-  thaw -> MutBTreeMap<K, V>
-}
-```
+## Qualification
 
-Exact imports/export spelling must follow the live repository when implemented.
-
-## Why `get` takes K, not Any
-
-Hash Map can accept `Any` queries because canonical `Hash<K>` evidence includes domain admission and can simply miss for values outside that domain.
-
-A sorted map must compare the query against K values. The simplest sound developer contract is therefore `get(K)`.
-
-Do not widen to `Any` merely to make the APIs textually identical. A future ordered-key evidence capability may support checked heterogeneous lookup, but that is a separate feature.
-
-## Indexing
-
-Once core behavior is stable, provide the same `Index<K>` ergonomics as Map where semantics align.
-
-Index miss should use the established KeyError/Index conventions rather than invent a BTree-specific error.
-
-## Persistent update semantics
-
-`setting(value, for: key)`:
-
-- absent equivalence class: stores key/value;
-- Equal class: preserves stored key representative and replaces mapped value;
-- replacement by an observationally identical value may return the receiver where Value semantics permit;
-- topology is not observable.
-
-`removing(key)`:
-
-- present class: removes it;
-- absent class: should return the receiver as a semantic no-op.
-
-## Bound methods
-
-`firstEntry` and `lastEntry` are O(log n) in the base representation unless cached. Do not promise O(1) before measuring whether cached extremal paths are worth update cost.
-
-`lowerBound(key)` returns first entry `e` such that `e.key >= key` under retained ordering evidence.
-
-`upperBound(key)` returns first entry `e` such that `e.key > key`.
-
-## Range iteration
-
-`Interval<K>` is a strong candidate for expressing range bounds because Universe already has included/excluded/unbounded generic bounds.
-
-Important: the map must interpret Interval endpoints using the map's retained ordering evidence. It must not delegate to an Interval helper that initiates unrelated live comparisons.
-
-Potential surface:
-
-```telos
-map.entries(in: Interval<K>.halfOpenRight(low, high))
-```
-
-Exact external-label syntax should follow current Telos conventions.
-
-Complexity target: O(log n + k) for k yielded entries.
-
-## Mutable peer
-
-Proposed core surface:
-
-```telos
-export class MutBTreeMap<K |= Ord, V> is Object {
-  Self() -> MutBTreeMap<K, V>
-
-  size -> Int
-  isEmpty -> Bool
-  get(_ key: K) -> Option<V>
-  containsKey(_ key: K) -> Bool
-
-  insert(_ value: V, for key: K) -> Option<V>
-  remove(_ key: K) -> Option<V>
-  clear -> Unit
-
-  firstEntry -> Option<(key: K, value: V)>
-  lastEntry -> Option<(key: K, value: V)>
-  lowerBound(_ key: K) -> Option<(key: K, value: V)>
-  upperBound(_ key: K) -> Option<(key: K, value: V)>
-
-  iter -> MutBTreeMapIter<K, V>
-  freeze -> BTreeMap<K, V>
-  clone -> MutBTreeMap<K, V>
-}
-```
-
-## Collect
-
-Both persistent and mutable peers should conform to `Collect` with item type `(key: K, value: V)` when generic constraints permit.
-
-Persistent Collect should eventually build through mutable storage and freeze once rather than path-copy per source entry.
-
-## Equality
-
-Do not finalize Eq/Hash in the first source patch.
-
-Questions that must be answered after C01:
-
-- Can two maps created under different frozen ordering worlds compare equal?
-- Is map equality defined only through public K/V Eq, or through each map's retained key evidence?
-- How are differing key-class partitions handled?
-- If Hash conformance is added, is it mapping-content based and independent of tree shape/order representation?
-
-Until answered, correctness work should compare maps against a model through iteration/API results rather than relying on BTreeMap `==`.
-
-## Static evaluation
-
-No separate compile-time API is planned. If the source algorithms and retained evidence become statically eligible, ordinary BTreeMap operations may later evaluate statically under the general static-evaluation rules.
-
-## Documentation examples
-
-Final Universe docs should demonstrate:
-
-1. sorted String keys;
-2. range traversal;
-3. persistent update preserving the old map;
-4. mutable build + freeze;
-5. choosing BTreeMap instead of Map for ordered/range workloads.
+Use the [ordered consumer](../probes/ordered/src/main.telos),
+[model](../source/tests/btree_model.telos) and
+[structural tests](../source/tests/btree_structure_test.telos). Promotion
+requires [retained ordering](../architecture/ordering-worlds.md) and
+[storage](../architecture/storage-contract.md), including fresh artifact
+readmission, GC, callback failure, later behavior publication, lower and
+upper endpoints and root collapse.

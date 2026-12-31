@@ -117,3 +117,45 @@ This structural verification does not substitute for compiler/runtime tests, whi
 | Sloptrim (`command-registration.md`, `QUESTIONS.md`) | `python3 .agents/skills/sloptrim/scripts/detect.py <file>` | PASS (`clean`, scores `11` and `13`) | |
 
 Not yet run / incomplete: resolving the workspace `clippy` lint errors logged in `/tmp/cli-clippy.log` (stopped at `telos-ast` and `telos-compiler-artifact`), LSP hover/navigation tests beyond completion/invalidation, and unchanged inherited baselines (`packages/uuid` `Set::add`, `packages/toml` `packages/parse`, workspace `cargo fmt --all`).
+
+## Consolidation candidate receipts, 2026-12-23
+
+The [receipt directory](receipts/2026-12-23/) contains the current command
+output. The branch was dirty at HEAD `e253347969913233a515d227e84ec570381784a8`.
+The following decisions refer to the [Q1–Q16 summary](../QUESTIONS.md).
+Evidence from earlier runs retains its historical scope.
+
+| Question | Owner and evidence | Scope |
+|---|---|---|
+| Q1 | `vm/launch_context.rs` tests for argument ordering and Unix bytes | Source contract and historical platform tests |
+| Q2 | `ProgramLaunchContext`, `env_policies_are_isolated_per_vm` | Source contract and historical VM tests |
+| Q3 | `packages/cli/src/decoder.telos`, package runtime target | Current package pass |
+| Q4 | `packages/cli/src/cli.telos`, derived example | Current source-free build and historical launch tests |
+| Q5 | `docs/spec/universe/process.md`, `docs/spec/toolchain/telos-cli.md` | Historical exit-status tests |
+| Q6 | `cli_derive_plan.rs`, `cli_schema.rs`, package runtime target | Current package and artifact E2E checks |
+| Q7 | `telos-cli-tooling/src/diff.rs`, schema codec | Current tooling tests and artifact diff |
+| Q8 | `packages/cli/src/cli.telos`, `scanner.telos` | Current package pass |
+| Q9 | `QUESTIONS.md` | Response-file expansion deferred |
+| Q10 | `cli_derive_plan.rs`, `cli_derive.rs`, `cli_schema.rs` | Current package and source-free checks |
+| Q11 | `primitive/module.rs`, `dispatcher.telos` | Current dispatcher and source-free invocation |
+| Q12 | `completions.rs`, `jsonrpc_completion.rs` | Current tooling and LSP completion tests |
+| Q13 | `QUESTIONS.md` | Large-CLI benchmark deferred |
+| Q14 | `packages/cli/src/scanner.telos`, package scanner tests | Current package pass |
+| Q15 | `docs/spec/universe/process.md`, VM exit tests | Historical exit tests and current process contract |
+| Q16 | `telos-compiler-artifact/src/cli_schema.rs`, `section.rs` | Historical codec tests and current source-free inspection |
+
+The current full package target passed 40 tests. The focused dispatcher and
+derivation differential targets each passed 40 tests. The tooling library
+passed 10 tests. The LSP completion filter selected 3 passing tests. The
+expanded source-free script passed, including the breaking-change diff.
+
+Project-backed LSP hover, definition and edit invalidation remain unverified.
+The [reproducer patch](lsp-hover-reproducer.patch) reaches a shared semantic
+publication error before the hover assertion. Workspace Clippy exited 101. Focused CLI tooling Clippy passed.
+The [lint log](receipts/2026-12-23/clippy.log) records the reached errors.
+A clean-parent comparison has not established whether all errors are baseline.
+
+The `uuid` example suite exited 1 on the previously recorded `Set::add`
+failure. The `toml` suite exited 134 with a stack overflow before producing
+test results. The cause of that abort remains unclassified. Both receipts
+are retained with the other current results.

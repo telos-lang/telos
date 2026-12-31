@@ -1,0 +1,105 @@
+//! Reactive side-effecting observer with structured scope ownership (`REACT-I07`, `REACT-I11`, `REACT-I12`).
+
+from state.resources import Disposable
+from ..core import EffectId, SubscriberId
+from ..scope import ReactiveScope
+from ..error import CrossRuntimeEdgeError
+from .internal import EffectEntry
+from .runtime import ReactiveRuntime
+
+/// Disposable handle to an auto-tracking reactive Effect.
+class EffectHandle {
+  _runtime: ReactiveRuntime
+  _id: EffectId
+
+  package init Self.create(_ runtime: ReactiveRuntime, _ id: EffectId) {
+    _runtime = runtime
+    _id = id
+  }
+
+  /// Creates and immediately runs an Effect in `runtime`, attaching it to `scope`
+  /// (or to `runtime.activeScope` if `scope` is None).
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    scope: Option<ReactiveScope>,
+    label: String,
+    run: () -> Unit,
+  ) -> EffectHandle {
+    if let Option::Some(owner) = scope {
+      if not (owner.runtimeId == runtime.id) {
+        throw CrossRuntimeEdgeError("effect scope belongs to a different runtime")
+      }
+    }
+    let entry = EffectEntry(label: label, run: run)
+    let id = runtime.effects.insert(entry)
+    let handle = EffectHandle.create(runtime, id)
+
+    match scope {
+      Option::Some(s) => s.own(handle)
+      Option::None => {
+        if let Option::Some(active) = runtime.activeScope {
+          active.own(handle)
+        }
+      }
+    }
+
+    let mut completed = false
+    try {
+      runtime.runEffectNow(id)
+      completed = true
+    } ensure {
+      if not completed { handle.dispose() }
+    }
+    handle
+  }
+
+  /// Creates an Effect in `runtime` attached to the active scope with a custom label.
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    label: String,
+    run: () -> Unit,
+  ) -> EffectHandle {
+    EffectHandle.inRuntime(runtime, scope: Option::None, label: label, run: run)
+  }
+
+  /// Creates an Effect in `runtime` attached to the active scope.
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    run: () -> Unit,
+  ) -> EffectHandle {
+    EffectHandle.inRuntime(runtime, scope: Option::None, label: "effect", run: run)
+  }
+
+  /// Creates an Effect in the ambient ReactiveRuntime.current with a custom label.
+  Self.create(_ run: () -> Unit, label: String) -> EffectHandle {
+    EffectHandle.inRuntime(ReactiveRuntime.current, scope: Option::None, label: label, run: run)
+  }
+
+  /// Creates an Effect in the ambient ReactiveRuntime.current.
+  Self.create(_ run: () -> Unit) -> EffectHandle {
+    EffectHandle.create(run, label: "effect")
+  }
+
+  id -> EffectId = _id
+
+  isDisposed -> Bool = not _runtime.effects.containsKey(_id)
+
+  /// Runs pending cleanups, detaches all upstream dependencies, and removes the Effect.
+  dispose() -> Unit {
+    match _runtime.effects.get(_id) {
+      Option::None => ()
+      Option::Some(eff) => {
+        if eff.disposed { return () }
+        eff.disposed = true
+        _runtime.detachDeps(SubscriberId::SubEffect(_id), eff.deps)
+        let _ = eff.deps.removeAll(where: |_| { true })
+        let _ = _runtime.effects.remove(_id)
+        eff.runCleanups()
+      }
+    }
+  }
+}
+
+impl Disposable for EffectHandle {}
+
+export EffectHandle

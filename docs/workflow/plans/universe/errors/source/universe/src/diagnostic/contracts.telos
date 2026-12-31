@@ -1,0 +1,16 @@
+//! Compiler-generated failures retain the declaring type and condition.
+from .attributes import error
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+/// Only the compiler's existing enabled contract sites construct these cases.
+export data ContractViolation {
+  @error("precondition failed: \(condition)", code: "E_PRECONDITION")
+  Precondition(holder: TypeDescriptor, selector: Option<Selector>, condition: String)
+
+  @error("postcondition failed: \(condition)", code: "E_POSTCONDITION")
+  Postcondition(holder: TypeDescriptor, selector: Option<Selector>, condition: String)
+
+  @error("invariant failed: \(condition)", code: "E_INVARIANT")
+  Invariant(holder: TypeDescriptor, selector: Option<Selector>, condition: String)
+}

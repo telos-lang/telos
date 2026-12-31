@@ -1,0 +1,8 @@
+/private/tmp/telos-priority0.dHs34kJk/target/archon-time bench --toolchain /private/tmp/telos-priority0.dHs34kJk/guests --manifest-path /private/tmp/telos-priority0.dHs34kJk/guests/examples/without-reports/Archon.toml --lib --offline --timeout 0 --filter pricingEnterpriseBatch
+running bench target `lib`
+  plan: 1 of 84 catalog entries selected
+BENCH_CONTROL supervised f1ef97e4bcd41327f9d9c27037e4e199
+  BENCH ecom::lib::stress::<module-behavior>::pricingEnterpriseBatch(): 156500550 ns/iter (5 measured, 3 warmup, 782502750 ns total) [f1ef97e4bcd41327f9d9c27037e4e199]
+  lib: 1 passed, 0 failed, 0 skipped, 83 filtered out
+bench result: ok. 1 passed
+exit 0 wall seconds 7.862978166987887

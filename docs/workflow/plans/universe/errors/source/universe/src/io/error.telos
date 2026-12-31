@@ -1,0 +1,44 @@
+//! Portable I/O classifications. Paths may contain sensitive data.
+from universe.diagnostic.attributes import error
+from universe.text.format import (Debug, DebugFormatter, DebugToken)
+
+export data IoErrorKind {
+  NotFound
+  PermissionDenied
+  AlreadyExists
+  InvalidInput
+  UnexpectedEof
+  Interrupted
+  WouldBlock
+  StorageFull
+  BrokenPipe
+  TimedOut
+  ConnectionReset
+  ConnectionRefused
+  Other
+}
+
+export data IoOperation {
+  Open
+  Read
+  Write
+  Flush
+  Close
+  Seek
+  Connect
+  Rename
+  Remove
+  Other
+}
+
+/// Only an authorized path snapshot may be passed to the constructor.
+@error("I/O operation failed", code: "E_IO")
+export data IoError(kind: IoErrorKind, operation: IoOperation,
+                    path: Option<String>, osCode: Option<Int>)
+
+impl Debug for IoError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("IoError").field("kind", self.kind).field("operation", self.operation)
+      .fieldToken("path", "<private>", DebugToken::Keyword).finish()
+  }
+}

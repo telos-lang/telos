@@ -1,0 +1,72 @@
+//! Single-item lookahead and separators.
+
+from ..iter import Iter
+
+/// One-item cache. Looking ahead observes exhaustion exactly once and
+/// preserves a present item even when that item is itself None.
+export class PeekableIter<I>(_upstream: I) where I |= Iter {
+  mut _cached: Option<<I as Iter>::Item> = Option::None
+  mut _ended: Bool = false
+
+  /// Returns the next item without consuming it from this wrapper.
+  peek -> Option<<I as Iter>::Item> {
+    if not _ended and _cached.isNone {
+      _cached = _upstream.next
+      _ended = _cached.isNone
+    }
+    _cached
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _ended { return Option::None }
+    if _cached.isSome {
+      let item = _cached
+      _cached = Option::None
+      return item
+    }
+    let item = _upstream.next
+    _ended = item.isNone
+    item
+  }
+}
+
+impl<I> Iter for PeekableIter<I> where I |= Iter {
+  type Item = <I as Iter>::Item
+}
+
+/// Inserts one separator between adjacent items. Pull ahead only when
+/// the caller requests a separator and a following item must exist.
+export class IntersperseIter<I>(
+  _upstream: I,
+  _separator: <I as Iter>::Item,
+)
+  where I |= Iter
+{
+  mut _ended: Bool = false
+  mut _started: Bool = false
+  mut _pending: Option<<I as Iter>::Item> = Option::None
+
+  next -> Option<<I as Iter>::Item> {
+    if _ended { return Option::None }
+    if _pending.isSome {
+      let item = _pending
+      _pending = Option::None
+      return item
+    }
+    let item = _upstream.next
+    if item.isNone {
+      _ended = true
+      return Option::None
+    }
+    if not _started {
+      _started = true
+      return item
+    }
+    _pending = item
+    Option::Some(_separator)
+  }
+}
+
+impl<I> Iter for IntersperseIter<I> where I |= Iter {
+  type Item = <I as Iter>::Item
+}

@@ -1,0 +1,2 @@
+//! Owner-level sorting and binary search checks.
+expose .main

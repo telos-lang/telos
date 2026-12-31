@@ -1,0 +1,109 @@
+//! First-in, first-out collections. Both peers share deque storage and cursors.
+
+from .deque import Deque, DequeIter, MutDeque, MutDequeIter
+from universe.iteration import Iterate
+from universe.traits import Collect
+
+/// A persistent FIFO. Enqueue shares prior storage and dequeue returns a
+/// new queue. Old versions stay usable even when a dequeue splits the deque.
+export class Queue<T> is Value {
+  _items: Deque<T>
+
+  /// Creates an empty queue.
+  init Self() { _items = Deque<T>() }
+
+  internal init Self.contents(_ items: Deque<T>) { _items = items }
+
+  size -> Int = _items.size
+  isEmpty -> Bool = _items.isEmpty
+
+  /// Reads the next item in O(1), or None if the queue is empty.
+  peek -> Option<T> = _items.first
+
+  /// Adds value after all pending items in O(1).
+  enqueuing(_ value: T) -> Queue<T> = Queue<T>.contents(_items.pushingBack(value))
+
+  /// Returns the oldest item and the remaining queue, or None. Amortized
+  /// O(1) along one history, O(n) on a split.
+  dequeuing -> Option<(value: T, rest: Queue<T>)> {
+    match _items.poppingFront {
+      Option::None => Option::None
+      Option::Some(step) => Option::Some((value: step.value, rest: Queue<T>.contents(step.rest)))
+    }
+  }
+
+  /// Copies pending items to an independent writable queue in O(n).
+  thaw -> MutQueue<T> = MutQueue<T>.contents(_items.thaw)
+
+  /// Traverses in dequeue order without consuming this queue.
+  iter -> DequeIter<T> = _items.iter
+}
+
+impl<T> Iterate for Queue<T> {
+  type Item = T
+  type Cursor = DequeIter<T>
+}
+
+impl<T> Collect for Queue<T> {
+  type Item = T
+
+  /// Builds a queue with the first source item at the front.
+  Self.collect<I>(_ source: I) -> Queue<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let out = MutDeque<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { out.pushBack(value) }
+    Queue<T>.contents(out.freeze)
+  }
+}
+
+/// A writable FIFO. Both endpoint edits take amortized constant time.
+/// No operation shifts a List prefix for each dequeue.
+export class MutQueue<T> is Object {
+  _items: MutDeque<T>
+
+  /// Creates an empty queue.
+  init Self() { _items = MutDeque<T>() }
+
+  internal init Self.contents(_ items: MutDeque<T>) { _items = items }
+
+  size -> Int = _items.size
+  isEmpty -> Bool = _items.isEmpty
+  peek -> Option<T> = _items.first
+
+  /// Adds value at the back.
+  enqueue(_ value: T) -> Unit = _items.pushBack(value)
+
+  /// Removes the oldest item. Empty dequeue returns None without mutation.
+  dequeue -> Option<T> = _items.popFront
+
+  /// Drops all pending items. Clearing an empty queue has no effect.
+  clear -> Unit = _items.clear
+
+  /// Captures the current order in O(n). Later edits cannot affect the result.
+  freeze -> Queue<T> = Queue<T>.contents(_items.freeze)
+
+  /// A successful edit invalidates an active cursor, including after it
+  /// yields the last item but before it returns None.
+  iter -> MutDequeIter<T> = _items.iter
+}
+
+impl<T> Iterate for MutQueue<T> {
+  type Item = T
+  type Cursor = MutDequeIter<T>
+}
+
+impl<T> Collect for MutQueue<T> {
+  type Item = T
+
+  /// Builds an independent queue, consuming the source once.
+  Self.collect<I>(_ source: I) -> MutQueue<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let out = MutDeque<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { out.pushBack(value) }
+    MutQueue<T>.contents(out)
+  }
+}

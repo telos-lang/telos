@@ -1,86 +1,41 @@
-# DisjointSet<T |= Hash> — proposed contract
+# DisjointSet and MutDisjointSet
 
-Status: source reference draft; **not production-ready**. Depends on R006.
-See [source](../source/universe/collection/disjoint_set.telos) and
-[utility fixtures](../source/tests/list_map_utility_test.telos).
+[Source](../source/universe/collection/disjoint_set.telos) assigns each hash
+key class one dense slot. The stored member is the first representative.
+`size` counts members and `componentCount` counts roots. `contains` uses
+the map's key relation. Missing operands yield None from `representative`,
+`componentSize`, `connected` and `union`.
 
-## Domain and public semantics
+A successful `add` creates a singleton and returns true. A duplicate
+returns false. `union` returns Some(true) for a merge and Some(false) if
+the members already shared a root. A representative can change after any
+successful union. Callers must not use it as a permanent component ID.
 
-Mutable identity-bearing partition of admitted key-equivalence classes. Every
-class owns one dense slot and retains its first admitted value. No removal,
-iteration, or freeze/thaw in the initial API. Key equality and hashing are
-exactly the retained Map evidence, not a second independent witness.
+## Admission and updates
 
-| Operation | Result |
-| --- | --- |
-| add(value) | Bool: new class admitted, false on duplicate |
-| contains(value) | Bool |
-| representative(value) | Option<T>: current root's retained value |
-| componentSize(value) | Option<Int>: current root's cardinality |
-| connected(a,b) | Option<Bool>: None if either absent |
-| union(a,b) | Option<Bool>: None if absent, false if already connected, true on merge |
-| size / componentCount | Int |
+The index is a persistent Map. A single private List stores one cell per
+member with the retained value, parent slot and root weight. The owner
+rejects same-instance reentry during key callbacks. It stages a persistent
+`setting` for the next slot. If cardinality did not grow, it discards that
+candidate. Otherwise it computes the next component count, appends a
+complete cell, and publishes the new index and count. A failed key callback
+cannot leave a ghost member. No compensating key lookup runs on failure.
 
-A representative is a member of the component, not a canonical permanent
-identifier. Union by size chooses the larger root; ties favor the left operand's
-root in this draft, but the API should not promise that particular tie outcome.
-Compression changes the forest, not the abstract partition. No observable
-mutation version is necessary until an iterator/view contract exists.
+Union resolves both keys before touching either path. Iterative path halving
+shortens searches. Attach the smaller root to the larger and update the
+winning weight. Only roots have meaningful weights. The sum of root weights
+equals size. The index is a bijection onto valid slots. The parent graph is
+a forest whose roots point to themselves.
 
-## Invariants
+Freeze records a root and weight for every row and shares the immutable
+index. Frozen queries read the root directly. Thaw rebuilds independent
+cells without hashing. Storage is O(n). Parent operations cost amortized
+O(alpha(n)) with union by size and path compression. Index work and user
+callbacks are additional costs.
 
-The three dense Lists have equal size n and the index contains n entries.
-Every index value is one distinct slot in [0,n); all parent slots are valid.
-Parent links form rooted forests, roots point to themselves, root size equals
-the number of reachable members, and the sum of root sizes equals n.
-Nonroot sizes are private stale data. Component count equals the number of roots.
+## Qualification
 
-## Admission transaction (required before promotion)
-
-The reference add currently appends three dense entries before invoking
-MutMap.insert. A throwing hash/equality callback leaves ghost entries; a
-reentrant callback can corrupt the partition. Parser validation cannot detect
-this. A second preliminary containsKey also repeats callbacks.
-
-Preferred production direction: source algorithm plus generic transaction
-mechanics, not a native union-find primitive.
-
-1. Acquire a same-instance operation guard before any key callbacks. Reject
-   reentrant access, including observations, during a staged mutation; ensure
-   cleanup on every exit. Do not forbid unrelated DisjointSet access.
-2. Preflight a single admitted map lookup/insertion under the retained key
-   witness. A duplicate returns false with no dense-table changes. A prepared
-   token must be tied to map identity, version and the exact evidence lineage.
-3. Reserve space in all dense lists and precompute counts before publishing any
-   state. Any catchable failure leaves the partition unchanged.
-4. Commit the prepared map insertion and dense append operations without
-   user callbacks or catchable allocation failure. No observer can see
-   partially committed state. A stale token is discarded without mutation.
-5. Publish component count and release the guard.
-
-If a prepared-key mutation and no-fail reserved append cannot be expressed
-using existing substrate, start with a correctness-only staged-copy baseline
-that constructs a complete independent state and swaps a single private state
-field on success. Label its O(n) admission cost; never claim near-constant
-insertion until the generic transaction path is available. An alternative is
-append-with-rollback only if rollback is provably callback-free, no-fail and
-not observable through aliases. Do not attempt compensating hash removal.
-
-Union must obtain both slots before changing links. Root search and compression
-must not invoke arbitrary callbacks in the commit region; prove final or guarded
-binding for internal dense operations (D032). Missing operands must not admit
-new members. Callback side effects outside the collection are not rolled back.
-
-## Cost and verification
-
-With the prepared mutation seam and expected constant hash lookup, union by
-size plus compression costs amortized O(alpha(n)) parent operations, excluding
-user key callback cost. Storage O(n). A staged-copy fallback is explicitly
-not this complexity class for add.
-
-Use a small partition model (component labels) for deterministic randomized
-add/union/query traces; include equal-but-distinct keys, collision families,
-throwing hash and equality, same-instance reentry, failed reservation at every
-stage, retained-world publication, object GC, and root changes after merging.
-Check the forest invariants after every successful and rejected operation.
-P19 must measure callback counts and dense operations separately.
+Compare operation traces against a component-label model. Check colliding
+keys, duplicates, missing operands, old snapshots, throwing callbacks, nested
+admission, failure before append and GC. Prove callback-free commit mechanics
+under D032 and key lifetime under R006 before claiming publication safety.

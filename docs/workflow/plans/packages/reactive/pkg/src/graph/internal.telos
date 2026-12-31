@@ -1,0 +1,99 @@
+//! Package-private graph edge, tracking frame, and arena entry definitions.
+
+from universe.collection import MutSet
+from state.resources import CompositeDisposable
+from ..scope import ReactiveScope
+from ..core import SourceId, SubscriberId, Epoch, NodeState
+
+/// Recorded dependency edge pairing an upstream source with the observed Epoch.
+data DepEdge package(
+  source: SourceId,
+  observedAt: Epoch,
+)
+
+/// Active dynamic tracking frame pushed during Computed or Effect execution.
+class TrackingFrame {
+  package subscriber: SubscriberId
+  package label: String
+  package sources: MutSet<SourceId>
+  package recordedDeps: List<DepEdge>
+  package isPureComputed: Bool
+  package activeEffectCleanups: Option<List<() -> Unit>>
+
+  package init Self(
+    subscriber: SubscriberId,
+    label: String,
+    isPureComputed: Bool,
+    activeEffectCleanups: Option<List<() -> Unit>>,
+  ) {
+    _subscriber = subscriber
+    _label = label
+    _sources = MutSet<SourceId>()
+    _recordedDeps = List<DepEdge>()
+    _isPureComputed = isPureComputed
+    _activeEffectCleanups = activeEffectCleanups
+  }
+}
+
+/// Type-erased Signal arena entry protocol (no downcast on Signal<T> hot path).
+protocol SignalEntry {
+  label -> String
+  changedAt -> Epoch
+  addSubscriber(_ sub: SubscriberId) -> Unit
+  removeSubscriber(_ sub: SubscriberId) -> Unit
+  subscribersList -> MutSet<SubscriberId>
+  ...
+}
+
+/// Type-erased Computed arena entry protocol.
+protocol ComputedEntry {
+  label -> String
+  state -> NodeState
+  state=(_ next: NodeState) -> Unit
+  changedAt -> Epoch
+  pushedAt -> Epoch
+  pushedAt=(_ epoch: Epoch) -> Unit
+  verify() -> Epoch
+  addSubscriber(_ sub: SubscriberId) -> Unit
+  removeSubscriber(_ sub: SubscriberId) -> Unit
+  subscribersList -> MutSet<SubscriberId>
+  ...
+}
+
+/// Effect arena entry owned by ReactiveRuntime._effects.
+class EffectEntry {
+  package label: String
+  package mut state: NodeState
+  package mut disposed: Bool
+  package mut queued: Bool
+  package run: () -> Unit
+  package deps: List<DepEdge>
+  package cleanups: List<() -> Unit>
+
+  package init Self(label: String, run: () -> Unit) {
+    _label = label
+    _state = NodeState::Dirty
+    _disposed = false
+    _queued = false
+    _run = run
+    _deps = List<DepEdge>()
+    _cleanups = List<() -> Unit>()
+  }
+
+  package runCleanups() -> Unit {
+    if _cleanups.size == 0 { return () }
+    let teardown = CompositeDisposable()
+    ReactiveScope.transferCleanups(_cleanups, to: teardown)
+    teardown.dispose()
+  }
+}
+
+export DepEdge, TrackingFrame, SignalEntry, ComputedEntry, EffectEntry
+
+/// Runtime-owned proxy registration. The graph only needs the delivery boundary.
+protocol ProxyEntry {
+  finishWrites(_ deliver: Bool) -> Unit
+  ...
+}
+
+export ProxyEntry

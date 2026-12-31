@@ -1,0 +1,13 @@
+type First<A: Type, B: Type>: Type { A }
+type Id<A: Type>: Type { A }
+type Meet<A: Type, B: Type>: Type { A & B }
+fn useFirst(_ x: First<Int, Bool>) -> Int { x }
+fn useId(_ x: Id<Int>) -> Int { x }
+fn useSame(_ x: Meet<Int, Int>) -> Int { x }
+fn useAny(_ x: Meet<Int, Any>) -> Int { x }
+fn useDirect(_ x: Int) -> Int | String { x }
+print(useFirst(7))
+print(useId(7))
+print(useSame(7))
+print(useAny(7))
+print(useDirect(7))

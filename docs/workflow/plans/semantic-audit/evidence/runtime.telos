@@ -1,0 +1,18 @@
+from universe.type import Type, Never
+fn form<T>() -> Type { T }
+let pair: Type = form<(Bool, Never)>()
+let bottom: Type = Never
+print(pair == bottom)
+print(pair.hash == bottom.hash)
+print(pair.hash)
+print(bottom.hash)
+let i: Type = Int
+let s: Type = String
+let b: Type = Bool
+let left: Type = i | s
+let right: Type = i | b
+let meet: Type = left & right
+print(i.isSubtype(of: meet))
+print(meet.isSubtype(of: left))
+print(meet.isSubtype(of: right))
+print(meet == (right & left))

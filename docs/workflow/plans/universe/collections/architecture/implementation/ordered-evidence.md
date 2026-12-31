@@ -2,16 +2,11 @@
 
 ## Required source abstraction
 
-The source draft uses:
-
-```telos
-native class FrozenOrder<K |= Ord> is Value {
-  internal native Self.capture() -> FrozenOrder<K>
-  internal native compare(_ left: K, _ right: K) -> Ordering
-}
-```
-
-This is an architectural facade. `capture()` must not simply save a current method pointer unless that is proven equivalent to canonical bilateral operator semantics.
+The [implemented wrapper](../../source/universe/collection/btree_order.telos)
+provides `Self.capture() -> FrozenOrder<K> where K |= Ord` and
+`compare(_ left: K, _ right: K) -> Ordering`. Both operations are internal.
+The [bilateral prototype](frozen-bilateral.md) holds the checked executable
+recipe. Only the VM can acquire its immutable world and witness environments.
 
 ## Semantic payload
 

@@ -1,0 +1,105 @@
+//! Exercise the single-invocation engine with a counted test order.
+//! These tests make no claims about native FrozenOrder capture.
+
+from universe import Ordering
+from .algorithms.ordering_core import OrderingCore, BinarySearchResult
+
+/// Compare by remainder. The quotient records original encounter order.
+export class OrderingChecks {
+  private Self.require(_ value: Bool, _ message: String) -> Unit {
+    if not value { throw Error(message) }
+  }
+
+  private Self.compare(_ a: Int, _ b: Int) -> Ordering {
+    let x = a % 13
+    let y = b % 13
+    if x < y { return Ordering::Less }
+    if x > y { return Ordering::Greater }
+    Ordering::Equal
+  }
+
+  private Self.errors() -> Unit {
+    let input = List<Int>()
+    input.append(4)
+    input.append(2)
+    input.append(3)
+    input.append(1)
+    let mut calls = 0
+    let failing = OrderingCore<Int>(|a, b| {
+      calls = calls + 1
+      if calls == 4 { throw Error("injected comparison") }
+      OrderingChecks.compare(a, b)
+    })
+    let mut caught = false
+    try { failing.sortInPlace(input) } catch error { caught = true }
+    OrderingChecks.require(caught and calls == 4, "comparison failure propagated")
+    OrderingChecks.require(input.at(0) == 4 and input.at(1) == 2 and input.at(2) == 3 and input.at(3) == 1, "failed sort committed")
+    let changing = OrderingCore<Int>(|a, b| {
+      input.at(0, put: 10)
+      OrderingChecks.compare(a, b)
+    })
+    caught = false
+    try { changing.sortInPlace(input) } catch error { caught = true }
+    OrderingChecks.require(caught and input.at(0) == 10 and input.at(3) == 1, "lost callback edit")
+    let unordered = OrderingCore<Int>(|a, b| Ordering::Unordered)
+    caught = false
+    try { let _ = unordered.sorted(input) } catch error { caught = true }
+    OrderingChecks.require(caught, "unordered must fail")
+  }
+
+  Self.run() -> Unit {
+    let mut calls = 0
+    let order = OrderingCore<Int>(|a, b| {
+      calls = calls + 1
+      OrderingChecks.compare(a, b)
+    })
+    let source = List<Int>()
+    OrderingChecks.require(order.minMax(source).isNone and order.sorted(source).isEmpty, "empty input")
+    OrderingChecks.require(order.lowerBound(source, 1) == 0 and order.upperBound(source, 1) == 0, "empty bounds")
+    let mut i = 0
+    while i < 257 {
+      source.append(i * 13 + (i * 7) % 11)
+      i = i + 1
+    }
+    let sorted = order.sorted(source.iter)
+    OrderingChecks.require(sorted.size == 257 and calls < 2570, "comparison budget")
+    OrderingChecks.require(source.at(1) == 20, "input consumed without editing")
+    i = 1
+    while i < sorted.size {
+      let a = sorted.at(i - 1)
+      let b = sorted.at(i)
+      OrderingChecks.require(a % 13 < b % 13 or (a % 13 == b % 13 and a < b), "stable order")
+      i = i + 1
+    }
+    let both = order.minMax(source.iter).unwrap
+    OrderingChecks.require(both.min == 0 and both.max == source.at(3), "first extrema")
+    OrderingChecks.require(order.extreme(source, false).unwrap == both.min, "minimum")
+    OrderingChecks.require(order.extreme(source, true).unwrap == both.max, "maximum")
+    order.sortInPlace(source)
+    i = 0
+    while i < source.size {
+      OrderingChecks.require(source.at(i) == sorted.at(i), "mutable sort parity")
+      i = i + 1
+    }
+    calls = 0
+    order.sortInPlace(source)
+    OrderingChecks.require(calls == source.size - 1, "ordered runs skipped")
+    let mut key = 0
+    while key < 13 {
+      let mut first = 0
+      let mut past = 0
+      while first < source.size and source.at(first) % 13 < key { first = first + 1 }
+      while past < source.size and source.at(past) % 13 <= key { past = past + 1 }
+      calls = 0
+      let span = order.equalRange(source, key)
+      OrderingChecks.require(span.start == first and span.end == past and calls <= 18, "range vs linear model")
+      OrderingChecks.require(order.lowerBound(source, key) == first and order.upperBound(source, key) == past, "bounds")
+      match order.binarySearch(source, key) {
+        BinarySearchResult::Found(index) => OrderingChecks.require(index == first and first < past, "first match")
+        BinarySearchResult::InsertAt(index) => OrderingChecks.require(index == first and first == past, "insertion gap")
+      }
+      key = key + 1
+    }
+    OrderingChecks.errors()
+  }
+}

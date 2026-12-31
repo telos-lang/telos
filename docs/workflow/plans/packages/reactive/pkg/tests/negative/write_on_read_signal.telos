@@ -1,0 +1,6 @@
+from reactive import ReadSignal, Signal
+
+fn change<T>(_ view: T) -> Unit where T |= ReadSignal<Int> {
+  view.set(1)
+}
+change(Signal<Int>.of(0).asReadOnly)

@@ -1,0 +1,6 @@
+2026-12-29-runtime-callable-identity-reuse.md 15 links 480be6d7097e872bd892413c4a85defcf3052d1d16dfdf0ed3a2efd2c0a72227
+2026-12-29-runtime-counter-writers-and-coverage.md 12 links 1bf5ba78642208211fc810f8fa63e9132ac58849cf22480f2fe1d634217590bf
+2026-12-29-runtime-ecom-policy-benchmarks.md 13 links fd2221310925f007eea04a1bed152f5224d6d0c90c4eb2373a3eea3fa80c6293
+2026-12-29-runtime-opcode-histogram-labels.md 12 links 54605513d008ecdcabf01efc06eae20e806dc6fdb52dbf8233d7a70fb034f9e0
+2026-12-29-runtime-package-execution-probes.md 13 links 9910374d5c307940cb02dfd647f1c44a880f860a65038d423ab4797cd1d713d6
+5 indexed logs 65 links and targets verified

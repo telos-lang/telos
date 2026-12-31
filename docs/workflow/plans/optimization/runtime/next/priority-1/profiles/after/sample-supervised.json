@@ -1,0 +1,47 @@
+{
+  "arm": "after",
+  "policy": "supervised",
+  "delay": 7.502,
+  "sha256": "0acbb34453057ef2d2c63ec02afc2bd40870379d122605cdd362af789727ef83",
+  "guest": "2ebc4bc4d3a0adab61be4cb74d7ae2f276373b74dd63f9176c6f089a74f57845",
+  "items": 6144,
+  "cmd": [
+    "/private/tmp/telos-priority1.lU4ZNoWp/bin/after-symbols",
+    "bench",
+    "--toolchain",
+    "/private/tmp/telos-priority1.lU4ZNoWp/profile-after",
+    "--manifest-path",
+    "/private/tmp/telos-priority1.lU4ZNoWp/profile-after/consumers/parse-kernel/Archon.toml",
+    "--lib",
+    "--offline",
+    "--color",
+    "never",
+    "--timeout",
+    "0",
+    "--filter",
+    "scanDigits"
+  ],
+  "load": [
+    8.60107421875,
+    7.38232421875,
+    11.966796875
+  ],
+  "start": "2026-12-29T21:45:36.234538+00:00",
+  "sample_status": 0,
+  "sample_stdout": "",
+  "sample_stderr": "Sampling process 50943 for 1 second with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 50943 written to file /private/tmp/telos-priority1.lU4ZNoWp/profile-after/50943.txt\n",
+  "status": 0,
+  "stdout": "running bench target `lib`\n  plan: 1 of 2 catalog entries selected\n  BENCH check-parse-kernel::lib::probe::<module-behavior>::scanDigits(): 1806975741 ns/iter (5 measured, 3 warmup, 9034878708 ns total) [00c3ae730f88b7dcfdae5128babc5ad6]\n  lib: 1 passed, 0 failed, 0 skipped, 1 filtered out\nbench result: ok. 1 passed\n",
+  "stderr": "BENCH_CONTROL supervised 00c3ae730f88b7dcfdae5128babc5ad6\n",
+  "wall_ns": 18250505042,
+  "start_after_marker_ns": 7503153125,
+  "finish_after_marker_ns": 8721349917,
+  "exit_after_marker_ns": 14755643167,
+  "start_margin_ns": 1782388666,
+  "end_margin_ns": 313528791,
+  "test_id": "00c3ae730f88b7dcfdae5128babc5ad6",
+  "artifact": {
+    "consumers/parse-kernel/.telos/build/debug/dev/check_parse_kernel-0.1.0/unit-lib-check-parse-kernel.telosc": "4a9eed37ab7abc9f2cbb411a30d0d942005d1ed5daba6ebc61d4c92e40159706",
+    "packages/parse-kernel/.telos/build/debug/parse_kernel-0.1.0.telosc": "c5947d40bd51af144552203edcf9f8db58b42a943055311c2b874a7751753aab"
+  }
+}

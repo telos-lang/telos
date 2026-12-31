@@ -24,7 +24,7 @@ Rope
   _root: Option<RopeNode>
 
 RopeChunkIter
-  _stack: List<RopeNode>
+  _pending: List<RopeNode>
 ```
 
 Node getters are immutable/final source properties and are good candidates for ordinary property projection.
@@ -186,51 +186,33 @@ Returning a byte-based StringIndex requires also accumulating byte prefix counts
 
 Do not make character ordinal and byte offset interchangeable.
 
-## Chunk iterator
+## Chunk iterator and materialization
 
-Stack-based DFS yielding leaves left-to-right.
+[RopeChunkIter](../../source/universe/text/rope.telos) begins with the root
+when present. On a branch it pushes right, then left. A leaf yields a
+String. Empty pending storage marks permanent exhaustion. The stack uses
+O(height) slots and visits each node once.
 
-Initialization pushes root's left spine. `next` pops one Leaf, and when a Branch's right side is encountered pushes its left spine.
-
-An alternative stack may contain only pending nodes and expand Branch on pop; choose whichever yields simpler source.
-
-State O(height), traversal O(number of nodes).
-
-## Flatten
-
-`toString`:
-
-1. allocate `StringBuilder(byteCount)` once;
-2. iterate chunks;
-3. append each String;
-4. finalize exactly once.
-
-The current StringBuilder capacity is a no-op, so Rope performance work should be coordinated with StringBuilder improvement.
+Empty ropes flatten to the empty string. A single leaf returns its own
+String. A multi-leaf rope collects String references in a list matching
+the existing `String.rawJoin` contract and joins once. No per-leaf display
+conversion runs. Partial slices use `rawSlice` only after validating both
+UTF-8 boundaries. Whole subtrees remain shared.
 
 ## RopeBuilder
 
-Second-stage source type:
+The [builder](../../collections/rope.md) stores a List of Rope slots and
+the total byte count. Empty slots use an empty Rope. Slot i represents
+2^i consecutive nonempty appends, regardless of their starting heights.
+An append joins older parts on the left. All joins happen before the
+builder publishes a carry and clears the consumed slots. Empty appends
+leave the builder unchanged.
 
-```text
-class RopeBuilder {
-  mut _pending: StringBuilder
-  mut _parts: List<Rope>
-  mut _pendingBytes: Int
-}
-```
-
-Flush pending text around target leaf size; combine parts with a binary-carry/binomial strategy so builder finalization does not concatenate linearly into an adversarial tree.
-
-Example levels:
-
-```text
-slots[0] holds ~1 leaf
-slots[1] holds ~2 leaves
-slots[2] holds ~4 leaves
-...
-```
-
-Appending a new Rope carries through occupied levels by join. Finalization folds occupied levels from high to low.
+To build, walk low slots to high and prepend each older occupied part.
+This preserves encounter order for uneven segment counts. A build keeps
+the builder intact. Clearing the builder never changes a saved root.
+The [owner tests](../../source/tests/rope_checks.telos) check rotation,
+cached metrics and persistence through repeated left and right joins.
 
 ## Text abstraction migration
 

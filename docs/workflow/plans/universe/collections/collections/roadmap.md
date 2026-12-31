@@ -21,8 +21,8 @@ The reusable lower layer is frozen bilateral dispatch plus retained conformance 
 C02 is shared by:
 
 - persistent B-tree nodes;
-- future PersistentVector nodes/tail;
-- possible immutable BitSet words;
+- PersistentVector nodes and tail,
+- immutable BitSet words,
 - compact source-level indexes/builders.
 
 The baseline remains copy-freeze from a bounded mutable builder.
@@ -64,65 +64,15 @@ Representation experiment after correctness:
 - erase Unit value payload;
 - preserve the same balancing/search implementation.
 
-## Tier B — simple source structures validating reusable assistance
+## Tier B — Source collections
 
-### BinaryHeap<T |= Ord>
-
-Parser-valid source draft exists.
-
-Purpose:
-
-- isolate frozen-order activation cost;
-- test List indexed-loop optimization;
-- validate source heapify/sift performance without tree allocation complexity.
-
-The source draft now includes O(n) bottom-up heapify and `pushPop` in addition to push/pop/replaceTop. Remaining work is measurement of frozen-order dispatch and optional sorted-drain utilities; no native heap policy is planned.
-
-### Deque<T>
-
-Parser-valid two-List source draft exists.
-
-The two-stack implementation is the control baseline. Do **not** assume a native/circular-buffer substrate is needed.
-
-Escalation sequence:
-
-1. benchmark current two-List implementation;
-2. land List temporary/splice optimizations;
-3. remeasure;
-4. only then evaluate generic circular dense storage.
-
-### BitSet
-
-Parser-valid List<Int>-word source draft exists with union/intersection/difference/xor plus subset/disjoint relations.
-
-Remaining source work:
-
-- ascending member iterator / next-set-bit helpers;
-- optional immutable peer;
-- bulk construction polish.
-
-Only general Int operations such as popcount/trailing-zero count are candidates for lower-level assistance, and only if broadly useful.
-
-### RingBuffer<T>
-
-A parser-valid bounded circular sequence draft now exists over preinitialized `Buffer<Option<T>>`.
-
-Purpose:
-
-- streaming/scheduler FIFO workloads;
-- O(1) endpoint operations with fixed capacity;
-- validate bounded indexed storage and compiler proven-index lowering;
-- provide the control implementation before any generic circular native storage.
-
-### DisjointSet<T |= Hash>
-
-A parser-valid union-find draft now exists over `MutMap<T, Int>` plus dense Lists using union-by-size and path compression.
-
-Purpose:
-
-- broadly useful graph/compiler utility;
-- stress mutable hash lookup and tight indexed mutation;
-- validate that source algorithms can become competitive through general collection optimization rather than native policy.
+The [API guide](api.md) lists the selected names and costs. The source pass
+implements [endpoints](deque.md), [ring buffers](ring-buffer.md),
+[packed sets](bitset.md), [partitions](disjoint-set.md),
+[grouped keys](multi-map.md), [heaps](binary-heap.md) and
+[stable priority queues](priority-queue.md). Validate source consumers and
+artifacts independently. Priority families require retained order. Sharing
+does not remove the cost of subsequent path-copy updates.
 
 ## Tier C — text construction and large persistent text
 
@@ -140,15 +90,9 @@ Improve source/compiler/runtime mechanics without changing `toString -> String`.
 
 ### Rope
 
-A concrete pure-Telos architectural source draft now exists under `source/universe/text/rope.telos`.
-
-Role:
-
-- persistent large UTF-8 text;
-- cheap concatenation;
-- persistent byte-range edits;
-- subtree sharing;
-- explicit O(n) flattening.
+[Rope](rope.md) supports persistent byte edits and lazy chunks. A reusable
+builder joins adjacent segments by binary carry. See the [source](../source/universe/text/rope.telos)
+and [text consumer](../probes/rope/src/main.telos).
 
 Rope is blocked from implementing today's `Text` trait because `Text.asSubstring -> Substring` assumes one contiguous String.
 
@@ -177,17 +121,12 @@ Working architecture:
 
 See `persistent-vector.md`.
 
-### PersistentDeque<T>
+### Deque and Queue
 
-Do not design independently first.
-
-Evaluate after PersistentVector/chunk storage is understood. Candidate approaches:
-
-- pair of persistent vectors;
-- finger tree;
-- relaxed radix-balanced vector.
-
-Choose from real workloads rather than catalog completeness.
+Use the two-Chain [Deque](deque.md) for persistent endpoints and the
+two-List MutDeque for writable endpoints. Queue is a FIFO facade over those
+peers. Consider a different private layout only after measuring splits,
+branching histories and partial traversal.
 
 ## Tier E — specialized ordered indexes
 
@@ -212,18 +151,12 @@ Improve rather than replace blindly:
 
 ## Tier F — prefix/index structures
 
-### Radix / prefix trie
+### String prefix maps
 
-Study existing package-local trie use first, especially routing/compiler-prefix workloads.
-
-Preferred future shape:
-
-- compressed prefixes;
-- adaptive child storage;
-- explicit byte-vs-Unicode prefix semantics;
-- static-evaluation/specialization for closed keyword tables.
-
-No native trie policy.
+[StringPrefixMap](radix-trie.md) and its writable peer share a compressed
+radix tree. A bitmap maps each next byte to its slot in a frozen dense
+array. Compare storage and lookup costs for broad nodes, long shared keys
+and closed keyword tables before considering specialization.
 
 ## Tier G — collection capability cleanup
 
@@ -257,7 +190,10 @@ If needed, add one generic persistent-hash cursor substrate rather than collecti
 
 ## Wider standard-library expansion
 
-See [standard-library-expansion.md](standard-library-expansion.md) for the dependency-ranked plan covering MultiMap/SetMultiMap, identity-keyed and finite-enum collections, PriorityQueue, IntervalSet, views, ordering/sequence algorithms, chunks/windows/scan/intersperse adapters, and explicit non-additions such as duplicate Queue/Stack storage classes.
+[Standard library expansion](standard-library-expansion.md) separates the
+selected families from candidates requiring identity keys, finite enum
+domains or additional index contracts. Queue and Stack are public roles.
+Each reuses its existing sequence storage.
 
 ## Priority rule
 

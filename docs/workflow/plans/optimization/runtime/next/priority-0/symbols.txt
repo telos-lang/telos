@@ -1,0 +1,29 @@
+Undefined symbols for architecture arm64:
+  "_blake3_hash_many_neon", referenced from:
+      __RINvCslORjMdJxoNj_6blake321compress_subtree_wideNtNtB2_4join10SerialJoinEB2_ in time-lto.o
+      __RNvCslORjMdJxoNj_6blake325compress_parents_parallel in time-lto.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+bcd8707bb1a7409fb95e259c5ef211fab911f6c66d455bb86268561877141d36  /tmp/telos-priority0.dHs34kJk/target/release/build/blake3-0e2f35f6b46fafe7/out/libblake3_neon.a
+3a4bf20a0067cac2c6cff7b9084e4ade0c2bf653b48adb361bc9bafd5d0a5b75  /tmp/telos-priority0.dHs34kJk/target/release/build/blake3-3c95fa33eaafe086/out/libblake3_neon.a
+ld: warning: object file (/private/tmp/telos-priority0.dHs34kJk/target/release/build/blake3-3c95fa33eaafe086/out/libblake3_neon.a[2](a1edd97dd51cd48d-blake3_neon.o)) was built for newer 'macOS' version (26.5) than being linked (26.0)
+ld: warning: object file (/private/tmp/telos-priority0.dHs34kJk/target/release/build/blake3-0e2f35f6b46fafe7/out/libblake3_neon.a[2](a1edd97dd51cd48d-blake3_neon.o)) was built for newer 'macOS' version (26.5) than being linked (11.0)
+
+Retained diagnostic link (macOS arm64)
+T=/tmp/telos-priority0.dHs34kJk
+xcrun clang -arch arm64 -mmacosx-version-min=11.0 "$T/time-lto.o" "$T/target/release/build/blake3-0e2f35f6b46fafe7/out/libblake3_neon.a" -Wl,-dead_strip -framework CoreFoundation -liconv -o "$T/archon-symbols"
+81c24ba6e3cc700be0dac16c3691e2c85f4b343b63d1761fa1c4d38da31e3913  /tmp/telos-priority0.dHs34kJk/time-lto.o
+b68314f7367e5c5f7860ff549d02f55550288e8df1122f7ac01e8e6309effe14  /tmp/telos-priority0.dHs34kJk/archon-symbols
+45d239dd833f6b59015154053ed0efeb2f54c0a04e06efa551eb780542ef96ce  /tmp/telos-priority0.dHs34kJk/target/archon-time
+/tmp/telos-priority0.dHs34kJk/archon-symbols
+  sectname __text
+   segname __TEXT
+      addr 0x0000000100000a20
+      size 0x00000000026c9544
+    offset 2592
+/tmp/telos-priority0.dHs34kJk/target/archon-time
+  sectname __text
+   segname __TEXT
+      addr 0x0000000100000a20
+      size 0x00000000026c9938
+    offset 2592

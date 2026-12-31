@@ -17,7 +17,7 @@ from universe.traits import Ord
 /// ordinary `Interval<K>`. All finite comparisons delegate to `_order`.
 ///
 /// @typeparam K — Endpoint domain with admitted total ordering.
-class OrderedIntervalAlgebra<K |= Ord> {
+export class OrderedIntervalAlgebra<K |= Ord> {
   _order: FrozenOrder<K>
 
   /// Captures the current stable order for K.

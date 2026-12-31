@@ -1,0 +1,365 @@
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _), expectRaises(_, message)
+from universe.selector import Selector, SelectorPattern
+from universe.collection import MutMap
+from universe.proxy import Capability
+from universe.message import Message
+from state.observation import Subscription
+from reactive.scope import ReactiveScope
+from reactive.core import EqPolicy
+from reactive.error import DisposedNodeError, InvalidSelectorMappingError, WriteInsideComputedError
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+from reactive.proxy import ProxyOptions, reactive(of: _, in: _), reactive(of: _, in: _, options: _)
+from reactive.proxy.dep_key import DepKey
+
+protocol CartSurface {
+  items -> Int
+  items=(_ value: Int) -> Unit
+  [_ key: String] -> Int
+  [_ key: String]=(_ value: Int) -> Unit
+  [_ row: Int, _ col: Int] -> Int
+  [_ row: Int, _ col: Int]=(_ value: Int) -> Unit
+  compute() -> Int
+  action(_ body: () -> Unit) -> Int
+  ...
+}
+
+protocol CartReader {
+  items -> Int
+  ...
+}
+
+class Cart {
+  _runtime: ReactiveRuntime
+  mut _items: Int = 0
+  _notes: MutMap<String, Int>
+  _cells: MutMap<(Int, Int), Int>
+
+  init Self(_ rt: ReactiveRuntime) {
+    _runtime = rt
+    _notes = MutMap<String, Int>()
+    _cells = MutMap<(Int, Int), Int>()
+  }
+
+  final items -> Int = _items
+  final items=(_ value: Int) -> Unit {
+    if value < 0 { throw Error("negative cart") }
+    _items = value
+  }
+
+  [_ key: String] -> Int = _notes.get(key).unwrapOr(0)
+  [_ key: String]=(_ value: Int) -> Unit { let _ = _notes.insert(value, for: key) }
+
+  [_ row: Int, _ col: Int] -> Int = _cells.get((row, col)).unwrapOr(0)
+  [_ row: Int, _ col: Int]=(_ value: Int) -> Unit {
+    let _ = _cells.insert(value, for: (row, col))
+  }
+
+  compute() -> Int = _runtime.batchDepth
+  action(_ body: () -> Unit) -> Int {
+    body.call()
+    _runtime.batchDepth
+  }
+}
+
+@test fn fiveWaySelectorPartitionAndRootLocal() -> Unit {
+  let rt = ReactiveRuntime()
+  let raw = Cart(rt)
+  let (cart, handle) = reactive<CartSurface, Cart>(of: raw, in: rt)
+  expect(not (cart === raw))
+  expect(not (cart is Cart))
+  let _ = cart.class
+  let _ = cart.toString
+  expectEqual(handle.version, 0)
+  expectEqual(cart.compute(), 0)
+  expectEqual(cart.action(|| { () }), 1)
+  expectEqual(cart.items, 0)
+  expectEqual(cart["a"], 0)
+  expectEqual(handle.trackedKeyCount, 0)
+
+  let seen = List<Int>()
+  let eff = EffectHandle.inRuntime(rt, run: || { seen.append(cart.items + cart["a"] + cart[1, 2]) })
+  expectEqual(handle.trackedKeyCount, 3)
+  cart["b"] = 50
+  cart[2, 1] = 55
+  expectEqual(seen.size, 1)
+  cart["a"] = 5
+  cart[1, 2] = 7
+  cart.items = 1
+  expectEqual(seen.size, 4)
+  expectEqual(seen.at(3), 13)
+  expectEqual(handle.version, 5)
+  expectEqual(raw.items, 1)
+  eff.dispose()
+  handle.dispose()
+  handle.dispose()
+  let stale = expectRaises(|| { cart.items }, message: "read after proxy teardown")
+  expect(stale is DisposedNodeError)
+}
+
+@test fn actionsAutoBatchAndCoalesceWatchers() -> Unit {
+  let rt = ReactiveRuntime()
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let seen = List<Int>()
+  let events = List<Int>()
+  let eff = EffectHandle.inRuntime(rt, run: || { seen.append(cart.items + handle.version) })
+  let registration = handle.watch(SelectorPattern(#_=(_)), |sel: Selector, args: Any| {
+    events.append(cart.items)
+  })
+  let depth = cart.action(|| {
+    cart.items = 2
+    cart.items = 3
+    cart["a"] = 4
+    expectEqual(seen.size, 1)
+    expectEqual(events.size, 0)
+  })
+  expectEqual(depth, 1)
+  expectEqual(events.size, 2)
+  expectEqual(events.at(0), 3)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 6)
+  registration.cancel()
+  cart.items = 10
+  expectEqual(events.size, 2)
+  eff.dispose()
+  handle.dispose()
+}
+
+@test fn coarseSubscriptsAndInvalidMapping() -> Unit {
+  let rt = ReactiveRuntime()
+  let opts = ProxyOptions.unbatched.with(trackSubscripts: false)
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt, options: opts)
+  expectEqual(cart.action(|| { () }), 0)
+  let seen = List<Int>()
+  let eff = EffectHandle.inRuntime(rt, run: || { seen.append(cart["one"]) })
+  cart["two"] = 4
+  cart[2, 1] = 5
+  expectEqual(seen.size, 3)
+  expectEqual(handle.trackedKeyCount, 1)
+  let invalid = expectRaises(|| {
+    DepKey.forAccess(Selector.parse("[_,_]=(_)").unwrap, arguments: (1, 2), trackSubscripts: true)
+  }, message: "malformed setter")
+  expect(invalid is InvalidSelectorMappingError)
+  eff.dispose()
+  handle.dispose()
+}
+
+@test fn failedWritesDoNotAdvanceVersion() -> Unit {
+  let rt = ReactiveRuntime()
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let impure = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    cart.items = 88
+    cart.items
+  })
+  let failure = expectRaises(|| { impure.get() }, message: "computed write")
+  expect(failure is WriteInsideComputedError)
+  let _ = expectRaises(|| { cart.items = -1 }, message: "target rejects write")
+  expectEqual(cart.items, 0)
+  expectEqual(handle.version, 0)
+  expectEqual(rt.batchDepth, 0)
+  impure.dispose()
+  handle.dispose()
+}
+
+@test fn watcherSnapshotAndReentrantWave() -> Unit {
+  let rt = ReactiveRuntime()
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let log = List<String>()
+  let mut first = true
+  let mut other: Option<Subscription> = Option::None
+  let _ = handle.watch(SelectorPattern.from(#items=(_)), |sel: Selector, payload: Any| {
+    log.append("a")
+    if first {
+      first = false
+      other.unwrap.cancel()
+      let _ = handle.watch(SelectorPattern(#_=(_)), |s: Selector, args: Any| { log.append("c") })
+      cart.items = 3
+    }
+  })
+  other = Option::Some(handle.watch(SelectorPattern(#_=(_)), |sel: Selector, payload: Any| {
+    log.append("b")
+  }))
+  handle.batch(|| {
+    cart.items = 1
+    cart.items = 2
+  })
+  expectEqual(log.size, 6)
+  expectEqual(log.join(""), "ababac")
+  expectEqual(handle.version, 3)
+  handle.dispose()
+}
+
+@test fn watcherFailureAbandonsTailAndRestoresFlush() -> Unit {
+  let rt = ReactiveRuntime()
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let events = List<Any>()
+  let broken = handle.watch(SelectorPattern(#[...]=(_)), |sel: Selector, args: Any| {
+    throw Error("watcher")
+  })
+  let _ = handle.watch(SelectorPattern(#[...]=(_)), |sel: Selector, args: Any| {
+    events.append(args)
+  })
+  let err = expectRaises(|| { cart["a"] = 12 }, message: "observer failure propagates")
+  expectEqual(err.message, "watcher")
+  expectEqual(cart["a"], 12)
+  expectEqual(handle.version, 1)
+  expectEqual(events.size, 0)
+  expect(not rt.isFlushing)
+  broken.cancel()
+  cart["b"] = 13
+  expectEqual(events.size, 1)
+  expect(events.at(0) == ("b", 13))
+  handle.dispose()
+}
+
+@test fn actionUnwindsAndPatternCanSelectQuery() -> Unit {
+  let rt = ReactiveRuntime()
+  let opts = ProxyOptions.default.with(queryPattern: SelectorPattern(#action...))
+  let (query, qh) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt, options: opts)
+  expectEqual(query.action(|| { () }), 0)
+  expectEqual(query.compute(), 1)
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let events = List<Int>()
+  let _ = handle.watch(SelectorPattern(#_=(_)), |sel: Selector, payload: Any| { events.append(cart.items) })
+  let err = expectRaises(|| {
+    cart.action(|| {
+      cart.items = 7
+      throw Error("interrupted")
+    })
+  }, message: "failed action")
+  expectEqual(err.message, "interrupted")
+  expectEqual(cart.items, 7)
+  expectEqual(rt.batchDepth, 0)
+  expectEqual(events.size, 0)
+  cart.items = 8
+  expectEqual(events.size, 1)
+  expectEqual(events.at(0), 8)
+  handle.dispose()
+  qh.dispose()
+}
+
+@test fn scopeCancelsProxyAndSlotReuseDoesNotReviveIt() -> Unit {
+  let rt = ReactiveRuntime()
+  let (scope, pair) = rt.createRoot(|s: ReactiveScope| {
+    (s, reactive<CartSurface, Cart>(of: Cart(rt), in: rt))
+  })
+  let (old, handle) = pair
+  let registration = handle.watch(SelectorPattern(#_=(_)), |sel: Selector, args: Any| { () })
+  scope.dispose()
+  expect(handle.isDisposed)
+  expect(not registration.isActive)
+  let (fresh, replacement) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  expectEqual(handle.id.index, replacement.id.index)
+  expect(handle.id.generation != replacement.id.generation)
+  let err = expectRaises(|| { old.items = 5 }, message: "stale proxy")
+  expect(err is DisposedNodeError)
+  expectEqual(fresh.items, 0)
+  replacement.dispose()
+}
+
+@test fn concreteCapabilityConfinesDynamicAndFinalSetters() -> Unit {
+  let rt = ReactiveRuntime()
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let read = Capability.attenuate<CartReader, CartSurface>(cart)
+  let seen = List<Int>()
+  let effect = EffectHandle.inRuntime(rt, run: || { seen.append(read.items) })
+  cart.items = 12
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 12)
+  let erased: Dynamic = read
+  let _ = expectRaises(|| { erased.items = 3 }, message: "closed capability rejects dynamic write")
+  let setter = Selector.parse("items=(_)").unwrap
+  let message = Message<Selector, (Int,), Unit>(for: setter, with: (9,)).unwrap
+  let _ = expectRaises(|| { message.send(to: read) }, message: "closed capability rejects message")
+  expect(read.methodFor(setter).isNone)
+  expect(not (read is Cart))
+  expectEqual(cart.items, 12)
+  effect.dispose()
+  handle.dispose()
+}
+
+class Order {
+  mut cart: CartSurface
+  init Self(_ cart: CartSurface) { _cart = cart }
+}
+
+@test fn shallowChildrenAndExplicitlyStackedProxies() -> Unit {
+  let rt = ReactiveRuntime()
+  let raw = Cart(rt)
+  let (child, inner) = reactive<CartSurface, Cart>(of: raw, in: rt)
+  let (stacked, outer) = reactive<CartSurface, CartSurface>(of: child, in: rt)
+  let (order, parent) = reactive<Order::Surface, Order>(of: Order(stacked), in: rt)
+  let log = List<Int>()
+  let sink = EffectHandle.inRuntime(rt, run: || { log.append(order.cart.items) })
+  expect(order.cart === stacked)
+  raw.items = 1
+  expectEqual(log.size, 1)
+  order.cart.items = 2
+  expectEqual(inner.version, 1)
+  expectEqual(outer.version, 1)
+  expectEqual(parent.version, 0)
+  expectEqual(log.size, 2)
+  expectEqual(log.at(1), 2)
+  let replacement = Cart(rt)
+  order.cart = replacement
+  expect(order.cart === replacement)
+  expectEqual(log.size, 3)
+  child.items = 3
+  replacement.items = 4
+  expectEqual(log.size, 3)
+  sink.dispose()
+  parent.dispose()
+  outer.dispose()
+  inner.dispose()
+}
+
+@test fn watchOwnershipDoesNotRequireOwningTheProxy() -> Unit {
+  let rt = ReactiveRuntime()
+  let (cart, handle) = reactive<CartSurface, Cart>(of: Cart(rt), in: rt)
+  let log = List<Int>()
+  let scope = rt.createRoot(|owner: ReactiveScope| {
+    owner.own(handle.watch(SelectorPattern.from(#items=(_)), |sel: Selector, args: Any| {
+      log.append(cart.items)
+    }))
+    owner
+  })
+  cart.items = 1
+  scope.dispose()
+  cart.items = 2
+  expectEqual(log.size, 1)
+  expectEqual(log.at(0), 1)
+  expectEqual(handle.version, 2)
+  handle.dispose()
+}
+
+class Sheet {
+  _cells: MutMap<(Int, Int), Int>
+  init Self() { _cells = MutMap<(Int, Int), Int>() }
+  [_ col: Int, row r: Int] -> Int = _cells.get((col, r)).unwrapOr(0)
+  [_ col: Int, row r: Int]=(_ value: Int) -> Unit {
+    let _ = _cells.insert(value, for: (col, r))
+  }
+}
+
+@test fn labeledIndicesPreserveTheLabelAndStripOnlyTheAssignment() -> Unit {
+  let rt = ReactiveRuntime()
+  let (sheet, handle) = reactive<Sheet::Surface, Sheet>(of: Sheet(), in: rt)
+  let updates = List<Int>()
+  let sink = EffectHandle.inRuntime(rt, run: || { updates.append(sheet[4, row: 7]) })
+  sheet[4, row: 8] = 7
+  sheet[5, row: 7] = 99
+  expectEqual(updates.size, 1)
+  sheet[4, row: 7] = 8
+  sheet[4, row: 7] = 22
+  expectEqual(updates.size, 3)
+  expectEqual(updates.at(1), 8)
+  expectEqual(updates.at(2), 22)
+  expectEqual(handle.trackedKeyCount, 1)
+  let setter = Selector.parse("[_,row]=(_)").unwrap
+  let wrong = expectRaises(|| {
+    DepKey.forAccess(setter, arguments: (4, 8, column: 7), trackSubscripts: true)
+  }, message: "the same arity does not imply the same labels")
+  expect(wrong is InvalidSelectorMappingError)
+  sink.dispose()
+  handle.dispose()
+}

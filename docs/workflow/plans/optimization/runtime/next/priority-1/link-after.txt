@@ -1,0 +1,19 @@
+Linked /private/tmp/telos-priority1.lU4ZNoWp/target/release/deps/archon-37caaabec172741d.archon.92e25e7fcb8b7b65-cgu.0.rcgu.o /private/tmp/telos-priority1.lU4ZNoWp/after.o
+xcrun clang -arch arm64 -mmacosx-version-min=11.0 /private/tmp/telos-priority1.lU4ZNoWp/after.o /private/tmp/telos-priority1.lU4ZNoWp/target/release/build/blake3-3c95fa33eaafe086/out/libblake3_neon.a -Wl,-dead_strip -framework CoreFoundation -liconv -o /private/tmp/telos-priority1.lU4ZNoWp/bin/after-symbols
+ld: warning: object file (/private/tmp/telos-priority1.lU4ZNoWp/target/release/build/blake3-3c95fa33eaafe086/out/libblake3_neon.a[2](a1edd97dd51cd48d-blake3_neon.o)) was built for newer 'macOS' version (26.5) than being linked (11.0)
+7ecdac7f1217722d02f93026e6a1daeddc7e2c2909bc6047dc0bd683ae005725 /private/tmp/telos-priority1.lU4ZNoWp/bin/after
+05f541cfad0dbc622bef3e4fcebbd300fd56fb3fcbe651fedbd4aaefae384b61 /private/tmp/telos-priority1.lU4ZNoWp/after.o
+6c2a204895e70b3b5ef79d49bdb82834a28b8f222e120c308e913b0d7d288aba /private/tmp/telos-priority1.lU4ZNoWp/target/release/build/blake3-3c95fa33eaafe086/out/libblake3_neon.a
+0acbb34453057ef2d2c63ec02afc2bd40870379d122605cdd362af789727ef83 /private/tmp/telos-priority1.lU4ZNoWp/bin/after-symbols
+/private/tmp/telos-priority1.lU4ZNoWp/bin/after 
+   segname __TEXT
+      addr 0x0000000100000a20
+      size 0x00000000026c9928
+    offset 2592
+     
+/private/tmp/telos-priority1.lU4ZNoWp/bin/after-symbols 
+   segname __TEXT
+      addr 0x0000000100000a20
+      size 0x00000000026d81c8
+    offset 2592
+     

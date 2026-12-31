@@ -1,8 +1,8 @@
 //! Proposed correctness fixtures for the source Rope implementation.
 
 from universe.text.rope import Rope, RopeBuilder
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn ropeConcatenationSharesSemanticsWithString() -> Unit {
@@ -34,7 +34,7 @@ fn ropeRepeatedAppendRemainsBalanced() -> Unit {
   let mut i = 0
 
   while i < 2048 {
-    let chunk = "x(i);"
+    let chunk = "x\(i);"
     rope = rope.appending(chunk)
     model = model + chunk
     if i % 31 == 0 { rope.validateInvariants }
@@ -61,12 +61,12 @@ fn ropePersistentEditsPreserveOlderVersions() -> Unit {
 }
 
 @test
-fn ropeBuilderPairwiseFinalizationAvoidsLinearLeftFoldShape() -> Unit {
+fn ropeBuilderBinaryCarriesKeepAppendOrder() -> Unit {
   let builder = RopeBuilder()
   let mut expected = ""
   let mut i = 0
   while i < 1024 {
-    let chunk = "[(i)]"
+    let chunk = "[\(i)]"
     builder.append(chunk)
     expected = expected + chunk
     i = i + 1
@@ -74,7 +74,7 @@ fn ropeBuilderPairwiseFinalizationAvoidsLinearLeftFoldShape() -> Unit {
 
   let rope = builder.build
   rope.validateInvariants
-  expectEqual(rope.byteCount, expected.rawByteCount)
+  expectEqual(rope.byteCount, expected.byteCount)
   expectEqual(rope.toString, expected)
 }
 

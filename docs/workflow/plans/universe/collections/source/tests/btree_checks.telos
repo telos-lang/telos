@@ -1,0 +1,77 @@
+//! Check persistent edits, saved roots and interval boundaries against an independent model.
+
+from .btree_map import BTreeMap
+from .interval import Interval
+from .ordered_interval_algebra import OrderedIntervalAlgebra
+
+/// Runs in the same temporary test module as the sorted-list model.
+export class BTreeChecks {
+  private Self.check(_ tree: BTreeMap<Int, Int>, _ model: IntMapModel<Int>) -> Unit {
+    tree.validateInvariants
+    if tree.size != model.size { throw Error("tree and list sizes differ") }
+    let cursor = tree.iter
+    let mut index = 0
+    while let Option::Some(entry) = cursor.next {
+      let expected = model.entryAt(index)
+      if entry.key != expected.key or entry.value != expected.value {
+        throw Error("tree and list contents differ")
+      }
+      index = index + 1
+    }
+    if index != model.size { throw Error("short traversal") }
+  }
+
+  private Self.trace() -> Unit {
+    let mut tree = BTreeMap<Int, Int>()
+    let model = IntMapModel<Int>()
+    let mut state = 17
+    let mut step = 0
+    while step < 256 {
+      state = (state * 1103515245 + 12345) % 2147483647
+      let key = state % 93
+      if state % 5 < 3 {
+        tree = tree.setting(step, for: key)
+        model.set(step, for: key)
+      } else {
+        tree = tree.removing(key)
+        model.remove(key)
+      }
+      BTreeChecks.check(tree, model)
+      step = step + 1
+    }
+  }
+
+  private Self.splitAndCollapse() -> Unit {
+    let mut tree = BTreeMap<Int, Int>()
+    let mut i = 0
+    while i < 640 {
+      tree = tree.setting(i, for: i)
+      i = i + 1
+    }
+    tree.validateInvariants
+    let snapshot = tree
+    i = 0
+    while i < 640 {
+      let key = if i % 2 == 0 { i ~/ 2 } else { 639 - (i ~/ 2) }
+      tree = tree.removing(key)
+      if tree.size != 639 - i or snapshot.get(key).unwrap != key { throw Error("damaged saved root") }
+      if i % 31 == 0 { tree.validateInvariants }
+      i = i + 1
+    }
+    tree.validateInvariants
+    snapshot.validateInvariants
+  }
+
+  Self.run() -> Unit {
+    BTreeChecks.trace()
+    BTreeChecks.splitAndCollapse()
+    let algebra = OrderedIntervalAlgebra<Int>()
+    let parts = algebra.remaindersAfterRemoval(Interval<Int>.closed(0, 10), Interval<Int>.closed(3, 7))
+    if parts.size != 2 or algebra.contains(parts[0], 3) or algebra.contains(parts[1], 7) {
+      throw Error("removed endpoints remain in interval")
+    }
+    if not algebra.contains(parts[0], 0) or not algebra.contains(parts[1], 10) {
+      throw Error("retained interval endpoints missing")
+    }
+  }
+}

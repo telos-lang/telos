@@ -1,0 +1,54 @@
+//! Typed text failures. Positions count UTF-8 bytes and one-based scalar columns.
+from universe.reflect.type_descriptor import TypeDescriptor
+
+from universe.diagnostic.error import Error
+from universe.diagnostic.attributes import error
+
+export data TextPosition(offset: Int, line: Int, column: Int)
+
+export trait ParseFailure where Self |= Error {
+  position -> TextPosition
+}
+
+@error("\(reason)", code: "E_TEXT_PARSE")
+export data ParseError(position: TextPosition, reason: String)
+impl ParseFailure for ParseError {}
+
+/// A missing length means that the input ended inside a sequence.
+@error("invalid UTF-8 sequence at byte \(validUpTo)", code: "E_TEXT_UTF8",
+       help: "check the input encoding")
+export data Utf8Error(validUpTo: Int, errorLength: Option<Int>)
+
+impl Utf8Error {
+  Self.call(_ prefix: Int, _ length: Option<Int>) -> Utf8Error =
+    Utf8Error(validUpTo: prefix, errorLength: length)
+}
+
+export data ValueParseReason {
+  Empty
+  InvalidDigit
+  InvalidRadix
+  InvalidLiteral
+  OutOfRange
+}
+
+/// Some native parsers can only supply a reason. Never invent an offset.
+export trait ValueParseFailure where Self |= Error {
+  position -> Option<TextPosition>
+  target -> TypeDescriptor
+  reason -> ValueParseReason
+  index -> Option<Int> = self.position.map(|p| { p.offset })
+}
+
+@error("invalid integer for radix \(radix)", code: "E_INT_PARSE",
+       help: "use digits supported by the selected radix")
+export data IntParseError(radix: Int, position: Option<TextPosition>, reason: ValueParseReason)
+impl ValueParseFailure for IntParseError { target -> TypeDescriptor = TypeDescriptor.reflect<Int>() }
+
+@error("invalid floating-point number", code: "E_FLOAT_PARSE")
+export data FloatParseError(position: Option<TextPosition>, reason: ValueParseReason)
+impl ValueParseFailure for FloatParseError { target -> TypeDescriptor = TypeDescriptor.reflect<Float>() }
+
+@error("invalid boolean", code: "E_BOOL_PARSE", help: "use true or false")
+export data BoolParseError(position: Option<TextPosition>, reason: ValueParseReason)
+impl ValueParseFailure for BoolParseError { target -> TypeDescriptor = TypeDescriptor.reflect<Bool>() }

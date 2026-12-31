@@ -1,0 +1,6 @@
+from universe.callable.dispatch import TransformedSurface
+from reactive.core import ReadSignal
+
+export type Same<T> = T
+export type Signalized<S> = TransformedSurface<S, Same, ReadSignal>
+export type ReactivePipeline<S> = TransformedSurface<S, ReadSignal, ReadSignal>

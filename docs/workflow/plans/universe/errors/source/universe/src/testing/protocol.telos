@@ -1,0 +1,9 @@
+//! Failures in test registration and event sequencing.
+from universe.diagnostic.attributes import error
+from universe.diagnostic.error import AnyError
+
+@error("\(reason)", code: "E_TEST_PROTOCOL")
+export data TestProtocolError(_ reason: String)
+
+@error("cannot construct test class", cause: #failure)
+export data TestConstructionError(_ failure: AnyError)

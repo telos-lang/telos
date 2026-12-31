@@ -1,6 +1,29 @@
 # Requirements analysis
 
-## Acceptance objective
+## Collection families
+
+The [public contract](../collections/api.md) defines the families selected
+for this plan. A client imports them from `universe.collection`. The
+implementation must preserve the existing names and literal rules and
+work without extending the implicit prelude.
+
+1. Separate value updates, mutable edits and immutable snapshots. Define
+   order, empty behavior, construction, cursor lifetime and edit cost for
+   every pair. The first input must remain the first item produced by
+   `collect` for an ordinary sequence, including a stack.
+2. Implement FIFO and LIFO using the existing sequence primitives, with
+   no shifting on ordinary dequeue, no pre-scan of one-shot input and no
+   exposed writable backing storage.
+3. Make rejection and overwrite distinct operations on bounded storage.
+   Treat optional payloads independently of the empty marker.
+4. Share the tree, heap, dense storage and key-evidence mechanisms wherever
+   their guarantees coincide. Use a separate comparison capability for
+   long-lived ordered structures. Every edit that can invoke a callback
+   needs a documented publication point.
+5. Verify the [focused examples and model cases](../verification/test-matrix.md)
+   before measuring. Record source, artifact and runtime evidence separately.
+
+## Sorted collection acceptance
 
 The first implementation program is successful when Telos has a production-quality sorted-map/set family whose balancing and navigation algorithms are written in Telos, whose low-level assistance is reusable outside the family, whose behavior is fully specified, and whose performance is measured against both current Telos collections and an appropriate native reference.
 

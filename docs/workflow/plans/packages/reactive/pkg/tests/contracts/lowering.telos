@@ -1,0 +1,9 @@
+//! Exercise the mapper interface independently of the existential type map.
+from universe.callable.dispatch import LowerArguments
+from reactive.graph import ReadOnlySignal
+
+data ReadInputs()
+
+impl LowerArguments<ReadOnlySignal> for ReadInputs {
+  lower<T>(_ signal: ReadOnlySignal<T>) -> T { signal.get() }
+}

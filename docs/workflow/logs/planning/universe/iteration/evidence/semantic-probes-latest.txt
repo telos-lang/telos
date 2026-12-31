@@ -1,6 +1,6 @@
-head=d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+head=201284b75064508405a0c8715d63218a615f0d39
 telos 0.1.0
-Built at: 2026-12-01T07:11:02Z
+Built at: 2026-12-26T04:46:45Z
 Universe: live
 Archon version: unavailable
 Telos version: 0.1.0
@@ -12,11 +12,139 @@ Universe artifact digest: unavailable
 Generation digest: unavailable
 Compatibility digest: unavailable
 Universe digest: unavailable
-Source revision: d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+Source revision: 201284b75064508405a0c8715d63218a615f0d39
 Host target: aarch64-apple-darwin
 Installed path: unavailable
-0e7d8c378c7ad2fb7ff95b355232965b0ca16cb660299c188b3b016923d46f76  /Users/altunhasanli/telos-lang/.worktrees/const-data/artifacts/universe.telosc
+1b8760ce5cd3a1f1740a96caaeea8d9769b9c63b1e666b0a54346e05719e7fbd  /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/artifacts/universe.telosc
 === baseline-artifact ===
-error[artifact.limit.exceeded]: unsupported semantic world schema
-exit=4
-BLOCKED: artifact baseline failed; candidate conclusions unavailable
+rit_probe 0.1.0: no errors
+exit=0
+=== associated_refinement ===
+error[associated_type.missing]: associated type `Item` has no conformance binding
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:16:1]
+16 | impl ChildProbe for SubjectProbe {}
+   : -----------------------------------
+   : `-- associated type `Item` has no conformance binding
+   `----
+error[impl.conformance.incomplete]: conformance for `ChildProbe` does not satisfy all requirements
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:16:1]
+16 | impl ChildProbe for SubjectProbe {}
+   : -----------------------------------
+   : `-- requirement `read`: no explicit witness or trait default
+   : -----------------------------------
+   : `-- associated type `Item`: associated type `Item` has no conformance binding
+   : -----------------------------------
+   : `-- associated type `contract equality`: trait contract equality constraint unsatisfied: `Int` != `Canonical(TypeId(6386))`
+   `----
+exit=3
+=== overlap ===
+error[impl.derived_conformance.overlap]: overlapping derived conformance rules: multiple derived conformance rules found for trait `TargetProbe`
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:7:1]
+ 7 | impl<T> TargetProbe for T where T |= RightProbe {}
+   : --------------------------------------------------
+   : `-- overlapping derived conformance rules: multiple derived conformance rules found for trait `TargetProbe`
+   `----
+exit=3
+=== inherited_evidence ===
+error[class.abstract_constructor_visibility]: constructor on abstract base class `BaseEvidence` must be 'protected', 'module', 'package', or 'internal'
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:5:3]
+ 5 |   init Self() {}
+   :   --------------
+   :   `-- constructor on abstract base class `BaseEvidence` must be 'protected', 'module', 'package', or 'internal'
+   `----
+error[type.generic.underconstrained]: generic parameter is underconstrained
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:21:26]
+21 | let value: Option<Int> = accepts(DerivedEvidence())
+   :                          --------------------------
+   :                          `-- generic inference has insufficient value-producing evidence
+   `----
+exit=3
+=== module-import ===
+rit_probe 0.1.0: no errors
+exit=0
+=== constructors-check ===
+rit_probe 0.1.0: no errors
+exit=0
+=== constructors-compile ===
+rit_probe -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T//telos-rit.1wCaEa/probe.telosc
+exit=0
+=== constructors-run ===
+true
+true
+true
+0
+1
+true
+true
+2
+0
+1
+0
+10
+11
+exit=0
+=== constructors-expected ===
+exit=0
+=== negative_missing_capability ===
+error[type.generic.constraint_unsatisfied]: generic constraint is not satisfied
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:5:14]
+ 5 | let cursor = iter.fromIndex(UnrelatedSource())
+   :              ---------------------------------
+   :              `-- generic constraint unsatisfied: type does not conform to trait `SequentialSource`
+   `----
+exit=3
+REJECTED: negative_missing_capability (inspect diagnostic for intended cause)
+=== negative_wrong_transition ===
+error[type.generic.inference_conflict]: generic constraints conflict
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:6:24]
+ 6 |   |state| Option::Some((value: state, state: "not an integer"))
+   :                        ---------------------------------------
+   :                        `-- generic argument constraints conflict
+   `----
+exit=3
+REJECTED: negative_wrong_transition (inspect diagnostic for intended cause)
+=== negative_wrong_result ===
+error[type.generic.inference_conflict]: generic constraints conflict
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:4:49]
+ 4 | let cursor = iter.fromNext<Int>(|| Option::Some("not an integer"))
+   :                                                 ----------------
+   :                                                 `-- generic argument constraints conflict
+   `----
+exit=3
+REJECTED: negative_wrong_result (inspect diagnostic for intended cause)
+=== negative_wrong_factory ===
+error[type.generic.constraint_unsatisfied]: generic constraint is not satisfied
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:4:14]
+ 4 | let source = iter.iterable<Int>(|| 1)
+   :              ------------------------
+   :              `-- generic constraint unsatisfied: type does not conform to trait `Iter`
+   `----
+exit=3
+REJECTED: negative_wrong_factory (inspect diagnostic for intended cause)
+=== negative_final_override ===
+error[final.overridden]: cannot override final member `next` declared on `Cursor`
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/iteration/base/cursor.telos:12:3]
+12 |   final next -> Option<T> {
+   :   -------------------------
+   :   `-- the final member is declared here (spans 6 lines)
+   `----
+exit=3
+REJECTED: negative_final_override (inspect diagnostic for intended cause)
+=== negative_protected_hook ===
+error[member.inaccessible]: member `pull()` is not accessible from this declaration
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:5:14]
+ 5 | let result = cursor.pull()
+   :              -------------
+   :              `-- member `pull()` is not accessible from this declaration
+   `----
+exit=3
+REJECTED: negative_protected_hook (inspect diagnostic for intended cause)
+=== negative_abstract_instantiation ===
+error[class.abstract_instantiation]: cannot instantiate abstract class `Cursor`
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-rit.1wCaEa/src/main.telos:4:14]
+ 4 | let cursor = Cursor<Int>()
+   :              -------------
+   :              `-- cannot instantiate abstract class `Cursor`
+   `----
+exit=3
+REJECTED: negative_abstract_instantiation (inspect diagnostic for intended cause)

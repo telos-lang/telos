@@ -1,0 +1,268 @@
+//! Structured ReactiveScope ownership, LIFO teardown, and generational disposal tests
+//! (`REACT-I11`, `REACT-I12`).
+
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _), expectRaises(_, message)
+from state.resources import Disposable
+from reactive.core import EqPolicy
+from reactive.error import DisposedNodeError, DisposedScopeError
+from reactive.scope import ReactiveScope
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+
+class TrackedResource {
+  _tag: String
+  _log: List<String>
+  mut _disposed: Bool
+
+  init Self(_ tag: String, _ log: List<String>) {
+    _tag = tag
+    _log = log
+    _disposed = false
+  }
+
+  isDisposed -> Bool = _disposed
+
+  dispose() -> Unit {
+    if _disposed { return () }
+    _disposed = true
+    _log.append(_tag)
+  }
+}
+
+impl Disposable for TrackedResource {}
+
+@test fn nestedScopesDisposeInLifoOrderAndAreIdempotent() -> Unit {
+  let rt = ReactiveRuntime()
+  let events = List<String>()
+
+  let root = rt.createRoot(|outer: ReactiveScope| {
+    outer.onCleanup(|| { events.append("outer-1") })
+    outer.onCleanup(|| { events.append("outer-2") })
+    outer.own(TrackedResource("outer-res", events))
+
+    let _ = rt.createRoot(|childA: ReactiveScope| {
+      childA.onCleanup(|| { events.append("childA") })
+      childA
+    })
+
+    let _ = rt.createRoot(|childB: ReactiveScope| {
+      childB.onCleanup(|| { events.append("childB") })
+      childB
+    })
+
+    outer
+  })
+
+  expectEqual(root.isDisposed, false)
+  root.dispose()
+  expectEqual(root.isDisposed, true)
+
+  // Child scopes tear down LIFO (childB then childA), then outer cleanups LIFO (outer-2 then outer-1),
+  // then owned Disposable resources.
+  expectEqual(events.size, 5)
+  expectEqual(events.at(0), "childB")
+  expectEqual(events.at(1), "childA")
+  expectEqual(events.at(2), "outer-2")
+  expectEqual(events.at(3), "outer-1")
+  expectEqual(events.at(4), "outer-res")
+
+  // Second dispose is a no-op.
+  root.dispose()
+  expectEqual(events.size, 5)
+
+  // Attaching to a disposed scope throws DisposedScopeError.
+  let mut caught = false
+  try {
+    root.onCleanup(|| { events.append("never") })
+  } catch err {
+    let e: Any = err
+    if e is DisposedScopeError {
+      caught = true
+    }
+  }
+  expect(caught, message: "registering cleanup on disposed scope must throw DisposedScopeError")
+}
+
+@test fn effectOwnedByRootRunsOnCleanupOnRerunAndDispose() -> Unit {
+  let rt = ReactiveRuntime()
+  let sig = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural, label: "sig")
+  let log = List<String>()
+
+  let root = rt.createRoot(|scope: ReactiveScope| {
+    let _ = EffectHandle.inRuntime(rt, label: "ownedEff", run: || {
+      let v = sig.get()
+      log.append("run:\(v)")
+      rt.onCleanup(|| {
+        log.append("cleanup:\(v)")
+      })
+    })
+    scope
+  })
+
+  expectEqual(log.size, 1)
+  expectEqual(log.at(0), "run:1")
+
+  sig.set(2)
+  expectEqual(log.size, 3)
+  expectEqual(log.at(1), "cleanup:1")
+  expectEqual(log.at(2), "run:2")
+
+  root.dispose()
+  expectEqual(log.size, 4)
+  expectEqual(log.at(3), "cleanup:2")
+
+  // Further signal writes do not re-trigger the disposed effect.
+  sig.set(3)
+  expectEqual(log.size, 4)
+}
+
+@test fn disposedSignalAndComputedRejectStaleAccess() -> Unit {
+  let rt = ReactiveRuntime()
+  let sig = Signal<Int>.inRuntime(rt, 42, policy: EqPolicy::Structural, label: "ephemeral")
+  let comp = Computed<Int>.inRuntime(rt, label: "ephemeralComp", policy: EqPolicy::Structural, compute: || {
+    sig.get() * 2
+  })
+
+  expectEqual(comp.get(), 84)
+  expectEqual(sig.isDisposed, false)
+  expectEqual(comp.isDisposed, false)
+
+  sig.dispose()
+  expectEqual(sig.isDisposed, true)
+  // Idempotent second dispose.
+  sig.dispose()
+
+  let mut readThrew = false
+  try {
+    let _ = sig.get()
+  } catch err {
+    let e: Any = err
+    if e is DisposedNodeError { readThrew = true }
+  }
+  expect(readThrew, message: "reading disposed signal throws DisposedNodeError")
+
+  let mut peekThrew = false
+  try {
+    let _ = sig.peek()
+  } catch err {
+    let e: Any = err
+    if e is DisposedNodeError { peekThrew = true }
+  }
+  expect(peekThrew, message: "peeking disposed signal throws DisposedNodeError")
+
+  let mut writeThrew = false
+  try {
+    sig.set(100)
+  } catch err {
+    let e: Any = err
+    if e is DisposedNodeError { writeThrew = true }
+  }
+  expect(writeThrew, message: "writing disposed signal throws DisposedNodeError")
+
+  comp.dispose()
+  expectEqual(comp.isDisposed, true)
+  comp.dispose()
+
+  let mut compReadThrew = false
+  try {
+    let _ = comp.get()
+  } catch err {
+    let e: Any = err
+    if e is DisposedNodeError { compReadThrew = true }
+  }
+  expect(compReadThrew, message: "reading disposed computed throws DisposedNodeError")
+}
+
+@test fn resourceLifoSurvivesCleanupFailure() -> Unit {
+  let rt = ReactiveRuntime()
+  let events = List<String>()
+  let scope = rt.createRoot(|s: ReactiveScope| {
+    s.own(TrackedResource("first", events))
+    s.own(TrackedResource("second", events))
+    s.onCleanup(|| { events.append("older") })
+    s.onCleanup(|| { throw Error("cleanup") })
+    s
+  })
+  let err = expectRaises(|| { scope.dispose() }, message: "failing cleanup")
+  expectEqual(err.message, "cleanup")
+  expectEqual(events.size, 3)
+  expectEqual(events.at(0), "older")
+  expectEqual(events.at(1), "second")
+  expectEqual(events.at(2), "first")
+  scope.dispose()
+  expectEqual(events.size, 3)
+}
+
+@test fn failedRootReleasesUnreturnedEffectsAndRestoresParent() -> Unit {
+  let rt = ReactiveRuntime()
+  let source = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural)
+  let seen = List<Int>()
+  let failure = expectRaises(|| {
+    rt.createRoot(|scope: ReactiveScope| {
+      let _ = EffectHandle.inRuntime(rt, run: || { seen.append(source.get()) })
+      throw Error("root")
+    })
+  }, message: "aborted root")
+  expectEqual(failure.message, "root")
+  expect(rt.activeScope.isNone, message: "scope stack must unwind")
+  source.set(3)
+  expectEqual(seen.size, 1)
+}
+
+@test fn cleanupInsideNestedReadBelongsToRunningEffect() -> Unit {
+  let rt = ReactiveRuntime()
+  let log = List<Int>()
+  let n = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural)
+  let derived = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    let current = n.get()
+    rt.onCleanup(|| { log.append(current) })
+    current * 2
+  })
+  let root = rt.createRoot(|s: ReactiveScope| {
+    let _ = EffectHandle.inRuntime(rt, run: || {
+      let _ = n.get()
+      let _ = derived.get()
+    })
+    s
+  })
+  n.set(2)
+  expectEqual(log.size, 1)
+  expectEqual(log.at(0), 1)
+  root.dispose()
+  expectEqual(log.size, 2)
+  expectEqual(log.at(1), 2)
+}
+
+@test fn disposingFromCleanupPreventsTheNextRun() -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural)
+  let log = List<Int>()
+  let root = rt.createRoot(|owner: ReactiveScope| {
+    let _ = EffectHandle.inRuntime(rt, run: || {
+      log.append(input.get())
+      rt.onCleanup(|| { owner.dispose() })
+    })
+    owner
+  })
+  input.set(2)
+  input.set(3)
+  expect(root.isDisposed, message: "cleanup releases the owner")
+  expectEqual(log.size, 1)
+}
+
+@test fn failingEffectCleanupStillReleasesOtherResources() -> Unit {
+  let rt = ReactiveRuntime()
+  let log = List<Int>()
+  let effect = EffectHandle.inRuntime(rt, run: || {
+    rt.onCleanup(|| { log.append(1) })
+    rt.onCleanup(|| { throw Error("first failure") })
+    rt.onCleanup(|| { log.append(3) })
+  })
+  let failure = expectRaises(|| { effect.dispose() }, message: "observer cleanup failure")
+  expectEqual(failure.message, "first failure")
+  expectEqual(log.size, 2)
+  expectEqual(log.at(0), 3)
+  expectEqual(log.at(1), 1)
+  effect.dispose()
+  expectEqual(log.size, 2)
+}

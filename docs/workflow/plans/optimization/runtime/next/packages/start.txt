@@ -1,0 +1,9 @@
+Tue Dec 29 19:39:08 UTC 2026
+23:39  up 5 days,  3:58, 1 user, load averages: 4.22 5.22 6.13
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=23265379)	100%; finishing charge; 0:00 remaining present: true
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   426Gi   5.8Gi    99%    3.9M   61M    6%   /System/Volumes/Data

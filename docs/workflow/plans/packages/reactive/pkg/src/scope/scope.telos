@@ -1,0 +1,116 @@
+//! Hierarchical ownership scope with deterministic LIFO teardown (`REACT-I11`).
+
+from state.resources import Disposable, CompositeDisposable
+from ..core import ScopeId, RuntimeId
+from ..error import DisposedScopeError
+
+class Cleanup {
+  _run: () -> Unit
+  mut _disposed: Bool
+
+  init Self(_ run: () -> Unit) {
+    _run = run
+    _disposed = false
+  }
+
+  isDisposed -> Bool = _disposed
+
+  dispose() -> Unit {
+    if _disposed { return () }
+    _disposed = true
+    _run.call()
+  }
+}
+
+impl Disposable for Cleanup {}
+
+/// Owns child scopes, cleanup thunks, and `state.resources.Disposable` handles.
+/// Disposal is idempotent and executes in strict LIFO order.
+class ReactiveScope {
+  _id: ScopeId
+  _runtimeId: RuntimeId
+  mut _disposed: Bool
+  _children: List<ReactiveScope>
+  _cleanups: List<() -> Unit>
+  _resources: List<() -> Unit>
+  _onSelfDispose: () -> Unit
+
+  internal init Self.create(
+    _ id: ScopeId,
+    runtimeId: RuntimeId,
+    onSelfDispose: () -> Unit,
+  ) {
+    _id = id
+    _runtimeId = runtimeId
+    _disposed = false
+    _children = List<ReactiveScope>()
+    _cleanups = List<() -> Unit>()
+    _resources = List<() -> Unit>()
+    _onSelfDispose = onSelfDispose
+  }
+
+  internal runtimeId -> RuntimeId = _runtimeId
+
+  id -> ScopeId = _id
+
+  isDisposed -> Bool = _disposed
+
+  /// Registers a cleanup callback executed in LIFO order when this scope disposes.
+  onCleanup(_ cleanup: () -> Unit) -> Unit {
+    if _disposed {
+      throw DisposedScopeError("cannot register cleanup on a disposed ReactiveScope")
+    }
+    _cleanups.append(cleanup)
+  }
+
+  /// Takes ownership of any `state.resources.Disposable`.
+  own<D>(_ resource: D) -> Unit where D |= Disposable {
+    if _disposed {
+      resource.dispose()
+      throw DisposedScopeError("cannot attach resource to a disposed ReactiveScope")
+    }
+    _resources.append(|| { resource.dispose() })
+  }
+
+  internal attachChild(_ child: ReactiveScope) -> Unit {
+    if _disposed {
+      child.dispose()
+      throw DisposedScopeError("cannot attach child scope to a disposed ReactiveScope")
+    }
+    _children.append(child)
+  }
+
+  /// Scope and effect callbacks share reverse-order, attempt-all teardown.
+  internal Self.transferCleanups(_ callbacks: List<() -> Unit>, to teardown: CompositeDisposable) -> Unit {
+    while let Option::Some(cleanup) = callbacks.popLast {
+      teardown.add(Cleanup(cleanup))
+    }
+  }
+
+  /// Disposes child scopes, cleanups, and attached resources in strict LIFO order.
+  dispose() -> Unit {
+    if _disposed { return () }
+    _disposed = true
+
+    // CompositeDisposable attempts every entry in insertion order and rethrows
+    // the first error. Transfer each ownership group in reverse order.
+    let teardown = CompositeDisposable()
+    while let Option::Some(child) = _children.popLast {
+      teardown.add(child)
+    }
+    ReactiveScope.transferCleanups(_cleanups, to: teardown)
+    while let Option::Some(release) = _resources.popLast {
+      teardown.add(Cleanup(release))
+    }
+    try {
+      teardown.dispose()
+    } ensure {
+      _onSelfDispose.call()
+    }
+    ()
+  }
+}
+
+impl Disposable for ReactiveScope {}
+
+export ReactiveScope

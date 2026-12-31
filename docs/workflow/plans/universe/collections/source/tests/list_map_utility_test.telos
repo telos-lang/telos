@@ -6,10 +6,10 @@
 from universe.collection.list import List
 from universe.collection.map import Map
 from universe.collection.mutable_map import MutMap
-from universe.collection.ring_buffer import RingBuffer
-from universe.collection.disjoint_set import DisjointSet
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.collection.ring_buffer import MutRingBuffer
+from universe.collection.disjoint_set import MutDisjointSet
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn listOptionalLookupNormalizesBeforeRead() -> Unit {
@@ -92,7 +92,7 @@ fn mutableMapFreezePreservesEncounterOrder() -> Unit {
 
 @test
 fn ringBufferWrapsAtBothEnds() -> Unit {
-  let ring = RingBuffer<Int>(3)
+  let ring = MutRingBuffer<Int>(3)
 
   ring.pushBack(2).unwrap
   ring.pushBack(3).unwrap
@@ -112,18 +112,18 @@ fn ringBufferWrapsAtBothEnds() -> Unit {
 
 @test
 fn ringBufferRejectsOverflowWithoutMutation() -> Unit {
-  let ring = RingBuffer<Int>(1)
+  let ring = MutRingBuffer<Int>(1)
   ring.pushBack(7).unwrap
 
   let overflow = ring.pushBack(8)
-  expect(overflow.isError, message: "full push rejected")
+  expect(overflow.isErr, message: "full push rejected")
   expectEqual(ring.size, 1)
   expectEqual(ring.first, Option::Some(7))
 }
 
 @test
 fn disjointSetCompressesAndUnionsByComponent() -> Unit {
-  let sets = DisjointSet<String>()
+  let sets = MutDisjointSet<String>()
   expect(sets.add("a"), message: "new a")
   expect(sets.add("b"), message: "new b")
   expect(sets.add("c"), message: "new c")
@@ -139,7 +139,7 @@ fn disjointSetCompressesAndUnionsByComponent() -> Unit {
 
 @test
 fn disjointSetReportsAbsentMembersExplicitly() -> Unit {
-  let sets = DisjointSet<Int>()
+  let sets = MutDisjointSet<Int>()
   sets.add(1)
 
   expect(sets.representative(2).isNone, message: "absent representative")
@@ -149,12 +149,12 @@ fn disjointSetReportsAbsentMembersExplicitly() -> Unit {
 
 @test
 fn zeroCapacityRingAndNoopOperations() -> Unit {
-  let ring = RingBuffer<Int>(0)
+  let ring = MutRingBuffer<Int>(0)
   let cursor = ring.iter
   expect(ring.isFull, message: "zero capacity is full")
   expect(ring.isEmpty, message: "zero capacity is empty")
-  expect(ring.pushBack(1).isError, message: "cannot append")
-  expect(ring.pushFront(1).isError, message: "cannot prepend")
+  expect(ring.pushBack(1).isErr, message: "cannot append")
+  expect(ring.pushFront(1).isErr, message: "cannot prepend")
   expect(ring.popBack.isNone, message: "no back")
   expect(ring.popFront.isNone, message: "no front")
   ring.clear
@@ -163,7 +163,7 @@ fn zeroCapacityRingAndNoopOperations() -> Unit {
 
 @test
 fn ringBufferIteratorMutationAndStickyExhaustion() -> Unit {
-  let ring = RingBuffer<Int>(2)
+  let ring = MutRingBuffer<Int>(2)
   ring.pushBack(1).unwrap
   let active = ring.iter
   expectEqual(active.next, Option::Some(1))
@@ -187,17 +187,17 @@ fn ringBufferIteratorMutationAndStickyExhaustion() -> Unit {
 
 @test
 fn ringBufferFailedInsertionPreservesActiveCursor() -> Unit {
-  let ring = RingBuffer<Int>(1)
+  let ring = MutRingBuffer<Int>(1)
   ring.pushBack(7).unwrap
   let cursor = ring.iter
-  expect(ring.pushFront(8).isError, message: "full prepend fails")
+  expect(ring.pushFront(8).isErr, message: "full prepend fails")
   expectEqual(cursor.next, Option::Some(7))
   expect(cursor.next.isNone, message: "unchanged sequence")
 }
 
 @test
 fn disjointSetRepresentativeMayChangeAfterUnion() -> Unit {
-  let sets = DisjointSet<Int>()
+  let sets = MutDisjointSet<Int>()
   sets.add(1)
   sets.add(2)
   sets.add(3)

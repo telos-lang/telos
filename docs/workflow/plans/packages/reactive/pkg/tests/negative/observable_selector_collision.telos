@@ -1,0 +1,10 @@
+from reactive.proxy import observable(of: _)
+
+protocol DocWithVersion {
+  version -> String
+  ...
+}
+class Doc {
+  version -> String = "draft"
+}
+let attempted = observable<DocWithVersion, Doc>(of: Doc())

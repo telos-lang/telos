@@ -1,0 +1,44 @@
+//! Suspend the calling observer without bypassing computed write protection.
+
+from universe.attribute import (
+  Attribute, CallableTarget, GetterTarget, ImplementationContext, ImplementationDerive,
+  GetterImplementationInvocation, GetterImplementationTransform,
+  ImplementationInvocation, ImplementationTransform,
+)
+from ..graph import ReactiveRuntime
+
+export const data untracked()
+impl Attribute for untracked {}
+
+const data UntrackedCall()
+const data UntrackedGetter()
+
+impl<R, A, Out> ImplementationTransform<R, A, Out> for UntrackedCall {
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    ReactiveRuntime.current.untracked(|| { invocation.proceed() })
+  }
+}
+
+impl<R, T> GetterImplementationTransform<R, T> for UntrackedGetter {
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T {
+    ReactiveRuntime.current.untracked(|| { invocation.proceed() })
+  }
+}
+
+impl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for untracked {
+  deriveImplementation(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.transform(target, using: UntrackedCall())
+  }
+}
+
+impl<R, T> ImplementationDerive<R, GetterTarget<R, T>> for untracked {
+  deriveImplementation(
+    _ target: GetterTarget<R, T>,
+    _ context: ImplementationContext<R, GetterTarget<R, T>>,
+  ) -> Unit {
+    context.transformGetter(target, using: UntrackedGetter())
+  }
+}

@@ -1,0 +1,21 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+
+fn drain(_ seen: List<Int>) -> Unit {
+  let mut i = 0
+  try {
+    while i < 2 {
+      seen.append(i)
+      i = i + 1
+    }
+  } ensure {
+    seen.append(2)
+  }
+}
+
+@test fn unitFunctionWithTrailingEnsure() -> Unit {
+  let seen = List<Int>()
+  drain(seen)
+  expectEqual(seen.size, 3)
+  expectEqual(seen.at(2), 2)
+}

@@ -1,0 +1,26 @@
+//! Equality suppression policies (`REACT-I04`, `REACT-I28`).
+
+/// Controls whether a candidate value is equivalent to the previously stored value.
+data EqPolicy<T> {
+  /// Structural equality via `==`.
+  Structural
+  /// Reference/object identity via `===`.
+  Identity
+  /// Caller-supplied equivalence predicate; returns true to suppress propagation.
+  Custom(_ same: (T, T) -> Bool)
+  /// Never suppresses propagation; every write advances Epoch.
+  AlwaysNotify
+}
+
+impl<T> EqPolicy<T> {
+  isEquivalent(_ previous: T, _ next: T) -> Bool {
+    match self {
+      EqPolicy::Structural => previous == next
+      EqPolicy::Identity => previous === next
+      EqPolicy::Custom(same) => same.call(previous, next)
+      EqPolicy::AlwaysNotify => false
+    }
+  }
+}
+
+export EqPolicy

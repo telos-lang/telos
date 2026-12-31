@@ -577,6 +577,7 @@ export class RangeMap<K, V> is Value {
   }
 }
 
+/// Traverse disjoint intervals in ascending order using a pending path.
 export class RangeMapIter<K, V> {
   mut _pending: List<RangeMapNode<K, V>>
 

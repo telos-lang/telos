@@ -1,0 +1,40 @@
+//! Nominal identity, per-instance memoization and transactions over attributed properties.
+from reactive.attr import reactive, computed, action, untracked
+from reactive import EffectHandle
+
+class Profile {
+  @reactive
+  mut first: String = "Ada"
+
+  @reactive
+  mut last: String = "Byron"
+
+  init Self() {}
+
+  @computed
+  name -> String = self.first + " " + self.last
+
+  @action
+  rename(_ first: String, _ last: String) -> Unit {
+    self.first = first
+    self.last = last
+  }
+
+  @untracked
+  snapshot -> String = self.name
+}
+
+fn isProfile(_ value: Any) -> Bool = value is Profile
+
+let person = Profile()
+let other = Profile()
+if not isProfile(person) { throw Error("nominal identity") }
+let names = List<String>()
+let sink = EffectHandle.create(|| { names.append(person.name) })
+person.rename("Augusta Ada", "Lovelace")
+if names.size != 2 or other.name != "Ada Byron" { throw Error("profile isolation") }
+print(person.snapshot)
+person.last = "King"
+if names.size != 3 or names.at(2) != "Augusta Ada King" { throw Error("direct assignment") }
+print(person.snapshot)
+sink.dispose()

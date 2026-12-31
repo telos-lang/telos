@@ -1,0 +1,14 @@
+from universe.testing import bench
+from universe.testing.assertions import expectEqual(_, _)
+from universe.selector import Selector
+
+class Bank() { open(_ value: Int) -> Int { value } }
+
+@bench
+fn positiveControl() -> Unit {
+  let selector = Selector.parse("open(_)").unwrap
+  let frozen = Bank.frozenFamily(selector)
+  let method = frozen.methodFor<(Int,), #open(_)>(selector).unwrap
+  let bound = method.bind(Bank())
+  expectEqual(bound(3), 3)
+}

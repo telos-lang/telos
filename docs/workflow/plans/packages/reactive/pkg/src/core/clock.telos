@@ -1,0 +1,75 @@
+//! Monotonic logical clock, runtime identity, and 3-color node state lattice.
+
+from universe.traits import Eq, PartialOrd
+from universe.ordering import Ordering
+
+/// Monotonic logical clock scoped to one ReactiveRuntime (`REACT-I03`).
+const data Epoch package(_ value: Int)
+
+impl Epoch {
+  const Self.zero -> Epoch = Epoch(0)
+  const next -> Epoch = Epoch(self.value + 1)
+  const raw -> Int = self.value
+}
+
+impl Eq for Epoch {
+  ==(_ other: Any) -> Bool =
+    if other is Epoch then self.value == other.value else false
+}
+
+impl PartialOrd for Epoch {
+  <=>(_ other: Epoch) -> Ordering = self.value <=> other.value
+}
+
+/// Unique identity for a ReactiveRuntime instance (`REACT-I25`).
+const data RuntimeId package(_ rawValue: Int)
+
+class RuntimeIdCounter {
+  mut _next: Int
+
+  init Self() {
+    _next = 1
+  }
+
+  next() -> RuntimeId {
+    let id = RuntimeId(_next)
+    _next = _next + 1
+    id
+  }
+}
+
+let runtimeIdCounter: RuntimeIdCounter = RuntimeIdCounter()
+
+impl RuntimeId {
+  internal Self.fresh() -> RuntimeId = runtimeIdCounter.next()
+  const raw -> Int = self.rawValue
+}
+
+impl Eq for RuntimeId {
+  ==(_ other: Any) -> Bool =
+    if other is RuntimeId then self.rawValue == other.rawValue else false
+}
+
+/// Three-state push-pull coloring (`Clean < Check < Dirty`).
+data NodeState {
+  Clean
+  Check
+  Dirty
+}
+
+impl NodeState {
+  const rank -> Int {
+    match self {
+      NodeState::Clean => 0
+      NodeState::Check => 1
+      NodeState::Dirty => 2
+    }
+  }
+
+  /// Join in the Clean < Check < Dirty lattice.
+  const merge(_ incoming: NodeState) -> NodeState {
+    if incoming.rank > self.rank then incoming else self
+  }
+}
+
+export Epoch, RuntimeId, NodeState

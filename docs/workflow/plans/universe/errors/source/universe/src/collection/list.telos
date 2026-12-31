@@ -1,0 +1,321 @@
+//! Ordered growable indexed sequence collection.
+//!
+//! [`List<T>`] provides a dynamically resizable array of elements with
+//! constant-time indexing and amortized constant-time append operations.
+
+from universe.iteration import Iterate, SequentialSource, SequentialIter
+from universe.diagnostic.argument import ArgumentError, IndexingError
+from universe.text.builder import StringBuilder
+
+/// Dynamically sized ordered sequence of elements.
+///
+/// Elements are stored sequentially and accessed by zero-based integer index.
+///
+/// @typeparam T — Element type contained in this list.
+native class List<T> is Object {
+
+  native Self.call() -> List<T>
+
+  internal native Self.rawWithCapacity(_ capacity: Int) -> List<T>
+  internal native rawLength -> Int
+  internal native rawAt(_ index: Int) -> T
+  internal native rawSet(_ index: Int, _ value: T) -> ()
+  internal native rawPush(_ value: T) -> ()
+  internal native rawReplaceSlice(_ start: Int, _ end: Int, _ replacement: List<T>) -> Dynamic
+  native toString -> String
+
+  /// Creates an empty list after reserving capacity under the shared List
+  /// backing-storage budget. The reservation happens before callers fill it.
+
+  Self.withCapacity(_ capacity: Int) -> List<T> {
+    if capacity < 0 { ArgumentError.at(#withCapacity(_), 0, "List capacity must be nonnegative").raise() }
+    return self.rawWithCapacity(capacity)
+  }
+
+  size -> Int = self.rawLength
+
+  isEmpty -> Bool = self.size == 0
+
+  first -> Option<T> {
+    if self.size == 0 { return None }
+    return Some(self.at(0))
+  }
+
+  last -> Option<T> {
+    if self.size == 0 { return None }
+    return Some(self.at(self.size - 1))
+  }
+
+  /// Returns a fresh iterator over the list's current elements.
+  iter -> SequentialIter<List<T>> = self.sequentialCursor
+
+  /// Reads a canonical zero-based index; use get for optional negative lookup.
+  at(_ i: Int) -> T {
+    if i < 0 or i >= self.size {
+      throw IndexingError::Index(index: i, count: self.size)
+    }
+    return self.rawAt(i)
+  }
+
+  get(_ index: Int) -> Option<T> {
+    let len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i < 0 or i >= len { return None }
+    return Some(self.rawAt(i))
+  }
+
+  private sliceByRange(_ range: Range) -> List<T> {
+    return range.rawSliceBounds(self.size).match(
+      ok: |bounds| {
+        let mut start = bounds[0]
+        let mut end = bounds[1]
+        if start > end {
+          end = start
+        }
+        let mut result = List<T>()
+        let mut i = start
+        while i < end {
+          result.rawPush(self.rawAt(i))
+          i = i + 1
+        }
+        result
+      },
+      err: |error| { error.raise() }
+    )
+  }
+
+  [_ index: Dynamic] -> Dynamic {
+    if Range.hasInstance(index) {
+      return self.sliceByRange(index)
+    }
+    let len = self.size
+    if index >= 0 and index < len { return self.rawAt(index) }
+    throw IndexingError::Index(index: index, count: self.size)
+  }
+
+  [_ index: Dynamic, default: Dynamic] -> Dynamic {
+    let mut raw = self.rawAt(index)
+    let mut len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i >= 0 and i < len {
+      return raw
+    }
+    return default
+  }
+
+  get(_ index: Int, orElse: (Int) -> T) -> T {
+    let len = self.size
+    let mut i = index
+    if i < 0 { i = len + i }
+    if i < 0 or i >= len { return orElse.call(index) }
+    return self.rawAt(i)
+  }
+
+  append(_ value: T) -> Unit {
+    self.rawPush(value)
+    return ()
+  }
+
+  /// Joins all elements into a single string with an optional separator.
+  join() -> String {
+    self.join("")
+  }
+
+  /// Joins all elements into a single string separated by `sep`.
+  join(_ sep: String) -> String {
+    let mut sb = StringBuilder()
+    let mut i = 0
+    let total = self.size
+    while i < total {
+      if i > 0 {
+        sb.append(sep)
+      }
+      let item = self.rawAt(i)
+      sb.append(item.toString)
+      i = i + 1
+    }
+    sb.toString
+  }
+
+  prepend(_ value: T) -> Unit {
+    let mut oneElementList = List<T>()
+    oneElementList.rawPush(value)
+    self.rawReplaceSlice(0, 0, oneElementList)
+    return ()
+  }
+
+  clear -> Unit {
+    let mut emptyList = List<T>()
+    self.rawReplaceSlice(0, self.size, emptyList)
+    return ()
+  }
+
+  insert(_ value: T, at index: Int) -> Result<Unit, IndexingError> {
+    let mut n = self.size
+    let mut p = index
+    if p < 0 { p = n + p }
+    if p < 0 or p > n {
+      return Result::Error(IndexingError::Index(index: index, count: self.size))
+    }
+    let mut oneElementList = List<T>()
+    oneElementList.rawPush(value)
+    self.rawReplaceSlice(p, p, oneElementList)
+    let mut ok: Result<Unit, IndexingError> = Result::Ok(())
+    return ok
+  }
+
+  remove(at index: Int) -> Result<T, IndexingError> {
+    let mut n = self.size
+    let mut p = index
+    if p < 0 { p = n + p }
+    if p < 0 or p >= n {
+      return Result::Error(IndexingError::Index(index: index, count: self.size))
+    }
+    let mut captured = self.rawAt(p)
+    let mut emptyList = List<T>()
+    self.rawReplaceSlice(p, p + 1, emptyList)
+    let mut ok: Result<T, IndexingError> = Result::Ok(captured)
+    return ok
+  }
+
+  popFirst -> Option<T> {
+    let mut n = self.size
+    if n == 0 { return None }
+    let mut captured = self.rawAt(0)
+    let mut emptyList = List<T>()
+    self.rawReplaceSlice(0, 1, emptyList)
+    return Some(captured)
+  }
+
+  popLast -> Option<T> {
+    let mut n = self.size
+    if n == 0 { return None }
+    let mut captured = self.rawAt(n - 1)
+    let mut emptyList = List<T>()
+    self.rawReplaceSlice(n - 1, n, emptyList)
+    return Some(captured)
+  }
+
+  removeAll(where predicate: (T) -> Bool) -> Int {
+    let mut retained = List<T>()
+    let mut count = 0
+    let mut i = 0
+    let mut n = self.size
+    while i < n {
+      let mut x = self.rawAt(i)
+      if predicate.call(x) {
+        count = count + 1
+      } else {
+        retained.rawPush(x)
+      }
+      i = i + 1
+    }
+    self.rawReplaceSlice(0, self.size, retained)
+    return count
+  }
+
+  swap(first a: Int, second b: Int) -> Result<Unit, IndexingError> {
+    let mut n = self.size
+    let mut idxA = a
+    if idxA < 0 { idxA = n + idxA }
+    if idxA < 0 or idxA >= n {
+      return Result::Error(IndexingError::Index(index: a, count: self.size))
+    }
+    let mut idxB = b
+    if idxB < 0 { idxB = n + idxB }
+    if idxB < 0 or idxB >= n {
+      return Result::Error(IndexingError::Index(index: b, count: self.size))
+    }
+    if idxA == idxB {
+      let mut ok: Result<Unit, IndexingError> = Result::Ok(())
+      return ok
+    }
+    let mut valA = self.rawAt(idxA)
+    let mut valB = self.rawAt(idxB)
+    self.rawSet(idxA, valB)
+    self.rawSet(idxB, valA)
+    let mut ok: Result<Unit, IndexingError> = Result::Ok(())
+    return ok
+  }
+
+  /// Replaces the element at `i` and returns the list.
+  at(_ i: Int, put: T) -> Self {
+    let len = self.size
+    if i < 0 or i >= len {
+      throw IndexingError::Index(index: i, count: self.size)
+    }
+    self.rawSet(i, put)
+    return self
+  }
+
+  /// Replaces the selected range with elements from a list.
+  replace(_ range: Range, with replacements: List<T>) -> Result<Unit, IndexingError> {
+    if not Range.hasInstance(range) {
+      return Result::Error(IndexingError::Slice(lower: Option<Number>::None, upper: Option<Number>::None, count: self.size, reason: "List#replace: first argument must be a Range"))
+    }
+    if not List.hasInstance(replacements) {
+      return Result::Error(IndexingError::Slice(lower: range.rawLower, upper: range.rawUpper, count: self.size, reason: "List#replace: replacement must be a List"))
+    }
+    return range.rawSliceBounds(self.size).match(
+      ok: |bounds| {
+        let mut start = bounds[0]
+        let mut end = bounds[1]
+        if start > end {
+          end = start
+        }
+        self.rawReplaceSlice(start, end, replacements)
+        let mut ok: Result<Unit, IndexingError> = Result::Ok(())
+        ok
+      },
+      err: |error| { Result::Error(error) }
+    )
+  }
+
+  /// Assigns an element or replaces a range through the subscript protocol.
+  [_ i: Dynamic]=(_ val: Dynamic) -> Dynamic {
+    if Range.hasInstance(i) {
+      return self.replace(i, with: val).get()
+    }
+    return self.at(i, put: val)
+  }
+
+  /// Compares lists by size and corresponding element equality.
+  ==(_ other: Any) -> Bool {
+    if List.hasInstance(other) {
+      let mut same = self.size == other.size
+      let mut i = 0
+      while same and i < self.size {
+        same = self.at(i) == other.at(i)
+        i = i + 1
+      }
+      return same
+    }
+    return false
+  }
+
+  /// Returns the inverse of structural list equality.
+  !=(_ other: Any) -> Bool {
+    return not (self == other)
+  }
+
+  toList -> List<T> = self
+}
+
+impl<T> SequentialSource for List<T> {
+  type Element = T
+
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self[index])
+  }
+}
+
+impl<T> Iterate for List<T> {
+  type Item = T
+  type Cursor = SequentialIter<List<T>>
+  iter -> SequentialIter<List<T>> = self.sequentialCursor
+}
+
+export List

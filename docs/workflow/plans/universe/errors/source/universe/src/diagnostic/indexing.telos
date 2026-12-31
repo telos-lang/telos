@@ -1,0 +1,2 @@
+//! Typed indexing failures shared by sequences and maps.
+export (IndexingError, CollectionConflict, CollectionFailure) from .argument

@@ -1,0 +1,12 @@
+from universe.testing import bench
+from universe.testing.assertions import expectEqual(_, _)
+
+@bench
+fn positiveControl() -> Unit {
+  let counter = Fiber(|| {
+    Fiber.yield(17)
+    23
+  })
+  expectEqual(counter.call(), 17)
+  expectEqual(counter.call(), 23)
+}

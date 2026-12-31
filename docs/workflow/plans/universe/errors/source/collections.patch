@@ -1,0 +1,839 @@
+--- a/src/collection/algorithms/ordering_core.telos
++++ b/src/collection/algorithms/ordering_core.telos
+@@ -3,4 +3,5 @@
+ //! internal engine independently of the native evidence registration.
+ 
++from universe.diagnostic.error import MessageError
+ from universe import Ordering
+ from universe.iteration import Iter, Iterate
+@@ -27,5 +28,5 @@
+       Ordering::Greater => false
+       Ordering::Equal => false
+-      Ordering::Unordered => throw Error("Ordering algorithms require a total order")
++      Ordering::Unordered => throw MessageError("Ordering algorithms require a total order")
+     }
+   }
+@@ -103,8 +104,8 @@
+     }
+     self.sortOwned(work)
+-    if items.size != n { throw Error("List size changed during sort") }
++    if items.size != n { throw MessageError("List size changed during sort") }
+     i = 0
+     while i < n {
+-      if not (items.at(i) === original.at(i)) { throw Error("List entry changed during sort") }
++      if not (items.at(i) === original.at(i)) { throw MessageError("List entry changed during sort") }
+       i = i + 1
+     }
+--- a/src/collection/algorithms/reorder.telos
++++ b/src/collection/algorithms/reorder.telos
+@@ -1,5 +1,5 @@
+ //! In-place List operations. Every edit uses the existing checked List surface.
+ 
+-from universe.diagnostic.argument import IndexError
++from universe.diagnostic.argument import IndexingError
+ 
+ class ListEdits {
+@@ -50,5 +50,6 @@
+   let n = items.size
+   if count < 0 or count > n or start < 0 or target < 0 or start > n - count or target > n - count {
+-    throw IndexError("copyWithin requires two in-bounds spans")
++    let failed = if start < 0 or start > n - count { start } else { target }
++    throw IndexingError::Index(index: failed, count: n)
+   }
+   if count == 0 or start == target { return () }
+--- a/src/collection/binary_heap.telos
++++ b/src/collection/binary_heap.telos
+@@ -4,4 +4,5 @@
+ //! long-lived ordering dependency as BTreeMap.
+ 
++from universe.diagnostic.error import MessageError
+ from .dense_storage import FrozenStorage
+ from .heap_core import HeapCore
+@@ -50,5 +51,5 @@
+         Ordering::Less => false
+         Ordering::Equal => false
+-        Ordering::Unordered => throw Error("BinaryHeap requires a total order")
++        Ordering::Unordered => throw MessageError("BinaryHeap requires a total order")
+       }
+     }
+--- a/src/collection/btree_map.telos
++++ b/src/collection/btree_map.telos
+@@ -1,4 +1,6 @@
+ //! Persistent and writable sorted maps with shared B-tree nodes.
+ 
++from universe.diagnostic.error import MessageError
++from universe.diagnostic.runtime import MutationError
+ from .btree_order import FrozenOrder
+ from .dense_storage import FrozenStorage, BoundedStorage
+@@ -7,5 +9,5 @@
+ from universe.traits import Collect, Ord
+ from universe.operators import Index
+-from universe.diagnostic.argument import KeyError
++from universe.diagnostic.argument import IndexingError
+ 
+ // Initial implementation tuning constants. These are not public semantics.
+@@ -92,5 +94,5 @@
+         Ordering::Equal => return BTreeSearch::Found(mid)
+         Ordering::Greater => { high = mid }
+-        Ordering::Unordered => throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
++        Ordering::Unordered => throw MessageError("BTreeMap Ord invariant violated: comparison was Unordered")
+       }
+     }
+@@ -617,10 +619,10 @@
+           match BTreeMap<K, V>.deleteNode(order, left, predecessor.key) {
+             BTreeDelete::Missing(_) => {
+-              throw Error("BTreeMap deletion invariant violated: predecessor missing")
++              throw MessageError("BTreeMap deletion invariant violated: predecessor missing")
+             }
+             BTreeDelete::Removed(updated, _) => {
+               match updated {
+                 Option::None => {
+-                  throw Error("BTreeMap deletion invariant violated: predecessor child emptied")
++                  throw MessageError("BTreeMap deletion invariant violated: predecessor child emptied")
+                 }
+                 Option::Some(updatedLeft) => {
+@@ -639,10 +641,10 @@
+           match BTreeMap<K, V>.deleteNode(order, right, successor.key) {
+             BTreeDelete::Missing(_) => {
+-              throw Error("BTreeMap deletion invariant violated: successor missing")
++              throw MessageError("BTreeMap deletion invariant violated: successor missing")
+             }
+             BTreeDelete::Removed(updated, _) => {
+               match updated {
+                 Option::None => {
+-                  throw Error("BTreeMap deletion invariant violated: successor child emptied")
++                  throw MessageError("BTreeMap deletion invariant violated: successor child emptied")
+                 }
+                 Option::Some(updatedRight) => {
+@@ -663,10 +665,10 @@
+         match BTreeMap<K, V>.deleteNode(order, mergedChild, key) {
+           BTreeDelete::Missing(_) => {
+-            throw Error("BTreeMap deletion invariant violated: merged key missing")
++            throw MessageError("BTreeMap deletion invariant violated: merged key missing")
+           }
+           BTreeDelete::Removed(updated, _) => {
+             match updated {
+               Option::None => {
+-                throw Error("BTreeMap deletion invariant violated: merged child emptied")
++                throw MessageError("BTreeMap deletion invariant violated: merged child emptied")
+               }
+               Option::Some(updatedChild) => {
+@@ -701,5 +703,5 @@
+             match updated {
+               Option::None => {
+-                throw Error("BTreeMap deletion invariant violated: non-root child emptied")
++                throw MessageError("BTreeMap deletion invariant violated: non-root child emptied")
+               }
+               Option::Some(updatedChild) => {
+@@ -867,5 +869,5 @@
+       Option::None => {
+         if self.size != 0 {
+-          throw Error("BTreeMap invariant violated: empty root with nonzero size")
++          throw MessageError("BTreeMap invariant violated: empty root with nonzero size")
+         }
+         return ()
+@@ -875,5 +877,5 @@
+         let summary = BTreeMap<K, V>.validateNode(self.orderEvidence, root, isRoot: true)
+         if summary.entries != self.size {
+-          throw Error("BTreeMap invariant violated: recursive entry count != size")
++          throw MessageError("BTreeMap invariant violated: recursive entry count != size")
+         }
+       }
+@@ -889,8 +891,8 @@
+     match order.compare(left, right) {
+       Ordering::Less => return ()
+-      Ordering::Equal => throw Error(message)
+-      Ordering::Greater => throw Error(message)
++      Ordering::Equal => throw MessageError(message)
++      Ordering::Greater => throw MessageError(message)
+       Ordering::Unordered => {
+-        throw Error("BTreeMap Ord invariant violated during validation: Unordered")
++        throw MessageError("BTreeMap Ord invariant violated during validation: Unordered")
+       }
+     }
+@@ -905,20 +907,20 @@
+ 
+     if count < 1 {
+-      throw Error("BTreeMap invariant violated: published node is empty")
++      throw MessageError("BTreeMap invariant violated: published node is empty")
+     }
+     if count > BTREE_MAX_KEYS {
+-      throw Error("BTreeMap invariant violated: published node overflow")
++      throw MessageError("BTreeMap invariant violated: published node overflow")
+     }
+     if (not isRoot) and count < BTREE_MIN_KEYS {
+-      throw Error("BTreeMap invariant violated: non-root node underflow")
++      throw MessageError("BTreeMap invariant violated: non-root node underflow")
+     }
+ 
+     if node.leaf {
+       if node.childCount != 0 {
+-        throw Error("BTreeMap invariant violated: leaf owns children")
++        throw MessageError("BTreeMap invariant violated: leaf owns children")
+       }
+     } else {
+       if node.childCount != count + 1 {
+-        throw Error("BTreeMap invariant violated: internal child count")
++        throw MessageError("BTreeMap invariant violated: internal child count")
+       }
+     }
+@@ -970,5 +972,5 @@
+ 
+       if child.height != expectedHeight {
+-        throw Error("BTreeMap invariant violated: leaves have unequal depth")
++        throw MessageError("BTreeMap invariant violated: leaves have unequal depth")
+       }
+ 
+@@ -1164,5 +1166,5 @@
+               Ordering::Greater => false
+               Ordering::Unordered => {
+-                throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
++                throw MessageError("BTreeMap Ord invariant violated: comparison was Unordered")
+               }
+             }
+@@ -1174,5 +1176,5 @@
+               Ordering::Greater => false
+               Ordering::Unordered => {
+-                throw Error("BTreeMap Ord invariant violated: comparison was Unordered")
++                throw MessageError("BTreeMap Ord invariant violated: comparison was Unordered")
+               }
+             }
+@@ -1200,5 +1202,5 @@
+     match get(key) {
+       Option::Some(value) => return value
+-      Option::None => throw KeyError("BTreeMap key not found")
++      Option::None => throw IndexingError::Key(key: key)
+     }
+   }
+@@ -1355,5 +1357,5 @@
+   internal assertVersion(_ expected: Int) -> Unit {
+     if _mutationVersion != expected {
+-      throw Error("ConcurrentMutation: MutBTreeMap changed during iteration")
++      throw MutationError::ConcurrentCollection(collection: "MutBTreeMap")
+     }
+   }
+@@ -1452,5 +1454,5 @@
+     match get(key) {
+       Option::Some(value) => value
+-      Option::None => throw KeyError("MutBTreeMap key not found")
++      Option::None => throw IndexingError::Key(key: key)
+     }
+   }
+--- a/src/collection/btree_order.telos
++++ b/src/collection/btree_order.telos
+@@ -1,3 +1,4 @@
+ //! One retained comparison per ordered lineage.
++from universe.diagnostic.error import MessageError
+ from universe import Ordering
+ from universe.traits import Ord
+@@ -20,5 +21,5 @@
+   internal compare(_ left: K, _ right: K) -> Ordering {
+     let result = _operation.call(left, right)
+-    if result === Ordering::Unordered { throw Error("Ord comparison returned Unordered") }
++    if result === Ordering::Unordered { throw MessageError("Ord comparison returned Unordered") }
+     result
+   }
+--- a/src/collection/deque.telos
++++ b/src/collection/deque.telos
+@@ -1,6 +1,7 @@
+ //! Persistent and writable double-ended sequences in front-to-back order.
+ 
++from universe.diagnostic.runtime import MutationError
+ from universe.functional.chain import Chain
+-from universe.diagnostic.argument import IndexError
++from universe.diagnostic.argument import IndexingError
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect
+@@ -113,5 +114,5 @@
+   /// Reads a zero-based position. Negative indices are only valid for get.
+   at(_ index: Int) -> T {
+-    if index < 0 or index >= self.size { throw IndexError("MutDeque index out of range") }
++    if index < 0 or index >= self.size { throw IndexingError::Index(index: index, count: self.size) }
+     if index < _front.size { return _front.at(_front.size - 1 - index) }
+     _back.at(index - _front.size)
+@@ -162,5 +163,5 @@
+   next -> Option<T> {
+     if _done { return Option::None }
+-    if _version != _source.version { throw Error("MutDeque mutated during iteration") }
++    if _version != _source.version { throw MutationError::ConcurrentCollection(collection: "MutDeque") }
+     if _index >= _source.size {
+       _done = true
+@@ -276,5 +277,5 @@
+   /// Strict zero-based lookup. Prefer an iterator for a complete scan.
+   at(_ index: Int) -> T {
+-    if index < 0 or index >= _count { throw IndexError("Deque index out of range") }
++    if index < 0 or index >= _count { throw IndexingError::Index(index: index, count: _count) }
+     self.get(index).unwrap
+   }
+--- a/src/collection/disjoint_set.telos
++++ b/src/collection/disjoint_set.telos
+@@ -2,4 +2,5 @@
+ //! The persistent index owns key admission and the first stored representative.
+ 
++from universe.diagnostic.error import MessageError
+ from .dense_storage import FrozenStorage, BoundedStorage
+ from universe.traits import Hash
+@@ -105,5 +106,5 @@
+ 
+   private checkIdle() -> Unit {
+-    if _busy { throw Error("Reentrant MutDisjointSet operation") }
++    if _busy { throw MessageError("Reentrant MutDisjointSet operation") }
+   }
+ 
+--- a/src/collection/heap_core.telos
++++ b/src/collection/heap_core.telos
+@@ -1,4 +1,5 @@
+ //! Shared max-heap mechanics. Only the family supplies comparison policy.
+ 
++from universe.diagnostic.error import MessageError
+ from .dense_storage import FrozenStorage, BoundedStorage
+ 
+@@ -116,10 +117,10 @@
+ 
+   clear -> Unit {
+-    if _editing { throw Error("Reentrant heap mutation") }
++    if _editing { throw MessageError("Reentrant heap mutation") }
+     _values.clear
+   }
+ 
+   private beginEdit() -> Unit {
+-    if _editing { throw Error("Reentrant heap mutation") }
++    if _editing { throw MessageError("Reentrant heap mutation") }
+     _editing = true
+   }
+--- a/src/collection/multi_map.telos
++++ b/src/collection/multi_map.telos
+@@ -2,4 +2,5 @@
+ //! values by first key encounter, then follows insertion order within a key.
+ 
++from universe.diagnostic.error import MessageError
+ from .map import Map, MapIter
+ from .persistent_vector import PersistentVector, PersistentVectorIter
+@@ -143,5 +144,5 @@
+ 
+   private beginEdit() -> Unit {
+-    if _editing { throw Error("Reentrant MutMultiMap mutation") }
++    if _editing { throw MessageError("Reentrant MutMultiMap mutation") }
+     _editing = true
+   }
+@@ -174,5 +175,5 @@
+ 
+   clear -> Unit {
+-    if _editing { throw Error("Reentrant MutMultiMap mutation") }
++    if _editing { throw MessageError("Reentrant MutMultiMap mutation") }
+     if not _value.isEmpty { _value = MultiMap<K, V>() }
+   }
+--- a/src/collection/ordered_interval_algebra.telos
++++ b/src/collection/ordered_interval_algebra.telos
+@@ -9,5 +9,5 @@
+ from .btree_order import FrozenOrder
+ from universe.collection.interval import Bound, Interval
+-from universe.diagnostic.argument import InvalidIntervalError
++from universe.diagnostic.argument import IntervalError, IntervalProblem
+ from universe.traits import Ord
+ 
+@@ -35,5 +35,5 @@
+     let result = _order.compare(a, b)
+     if result == Ordering::Unordered {
+-      throw InvalidIntervalError("Ord comparison yielded Ordering::Unordered")
++      throw IntervalError(lower: a, upper: b, problem: IntervalProblem::Unordered)
+     }
+     return result
+--- a/src/collection/persistent_vector.telos
++++ b/src/collection/persistent_vector.telos
+@@ -4,9 +4,11 @@
+ //! in a separate tail. Updates share all untouched branches.
+ 
++from universe.diagnostic.error import MessageError
++from universe.diagnostic.runtime import MutationError
+ from .dense_storage import FrozenStorage, BoundedStorage
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect
+ from universe.operators import Index
+-from universe.diagnostic.argument import IndexError
++from universe.diagnostic.argument import IndexingError
+ 
+ const PV_BRANCH: Int = 32
+@@ -124,5 +126,5 @@
+       PersistentVectorNode::Leaf(values) => {
+         if height != 1 {
+-          throw Error("PersistentVector invariant violated: leaf height mismatch")
++          throw MessageError("PersistentVector invariant violated: leaf height mismatch")
+         }
+         return values
+@@ -131,5 +133,5 @@
+       PersistentVectorNode::Branch(children) => {
+         if height <= 1 or children.size == 0 {
+-          throw Error("PersistentVector invariant violated: malformed branch")
++          throw MessageError("PersistentVector invariant violated: malformed branch")
+         }
+         return PersistentVectorNode.rightmostLeaf(
+@@ -152,5 +154,5 @@
+       match node {
+         PersistentVectorNode::Leaf(_) => return Option::None
+-        _ => throw Error("PersistentVector invariant violated: branch at leaf height")
++        _ => throw MessageError("PersistentVector invariant violated: branch at leaf height")
+       }
+     }
+@@ -158,5 +160,5 @@
+     match node {
+       PersistentVectorNode::Leaf(_) => {
+-        throw Error("PersistentVector invariant violated: leaf above height 1")
++        throw MessageError("PersistentVector invariant violated: leaf above height 1")
+       }
+ 
+@@ -192,8 +194,8 @@
+       PersistentVectorNode::Leaf(values) => {
+         if height != 1 {
+-          throw Error("PersistentVector invariant violated: leaf depth mismatch")
++          throw MessageError("PersistentVector invariant violated: leaf depth mismatch")
+         }
+         if values.size != PV_BRANCH {
+-          throw Error("PersistentVector invariant violated: promoted leaf is not full")
++          throw MessageError("PersistentVector invariant violated: promoted leaf is not full")
+         }
+         return values.size
+@@ -202,11 +204,11 @@
+       PersistentVectorNode::Branch(children) => {
+         if height <= 1 {
+-          throw Error("PersistentVector invariant violated: branch at leaf height")
++          throw MessageError("PersistentVector invariant violated: branch at leaf height")
+         }
+         if children.size < 1 or children.size > PV_BRANCH {
+-          throw Error("PersistentVector invariant violated: branch child count")
++          throw MessageError("PersistentVector invariant violated: branch child count")
+         }
+         if isRoot and children.size == 1 {
+-          throw Error("PersistentVector invariant violated: redundant root")
++          throw MessageError("PersistentVector invariant violated: redundant root")
+         }
+         // A non-root one-child branch may occur on the structurally sparse
+@@ -221,5 +223,5 @@
+           )
+           if i < children.size - 1 and childCount != PersistentVectorNode.power(height - 1) {
+-            throw Error("PersistentVector invariant violated: sparse non-final child")
++            throw MessageError("PersistentVector invariant violated: sparse non-final child")
+           }
+           total = total + childCount
+@@ -246,5 +248,5 @@
+     match node {
+       PersistentVectorNode::Leaf(_) => {
+-        throw Error("PersistentVector invariant violated: leaf above height 1")
++        throw MessageError("PersistentVector invariant violated: leaf above height 1")
+       }
+ 
+@@ -362,5 +364,5 @@
+ 
+             PersistentVectorNode::Leaf(_) => {
+-              throw Error("PersistentVector invariant violated: leaf root height mismatch")
++              throw MessageError("PersistentVector invariant violated: leaf root height mismatch")
+             }
+           }
+@@ -380,5 +382,5 @@
+   /// Reads a zero-based position. Negative positions belong to get.
+   at(_ index: Int) -> T {
+-    if index < 0 or index >= _size { throw IndexError("PersistentVector index out of bounds") }
++    if index < 0 or index >= _size { throw IndexingError::Index(index: index, count: _size) }
+     self.get(index).unwrap
+   }
+@@ -399,5 +401,5 @@
+     match _root {
+       Option::None => {
+-        throw Error("PersistentVector invariant violated: indexed value has no root")
++        throw MessageError("PersistentVector invariant violated: indexed value has no root")
+       }
+       Option::Some(root) => {
+@@ -433,5 +435,5 @@
+     if nextTail.size == 0 { return self }
+     if nextTail.size > PV_BRANCH or (_size > 0 and _tail.size != PV_BRANCH) {
+-      throw Error("PersistentVector requires a full tail before promotion")
++      throw MessageError("PersistentVector requires a full tail before promotion")
+     }
+     if _size == 0 {
+@@ -478,10 +480,10 @@
+   /// Returns a vector replacing the element at `index`.
+   ///
+-  /// @raises IndexError — If the normalized index is out of bounds.
++  /// @raises IndexingError::Index — If the normalized index is out of bounds.
+   setting(_ value: T, at index: Int) -> PersistentVector<T> {
+     let mut normalized = index
+     if normalized < 0 { normalized = _size + normalized }
+     if normalized < 0 or normalized >= _size {
+-      throw IndexError("PersistentVector setting index out of bounds")
++      throw IndexingError::Index(index: index, count: _size)
+     }
+ 
+@@ -500,5 +502,5 @@
+     match _root {
+       Option::None => {
+-        throw Error("PersistentVector invariant violated: tree update has no root")
++        throw MessageError("PersistentVector invariant violated: tree update has no root")
+       }
+       Option::Some(root) => {
+@@ -563,10 +565,10 @@
+   internal validateInvariants -> Unit {
+     if _size < 0 {
+-      throw Error("PersistentVector invariant violated: negative size")
++      throw MessageError("PersistentVector invariant violated: negative size")
+     }
+ 
+     if _size == 0 {
+       if _height != 0 or _root.isSome or _tail.size != 0 {
+-        throw Error("PersistentVector invariant violated: malformed empty state")
++        throw MessageError("PersistentVector invariant violated: malformed empty state")
+       }
+       return ()
+@@ -574,5 +576,5 @@
+ 
+     if _tail.size < 1 or _tail.size > PV_BRANCH {
+-      throw Error("PersistentVector invariant violated: tail size")
++      throw MessageError("PersistentVector invariant violated: tail size")
+     }
+ 
+@@ -581,5 +583,5 @@
+       Option::None => {
+         if _height != 0 or expectedTreeValues != 0 {
+-          throw Error("PersistentVector invariant violated: missing tree")
++          throw MessageError("PersistentVector invariant violated: missing tree")
+         }
+       }
+@@ -587,9 +589,9 @@
+       Option::Some(root) => {
+         if _height < 1 {
+-          throw Error("PersistentVector invariant violated: root with zero height")
++          throw MessageError("PersistentVector invariant violated: root with zero height")
+         }
+         let treeValues = PersistentVectorNode.validate(root, _height, true)
+         if treeValues != expectedTreeValues {
+-          throw Error("PersistentVector invariant violated: tree cardinality")
++          throw MessageError("PersistentVector invariant violated: tree cardinality")
+         }
+       }
+@@ -597,5 +599,5 @@
+ 
+     if expectedTreeValues + _tail.size != _size {
+-      throw Error("PersistentVector invariant violated: size decomposition")
++      throw MessageError("PersistentVector invariant violated: size decomposition")
+     }
+   }
+@@ -752,5 +754,5 @@
+   set(_ value: T, at index: Int) -> Unit {
+     if index < 0 or index >= size {
+-      throw IndexError("MutPersistentVector set index out of bounds")
++      throw IndexingError::Index(index: index, count: size)
+     }
+     if _value.at(index) === value { return () }
+@@ -788,5 +790,5 @@
+   internal assertVersion(_ expected: Int) -> Unit {
+     if _mutationVersion != expected {
+-      throw Error("MutPersistentVector mutated during iteration")
++      throw MutationError::ConcurrentCollection(collection: "MutPersistentVector")
+     }
+   }
+--- a/src/collection/priority_queue.telos
++++ b/src/collection/priority_queue.telos
+@@ -1,4 +1,5 @@
+ //! Stable max-priority queues. Only priorities need a total order.
+ 
++from universe.diagnostic.error import MessageError
+ from .btree_order import FrozenOrder
+ from .dense_storage import FrozenStorage
+@@ -70,5 +71,5 @@
+         Ordering::Less => false
+         Ordering::Equal => left.serial < right.serial
+-        Ordering::Unordered => throw Error("PriorityQueue requires totally ordered priorities")
++        Ordering::Unordered => throw MessageError("PriorityQueue requires totally ordered priorities")
+       }
+     }
+--- a/src/collection/ring_buffer.telos
++++ b/src/collection/ring_buffer.telos
+@@ -6,9 +6,11 @@
+ //! storage representation is measurement-gated.
+ 
++from universe.diagnostic.error import MessageError
++from universe.diagnostic.runtime import MutationError
+ from .snapshot import SnapshotIter
+ from .dense_storage import FrozenStorage, BoundedStorage
+ from universe.collection.buffer import Buffer
+ from universe.iteration import Iter, Iterate
+-from universe.diagnostic.argument import ArgumentError, IndexError
++from universe.diagnostic.argument import ArgumentError, IndexingError
+ 
+ /// Bounded mutable circular sequence supporting O(1) operations at both ends.
+@@ -81,7 +83,7 @@
+   ///
+   /// @returns Error without mutation when the ring is full.
+-  pushBack(_ value: T) -> Result<Unit, Error> {
++  pushBack(_ value: T) -> Result<Unit, MessageError> {
+     if isFull {
+-      return Result::Error(Error("MutRingBuffer is full"))
++      return Result::Error(MessageError("MutRingBuffer is full"))
+     }
+ 
+@@ -96,7 +98,7 @@
+   ///
+   /// @returns Error without mutation when the ring is full.
+-  pushFront(_ value: T) -> Result<Unit, Error> {
++  pushFront(_ value: T) -> Result<Unit, MessageError> {
+     if isFull {
+-      return Result::Error(Error("MutRingBuffer is full"))
++      return Result::Error(MessageError("MutRingBuffer is full"))
+     }
+ 
+@@ -112,6 +114,6 @@
+   /// Insert at the back, returning the evicted front only on overflow.
+   /// Zero capacity rejects the write. A successful write is one mutation.
+-  pushBackOverwriting(_ value: T) -> Result<Option<T>, Error> {
+-    if self.capacity == 0 { return Result::Error(Error("MutRingBuffer has zero capacity")) }
++  pushBackOverwriting(_ value: T) -> Result<Option<T>, MessageError> {
++    if self.capacity == 0 { return Result::Error(MessageError("MutRingBuffer has zero capacity")) }
+     if not self.isFull {
+       self.pushBack(value).unwrap
+@@ -126,6 +128,6 @@
+ 
+   /// Insert at the front, returning the evicted back only on overflow.
+-  pushFrontOverwriting(_ value: T) -> Result<Option<T>, Error> {
+-    if self.capacity == 0 { return Result::Error(Error("MutRingBuffer has zero capacity")) }
++  pushFrontOverwriting(_ value: T) -> Result<Option<T>, MessageError> {
++    if self.capacity == 0 { return Result::Error(MessageError("MutRingBuffer has zero capacity")) }
+     if not self.isFull {
+       self.pushFront(value).unwrap
+@@ -202,5 +204,5 @@
+   /// Reads a canonical zero-based position in logical order.
+   at(_ index: Int) -> T {
+-    if index < 0 or index >= _count { throw IndexError("MutRingBuffer index out of range") }
++    if index < 0 or index >= _count { throw IndexingError::Index(index: index, count: _count) }
+     self.valueAt(index)
+   }
+@@ -224,5 +226,5 @@
+   internal assertVersion(_ expected: Int) -> Unit {
+     if _mutationVersion != expected {
+-      throw Error("MutRingBuffer mutated during iteration")
++      throw MutationError::ConcurrentCollection(collection: "MutRingBuffer")
+     }
+   }
+@@ -294,5 +296,5 @@
+   /// Consume at most capacity + 1 items. The first surplus item fails the
+   /// construction without publishing a partial ring.
+-  Self.from<I>(_ source: I, capacity: Int) -> Result<RingBuffer<T>, Error>
++  Self.from<I>(_ source: I, capacity: Int) -> Result<RingBuffer<T>, MessageError>
+     where I |= Iterate<Item = T>
+   {
+@@ -301,5 +303,5 @@
+     let cursor = source.iter
+     while let Option::Some(item) = cursor.next {
+-      if storage.size == capacity { return Result::Error(Error("RingBuffer source exceeds capacity")) }
++      if storage.size == capacity { return Result::Error(MessageError("RingBuffer source exceeds capacity")) }
+       storage.rawPush(item)
+     }
+@@ -309,5 +311,5 @@
+   /// Reads a canonical zero-based position.
+   at(_ index: Int) -> T {
+-    if index < 0 or index >= self.size { throw IndexError("RingBuffer index out of range") }
++    if index < 0 or index >= self.size { throw IndexingError::Index(index: index, count: self.size) }
+     _items.rawAt(index)
+   }
+--- a/src/collection/stack.telos
++++ b/src/collection/stack.telos
+@@ -1,4 +1,5 @@
+ //! Last-in, first-out collections. Traversal and collection start at the top.
+ 
++from universe.diagnostic.runtime import MutationError
+ from universe.functional.chain import Chain, ChainIter
+ from universe.iteration import Iter, Iterate
+@@ -153,5 +154,5 @@
+   next -> Option<T> {
+     if _remaining < 0 { return Option::None }
+-    if _version != _source.version { throw Error("MutStack mutated during iteration") }
++    if _version != _source.version { throw MutationError::ConcurrentCollection(collection: "MutStack") }
+     _remaining = _remaining - 1
+     if _remaining < 0 { return Option::None }
+--- a/src/collection/string_prefix_map.telos
++++ b/src/collection/string_prefix_map.telos
+@@ -6,5 +6,5 @@
+ from universe.traits import Collect
+ from universe.operators import Index
+-from universe.diagnostic.argument import KeyError
++from universe.diagnostic.argument import IndexingError
+ 
+ // A node labels its incoming edge by the range [parent.depth, depth) of a
+@@ -299,5 +299,5 @@
+   [_ key: String] -> V {
+     let value = self.get(key)
+-    if value.isNone { throw KeyError("StringPrefixMap key not found") }
++    if value.isNone { throw IndexingError::Key(key: key) }
+     value.unwrap
+   }
+--- a/src/text/rope.telos
++++ b/src/text/rope.telos
+@@ -8,6 +8,7 @@
+ //! when a single contiguous String is required.
+ 
++from universe.diagnostic.error import MessageError
+ from universe.iteration import Iter
+-from universe.diagnostic.argument import IndexError, SliceError
++from universe.diagnostic.argument import IndexingError
+ 
+ /// Immutable internal rope tree.
+@@ -349,8 +350,8 @@
+   private validateByteRange(_ start: Int, _ end: Int) -> Unit {
+     if start < 0 or end < start or end > byteCount {
+-      throw SliceError("Rope byte slice out of bounds")
++      throw IndexingError::Slice(lower: start, upper: end, count: byteCount, reason: "Rope byte slice out of bounds")
+     }
+     if not isCharBoundary(start) or not isCharBoundary(end) {
+-      throw SliceError("Rope byte slice boundaries must be UTF-8 scalar boundaries")
++      throw IndexingError::Slice(lower: start, upper: end, count: byteCount, reason: "Rope byte slice boundaries must be UTF-8 scalar boundaries")
+     }
+   }
+@@ -361,5 +362,5 @@
+   /// subtrees are shared; partial leaves are copied into right-sized Strings.
+   ///
+-  /// @raises SliceError — If bounds are invalid or split a UTF-8 scalar.
++  /// @raises IndexingError::Slice — If bounds are invalid or split a UTF-8 scalar.
+   sliceBytes(_ start: Int, _ end: Int) -> Rope {
+     validateByteRange(start, end)
+@@ -386,12 +387,12 @@
+   /// Returns a rope with `text` inserted at UTF-8 byte boundary `offset`.
+   ///
+-  /// @raises IndexError — If offset is outside the rope.
+-  /// @raises SliceError — If offset splits a UTF-8 scalar.
++  /// @raises IndexingError::Index — If offset is outside the rope.
++  /// @raises IndexingError::Slice — If offset splits a UTF-8 scalar.
+   inserting(_ text: String, atByte offset: Int) -> Rope {
+     if offset < 0 or offset > byteCount {
+-      throw IndexError("Rope insertion offset out of bounds")
++      throw IndexingError::Index(index: offset, count: byteCount)
+     }
+     if not isCharBoundary(offset) {
+-      throw SliceError("Rope insertion offset must be a UTF-8 scalar boundary")
++      throw IndexingError::Slice(lower: offset, upper: offset, count: byteCount, reason: "Rope insertion offset must be a UTF-8 scalar boundary")
+     }
+     if text.rawByteCount == 0 { return self }
+@@ -458,5 +459,5 @@
+       Option::None => {
+         if self.byteCount != 0 {
+-          throw Error("Rope invariant violated: empty root has bytes")
++          throw MessageError("Rope invariant violated: empty root has bytes")
+         }
+       }
+@@ -464,8 +465,8 @@
+         let summary = RopeNode.validate(node)
+         if summary.byteCount != byteCount {
+-          throw Error("Rope invariant violated: root byte count mismatch")
++          throw MessageError("Rope invariant violated: root byte count mismatch")
+         }
+         if summary.charCount != charCount {
+-          throw Error("Rope invariant violated: root char count mismatch")
++          throw MessageError("Rope invariant violated: root char count mismatch")
+         }
+       }
+@@ -594,11 +595,11 @@
+       RopeNode::Leaf(text, bytes, chars) => {
+         if bytes <= 0 {
+-          throw Error("Rope invariant violated: published leaf is empty")
++          throw MessageError("Rope invariant violated: published leaf is empty")
+         }
+         if bytes != text.rawByteCount {
+-          throw Error("Rope invariant violated: leaf byte count is stale")
++          throw MessageError("Rope invariant violated: leaf byte count is stale")
+         }
+         if chars != text.charCount {
+-          throw Error("Rope invariant violated: leaf char count is stale")
++          throw MessageError("Rope invariant violated: leaf char count is stale")
+         }
+         return RopeNodeSummary(
+@@ -623,14 +624,14 @@
+ 
+         if bytes != expectedBytes {
+-          throw Error("Rope invariant violated: branch byte count is stale")
++          throw MessageError("Rope invariant violated: branch byte count is stale")
+         }
+         if chars != expectedChars {
+-          throw Error("Rope invariant violated: branch char count is stale")
++          throw MessageError("Rope invariant violated: branch char count is stale")
+         }
+         if height != expectedHeight {
+-          throw Error("Rope invariant violated: branch height is stale")
++          throw MessageError("Rope invariant violated: branch height is stale")
+         }
+         if balance < -1 or balance > 1 {
+-          throw Error("Rope invariant violated: branch is not AVL balanced")
++          throw MessageError("Rope invariant violated: branch is not AVL balanced")
+         }
+ 
+--- a/src/traits.telos
++++ b/src/traits.telos
+@@ -1,4 +1,5 @@
+ //! Core capability traits for equality, hashing, ordering, and enums.
+ 
++from universe.diagnostic.error import MessageError
+ from universe.any import Any
+ from universe.iteration import Iterate
+@@ -182,5 +183,5 @@
+   max(_ other: Int) -> Int = if self >= other { self } else { other }
+   clamp(_ low: Int, _ high: Int) -> Int {
+-    if low > high { throw Error("clamp requires low <= high") }
++    if low > high { throw MessageError("clamp requires low <= high") }
+     if self < low { return low }
+     if self > high { return high }
+--- a/tests/testing/collections/adapters-test.telos
++++ b/tests/testing/collections/adapters-test.telos
+@@ -1,3 +1,4 @@
+ from universe.iteration import Iter, Iterate
++from universe.diagnostic.error import MessageError
+ from universe.testing import test
+ from universe_tests.support.check import Check
+@@ -60,5 +61,5 @@
+   next -> Option<Int> {
+     _calls = _calls + 1
+-    if _calls == 2 { throw Error("interrupted") }
++    if _calls == 2 { throw MessageError("interrupted") }
+     if _calls > 4 { return Option::None }
+     if _calls == 1 { return Option::Some(1) }
+@@ -94,5 +95,5 @@
+   values.append(3)
+   let scan = values.iter.scan(10, using: |sum, value| {
+-    if value == 2 { throw Error("skip second update") }
++    if value == 2 { throw MessageError("skip second update") }
+     sum + value
+   })
+--- a/tests/testing/collections/keyed-test.telos
++++ b/tests/testing/collections/keyed-test.telos
+@@ -1,3 +1,4 @@
+ from universe.collection import Map, MutMap, Set, MultiMap, MutMultiMap, MutDisjointSet
++from universe.diagnostic.error import MessageError
+ from universe.iteration import Iter, Iterate
+ from universe.testing import test
+@@ -93,5 +94,5 @@
+   Check.require(caught and counts.get(3).unwrap == 30 and counts.get(5).unwrap == 50, "reentry cancels outer commit")
+   caught = false
+-  let fail: () -> Int = || { throw Error("factory failed") }
++  let fail: () -> Int = || { throw MessageError("factory failed") }
+   try { counts.getOrInsert(7, default: fail) } catch error { caught = true }
+   Check.require(caught and not counts.containsKey(7), "factory failure is atomic")
+@@ -177,5 +178,5 @@
+   let equal = CollisionKey(1, || { })
+   let second = CollisionKey(2, || { })
+-  let bad = CollisionKey(3, || { throw Error("hash failed") })
++  let bad = CollisionKey(3, || { throw MessageError("hash failed") })
+   let groups = MutMultiMap<CollisionKey, Int>()
+   groups.add(7, for: first)
+--- a/tests/testing/collections/ordered-test.telos
++++ b/tests/testing/collections/ordered-test.telos
+@@ -1,3 +1,4 @@
+ from universe.collection import BTreeMap, MutBTreeMap, BTreeSet, MutBTreeSet
++from universe.diagnostic.error import MessageError
+ from universe.collection import BinaryHeap, MutBinaryHeap, PriorityQueue, MutPriorityQueue
+ from universe.collection.algorithms import stableSorted(_), sortInPlace(_), minMax(_), min(_), max(_)
+@@ -87,8 +88,8 @@
+   match binarySearch(values, 2) {
+     BinarySearchResult::Found(index) => Check.require(index == 0, "first equal key")
+-    BinarySearchResult::InsertAt(_) => throw Error("missed duplicate key")
++    BinarySearchResult::InsertAt(_) => throw MessageError("missed duplicate key")
+   }
+   match binarySearch(values, 6) {
+-    BinarySearchResult::Found(_) => throw Error("found a missing key")
++    BinarySearchResult::Found(_) => throw MessageError("found a missing key")
+     BinarySearchResult::InsertAt(index) => Check.require(index == 3, "interior insertion gap")
+   }

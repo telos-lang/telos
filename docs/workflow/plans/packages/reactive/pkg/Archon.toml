@@ -1,0 +1,85 @@
+[package]
+name = "reactive"
+namespace = "reactive"
+version = "0.1.0"
+autotests = false
+
+[lib]
+
+[[bin]]
+name = "reactive"
+entry = "reactive.bin.main"
+
+[dependencies]
+slotmap = { path = "../../../../../../packages/slotmap" }
+state = { path = "../../../../../../packages/state" }
+
+[dev-dependencies]
+hypothesis = { path = "../../../../../../packages/hypothesis" }
+
+[tests]
+namespace = "reactive_tests"
+path = "tests/src"
+
+[[test]]
+name = "invariants"
+entry = "reactive_tests.invariants"
+
+[examples]
+namespace = "reactive_examples"
+
+[[example]]
+name = "m1_verify"
+entry = "reactive_examples.m1_verify"
+
+[[example]]
+name = "transform_pricing_pipeline"
+entry = "reactive_examples.transform_pricing_pipeline"
+
+[[example]]
+name = "counter_diamond"
+entry = "reactive_examples.counter_diamond"
+
+[[example]]
+name = "proxy_cart"
+entry = "reactive_examples.proxy_cart"
+
+[[example]]
+name = "readonly_confinement"
+entry = "reactive_examples.readonly_confinement"
+
+[[example]]
+name = "attr_nominal_profile"
+entry = "reactive_examples.attr_nominal_profile"
+
+[[example]]
+name = "ecom_checkout_showcase"
+entry = "reactive_examples.ecom_checkout_showcase"
+
+[benches]
+namespace = "reactive_benches"
+path = "bench"
+
+[[bench]]
+name = "diamond_1000"
+entry = "reactive_benches.diamond_1000"
+
+[[bench]]
+name = "wide_fanout"
+entry = "reactive_benches.wide_fanout"
+
+[[bench]]
+name = "early_cutoff"
+entry = "reactive_benches.early_cutoff"
+
+[[bench]]
+name = "proxy_hot_read"
+entry = "reactive_benches.proxy_hot_read"
+
+[[bench]]
+name = "subscript_map"
+entry = "reactive_benches.subscript_map"
+
+[[bench]]
+name = "attr_vs_proxy"
+entry = "reactive_benches.attr_vs_proxy"

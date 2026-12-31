@@ -1,0 +1,97 @@
+//! Prefix-skipping cursor adapters: [`SkipIter`] and [`SkipWhileIter`].
+//!
+//! Lazily discards a leading count or predicate-matching prefix of upstream
+//! items while inheriting sticky exhaustion from [`Cursor`].
+
+from ..iter import Iter
+from ..base.cursor import Cursor
+from universe.diagnostic.argument import ArgumentError
+
+/// Cursor that discards the first `count` items before yielding the remainder.
+///
+/// Constructed with `SkipIter(upstream: ..., count: ...)` or through
+/// [`Iter#skip(_)`]. Rejects negative counts at construction time with
+/// [`ArgumentError`]. Both the upstream cursor and remaining skip budget stay
+/// strictly encapsulated.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @raises ArgumentError — When `count` is negative.
+/// @see [`Iter#skip(_)`]
+/// @see [`SkipWhileIter`]
+/// @see [`Cursor`]
+export class SkipIter<I>(
+  _upstream: I,
+  let count: Int,
+) is Cursor<<I as Iter>::Item>()
+  where I |= Iter
+{
+  mut _remaining: Int = if count < 0 {
+    throw ArgumentError.at(#call(upstream,count), 1, "skip: n must be a non-negative integer")
+  } else {
+    count
+  }
+
+  /// Discards any unspent skip count before returning the next upstream item.
+  ///
+  /// @returns — The next item after the skipped prefix, or `None` when the
+  ///   upstream cursor ends.
+  protected pull() -> Option<<I as Iter>::Item> {
+    while _remaining > 0 {
+      if _upstream.next.isNone then return None
+      _remaining -= 1
+    }
+    _upstream.next
+  }
+}
+
+impl<I> Iter for SkipIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+/// Cursor that discards leading upstream items while a predicate returns `true`.
+///
+/// Constructed with `SkipWhileIter(upstream: ..., predicate: ...)` or through
+/// [`Iter#skipWhile(_)`]. Once the predicate rejects an item, that item and
+/// every subsequent upstream item are yielded without testing the predicate
+/// again.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @see [`Iter#skipWhile(_)`]
+/// @see [`SkipIter`]
+/// @see [`Cursor`]
+export class SkipWhileIter<I>(
+  _upstream: I,
+  _predicate: (<I as Iter>::Item) -> Bool,
+) is Cursor<<I as Iter>::Item>()
+  where I |= Iter
+{
+  mut _stillSkipping: Bool = true
+
+  /// Drops leading items matching the predicate, then forwards remaining items.
+  ///
+  /// @returns — The first non-matching item and all subsequent items, or `None`
+  ///   when the upstream cursor ends.
+  protected pull() -> Option<<I as Iter>::Item> {
+    while _stillSkipping {
+      let step = _upstream.next
+      match step {
+        Option::Some(val) => {
+          if not _predicate.call(val) {
+            _stillSkipping = false
+            return step
+          }
+        }
+        Option::None => return None
+      }
+    }
+    _upstream.next
+  }
+}
+
+impl<I> Iter for SkipWhileIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}

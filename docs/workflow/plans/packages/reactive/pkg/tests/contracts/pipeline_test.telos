@@ -1,0 +1,35 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from reactive.transform import liftPipeline(of: _)
+from reactive.graph import Signal
+
+protocol Pricing {
+  gross(_ price: Int, tax: Int) -> Int
+  ...
+}
+class Service {
+  mut calls: Int = 0
+  init Self() {}
+  gross(_ price: Int, tax: Int) -> Int {
+    _calls = _calls + 1
+    price + tax
+  }
+}
+
+@test fn reactivePipelineDeferredLowering() -> Unit {
+  let price = Signal<Int>.of(10)
+  let tax = Signal<Int>.of(1)
+  let service = Service()
+  let pipeline = liftPipeline<Pricing, Service>(of: service)
+  let result = pipeline.gross(price.asReadOnly, tax: tax.asReadOnly)
+  price.set(12)
+  expectEqual(service.calls, 0)
+  expectEqual(result.get(), 13)
+  tax.set(3)
+  expectEqual(result.get(), 15)
+  price.set(20)
+  expectEqual(result.get(), 23)
+  expectEqual(service.calls, 3)
+  price.dispose()
+  tax.dispose()
+}

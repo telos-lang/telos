@@ -8,12 +8,22 @@ State: **OPEN**
 
 ## Scope and evidence
 
-The CLI status matrix records a typed library core and partial host integration. The run argument and exit contracts have outstanding work.
+The typed CLI package, host transport, derivation, registration and static
+tooling are implemented. The [current verification record](../../plans/tooling/cli/STATUS.md)
+reports the consolidation candidate's focused passes and remaining gates.
+The [CLI platform architecture](../../../spec/arch/cli-platform.md) links the
+authoritative language, process and artifact contracts.
 
 ## Remaining work
 
-- Reconcile package manifest, decoder exports and runtime tests first. Preserve exact host argument bytes through the guest boundary where required.
-- Complete the separately authorized argv, Archon run and guest exit gates using the owning VM control contract. Keep derivation and command registration behind their decisions.
+- Resolve the shared semantic publication failure blocking project-backed LSP
+  hover, definition and edit verification. The plan retains a reproducer patch.
+- Resolve or formally revise the workspace Clippy gate. The latest run exited
+  101, and a clean-parent comparison has not classified every error.
+- Retain the failing example gates. The `uuid` suite still fails on `Set::add`
+  and the `toml` suite aborts with a stack overflow.
+- Recheck the agreed acceptance gates, then retire the historical plans and
+  close this ticket if the evidence supports closure.
 
 ## Planning and implementation records
 

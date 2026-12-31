@@ -1,0 +1,9 @@
+Rows scan (128 scans), cell (4096 operations), slots (256 cycles)
+Two AA and ten AB/BA pairs rotating first policy by row and pair, then one counter and one histogram observation per policy. Same release builds as Ecom. Preserve failed records. Paired ratio median bootstrap as Ecom.
+Tue Dec 29 19:39:26 UTC 2026
+23:39  up 5 days,  3:58, 1 user, load averages: 3.50 5.01 6.04
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=23265379)	100%; finishing charge; 0:00 remaining present: true
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded

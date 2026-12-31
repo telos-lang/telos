@@ -1,0 +1,3 @@
+type Id<A: Type>: Type { A }
+fn unbox(_ x: Id<Int>) -> Int { x }
+print(unbox(7))

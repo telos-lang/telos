@@ -1,0 +1,70 @@
+//! The forwarding proof belongs to the carrier. Controls share one handle.
+from universe.callable.dispatch import Protocol
+from universe.proxy import Proxy
+from universe.selector import Selector, SelectorPattern
+from state.observation import Subscription
+from ..graph import ReactiveRuntime
+from .options import ProxyOptions
+from .interceptor import ProxyNode, ReactiveInterceptor
+from .handle import ReactiveHandle
+from .controls import Observable
+from .observable_interceptor import ObservableInterceptor
+
+class ObservableCarrier<S, T> where S |= Protocol, T <: S, Observable<S> |= Protocol {
+  _target: T
+  _handle: ReactiveHandle<S>
+
+  forward S to _target
+
+  init Self(_ target: T, _ handle: ReactiveHandle<S>) {
+    _target = target
+    _handle = handle
+  }
+
+  version -> Int = _handle.version
+
+  watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription {
+    _handle.watch(pattern, run)
+  }
+
+  batch(_ body: () -> Unit) -> Unit {
+    _handle.batch(body)
+  }
+}
+
+export fn observable<S, T>(of target: T, in runtime: ReactiveRuntime, options: ProxyOptions) -> Observable<S>
+  where S |= Protocol, T <: S, Observable<S> |= Protocol
+{
+  let node = ProxyNode.register(in: runtime, options: options)
+  let handle = ReactiveHandle<S>(node)
+  let mut result: Option<Observable<S>> = Option::None
+  try {
+    let carrier = ObservableCarrier<S, T>(target, handle)
+    let inner = ReactiveInterceptor<Observable<S>>(node)
+    let proxy = Proxy<Observable<S>, ObservableCarrier<S, T>, ObservableInterceptor<S>>(
+      of: carrier, via: ObservableInterceptor<S>(handle, inner))
+    if let Option::Some(scope) = runtime.activeScope { scope.own(handle) }
+    result = Option::Some(proxy)
+  } ensure {
+    if result.isNone { handle.dispose() }
+  }
+  result.unwrap
+}
+
+export fn observable<S, T>(of target: T, in runtime: ReactiveRuntime) -> Observable<S>
+  where S |= Protocol, T <: S, Observable<S> |= Protocol
+{
+  observable<S, T>(of: target, in: runtime, options: ProxyOptions.default)
+}
+
+export fn observable<S, T>(of target: T, options: ProxyOptions) -> Observable<S>
+  where S |= Protocol, T <: S, Observable<S> |= Protocol
+{
+  observable<S, T>(of: target, in: ReactiveRuntime.current, options: options)
+}
+
+export fn observable<S, T>(of target: T) -> Observable<S>
+  where S |= Protocol, T <: S, Observable<S> |= Protocol
+{
+  observable<S, T>(of: target, in: ReactiveRuntime.current, options: ProxyOptions.default)
+}

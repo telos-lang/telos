@@ -1,0 +1,90 @@
+//! Keys use exact selector identity and a structural tuple of index values.
+
+from universe.selector import Selector, SelectorKind
+from universe.traits import Eq, Hash
+from ..error import InvalidSelectorMappingError
+
+/// A missing selector denotes the single coarse subscript key.
+data DepKey private(_ selector: Option<Selector>, _ indices: (***: Any))
+
+impl DepKey {
+  /// Normalize before calling a setter so a malformed pack cannot partially commit.
+  Self.forAccess(_ sel: Selector, arguments: Any, trackSubscripts: Bool) -> DepKey {
+    let write = match sel.kind {
+      SelectorKind::Getter | SelectorKind::SubscriptGet => false
+      SelectorKind::Setter | SelectorKind::SubscriptSet => true
+      SelectorKind::Method => throw InvalidSelectorMappingError("methods have no member dependency")
+    }
+    let positional = sel.positionalCount
+    let expected = if write then positional + 1 else positional
+    if arguments is (***: Any) {
+      if arguments.positionalSize == expected and arguments.labeledSize == sel.arity - positional {
+        let indexed = match sel.kind {
+          SelectorKind::SubscriptGet | SelectorKind::SubscriptSet => true
+          _ => false
+        }
+        if arguments.labeledSize > 0 {
+          let labels = sel.labels
+          let mut i = 0
+          while i < labels.size {
+            if arguments.labelAt(i) != labels[i] {
+              throw InvalidSelectorMappingError("incorrect index label for \(sel)")
+            }
+            i = i + 1
+          }
+        }
+        if indexed and not trackSubscripts { return DepKey(Option::None, ()) }
+        let key = if write then Selector.make(
+          base: sel.base,
+          kind: if indexed then SelectorKind::SubscriptGet else SelectorKind::Getter,
+          slots: sel.slots,
+        ).unwrap else sel
+        if not indexed { return DepKey(Option::Some(key), ()) }
+        if not write { return DepKey(Option::Some(key), arguments) }
+
+        // Assignment adds the last positional argument, before the labels.
+        let indices = arguments[0..positional]
+        if arguments.labeledSize == 0 { return DepKey(Option::Some(key), indices) }
+        return DepKey(Option::Some(key), (***indices, ***arguments.labeled))
+      }
+    }
+    throw InvalidSelectorMappingError("incorrect argument shape for \(sel)")
+  }
+}
+
+impl Eq for DepKey {}
+
+impl DepKey {
+  ==(_ other: Any) -> Bool {
+    if not (other is DepKey) { return false }
+    self.selector == other.selector and self.indices === other.indices
+  }
+}
+
+impl Hash for DepKey {}
+
+impl DepKey {
+  hash -> Int {
+    match self.selector {
+      Option::Some(sel) => {
+        // A subscript may accept types without Hash. Distribute common scalar
+        // keys and resolve every collision by exact tuple identity.
+        let mut h = sel.hash
+        let mut i = 0
+        while i < self.indices.size {
+          let key = self.indices[i]
+          let mut part = 0
+          if key is Int { part = key.hash }
+          if key is String { part = key.hash }
+          if key is Symbol { part = key.hash }
+          h = (h * 31 + part) % 2147483647
+          i = i + 1
+        }
+        h
+      }
+      Option::None => 0
+    }
+  }
+}
+
+export DepKey

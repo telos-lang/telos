@@ -1,0 +1,12 @@
+from universe.testing import bench
+from universe.testing.assertions import expectEqual(_, _)
+
+data Empty()
+class Bank() { open(_ value: Int) -> Int { value } }
+
+@bench
+fn positiveControl() -> Unit {
+  expectEqual(Empty() === Empty(), true)
+  let bound = (Bank >> #open(_)).bind(Bank())
+  expectEqual(bound(3), 3)
+}

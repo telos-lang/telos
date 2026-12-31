@@ -1,0 +1,50 @@
+//! One write and one observer rerun through each of the three source modes.
+from ..attr import reactive
+from ..graph import EffectHandle, Signal
+import ..proxy as Proxies
+from .harness import Harness
+
+protocol Counter {
+  value -> Int
+  value=(_ value: Int) -> Unit
+  ...
+}
+
+class Plain {
+  mut value: Int = 0
+  init Self() {}
+}
+
+class Nominal {
+  @reactive
+  mut value: Int = 0
+  init Self() {}
+}
+
+fn compare(_ harness: Harness, _ name: String, read: () -> Int, write: (Int) -> Unit) -> Unit {
+  let mut version = 0
+  let mut runs = 0
+  let mut observed = 0
+  let observer = EffectHandle.create(|| {
+    runs = runs + 1
+    observed = read.call()
+  })
+  harness.measure(name, operations: 1, run: || {
+    version = version + 1
+    write.call(version)
+  }, verify: || { observed == version and runs == version + 1 })
+  observer.dispose()
+}
+
+fn attrVsProxy(_ harness: Harness) -> Unit {
+  let source = Signal<Int>.of(0)
+  let (proxy, handle) = Proxies.reactive<Counter, Plain>(of: Plain())
+  let nominal = Nominal()
+  compare(harness, "signal", read: || { source.get() }, write: |n: Int| { source.set(n) })
+  compare(harness, "proxy", read: || { proxy.value }, write: |n: Int| { proxy.value = n })
+  compare(harness, "attribute", read: || { nominal.value }, write: |n: Int| { nominal.value = n })
+  handle.dispose()
+  source.dispose()
+}
+
+export attrVsProxy(_)

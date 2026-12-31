@@ -1,0 +1,10 @@
+type Id<A: Type>: Type { A }
+type First<A: Type, B: Type>: Type { A }
+fn identity(_ x: Id<Int>) -> Id<Int> { x }
+fn consume(_ x: Id<Int>) -> Int { 7 }
+fn consumeFirst(_ x: First<Int, Bool>) -> Int { 7 }
+fn control(_ x: Int) -> Int { x }
+print(identity("wrong"))
+print(consume("wrong"))
+print(consumeFirst("wrong"))
+print(control("wrong"))

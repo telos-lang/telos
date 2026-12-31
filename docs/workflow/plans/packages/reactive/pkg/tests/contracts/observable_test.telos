@@ -1,0 +1,31 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from universe.selector import Selector, SelectorPattern
+from reactive.proxy import observable(of: _)
+from reactive.graph import EffectHandle
+
+class Record {
+  mut field: Int = 0
+  init Self() {}
+}
+
+@test fn observableCarrierDischargesTargetProof() -> Unit {
+  let record = observable<Record::Surface, Record>(of: Record())
+  let events = List<Int>()
+  let sub = record.watch(SelectorPattern.from(#field=(_)), |sel: Selector, args: Any| {
+    events.append(record.field)
+  })
+  let values = List<Int>()
+  let sink = EffectHandle.create(|| { values.append(record.field) })
+  record.batch(|| {
+    record.field = 1
+    record.field = 2
+  })
+  expectEqual(record.version, 2)
+  expectEqual(values.size, 2)
+  expectEqual(values.at(1), 2)
+  expectEqual(events.size, 2)
+  expectEqual(events.at(0), 2)
+  sub.cancel()
+  sink.dispose()
+}

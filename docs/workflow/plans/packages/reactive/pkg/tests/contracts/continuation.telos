@@ -1,0 +1,18 @@
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformSend, TransformedSurface
+from reactive.graph import Computed, ReactiveRuntime
+from reactive.transform import Same, TransformOptions
+
+data Lazy()
+
+impl<S> TransformSend<S, Same, Computed> for Lazy {
+  transformSend<Site, Arm>(around t: Transformation<S, Same, Computed, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Computed>>,
+          Arm |= Intercepted<TransformedSurface<S, Same, Computed>>,
+          Arm |= MappedArmOf<S, Same, Computed>
+  {
+    let next = t.continuation
+    let args = t.arguments
+    TransformOptions.default.derive<<Arm::Source as CallSite<S>>::Result>(
+      in: ReactiveRuntime.current, label: "continuation", compute: || { next.call(with: args) })
+  }
+}

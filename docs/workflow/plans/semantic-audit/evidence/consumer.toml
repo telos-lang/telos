@@ -1,0 +1,12 @@
+[package]
+name = "audit"
+namespace = "audit"
+version = "0.1.0"
+
+[[bin]]
+name = "audit"
+entry = "audit.main"
+
+[dependencies]
+telos-parser = { path = "../telos-parser" }
+telos-semantic = { path = "../telos-semantic" }

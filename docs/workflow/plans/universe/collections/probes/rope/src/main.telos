@@ -1,0 +1,61 @@
+//! Rope edits, UTF-8 boundaries, chunk order and reusable builder snapshots.
+
+from universe.text import Rope, RopeBuilder
+from universe.text.rope_checks import RopeChecks
+from universe.iteration import Iter
+from universe.traits import Collect
+
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw Error(message) }
+}
+
+fn edits() -> Unit {
+  let original = Rope("aé").appending("🙂z")
+  require(original.byteCount == 8 and original.charCount == 4, "byte and scalar counts")
+  require(original.sliceBytes(1, 7).toString == "é🙂", "two partial leaves")
+  require(original.isCharBoundary(3) and not original.isCharBoundary(4), "leaf seam")
+  let mut caught = false
+  try { let _ = original.sliceBytes(2, 2) } catch error { caught = true }
+  require(caught, "zero width slice still requires a boundary")
+  let edited = original.removingBytes(1, 3).inserting("ab", atByte: 1)
+  require(edited.toString == "aab🙂z", "splice preserves suffix")
+  require(edited.replacingBytes(2, 7, with: "x").toString == "aaxz", "replace across leaves")
+  require(original.toString == "aé🙂z", "saved root")
+  let parts = List<String>.collect(original.chunks)
+  require(parts.size == 2 and parts.at(0) == "aé" and parts.at(1) == "🙂z", "leaf order")
+  let empty = Rope().chunks
+  require(empty.next.isNone and empty.next.isNone, "empty exhaustion")
+}
+
+fn snapshots() -> Unit {
+  let writer = RopeBuilder()
+  let mut expected = ""
+  let mut reverse = Rope()
+  let mut i = 0
+  while i < 129 {
+    let piece = i.toString + "é"
+    writer.append(piece)
+    reverse = reverse.prepending(piece)
+    expected = expected + piece
+    if i == 30 or i == 63 or i == 127 {
+      require(writer.build.toString == expected, "order across binary carries")
+    }
+    i = i + 1
+  }
+  let before = writer.build
+  writer.append("").append(rope: reverse)
+  let after = writer.build
+  require(after.byteCount == writer.byteCount and after.byteCount == expected.byteCount * 2, "builder total")
+  require(after.toString == expected + reverse.toString, "rope append")
+  require(writer.build.toString == after.toString, "repeatable build")
+  writer.clear
+  require(writer.isEmpty and writer.build.isEmpty, "reset")
+  require(before.toString == expected, "snapshot survives reset")
+  require(writer.append("new").build.toString == "new", "reusable writer")
+}
+
+edits()
+snapshots()
+RopeChecks.run()
+let passed = true
+export passed

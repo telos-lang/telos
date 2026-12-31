@@ -1,0 +1,21 @@
+//! Capability-separated signal traits (`REACT-I02`).
+
+/// Read-only reactive observation capability. Carries no mutation selector.
+trait ReadSignal<T> {
+  /// Reads the current value and records a dependency edge if tracking is active.
+  get() -> T
+
+  /// Reads the current up-to-date value without recording a dependency edge.
+  peek() -> T
+}
+
+/// Write capability for source signals, intentionally decoupled from ReadSignal<T>.
+trait WriteSignal<T> {
+  /// Replaces the value and propagates invalidation if EqPolicy reports a change.
+  set(_ next: T) -> Unit
+
+  /// Reads the current value untracked, applies `transform`, and commits via `set`.
+  update(_ transform: (T) -> T) -> Unit
+}
+
+export ReadSignal, WriteSignal

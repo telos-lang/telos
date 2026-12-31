@@ -1,0 +1,9 @@
+expose .support
+expose .origin
+expose .outcome
+expose .harness
+expose .events
+expose .context
+expose .assertions
+expose .registration
+expose .errors

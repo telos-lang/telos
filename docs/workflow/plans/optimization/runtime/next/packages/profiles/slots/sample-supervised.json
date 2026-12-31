@@ -1,0 +1,44 @@
+{
+  "row": "slots",
+  "policy": "supervised",
+  "delay": 7.05,
+  "sha256": "b68314f7367e5c5f7860ff549d02f55550288e8df1122f7ac01e8e6309effe14",
+  "scale": 32,
+  "items": 8192,
+  "cmd": [
+    "/private/tmp/telos-priority0.dHs34kJk/archon-symbols",
+    "bench",
+    "--toolchain",
+    "/private/tmp/telos-priority0.dHs34kJk/workloads/profiles",
+    "--manifest-path",
+    "/private/tmp/telos-priority0.dHs34kJk/workloads/profiles/consumers/slotmap/Archon.toml",
+    "--lib",
+    "--offline",
+    "--timeout",
+    "0",
+    "--filter",
+    "churnSlots"
+  ],
+  "load": [
+    5.638671875,
+    5.17333984375,
+    5.8173828125
+  ],
+  "sample_status": 0,
+  "sample_stdout": "",
+  "sample_stderr": "Sampling process 87315 for 1 second with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 87315 written to file /private/tmp/telos-priority0.dHs34kJk/workloads/profiles/slots-supervised-87315.txt\n",
+  "status": 0,
+  "stdout": "running bench target `lib`\n  plan: 1 of 2 catalog entries selected\n  BENCH check-slotmap::lib::probe::<module-behavior>::churnSlots(): 2055129341 ns/iter (5 measured, 3 warmup, 10275646708 ns total) [712984ec035ca3162231f814fd02362f]\n  lib: 1 passed, 0 failed, 0 skipped, 1 filtered out\nbench result: ok. 1 passed\n",
+  "stderr": "BENCH_CONTROL supervised 712984ec035ca3162231f814fd02362f\n",
+  "wall_ns": 18710185042,
+  "start_after_marker_ns": 7055096916,
+  "finish_after_marker_ns": 8241088000,
+  "exit_after_marker_ns": 16496795208,
+  "start_margin_ns": 833948416,
+  "end_margin_ns": 2034558708,
+  "test_id": "712984ec035ca3162231f814fd02362f",
+  "artifact": {
+    "consumers/slotmap/.telos/build/debug/dev/check_slotmap-0.1.0/unit-lib-check-slotmap.telosc": "ac327f1d3306009ae7aa7bc7e675a455cacc93c1b316d8277d179313e4b3c459",
+    "packages/slotmap/.telos/build/debug/slotmap-0.1.1.telosc": "8ec18c4fb5dc0d90e52d6755cc7b12c4e37d814aecc44dba70f76a27c9a12a9e"
+  }
+}

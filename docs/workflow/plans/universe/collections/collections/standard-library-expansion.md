@@ -17,16 +17,16 @@ Already present or actively planned:
 - Vector<T,N> — immutable static-extent sequence;
 - Slice<T> — read-only contiguous view;
 - Buffer<T> — bounded mutable construction sequence;
-- PersistentVector<T> — confirmed core Universe type, runtime-sized persistent indexed sequence (implementation planned);
-- Deque<T> — planned dynamic double-ended sequence;
-- PersistentDeque<T> — later persistent double-ended sequence.
+- PersistentVector<T> — confirmed core Universe type, runtime-sized persistent indexed sequence (source implemented);
+- Deque / MutDeque, Queue / MutQueue and Stack / MutStack for endpoint operations.
 
 ### Keyed collections
 
-- Map / MutMap — hash-keyed, insertion encounter order;
+- Map / MutMap — hash-keyed, insertion encounter order,
+- MultiMap / MutMultiMap — ordered groups with duplicate values,
 - Set / MutSet — hash-keyed sets;
-- BTreeMap / MutBTreeMap — planned sorted map;
-- BTreeSet / MutBTreeSet — planned sorted set;
+- BTreeMap / MutBTreeMap — sorted map;
+- BTreeSet / MutBTreeSet — sorted set;
 - IndexedDict — mutable keyed + positional ordering;
 - OrderedSet — mutable set + positional ordering;
 - Bijection — persistent one-to-one map;
@@ -36,10 +36,12 @@ Already present or actively planned:
 
 - RangeMap;
 - planned IntervalTree;
-- planned radix/prefix trie;
-- planned BitSet;
-- planned Rope;
-- planned BinaryHeap.
+- [StringPrefixMap and MutStringPrefixMap](radix-trie.md),
+- RingBuffer / MutRingBuffer,
+- DisjointSet / MutDisjointSet,
+- BitSet / MutBitSet,
+- [Rope and RopeBuilder](rope.md),
+- BinaryHeap / MutBinaryHeap and PriorityQueue / MutPriorityQueue.
 
 ## Naming rules
 
@@ -61,170 +63,17 @@ Avoid:
 
 Those are implementation strategies.
 
-## Tier A — complete the core general-purpose set
+## Selected additions
 
-### RingBuffer<T>
+Use [the family table](api.md) for the implementation scope and
+[roadmap](roadmap.md) for dependencies. Queue and Stack are public roles.
+The writable FIFO delegates to MutDeque and the writable LIFO owns one
+List. Persistent peers share immutable spines. Both bounded overwrite
+directions are explicit. BinaryHeap and the stable PriorityQueue share
+sift mechanics. BitSet uses existing Int operations. MultiMap keeps
+duplicates in immutable groups. DisjointSet snapshots retain roots and sizes.
 
-Role:
-
-- bounded FIFO/double-ended buffer;
-- fixed logical capacity;
-- O(1) push/pop at both ends;
-- useful for streaming, schedulers, parsers, protocol framing, rolling histories.
-
-Initial source representation:
-
-```text
-RingBuffer<T>
-  storage: Buffer<Option<T>>  // prefilled to capacity
-  head: Int
-  count: Int
-  mutationVersion: Int
-```
-
-No native circular-buffer object initially.
-
-Operations:
-
-```text
-capacity
-size
-isEmpty
-isFull
-first
-last
-pushBack(value) -> Result<Unit, Error>
-pushFront(value) -> Result<Unit, Error>
-popFront -> Option<T>
-popBack -> Option<T>
-clear
-iter
-```
-
-Optional explicit overwrite operations:
-
-```text
-pushBackOverwriting(value) -> Option<T>
-pushFrontOverwriting(value) -> Option<T>
-```
-
-Do not make ordinary push silently overwrite.
-
-Iteration should be fail-fast because the new type owns its semantics and structural mutation changes logical order.
-
-Escalate to generic circular native storage only after source/Buffer measurement. See [RingBuffer contract](ring-buffer.md) for invariants, no-op and iterator behavior.
-
-### BinaryHeap<T |= Ord>
-
-Already drafted.
-
-Complete standard surface:
-
-- O(n) from/heapify;
-- push;
-- pop;
-- peek;
-- replaceTop;
-- pushPop;
-- clear.
-
-Potential additions:
-
-- drainSorted iterator;
-- intoSortedList;
-- min-heap mode only through a reverse-order wrapper/evidence, not duplicated implementation.
-
-### PriorityQueue<T,P |= Ord>
-
-Distinct from BinaryHeap when payload and priority are separate.
-
-Conceptual:
-
-```text
-data PriorityItem<T,P>(value:T, priority:P, serial:Int)
-
-PriorityQueue<T,P |= Ord>
-  heap: BinaryHeap<PriorityItem<T,P>>
-```
-
-Tie policy must be explicit.
-
-Recommended default: stable FIFO among equal priorities using monotonic serial.
-
-That gives scheduler-friendly semantics rather than exposing BinaryHeap's unspecified equal-element order.
-
-Source implementation should reuse a comparison-parameterized private heap kernel. See [PriorityQueue contract](priority-queue.md) for retained priority evidence and the shared failure-atomic heap blocker.
-
-### BitSet
-
-Already drafted with algebra.
-
-Complete surface:
-
-- member iterator in ascending bit order;
-- first/last set bit;
-- nextSetBit(after:);
-- union/intersection/difference/xor;
-- subset/disjoint;
-- mutable and optional persistent peer;
-- bulk from iterable of nonnegative Int.
-
-Do not add popcount/ctz primitives until measured as general Int operations.
-
-## Tier B — keyed semantic families
-
-### MultiMap<K |= Hash,V>
-
-Role:
-
-one key class maps to multiple values.
-
-Do not define value multiplicity ambiguously.
-
-Recommended primary family:
-
-```text
-MultiMap<K,V>
-  key order: first key admission
-  values per key: insertion order
-  duplicates: preserved
-```
-
-Persistent representation after PersistentVector exists:
-
-```text
-Map<K, PersistentVector<V>>
-```
-
-Mutable peer:
-
-```text
-MutMultiMap<K,V>
-  MutMap<K, List<V>>
-```
-
-Core operations:
-
-```text
-sizeKeys
-sizeValues
-get(key) -> Iterate/View<V>
-adding(value, for:key)
-removing(value, for:key)       // Eq semantics must be explicit
-removingAll(for:key)
-containsKey
-contains(key,value)
-entries                        // repeated (key,value) pairs
-groups                         // (key, values-view)
-```
-
-A set-valued multimap is a separate semantic policy:
-
-```text
-SetMultiMap<K,V |= Hash>
-```
-
-Do not hide duplicate-elimination policy behind one configurable type.
+## Candidates requiring additional capabilities
 
 ### IdentityMap<K,V> / IdentitySet<K>
 
@@ -285,56 +134,18 @@ Potentially layer over RangeMap<K,Unit> if RangeMap normalization exactly matche
 
 Do not create a second interval normalization algorithm unless the API differs materially.
 
-### PrefixMap / RadixMap
+### StringPrefixMap and MutStringPrefixMap
 
-The planned compressed radix trie should surface map/set semantics cleanly.
-
-Need separate key domains:
-
-- BytesPrefixMap<V>;
-- StringPrefixMap<V> with Unicode/UTF-8 semantics explicitly chosen.
-
-Avoid one Dynamic prefix structure.
+The [source index](radix-trie.md) uses compressed UTF-8 byte edges and
+ordered dense children. The empty string is a valid key. A separate byte
+index would need immutable key storage or a defensive copy.
 
 ## Tier C — algorithmic mutable structures
 
-### DisjointSet<T |= Hash>
+### DisjointSet and MutDisjointSet
 
-Mutable union-find.
-
-Role:
-
-- connectivity/components;
-- compiler graph analyses;
-- clustering;
-- Kruskal-style algorithms;
-- equivalence-class maintenance.
-
-Source representation:
-
-```text
-index: MutMap<T,Int>
-values: List<T>
-parent: List<Int>
-rankOrSize: List<Int>
-```
-
-Operations:
-
-```text
-add(value) -> Bool
-contains(value)
-representative(value) -> Option<T>
-union(a,b) -> Option<Bool>
-connected(a,b) -> Option<Bool>
-componentSize(value) -> Option<Int>
-componentCount
-size
-```
-
-Use path compression + union-by-size/rank in Telos source.
-
-Hash evidence lifetime follows Map. See [DisjointSet contract](disjoint-set.md) for representative semantics and the required failure-atomic admission mechanism.
+The [partition contract](disjoint-set.md) defines the admission transaction,
+root representation, lifetime and freeze semantics.
 
 ### SlotMap / GenerationalArena
 
@@ -380,36 +191,12 @@ Different from BitSet:
 
 Likely package utility before Universe unless demonstrated broadly useful.
 
-## Tier D — persistent functional structures
+## Functional sequences
 
-### PersistentDeque<T>
-
-Defer representation decision until PersistentVector benchmarks exist.
-
-Candidates:
-
-- pair of PersistentVector;
-- finger tree;
-- relaxed radix-balanced vector.
-
-Required contract:
-
-- O(1) or amortized/sublog endpoint operations;
-- persistent sharing;
-- efficient iteration;
-- split/concat if representation supports it.
-
-### PersistentQueue<T>
-
-Do not add as independent storage if PersistentDeque exists.
-
-Possible thin semantic wrapper/view with only FIFO operations if API clarity proves valuable.
-
-### PersistentStack<T>
-
-Likewise, a functional Chain/list already covers stack semantics.
-
-Avoid duplicate core storage.
+[Queue, Stack and Deque](deque.md) are persistent under their unprefixed
+names. Avoid duplicate PersistentQueue, PersistentStack and PersistentDeque
+spellings. PersistentVector keeps its prefix because Vector already denotes
+an exact static extent.
 
 ## Tier E — cache/filter utilities, not foundational collections
 
@@ -433,13 +220,10 @@ Specialized algorithms; not Universe core.
 
 ## Explicit non-additions
 
-### Queue<T> and Stack<T> storage classes
+### Separate queue and stack storage classes
 
-Do not add separate storage merely for names.
-
-Deque/List/functional Chain already supply those mechanics.
-
-If API-role wrappers are desired, they should be zero/low-cost source abstractions.
+The FIFO and LIFO roles reuse Deque, Chain and List. They do not require
+independent native layouts.
 
 ### OrderedMap
 
@@ -461,35 +245,16 @@ Compiler/runtime may introduce inline small representation transparently.
 
 No clear semantic gap.
 
-Deque/PersistentDeque/Chain cover endpoint/persistent use cases with better locality.
+Deque, MutDeque and Chain cover endpoint/persistent use cases with better locality.
 
 Add only for a workload requiring stable interior node identity/splice semantics.
 
 ## Collection views
 
-Views should be preferred over materialization where the value has a stable backing lifetime.
-
-Candidates:
-
-### KeysView / ValuesView / EntriesView
-
-Current Map keys/values are one-shot iterators.
-
-A repeatable view may provide:
-
-```text
-size
-iter
-contains where meaningful
-```
-
-Do not silently change existing selector return types without compatibility review.
-
-Potential new names:
-
-- keyView;
-- valueView;
-- entryView.
+Map and MutMap have [repeatable views](utilities.md) for keys, values
+and entries. The old one-shot selectors retain their return types.
+Mutation checks belong to each active writable-map cursor. The view
+itself continues to follow the owner.
 
 ### ReversedView<S>
 
@@ -516,102 +281,25 @@ Create capability-oriented source modules.
 
 ### Ordering algorithms
 
-Requires stable comparison evidence for one operation:
+[Ordering](utilities.md) defines stable sorting, bounds, binary search and
+extrema. The wrappers acquire FrozenOrder once per operation. The separate
+owner test drives the merge and search engine under a counted order. A
+public run still requires C01. Selection by rank and specialized indexed
+capabilities remain candidates for later work.
 
-```text
-sorted(source)
-sort(list)
-stableSort(list)
-binarySearch
-lowerBound
-upperBound
-equalRange
-partitionPoint
-min
-max
-minMax
-select/nthElement
-```
+### Sequence algorithms and deduplication
 
-Prefer traits/capabilities:
+[Sequence functions](utilities.md) handle prefix and suffix tests, mismatch,
+common prefix length and reversed copies. List edits cover rotation, fill,
+reversal and overlapping copies. Hash-based deduplication and frequencies
+keep the first representative. Adjacent deduplication needs only ordinary
+equality. Cross-list range exchange remains a separate operation.
 
-```text
-IndexedSequence
-MutableIndexedSequence
-ContiguousSequence
-```
+## Iterator adapters
 
-Sort implementation begins in Telos source.
-
-Potential algorithms:
-
-- stable bottom-up merge sort as correctness baseline;
-- introsort/PDQ-style unstable sort later if required;
-- insertion sort cutoff for small spans;
-- compiler inlining/proven-index elimination.
-
-Do not move sorting policy into Rust wholesale.
-
-### Sequence algorithms
-
-Generic:
-
-- reversed copy;
-- reverseInPlace for mutable indexed sequence;
-- rotate;
-- fill;
-- copy;
-- copyWithin;
-- swapRanges;
-- startsWith / endsWith;
-- lexicographicCompare under comparator/evidence;
-- mismatch / commonPrefixLength.
-
-### Deduplication
-
-Distinct policies must be named:
-
-- deduplicated() via Hash — global uniqueness;
-- deduplicatedAdjacent() via Eq — consecutive only;
-- sortedUnique() when sorted relation is known.
-
-Do not make "unique" ambiguous about order/equality relation.
-
-## Iterator adapter expansion
-
-Existing lazy adapters are already broad.
-
-High-value missing adapters:
-
-### chunks(n)
-
-For generic Iterate, yields List<Item> chunks.
-
-For contiguous indexed sources, a separate view can yield Slice.
-
-### windows(n)
-
-Generic version needs rolling buffer.
-
-Contiguous version can yield Slice views.
-
-### scan(initial,using)
-
-Stateful lazy fold yielding intermediate states.
-
-### intersperse(separator)
-
-Useful for rendering and sequence construction.
-
-### zipLongest
-
-Distinct from existing strict zip.
-
-Result item should encode missing lane explicitly, likely Options or a sum data shape.
-
-### peekable
-
-Cursor wrapper with one-item cache.
+[The adapter guide](utilities.md) covers chunks, windows, scan, intersperse,
+peekable and zipLongest. The longest-pair consumer has its own compiler
+gate. The following potential sources need a boundedness contract.
 
 ### cycle
 
@@ -625,39 +313,11 @@ Source constructors rather than adapters; naturally unbounded and must integrate
 
 ## Map utilities
 
-Source-level transforms:
-
-```text
-mapValues
-compactMapValues
-filterEntries
-filterKeys
-filterValues
-keysSet
-valuesList
-inverted/grouped variants where lawful
-```
-
-Prefer generic Iterate + Collect implementations when they do not need Map-specific key semantics.
-
-### Entry/update API
-
-An ergonomic mutable entry API is attractive but has semantic complexity because Telos does not have Rust-like lexical mutable borrows.
-
-Avoid exposing storage-slot handles.
-
-Safer operations:
-
-```text
-update(key, with:)
-update(key, default:, with:)
-getOrInsert(key, default:)
-remove(key, if:)
-```
-
-Need exact callback/reentrancy and hash-call-count semantics before native fusion.
-
-Source implementations are acceptable first even if they hash twice.
+[Map filters, views and guarded updates](utilities.md) preserve the owner’s
+key policy. The current source may hash a key again at commit. Native
+fusion must preserve the observable callback and failure behavior.
+Transforming a value to a new type and exporting keys as a Set require
+an R006 conversion path that retains the original key evidence.
 
 ## Capacity utilities
 
@@ -713,19 +373,19 @@ Use the same collection semantics/algorithms rather than separate "constexpr col
 
 ### Sequence 3 — low-risk standard additions
 
-1. RingBuffer source baseline;
-2. DisjointSet source implementation;
-3. PriorityQueue on BinaryHeap;
-4. BitSet iterator/algebra completion;
-5. ordering/sequence algorithm modules;
-6. chunks/windows/scan/intersperse adapters.
+1. Qualify endpoint operations and bounded rings.
+2. Test partition admission against colliding keys.
+3. Test both heap facades under retained order.
+4. Compare packed algebra against a Set model.
+5. Check stable sort and search through the retained-order facade.
+6. Qualify the adapter family across exhaustion, throws and artifact loading.
 
 ### Sequence 4 — substrate-dependent additions
 
-1. MultiMap on PersistentVector/Map;
-2. PersistentDeque;
+1. Qualify PersistentVector and MultiMap storage readmission.
+2. Measure branching persistent deque histories.
 3. IntervalSet/IntervalTree integration;
-4. radix/prefix maps;
+4. Measure prefix map fan-out and long shared paths.
 5. EnumSet/EnumMap after stable ordinal contract.
 
 ### Sequence 5 — measured specialized additions

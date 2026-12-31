@@ -1,0 +1,120 @@
+//! Both arms must agree even when two inputs change in the same action.
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from universe.proxy import Capability, Proxy
+from reactive.attr import reactive, action, computed
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+import reactive.proxy as Proxies
+from reactive.scope import ReactiveScope
+from reactive.transform import Same, ComputedResults, TransformOptions, signalize(of: _, options: _)
+
+class Quantity {
+  mut units: Int = 1
+  init Self() {}
+}
+
+protocol ReadQuantity {
+  units -> Int
+  ...
+}
+
+class Basket {
+  _item: Quantity::Surface
+  _view: ReadQuantity
+  _discount: Signal<Int>
+
+  init Self(_ item: Quantity::Surface, _ view: ReadQuantity, _ discount: Signal<Int>) {
+    _item = item
+    _view = view
+    _discount = discount
+  }
+
+  @computed
+  due -> Int = _view.units * 10 - _discount.get()
+
+  @action
+  change(_ count: Int, discount: Int) -> Unit {
+    _item.units = count
+    _discount.set(discount)
+  }
+}
+
+protocol Due {
+  due -> Int
+  ...
+}
+
+@test fn crossModeDiamondAndCutoff() -> Unit {
+  let (item, handle) = Proxies.reactive<Quantity::Surface, Quantity>(of: Quantity())
+  let view = Capability.attenuate<ReadQuantity, Quantity::Surface>(item)
+  let discount = Signal<Int>.of(0)
+  let basket = Basket(item, view, discount)
+  let service = Proxy.transforming<Due, Basket, Same, Computed, ComputedResults>(
+    of: basket, via: ComputedResults(ReactiveRuntime.current, TransformOptions.default))
+  let attributed = service.due
+  let explicit = Computed<Int>.of(|| { 10 * item.units - discount.get() })
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| {
+    let amount = attributed.get()
+    expectEqual(explicit.get(), amount)
+    seen.append(amount)
+  })
+  basket.change(3, discount: 2)
+  basket.change(4, discount: 12)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(0), 10)
+  expectEqual(seen.at(1), 28)
+  basket.change(4, discount: 5)
+  expectEqual(seen.at(2), 35)
+  sink.dispose()
+  explicit.dispose()
+  attributed.dispose()
+  handle.dispose()
+  discount.dispose()
+}
+
+class Line {
+  @reactive
+  mut units: Int = 1
+
+  init Self() {}
+
+  @computed
+  subtotal -> Int = self.units * 10
+}
+
+protocol Subtotal {
+  subtotal -> Int
+  ...
+}
+
+@test fn crossModeDiamondExplicitProxyTransformAttr() -> Unit {
+  let rt = ReactiveRuntime.current
+  let line = Line()
+  let (item, handle) = Proxies.reactive<Line::Surface, Line>(of: line)
+  let discount = Signal<Int>.of(0)
+  let owner = rt.createRoot(|s: ReactiveScope| { s })
+  let lifted = signalize<Subtotal, Line::Surface>(of: item, options: TransformOptions.default.with(scope: owner)).subtotal
+  let explicit = Computed<Int>.of(|| { line.units * 10 })
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| {
+    let left = lifted.get()
+    expectEqual(explicit.get(), left)
+    seen.append(left - discount.get())
+  })
+  handle.batch(|| {
+    item.units = 3
+    discount.set(2)
+  })
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(0), 10)
+  expectEqual(seen.at(1), 28)
+  line.units = 4
+  expectEqual(seen.size, 3)
+  expectEqual(seen.at(2), 38)
+  sink.dispose()
+  explicit.dispose()
+  owner.dispose()
+  handle.dispose()
+  discount.dispose()
+}

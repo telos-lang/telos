@@ -1,0 +1,43 @@
+//! Explicit and attribute-driven test registration, suites, harnesses, and structured outcomes.
+
+expose .suite
+expose .harness
+expose .identity
+expose .context
+expose .event
+expose .event_stream
+expose .phase
+expose .origin
+expose .value
+expose .failure
+expose .assertion
+expose .assertions
+expose .outcome
+expose .render
+expose .wire
+expose .registration
+expose .protocol
+
+from .protocol import TestProtocolError, TestConstructionError
+from .suite import CasePolicy, Suite
+from .harness import Harness
+from .identity import TestLane, TestId, TestRunIdentity, TestInstanceIdentity, SourceIdentity
+from .context import TestContext
+from .event import RunStarted, RunFinished, TestStarted, TestPassed, TestFailed, TestSkipped, TestTimedOut, TestCrashed, TestCancelled, TestOutputChannel, TestOutput, TestAttachment, TestProgress, TestEvent
+from .event_stream import TestEventStream
+from .phase import TestPhase, CrashKind, ErrorType
+from .origin import FailureOrigin
+from .value import TestValue
+from .failure import AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure
+from .assertion import AssertionRaised
+from .outcome import PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome
+from .render import OutcomeRenderer
+from .wire import EventWire
+from .registration import test, example, bench, tag, timeout, TestIsolation, isolate, skip, TestDescriptor, TestCatalog
+
+export test, example, bench, tag, timeout, TestIsolation, isolate, skip, TestDescriptor, TestCatalog
+export CasePolicy, Suite, Harness, TestLane, TestId, SourceIdentity, TestPhase, CrashKind, ErrorType, FailureOrigin, TestValue, AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure, AssertionRaised, PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome, OutcomeRenderer, EventWire
+export TestRunIdentity, TestInstanceIdentity, RunStarted, RunFinished, TestStarted, TestPassed, TestFailed, TestSkipped, TestTimedOut, TestCrashed, TestCancelled, TestOutputChannel, TestOutput, TestAttachment, TestProgress, TestEvent, TestEventStream
+export TestContext
+
+export TestProtocolError, TestConstructionError

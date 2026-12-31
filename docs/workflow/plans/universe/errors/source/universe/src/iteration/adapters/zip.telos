@@ -1,0 +1,56 @@
+//! Equal-length pairing cursor adapter: [`StrictZipIter`].
+//!
+//! Lazily pairs corresponding items from two cursors and enforces identical
+//! stream lengths with sticky exhaustion.
+
+from ..iter import Iter
+from universe.diagnostic.iteration import ZipLengthMismatch
+
+/// Cursor that pairs items from two cursors, raising if their lengths differ.
+///
+/// Constructed with `StrictZipIter(left: ..., right: ...)` or through
+/// [`Iter#zip(_)`]. Both input cursors and the internal completion latches
+/// remain strictly encapsulated so external callers cannot advance one lane
+/// independently and trigger spurious length mismatches.
+///
+/// @typeparam I — Left cursor type conforming to [`Iter`].
+/// @typeparam J — Right cursor type conforming to [`Iter`].
+/// @see [`Iter#zip(_)`]
+/// @see [`ZipLengthMismatch`]
+export class StrictZipIter<I, J>(
+  _left: I,
+  _right: J,
+) {
+  mut _position: Int = 0
+  mut _done: Bool = false
+
+  /// Advances both cursors together and yields their paired items.
+  ///
+  /// If one lane ends before the other, latches exhaustion and raises
+  /// [`ZipLengthMismatch`]; subsequent reads return `None`.
+  ///
+  /// @returns — The next `(left, right)` item pair, or `None` when both lanes
+  ///   end together or after a mismatch has occurred.
+  /// @raises ZipLengthMismatch — When one cursor ends before the other.
+  next -> Option<(<I as Iter>::Item, <J as Iter>::Item)> {
+    if _done then return None
+    let leftStep = _left.next
+    let rightStep = _right.next
+    if leftStep.isSome and rightStep.isSome {
+      _position = _position + 1
+      return Option::Some((leftStep.unwrap, rightStep.unwrap))
+    }
+    _done = true
+    if leftStep.isNone and rightStep.isNone {
+      return None
+    }
+    if leftStep.isNone { throw ZipLengthMismatch(position: _position, exhausted: 0) }
+    throw ZipLengthMismatch(position: _position, exhausted: 1)
+  }
+}
+
+impl<I, J> Iter for StrictZipIter<I, J>
+  where I |= Iter, J |= Iter
+{
+  type Item = (<I as Iter>::Item, <J as Iter>::Item)
+}

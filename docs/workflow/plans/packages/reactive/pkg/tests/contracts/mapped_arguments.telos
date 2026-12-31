@@ -1,0 +1,18 @@
+//! Isolate argument-map admission from the generic ReadSignal value map.
+from universe.proxy import Proxy
+from universe.callable.dispatch import Protocol, TransformSend, TransformedSurface
+
+protocol Service {
+  read(_ index: Int) -> Int
+  ...
+}
+class Table {
+  init Self() {}
+  read(_ index: Int) -> Int = index + 1
+}
+
+export fn mapped<X>(_ handler: X) -> TransformedSurface<Service, Option, Option>
+  where X |= TransformSend<Service, Option, Option>, TransformedSurface<Service, Option, Option> |= Protocol
+{
+  Proxy.transforming<Service, Table, Option, Option, X>(of: Table(), via: handler)
+}

@@ -1,0 +1,17 @@
+/docs/workflow/plans/semantic-audit/evidence/boundaries/record_graph.rs
+/docs/workflow/plans/semantic-audit/evidence/inference.rs
+/docs/workflow/plans/semantic-audit/evidence/relations.rs
+/docs/workflow/plans/semantic-audit/evidence/rows.rs
+/docs/workflow/plans/universe/errors/source/rust/Cargo.toml
+/docs/workflow/plans/universe/errors/source/rust/preview/syntax.rs
+/docs/workflow/plans/universe/errors/source/rust/src/assist.rs
+/docs/workflow/plans/universe/errors/source/rust/src/bridge.rs
+/docs/workflow/plans/universe/errors/source/rust/src/control.rs
+/docs/workflow/plans/universe/errors/source/rust/src/flow.rs
+/docs/workflow/plans/universe/errors/source/rust/src/lib.rs
+/docs/workflow/plans/universe/errors/source/rust/src/native.rs
+/docs/workflow/plans/universe/errors/source/rust/src/recipe.rs
+/docs/workflow/plans/universe/errors/source/rust/src/render.rs
+/docs/workflow/plans/universe/errors/source/rust/tests/flow.rs
+/docs/workflow/plans/universe/errors/source/rust/tests/recipes.rs
+/docs/workflow/plans/universe/errors/source/rust/tests/runtime.rs

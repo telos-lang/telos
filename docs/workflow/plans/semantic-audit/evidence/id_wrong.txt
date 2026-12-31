@@ -1,0 +1,24 @@
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[id_wrong.telos:7:16]
+ 7 | print(identity("wrong"))
+   :                -------
+   :                `-- argument at position 1 does not match expected parameter type `x`
+   `----
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[id_wrong.telos:8:15]
+ 8 | print(consume("wrong"))
+   :               -------
+   :               `-- argument at position 1 does not match expected parameter type `x`
+   `----
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[id_wrong.telos:9:20]
+ 9 | print(consumeFirst("wrong"))
+   :                    -------
+   :                    `-- argument at position 1 does not match expected parameter type `x`
+   `----
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[id_wrong.telos:10:15]
+10 | print(control("wrong"))
+   :               -------
+   :               `-- argument at position 1 does not match expected parameter type `x`
+   `----

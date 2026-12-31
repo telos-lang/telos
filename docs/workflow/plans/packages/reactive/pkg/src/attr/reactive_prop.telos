@@ -1,0 +1,83 @@
+//! Reactive storage behind an ordinary mutable property.
+//!
+//! The property keeps its logical type and nominal class. Its hidden physical
+//! cell holds the value and, after the first tracked read, one change signal.
+
+from universe.attribute import (
+  Attribute, MutablePropertyTarget, StorageTarget, StorageCell, StorageRepresentation,
+  LayoutContext, LayoutDerive, ImplementationContext, ImplementationDerive,
+)
+from ..core import EqPolicy
+from ..graph import ReactiveRuntime, Signal
+
+/// One per attributed property and receiver.
+class PropertyCell<T> {
+  mut _value: T
+  mut _changes: Option<Signal<Int>>
+
+  package init Self(_ value: T) {
+    _value = value
+    _changes = Option::None
+  }
+
+  package value -> T = _value
+
+  /// Allocate the change signal on the first tracked read only.
+  package track(in runtime: ReactiveRuntime) -> Unit {
+    let source = match _changes {
+      Option::Some(existing) => existing
+      Option::None => {
+        let fresh = Signal<Int>.inRuntime(runtime, 0, policy: EqPolicy::AlwaysNotify, label: "attr.prop")
+        _changes = Option::Some(fresh)
+        fresh
+      }
+    }
+    let _ = source.get()
+  }
+
+  /// Commit before notifying. A property nobody has tracked has nobody to notify.
+  package replace(_ next: T) -> Unit {
+    _value = next
+    if let Option::Some(source) = _changes { source.set(source.peek() + 1) }
+  }
+}
+
+export const data reactive()
+impl Attribute for reactive {}
+
+impl<T> StorageRepresentation<T> for reactive {
+  type Physical = PropertyCell<T>
+
+  initialize(_ logical: T) -> PropertyCell<T> = PropertyCell<T>(logical)
+
+  read(_ cell: StorageCell<PropertyCell<T>>) -> T {
+    let state = cell.load
+    let runtime = ReactiveRuntime.current
+    if runtime.isTracking { state.track(in: runtime) }
+    state.value
+  }
+
+  write(_ cell: StorageCell<PropertyCell<T>>, _ value: T) -> Unit {
+    ReactiveRuntime.current.assertWritable()
+    cell.load.replace(value)
+  }
+}
+
+impl<R, T> LayoutDerive<R, StorageTarget<R, T>> for reactive {
+  deriveLayout(
+    _ target: StorageTarget<R, T>,
+    _ context: LayoutContext<R, StorageTarget<R, T>>,
+  ) -> Unit {
+    // A wildcard binding here would leave the imported hook without a static body.
+    let backing = context.represent(target, using: self)
+  }
+}
+
+/// Every stored field offers a StorageTarget. This hook has no work of its own.
+/// It rejects immutable and private fields at the attribute application.
+impl<R, T> ImplementationDerive<R, MutablePropertyTarget<R, T>> for reactive {
+  deriveImplementation(
+    _ target: MutablePropertyTarget<R, T>,
+    _ context: ImplementationContext<R, MutablePropertyTarget<R, T>>,
+  ) -> Unit {}
+}

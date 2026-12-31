@@ -1,0 +1,712 @@
+//! Declarative registration and reflective discovery of executable tests,
+//! examples, and benchmarks.
+//!
+//! Primary registration attributes classify a callable without invoking it:
+//! [`test`] registers a correctness test, [`example`] an executable usage
+//! example, and [`bench`] a microbenchmark. A callable has one primary
+//! registration. Supplementary attributes such as [`tag`], [`timeout`],
+//! [`isolate`], and [`skip`] describe selection and execution policies.
+//!
+//! ```telos
+//! from universe.testing import test, tag
+//!
+//! @test
+//! @tag(#arithmetic)
+//! fn addition() -> Unit {
+//!   if 20 + 22 != 42 { throw TestProtocolError("incorrect addition") }
+//! }
+//! ```
+//!
+//! ## Reflective discovery
+//!
+//! [`TestCatalog`] discovers class-based `@test` methods at runtime.
+//! Its [`TestDescriptor`] values describe methods without executing them;
+//! a catalog can adapt those methods into a [`suite.Suite`] for execution.
+//!
+//! Reflective discovery is separate from static registration. Reflective
+//! suites do not inherit static registration policies, including skips.
+//! Use primary attributes for toolchain-managed tests and a catalog when
+//! a program needs to inspect test methods or construct a suite dynamically.
+
+from .protocol import (TestProtocolError, TestConstructionError)
+
+from universe.attribute import Attribute, CallableTarget, NullaryMethodTarget, RegistrationContext, RegistrationDerive
+from universe.message import Message
+from universe.module import Module
+from universe.reflect.routes import DynamicMethod
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector, SelectorKind
+from universe.time import Duration
+from .identity import TestId, TestLane
+from .suite import Suite
+
+/// Registers a callable as an executable correctness test.
+///
+/// Applying `@test` registers a declaration without invoking it. A test
+/// must be a non-generic module function or instance method that takes
+/// no arguments and returns `Unit`. Class-side methods, initializers,
+/// getters, setters, and subscripts are not valid registration targets.
+///
+/// ## Examples
+///
+/// ```telos
+/// from universe.testing import test
+///
+/// @test
+/// fn addition() -> Unit {
+///   if 2 + 3 != 5 { throw TestProtocolError("incorrect addition") }
+/// }
+///
+/// class ArithmeticTests {
+///   @test
+///   multiplication() -> Unit {
+///     if 6 * 7 != 42 { throw TestProtocolError("incorrect multiplication") }
+///   }
+/// }
+/// ```
+///
+/// ## Execution
+///
+/// Returning normally completes an ordinary test successfully; an uncaught
+/// error is classified by the testing runner. A class-based test must also
+/// be executable on a receiver constructed by the runner.
+///
+/// Supplementary attributes such as [`tag`], [`timeout`], [`isolate`],
+/// and [`skip`] configure selection and execution without changing the
+/// callable's signature. A declaration cannot have multiple primary
+/// registrations.
+///
+/// Use [`example`] for executable usage demonstrations and [`bench`]
+/// for performance measurements. [`TestCatalog`] provides a separate
+/// reflective discovery mechanism for class-based tests.
+export const data test()
+
+impl Attribute for test {}
+
+/// Registers a callable as an executable usage example.
+///
+/// Like [`test`], an example must be a non-generic module function or
+/// instance method that takes no arguments and returns `Unit`.
+///
+/// ```telos
+/// from universe.testing import example
+///
+/// @example
+/// fn greeting() -> Unit {
+///   print("Hello, Telos!")
+/// }
+/// ```
+///
+/// Use `@example` when demonstrating API usage is the primary purpose;
+/// use `@test` when verifying a behavioral requirement is the primary
+/// purpose. An executable example is a primary runnable registration,
+/// not a fenced TelosDoc example or an automatic documentation insertion.
+///
+/// Hypothesis defines a separate `@example(value)` attribute that
+/// supplies an explicit input to a property test rather than registering
+/// an independent executable example.
+///
+/// @see test bench
+export const data example()
+
+impl Attribute for example {}
+
+/// Registers a callable as a microbenchmark.
+///
+/// A benchmark must be a non-generic module function or instance method
+/// taking no arguments. Unlike [`test`] and [`example`], a benchmark
+/// is not required to return `Unit`.
+///
+/// ```telos
+/// from universe.testing import bench
+///
+/// @bench
+/// fn sumSequence() -> Int {
+///   let mut sum: Int = 0
+///   let mut i: Int = 0
+///   while i < 1000 {
+///     sum += i
+///     i += 1
+///   }
+///   sum
+/// }
+/// ```
+///
+/// A benchmarking runner determines invocation counts and measurement
+/// procedures. Applying the attribute does not time or execute the
+/// operation. Benchmark bodies should not depend on exactly one invocation.
+///
+/// Use `@bench` for performance measurement and `@test` for correctness.
+export const data bench()
+
+impl Attribute for bench {}
+
+/// Identifies an ordinary test registration contribution.
+///
+/// The key identifies a contribution category, not an individual test.
+/// Ordinary test authors should use [`test`].
+///
+/// @see TestRegistrationMetadata
+export const data TestRegistrationKey()
+
+/// Metadata accompanying an ordinary test registration.
+///
+/// Carries no registration-specific payload. Execution policies are
+/// published separately.
+///
+/// @see TestRegistrationKey
+export const data TestRegistrationMetadata()
+
+/// Identifies an executable usage example registration contribution.
+///
+/// Ordinary example authors should use [`example`].
+///
+/// @see ExampleRegistrationMetadata
+export const data ExampleRegistrationKey()
+
+/// Metadata accompanying an executable usage example registration.
+///
+/// Carries no registration-specific payload.
+///
+/// @see ExampleRegistrationKey
+export const data ExampleRegistrationMetadata()
+
+/// Identifies a microbenchmark registration contribution.
+///
+/// Ordinary benchmark authors should use [`bench`].
+///
+/// @see BenchRegistrationMetadata
+export const data BenchRegistrationKey()
+
+/// Metadata accompanying a microbenchmark registration.
+///
+/// Carries no benchmark-specific execution configuration.
+///
+/// @see BenchRegistrationKey
+export const data BenchRegistrationMetadata()
+
+/// Associates a symbolic selection label with a registered callable.
+///
+/// Tags classify runnable declarations without changing their behavior
+/// or registration kind. Multiple `@tag` attributes may be attached to
+/// the same callable; duplicate symbols contribute a single tag.
+///
+/// ```telos
+/// from universe.testing import test, tag
+///
+/// @test
+/// @tag(#integration)
+/// @tag(#network)
+/// fn connectionLifecycle() -> Unit {}
+/// ```
+///
+/// A tag requires a primary registration on the same callable.
+/// Reflective suites built by [`TestCatalog`] do not inherit these tags.
+///
+/// The `value` component supplies the static symbolic selection label.
+export const data tag(_ value: Symbol)
+impl Attribute for tag {}
+
+/// Specifies the execution deadline of a registered callable.
+///
+/// The duration must be positive and representable as an unsigned 64-bit
+/// number of nanoseconds. At most one timeout policy may be attached
+/// to a callable with a primary registration.
+///
+/// A testing runner enforces the applicable per-case deadline and reports
+/// a timeout when it is exceeded. Without an explicit duration, the runner
+/// determines the applicable deadline from its configuration.
+///
+/// The policy does not change ordinary calls to the callable or specify
+/// a compilation or discovery deadline. Reflective suites built by
+/// [`TestCatalog`] do not inherit this policy.
+///
+/// The `duration` component supplies the maximum execution duration.
+///
+/// @see isolate
+export const data timeout(_ duration: Duration)
+impl Attribute for timeout {}
+
+/// Selects the execution isolation boundary of a registered callable.
+///
+/// Isolation determines how the runner separates execution environments.
+/// It does not imply filesystem or network isolation, or a security sandbox.
+/// Use [`isolate`] to associate a mode with a runnable declaration.
+export const data TestIsolation {
+  /// Executes within an in-process environment that may share runtime
+  /// state with other cases.
+  InProcess,
+  /// Executes with virtual-machine-level isolation within the host process.
+  VirtualMachine,
+  /// Executes across an operating-system process boundary from the runner.
+  Subprocess,
+}
+
+/// Selects an execution isolation mode for a registered callable.
+///
+/// See [`TestIsolation`] for the available execution boundaries. The
+/// policy can be constructed from a mode value or through a static getter.
+///
+/// ```telos
+/// from universe.testing import test, isolate, TestIsolation
+///
+/// @test
+/// @isolate.subprocess
+/// fn isolatedOperation() -> Unit {}
+/// ```
+///
+/// The expression `@isolate(TestIsolation::Subprocess)` selects the same
+/// policy. `isolate.subprocess` is an ordinary static getter returning
+/// an attribute value, not a variant of `TestIsolation`.
+///
+/// At most one isolation policy may accompany a primary registration.
+/// Without an explicit policy, the runner selects the applicable mode.
+/// Reflective suites built by [`TestCatalog`] do not inherit this policy.
+///
+/// The `mode` component specifies the requested isolation boundary.
+///
+/// @see TestIsolation timeout
+export const data isolate(_ mode: TestIsolation)
+impl Attribute for isolate {}
+
+impl isolate {
+  /// Returns the attribute selecting `TestIsolation::InProcess` execution.
+  const Self.inProcess -> isolate = isolate(TestIsolation::InProcess)
+  /// Returns the attribute selecting `TestIsolation::VirtualMachine` execution.
+  const Self.virtualMachine -> isolate = isolate(TestIsolation::VirtualMachine)
+  /// Returns the attribute selecting `TestIsolation::Subprocess` execution.
+  const Self.subprocess -> isolate = isolate(TestIsolation::Subprocess)
+}
+
+/// Marks a registered callable as intentionally skipped.
+///
+/// A skipped case remains registered and discoverable, but the static
+/// registration runner does not execute its body. The reason must be
+/// a non-empty static `String`. At most one skip policy may accompany
+/// a primary registration.
+///
+/// ```telos
+/// from universe.testing import test, skip
+///
+/// @test
+/// @skip("Requires an unavailable external service")
+/// fn serviceIntegration() -> Unit {}
+/// ```
+///
+/// Skipping is not a successful test outcome and does not exempt a
+/// declaration from ordinary compilation or registration requirements.
+///
+/// This attribute does not prevent direct calls. Reflective suites built
+/// by [`TestCatalog`] also do not automatically apply this policy.
+///
+/// The `reason` component explains why execution is skipped.
+export const data skip(_ reason: String)
+impl Attribute for skip {}
+
+/// Identifies a symbolic tag contribution to a runnable declaration.
+///
+/// Multiple contributions may be associated with the same callable.
+///
+/// @see tag TestTagMetadata
+export const data TestTagKey()
+
+/// Carries one symbolic selection label for a runnable declaration.
+///
+/// @see TestTagKey
+export const data TestTagMetadata(_ value: Symbol)
+
+/// Identifies a per-case execution deadline contribution.
+///
+/// A callable accepts at most one timeout contribution.
+///
+/// @see timeout TestTimeoutMetadata
+export const data TestTimeoutKey()
+
+/// Carries the requested execution deadline for a runnable declaration.
+///
+/// A valid registration requires a positive duration representable as an unsigned
+/// 64-bit number of nanoseconds.
+///
+/// @see TestTimeoutKey
+export const data TestTimeoutMetadata(_ duration: Duration)
+
+/// Identifies an execution isolation contribution.
+///
+/// A callable accepts at most one isolation contribution.
+///
+/// @see isolate TestIsolationMetadata
+export const data TestIsolationKey()
+
+/// Carries the execution isolation mode requested for a runnable declaration.
+///
+/// @see TestIsolationKey
+export const data TestIsolationMetadata(_ mode: TestIsolation)
+
+/// Identifies an intentional skip contribution.
+///
+/// A callable accepts at most one skip contribution.
+///
+/// @see skip TestSkipMetadata
+export const data TestSkipKey()
+
+/// Carries the explanation for disabling execution of a registered case.
+///
+/// A valid skip registration requires a non-empty reason.
+///
+/// @see TestSkipKey
+export const data TestSkipMetadata(_ reason: String)
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for tag {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestTagKey(), target, metadata: TestTagMetadata(self.value))
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for timeout {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestTimeoutKey(), target, metadata: TestTimeoutMetadata(self.duration))
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for isolate {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestIsolationKey(), target, metadata: TestIsolationMetadata(self.mode))
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for skip {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestSkipKey(), target, metadata: TestSkipMetadata(self.reason))
+  }
+}
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for test {
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for test {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for example {
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(ExampleRegistrationKey(), target, metadata: ExampleRegistrationMetadata())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for example {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(ExampleRegistrationKey(), target, metadata: ExampleRegistrationMetadata())
+  }
+}
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for bench {
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(BenchRegistrationKey(), target, metadata: BenchRegistrationMetadata())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for bench {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(BenchRegistrationKey(), target, metadata: BenchRegistrationMetadata())
+  }
+}
+
+/// Describes a reflectively discovered `@test` method without exposing
+/// an invocation handle.
+///
+/// Use a descriptor to inspect the method's name, selector, identity,
+/// and eligibility for reflective execution. A descriptor does not
+/// instantiate a class or run a test.
+///
+/// [`TestCatalog`] adapts discovered methods into executable suites.
+/// A descriptor is not a static registration record and does not
+/// contain execution policies or an execution outcome.
+export data TestDescriptor(
+  /// Runtime-lane identity with an empty namespace and path
+  /// `[className, methodName]`. Matches the harness case identity for
+  /// a suite built with the original class name, not a renamed suite.
+  id: TestId,
+  /// Name of the class supplied to reflective discovery.
+  className: String,
+  /// Display name used as the case name in a reflective suite.
+  methodName: String,
+  /// Exact reflected selector, retaining information beyond the display name.
+  selector: Selector,
+  /// Reason the method fails the reflective shape check, or `None`
+  /// if it passes. This does not certify receiver construction or
+  /// successful execution.
+  rejection: Option<String>,
+)
+
+impl TestDescriptor {
+  /// Whether the descriptor has no recorded reflective shape rejection.
+  ///
+  /// Discovery accepts method or getter selectors with zero arguments
+  /// and a reflected result of `Unit`. This check is not equivalent to
+  /// static registration validation, which rejects getters.
+  ///
+  /// A passing check does not guarantee that receiver construction or
+  /// method execution succeeds.
+  isRunnable -> Bool {
+    match rejection {
+      Option::Some(_) => false
+      Option::None => true
+    }
+  }
+}
+
+/// Pairs a reflective test descriptor with its dynamic method handle.
+///
+/// Used to build executable cases from discovered methods. Unlike
+/// [`TestDescriptor`], this type exposes a method handle; ordinary
+/// catalog inspection should use `descriptors` instead.
+export data DiscoveredTest(descriptor: TestDescriptor, method: DynamicMethod)
+
+fn collectMethods(_ pack: (*: DynamicMethod)) -> List<DynamicMethod> {
+  let out = List<DynamicMethod>()
+  let mut i = 0
+  while i < pack.positionalSize {
+    out.append(pack[i])
+    i = i + 1
+  }
+  out
+}
+
+fn rejectionOf(_ method: DynamicMethod, _ selector: Selector, _ name: String) -> Option<String> {
+  let kindOk = match selector.kind {
+    SelectorKind::Method => true
+    SelectorKind::Getter => true
+    _ => false
+  }
+  if not kindOk {
+    return Option<String>::Some("@test method " + name + " must be a method or getter")
+  }
+  if selector.arity != 0 {
+    return Option<String>::Some("@test method " + name + " must take no arguments")
+  }
+  if method.signature.result != TypeDescriptor.reflect<Unit>() {
+    return Option<String>::Some("@test method " + name + " must return Unit")
+  }
+  Option<String>::None
+}
+
+fn makeTestId(_ path: List<String>) -> TestId {
+  TestId(lane: TestLane::Runtime, namespace: "", path: path)
+}
+
+fn bareSymbolName(_ shown: String) -> String {
+  match shown.stripPrefix("#") {
+    Option::Some(rest) => "\(rest)"
+    Option::None => shown
+  }
+}
+
+fn describe(_ className: String, _ method: DynamicMethod) -> Option<DiscoveredTest> {
+  match method.selector {
+    Option::None => Option<DiscoveredTest>::None
+    Option::Some(selector) => {
+      let name = match selector.baseName {
+        Option::Some(base) => bareSymbolName("\(base)")
+        Option::None => selector.toString
+      }
+      let descriptor = TestDescriptor(
+        id: makeTestId([className, name]),
+        className: className,
+        methodName: name,
+        selector: selector,
+        rejection: rejectionOf(method, selector, name),
+      )
+      Option<DiscoveredTest>::Some(DiscoveredTest(descriptor: descriptor, method: method))
+    }
+  }
+}
+
+fn instantiate(_ behavior: Dynamic) -> Any {
+  match Selector.parse("call()") {
+    Result::Ok(selector) => {
+      match Message<Selector, Unit, Any>(for: selector, with: ()) {
+        Result::Ok(message) => message.send(to: behavior)
+        Result::Error(error) => throw error
+      }
+    }
+    Result::Error(error) => throw TestConstructionError(error)
+  }
+}
+
+fn runDiscovered(_ behavior: Dynamic, _ entry: DiscoveredTest) -> Unit {
+  match entry.descriptor.rejection {
+    Option::Some(reason) => throw TestProtocolError(reason)
+    Option::None => ()
+  }
+  let receiver = instantiate(behavior)
+  match Message<Selector, Unit, Unit>(for: entry.descriptor.selector, with: ()) {
+    Result::Ok(message) => { entry.method.invoke(message, on: receiver) }
+    Result::Error(error) => throw error
+  }
+}
+
+/// A reflective catalog of the `@test` methods declared directly on a class.
+///
+/// Discovery reads method metadata without constructing a receiver or
+/// running test bodies. The catalog retains discovered entries in
+/// declaration order, including entries rejected by reflective shape
+/// validation.
+///
+/// ## Inspection and execution
+///
+/// Use `descriptors` for observational access, and `suite` or
+/// `suite(named:)` to adapt entries into deferred executable cases.
+///
+/// ```telos
+/// from universe.testing import test, TestCatalog
+///
+/// class ArithmeticTests {
+///   @test
+///   addition() -> Unit {
+///     if 1 + 2 != 3 { throw TestProtocolError("incorrect addition") }
+///   }
+/// }
+///
+/// let catalog = TestCatalog.discover(ArithmeticTests)
+/// let descriptions = catalog.descriptors
+/// let suite = catalog.suite
+/// ```
+///
+/// Building the suite does not execute its cases. Each accepted case
+/// constructs a fresh receiver with zero arguments when invoked.
+///
+/// ## Relationship to static registration
+///
+/// The catalog is not the toolchain's static registration catalog.
+/// It does not discover module functions, examples, or benchmarks,
+/// and does not transfer static tag, timeout, isolation, or skip policies.
+/// In particular, a method marked `@skip` can still execute through
+/// a reflective suite.
+///
+/// @see TestDescriptor suite.Suite
+export class TestCatalog {
+  _behavior: Dynamic
+  _className: String
+  _entries: List<DiscoveredTest>
+
+  /// Discovers the directly declared `@test` methods of a class value.
+  ///
+  /// Reads reflected method metadata in declaration order. Methods
+  /// without a selector are omitted; methods with a selector but an
+  /// invalid reflective shape are retained with a rejection reason.
+  /// No receiver is constructed and no test body is executed.
+  ///
+  /// @param behavior — Class value whose methods are inspected.
+  Self.discover(_ behavior: Dynamic) -> TestCatalog {
+    let className: String = behavior.name
+    let entries = List<DiscoveredTest>()
+    for method in collectMethods(behavior.methods.entries) {
+      if method.attributes<test>().size > 0 {
+        match describe(className, method) {
+          Option::Some(entry) => entries.append(entry)
+          Option::None => ()
+        }
+      }
+    }
+    TestCatalog(behavior, className, entries)
+  }
+
+  /// Creates a catalog from a class value, its name, and discovered entries.
+  ///
+  /// Uses the supplied entries directly without discovering or validating
+  /// them again. Prefer `discover` when starting from a class value.
+  ///
+  /// @param behavior — Class value used for receiver construction.
+  /// @param className — Default suite name and class name for the catalog.
+  /// @param entries — Ordered descriptor and method-handle pairs.
+  init Self(_ behavior: Dynamic, _ className: String, _ entries: List<DiscoveredTest>) {
+    _behavior = behavior
+    _className = className
+    _entries = entries
+  }
+
+  /// Class name used as the default suite name.
+  className -> String = _className
+
+  /// Number of catalog entries, including rejected methods.
+  size -> Int = _entries.size
+
+  /// Returns a new list of observational descriptors in catalog order.
+  ///
+  /// Includes rejected entries and performs no receiver construction or
+  /// test execution. Modifying the returned list does not change the
+  /// catalog's entry list.
+  descriptors -> List<TestDescriptor> {
+    let out = List<TestDescriptor>()
+    for entry in _entries { out.append(entry.descriptor) }
+    out
+  }
+
+  /// Builds a deferred suite using the class name as its suite name.
+  ///
+  /// The resulting harness case identities match the identities of
+  /// descriptors produced by discovery. Each catalog entry contributes
+  /// one case. No test body runs during construction.
+  suite -> Suite = self.suite(named: _className)
+
+  /// Builds a named suite with one deferred case per catalog entry.
+  ///
+  /// An accepted case constructs a fresh receiver using zero arguments
+  /// and invokes the discovered method only when the case runs.
+  /// A rejected entry instead raises an error with its rejection reason
+  /// before attempting construction. Construction and invocation errors
+  /// propagate to the harness.
+  ///
+  /// Building the suite does not instantiate the class or run any case,
+  /// allowing harness selection to precede execution. Static registration
+  /// policies, including `@skip`, are not copied to the suite.
+  ///
+  /// The supplied name becomes the suite name used in harness identities.
+  /// Renaming a suite does not change the catalog's descriptor identities.
+  ///
+  /// @param name — Name used for reporting and case identity.
+  suite(named name: String) -> Suite {
+    let result = Suite(name)
+    let behavior = _behavior
+    for entry in _entries {
+      let captured = entry
+      result.case(entry.descriptor.methodName, || { runDiscovered(behavior, captured) })
+    }
+    result
+  }
+}

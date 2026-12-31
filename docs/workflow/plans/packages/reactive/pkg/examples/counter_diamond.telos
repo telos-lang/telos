@@ -1,0 +1,23 @@
+//! A root owns the observer. The two branches share one lazy projection.
+from reactive import Signal, Computed, EffectHandle, ReactiveScope, ReactiveRuntime
+
+let count = Signal<Int>.of(1)
+let parity = Computed<Int>.of(|| { count.get() % 2 })
+let left = Computed<Int>.of(|| { parity.get() + 10 })
+let right = Computed<Int>.of(|| { parity.get() * 2 })
+let seen = List<Int>()
+let runtime = ReactiveRuntime.current
+let root = runtime.createRoot(|scope: ReactiveScope| {
+  let _ = EffectHandle.create(|| { seen.append(left.get() + right.get()) })
+  scope
+})
+runtime.batch(|| {
+  count.set(2)
+  count.set(3)
+})
+if seen.size != 1 { throw Error("parity should cut off downstream work") }
+count.set(4)
+root.dispose()
+count.set(5)
+if seen.size != 2 or seen.at(0) != 13 or seen.at(1) != 10 { throw Error("diamond or teardown failed") }
+print("diamond = \(seen)")

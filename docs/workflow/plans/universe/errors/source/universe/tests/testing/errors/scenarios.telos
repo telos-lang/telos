@@ -1,0 +1,338 @@
+//! Complete examples for the five error domains. All external effects are parameters.
+from universe.diagnostic.attributes import error
+from universe.diagnostic.error import (
+  Error, AnyError, RetryableError, RaiseOrigin, BaseError, ErrorDetails
+)
+from universe.diagnostic.report import (Fallible, Context, Report, check..., bail...)
+from universe.diagnostic.render import (ErrorFormatOptions, eprintError..., formatError...)
+from universe.text.format import (Display, Debug, DebugFormatter, DebugToken)
+from universe.text.writer import TextWriter
+from universe.text.errors import Utf8Error
+from universe.collection.bytes import Bytes
+from universe.io.error import IoError
+from universe.time.duration import Duration
+from universe.testing import test
+from universe.testing.assertions import (expect..., expectEqual...)
+
+// 1. Binary input retains the original wire failure and its byte range.
+export data ByteSpan(offset: Int, length: Int) deriving (Eq, Hash)
+
+impl Display for ByteSpan {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write("bytes \(self.offset:#08x)..\(self.offset + self.length:#08x)")
+  }
+}
+
+export trait BinaryParseFailure where Self |= Error {
+  span -> ByteSpan
+}
+
+@error("invalid frame at \(span)", cause: #inner)
+export data Spanned<E>(span: ByteSpan, inner: E) where E |= Error
+
+impl<E> BinaryParseFailure for Spanned<E> where E |= Error {}
+
+export data WireError {
+  @error("needed \(needed) bytes, found \(remaining)", code: "E_WIRE_001")
+  UnexpectedEof(needed: Int, remaining: Int)
+
+  @error("expected magic \(expected:#010x), got \(actual:#010x)",
+         code: "E_WIRE_002", help: "check protocol v3 and big-endian framing")
+  BadMagic(expected: Int, actual: Int)
+
+  @error("unsupported version \(version), expected \(minimum)..\(maximum)",
+         code: "E_WIRE_003")
+  UnsupportedVersion(version: Int, minimum: Int, maximum: Int)
+
+  @error("computed checksum \(computed:#08x), declared \(declared:#08x)",
+         code: "E_WIRE_004")
+  ChecksumMismatch(computed: Int, declared: Int)
+
+  @error("invalid UTF-8 payload", code: "E_WIRE_005", convert: true)
+  InvalidUtf8(_ failure: Utf8Error)
+}
+
+fn checkMagic(_ actual: Int) -> Result<Unit, Spanned<WireError>> {
+  if actual != 0x54454c4f {
+    return Result::Error(Spanned(
+      span: ByteSpan(offset: 0, length: 4),
+      inner: WireError::BadMagic(expected: 0x54454c4f, actual: actual)
+    ))
+  }
+  Result::Ok(())
+}
+
+@test
+fn binaryFailureHasCoordinates() -> Unit {
+  let failure = checkMagic(42).unwrapErr
+  expectEqual(failure.span.offset, 0)
+  expectEqual(failure.span.length, 4)
+  let report = Report.of(failure).context("reading the handshake")
+  expect(report.has<WireError>())
+  expectEqual(failure.inner.message, "expected magic 0x54454c4f, got 0x0000002a")
+}
+
+// 2. The caller supplies only the public host name. A status is separate from its text.
+export data HttpErrorKind {
+  DnsLookupFailed
+  ConnectionRefused
+  TlsHandshakeFailed
+  TimedOut
+  TooManyRedirects
+  BadStatus
+  DecodeFailed
+} deriving Eq
+
+@error(cause: #underlying)
+export data HttpError(
+  kind: HttpErrorKind,
+  method: String,
+  host: String,
+  status: Option<Int>,
+  retryDelay: Option<Duration>,
+  underlying: Option<AnyError>
+)
+
+impl Display for HttpError {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write("\(self.method) \(self.host): ")
+    match self.kind {
+      HttpErrorKind::DnsLookupFailed => writer.write("DNS lookup failed")
+      HttpErrorKind::ConnectionRefused => writer.write("connection refused")
+      HttpErrorKind::TlsHandshakeFailed => writer.write("TLS handshake failed")
+      HttpErrorKind::TimedOut => writer.write("request timed out")
+      HttpErrorKind::TooManyRedirects => writer.write("too many redirects")
+      HttpErrorKind::BadStatus => writer.write("unexpected status")
+      HttpErrorKind::DecodeFailed => writer.write("response decoding failed")
+    }
+    if let Option::Some(code) = self.status {
+      writer.write(" (HTTP \(code))")
+    }
+  }
+}
+
+impl RetryableError for HttpError {
+  isRetryable -> Bool {
+    match self.kind {
+      HttpErrorKind::TimedOut => true
+      HttpErrorKind::ConnectionRefused => true
+      HttpErrorKind::BadStatus => match self.status {
+        Option::Some(429) => true
+        Option::Some(503) => true
+        _ => false
+      }
+      _ => false
+    }
+  }
+  retryAfter -> Option<Duration> = self.retryDelay
+}
+
+@test
+fn aRetryHintDoesNotStartAnotherRequest() -> Unit {
+  let request = HttpError(kind: HttpErrorKind::BadStatus, method: "GET",
+    host: "orders.example", status: Option::Some(503),
+    retryDelay: Option::Some(Duration.milliseconds(250)), underlying: Option::None)
+  expect(request.isRetryable)
+  expect(request.cause.isNone)
+  expectEqual(request.message, "GET orders.example: unexpected status (HTTP 503)")
+}
+
+// 3. Adapters for both I/O steps deliberately choose distinct cases.
+export data PaymentError {
+  @error("card declined", code: "E_PAY_DECLINED",
+         help: "choose another payment method")
+  Declined
+
+  @error("payment gateway unavailable", code: "E_PAY_GATEWAY", convert: true)
+  GatewayUnavailable(_ failure: HttpError)
+}
+
+@error("only \(available) units of \(sku) remain", code: "E_INV_STOCK")
+export data InventoryError(sku: String, available: Int)
+
+export data CheckoutError {
+  @error.forward(convert: true)
+  Payment(_ failure: PaymentError)
+
+  @error.forward(convert: true)
+  Inventory(_ failure: InventoryError)
+
+  @error("writing the receipt for \(orderId)", code: "E_CHK_RECEIPT", cause: #io)
+  ReceiptWriteFailed(orderId: String, io: IoError)
+
+  @error("writing the audit entry for \(orderId)", code: "E_CHK_AUDIT", cause: #io)
+  AuditLogFailed(orderId: String, io: IoError)
+}
+
+export fn checkout(
+  _ id: String,
+  reserve: (String) -> Result<Unit, InventoryError>,
+  charge: (String) -> Result<Unit, PaymentError>,
+  receipt: (String) -> Result<Unit, IoError>,
+  audit: (String) -> Result<Unit, IoError>,
+) -> Result<Unit, CheckoutError> {
+  match reserve.call(id) {
+    Result::Error(reason) => { return Result::Error(CheckoutError::Inventory(reason)) }
+    Result::Ok(_) => ()
+  }
+  match charge.call(id) {
+    Result::Error(reason) => { return Result::Error(CheckoutError::Payment(reason)) }
+    Result::Ok(_) => ()
+  }
+  match receipt.call(id) {
+    Result::Error(io) => {
+      return Result::Error(CheckoutError::ReceiptWriteFailed(orderId: id, io: io))
+    }
+    Result::Ok(_) => ()
+  }
+  audit.call(id).mapErr(|io| { CheckoutError::AuditLogFailed(orderId: id, io: io) })
+}
+
+@test
+fn forwardedPaymentStopsLaterWork() -> Unit {
+  let mut writes = 0
+  let result = checkout("order-7", reserve: |_| { Result::Ok(()) },
+    charge: |_| { Result::Error(PaymentError::Declined) },
+    receipt: |_| { writes = writes + 1; Result::Ok(()) },
+    audit: |_| { writes = writes + 1; Result::Ok(()) })
+  let report = Report.of(result.unwrapErr)
+  expectEqual(writes, 0)
+  expect(report.has<CheckoutError>())
+  expect(report.has<PaymentError>())
+  expectEqual(formatError(report, options: ErrorFormatOptions.inline),
+              "[E_PAY_DECLINED] card declined")
+}
+
+// 4. Read one named environment whose manifest entry stores a decimal port.
+export data ManifestError {
+  @error("unknown environment \(name)", code: "E_CFG_MISSING_ENV",
+         help: "add [env.\(name)] to deploy.toml or select another environment")
+  UnknownEnvironment(name: String)
+
+  @error("port \(port) is outside 1..65535", code: "E_CFG_INVALID_PORT")
+  InvalidPort(port: Int)
+}
+
+export data DeployTarget(name: String, port: Int)
+
+export fn loadTarget(_ name: String, lookup: (String) -> Option<Bytes>) -> Fallible<DeployTarget> {
+  match check(not name.isEmpty, || { "environment name must not be empty" }) {
+    Result::Error(report) => { return Result::Error(report) }
+    Result::Ok(_) => ()
+  }
+  let candidate = lookup.call(name)
+    .okOrElse(|| { ManifestError::UnknownEnvironment(name: name) })
+    .withContext(|| { "selecting deployment target" })
+  candidate.andThen(|bytes| {
+    String.fromUtf8(bytes).context("reading deploy.toml")
+      .withHelp("save deploy.toml as UTF-8 and retry")
+  }).andThen(|text| {
+    Int.parse(text).context("parsing the deployment port")
+  }).andThen(|port| {
+    if port < 1 or port > 65535 {
+      return bail<DeployTarget>(ManifestError::InvalidPort(port: port))
+    }
+    Result::Ok(DeployTarget(name: name, port: port))
+  })
+}
+
+export fn runDeploy(_ name: String, lookup: (String) -> Option<Bytes>, verbose: Bool) -> Int {
+  match loadTarget(name, lookup: lookup) {
+    Result::Ok(target) => {
+      print("Deploying \(target.name) on port \(target.port)")
+      0
+    }
+    Result::Error(report) => {
+      let options = if verbose { ErrorFormatOptions.verbose } else { ErrorFormatOptions.default }
+      eprintError(report, options: options)
+      if report.has<ManifestError>() { 2 } else { 1 }
+    }
+  }
+}
+
+@test
+fn deploymentClassifiesTheDomainAndKeepsTheTypedValue() -> Unit {
+  let missing = loadTarget("dev", lookup: |_| { Option::None })
+  expect(missing.unwrapErr.has<ManifestError>())
+  let valid = loadTarget("dev", lookup: |_| { Option::Some(Bytes.fromString("9000")) })
+  expectEqual(valid.unwrap.port, 9000)
+  let invalid = loadTarget("dev", lookup: |_| { Option::Some(Bytes.fromString("70000")) })
+  expect(invalid.unwrapErr.has<ManifestError>())
+}
+
+// 5. An immutable condition and an object adapter share a recovery contract.
+export trait AuthFailure where Self |= Error {
+  realm -> String
+}
+
+@error("session expired for \(realm)", code: "E_AUTH_EXPIRED",
+       help: "sign in again to \(realm)")
+data TokenExpired(realm: String, rawToken: String)
+
+impl AuthFailure for TokenExpired {}
+
+impl Debug for TokenExpired {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.struct("TokenExpired")
+      .field("realm", self.realm)
+      .fieldToken("rawToken", "<redacted>", DebugToken::Keyword)
+      .finish()
+  }
+}
+
+export class NativeAuthPluginError is BaseError {
+  _plugin: String
+  _nativeCode: Int
+
+  init Self(plugin: String, nativeCode: Int) {
+    super(ErrorDetails(
+      summary: "authentication plugin \(plugin) failed",
+      code: Option::Some("E_AUTH_PLUGIN"),
+      hint: Option::None,
+      underlying: Option::None
+    ))
+    _plugin = plugin
+    _nativeCode = nativeCode
+  }
+
+  realm -> String = _plugin
+  nativeCode -> Int = _nativeCode
+}
+
+impl Display for NativeAuthPluginError {}
+impl Error for NativeAuthPluginError {}
+impl AuthFailure for NativeAuthPluginError {}
+
+export fn verifySession(
+  _ token: String,
+  expired: (String) -> Bool,
+  audit: (String, RaiseOrigin) -> Unit,
+) -> Result<String, AnyError> {
+  let verify = || {
+    if expired.call(token) {
+      throw TokenExpired(realm: "production", rawToken: token)
+    }
+    "authenticated"
+  }
+  let guarded = || {
+    verify.on(AuthFailure) |error, raised| {
+      audit.call(error.realm, raised.origin)
+      "guest"
+    }
+  }
+  guarded.attempt()
+}
+
+@test
+fn groupHandlerAcceptsDataAndClassErrors() -> Unit {
+  let mut observed = ""
+  let result = verifySession("", expired: |_| { true }, audit: |realm, origin| {
+    observed = realm
+    ()
+  })
+  expectEqual(observed, "production")
+  expectEqual(result.unwrap, "guest")
+  let plugin = || { throw NativeAuthPluginError(plugin: "test", nativeCode: 7) }
+  let realm = plugin.on(AuthFailure) |failure| { failure.realm }
+  expectEqual(realm, "test")
+}

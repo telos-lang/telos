@@ -2,7 +2,17 @@
 set -euo pipefail
 PLAN="$(cd "$(dirname "$0")/.." && pwd)"
 required=(
-  README.md STATUS.md DECISIONS.md QUESTIONS.md
+  README.md STATUS.md DECISIONS.md QUESTIONS.md IMPLEMENTER.md
+  collections/utilities.md source/universe/text/.telos source/tests/rope_checks.telos
+  collections/api.md collections/deque.md collections/bitset.md collections/binary-heap.md
+  collections/multi-map.md collections/btree-set.md scripts/check-collections.sh
+  probes/longest/Archon.toml probes/longest/src/.telos probes/longest/src/main.telos
+  source/tests/ordering_checks.telos probes/sort/Archon.toml probes/sort/src/.telos probes/sort/src/main.telos
+  probes/rope/Archon.toml probes/rope/src/.telos probes/rope/src/main.telos
+  source/universe/iteration/iter.telos source/universe/iteration/.telos source/universe/iteration/adapters/.telos
+  probes/contracts/Archon.toml probes/contracts/src/.telos probes/contracts/src/main.telos
+  probes/heap/Archon.toml probes/heap/src/.telos probes/heap/src/main.telos source/tests/heap_checks.telos
+  probes/ordered/Archon.toml probes/ordered/src/.telos probes/ordered/src/main.telos
   analysis/requirements.md analysis/current-state.md analysis/capability-matrix.md analysis/existing-collections-audit.md
   analysis/indexed-access-spec-drift.md
   architecture/btree-map.md architecture/storage-contract.md

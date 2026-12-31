@@ -1,0 +1,19 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from state.observation import Emitter
+
+@test fn dispatchReturnsUnitAndRestoresTheQueue() -> Unit {
+  let events = Emitter<Int>()
+  let seen = List<Int>()
+  let sub = events.subscribe(|n: Int| {
+    seen.append(n)
+    if n == 1 { events.emit(2) }
+  })
+  events.emit(1)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(0), 1)
+  expectEqual(seen.at(1), 2)
+  sub.cancel()
+  events.emit(3)
+  expectEqual(seen.size, 2)
+}

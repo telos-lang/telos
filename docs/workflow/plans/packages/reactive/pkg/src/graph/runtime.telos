@@ -1,0 +1,470 @@
+//! Generational 3-color push-pull reactive runtime (`REACT-I05`..`REACT-I12`, `REACT-I25`..`REACT-I27`).
+
+from slotmap.slot_map import SlotMap
+from universe.collection import MutSet
+from ..core import (
+  SignalTag, ComputedTag, EffectTag, ScopeTag, ProxyNodeTag,
+  SignalId, ComputedId, EffectId, ScopeId, ProxyNodeId,
+  SourceId, SubscriberId, Epoch, RuntimeId, NodeState,
+)
+from ..error import (
+  CycleDetectedError,
+  DisposedNodeError,
+  WriteInsideComputedError,
+  EffectLoopLimitError,
+  CrossRuntimeEdgeError,
+)
+from ..scope import ReactiveScope
+from .internal import DepEdge, TrackingFrame, SignalEntry, ComputedEntry, EffectEntry, ProxyEntry
+
+/// Isolated, generational, 3-color push-pull reactive dependency graph engine.
+class ReactiveRuntime {
+  _id: RuntimeId
+  mut _epoch: Epoch
+  mut _batchDepth: Int
+  mut _flushing: Bool
+  _maxFlushIterations: Int
+  _signals: SlotMap<SignalTag, SignalEntry>
+  _computeds: SlotMap<ComputedTag, ComputedEntry>
+  _effects: SlotMap<EffectTag, EffectEntry>
+  _scopes: SlotMap<ScopeTag, ReactiveScope>
+  _proxies: SlotMap<ProxyNodeTag, ProxyEntry>
+  _pendingProxies: List<ProxyNodeId>
+  mut _trackingFloor: Int
+  mut _runningInitial: Int
+  _trackingStack: List<TrackingFrame>
+  _scopeStack: List<ReactiveScope>
+  _pendingEffects: List<EffectId>
+
+  init Self() {
+    _id = RuntimeId.fresh()
+    _epoch = Epoch.zero
+    _batchDepth = 0
+    _flushing = false
+    _maxFlushIterations = 100
+    _signals = SlotMap<SignalTag, SignalEntry>()
+    _computeds = SlotMap<ComputedTag, ComputedEntry>()
+    _effects = SlotMap<EffectTag, EffectEntry>()
+    _scopes = SlotMap<ScopeTag, ReactiveScope>()
+    _proxies = SlotMap<ProxyNodeTag, ProxyEntry>()
+    _pendingProxies = List<ProxyNodeId>()
+    _trackingFloor = 0
+    _runningInitial = 0
+    _trackingStack = List<TrackingFrame>()
+    _scopeStack = List<ReactiveScope>()
+    _pendingEffects = List<EffectId>()
+  }
+
+  init Self.withMaxFlushIterations(_ limit: Int) {
+    _id = RuntimeId.fresh()
+    _epoch = Epoch.zero
+    _batchDepth = 0
+    _flushing = false
+    _maxFlushIterations = limit
+    _signals = SlotMap<SignalTag, SignalEntry>()
+    _computeds = SlotMap<ComputedTag, ComputedEntry>()
+    _effects = SlotMap<EffectTag, EffectEntry>()
+    _scopes = SlotMap<ScopeTag, ReactiveScope>()
+    _proxies = SlotMap<ProxyNodeTag, ProxyEntry>()
+    _pendingProxies = List<ProxyNodeId>()
+    _trackingFloor = 0
+    _runningInitial = 0
+    _trackingStack = List<TrackingFrame>()
+    _scopeStack = List<ReactiveScope>()
+    _pendingEffects = List<EffectId>()
+  }
+
+  id -> RuntimeId = _id
+
+  epoch -> Epoch = _epoch
+
+  isTracking -> Bool = _trackingStack.size > _trackingFloor
+
+  batchDepth -> Int = _batchDepth
+
+  isFlushing -> Bool = _flushing
+
+  activeScope -> Option<ReactiveScope> {
+    if _scopeStack.size == 0 {
+      Option::None
+    } else {
+      Option::Some(_scopeStack.at(_scopeStack.size - 1))
+    }
+  }
+
+  // Split entry/exit lets the proxy keep Invocation on the calling stack.
+  internal beginBatch() -> Unit {
+    _batchDepth = _batchDepth + 1
+  }
+
+  internal endBatch(_ completed: Bool) -> Unit {
+    _batchDepth = _batchDepth - 1
+    if _batchDepth == 0 {
+      if completed { self.flushEffects() } else if not _flushing { self.discardPending() }
+    }
+  }
+
+  /// Coalesces writes and preserves the original exception on abnormal exit.
+  batch<R>(_ body: () -> R) -> R {
+    self.beginBatch()
+    let mut result: Option<R> = Option::None
+    try {
+      result = Option::Some(body.call())
+    } ensure {
+      self.endBatch(result.isSome)
+    }
+    result.unwrap
+  }
+
+  /// Suppress the caller's edges, preserving purity and nested tracking frames.
+  untracked<R>(_ body: () -> R) -> R {
+    let saved = _trackingFloor
+    _trackingFloor = _trackingStack.size
+    let mut result: Option<R> = Option::None
+    try {
+      result = Option::Some(body.call())
+    } ensure {
+      _trackingFloor = saved
+    }
+    result.unwrap
+  }
+
+  /// Creates a structured ReactiveScope, attaching it to any active parent scope.
+  createRoot<R>(_ body: (ReactiveScope) -> R) -> R {
+    let scopeKey = _scopes.insertWithKey |sid: ScopeId| {
+      ReactiveScope.create(
+        sid,
+        runtimeId: _id,
+        onSelfDispose: || {
+          let _ = _scopes.remove(sid)
+        },
+      )
+    }
+    let scope = _scopes[scopeKey]
+    match self.activeScope {
+      Option::Some(parent) => parent.attachChild(scope)
+      Option::None => ()
+    }
+    _scopeStack.append(scope)
+    let mut result: Option<R> = Option::None
+    try {
+      result = Option::Some(body.call(scope))
+    } ensure {
+      self.popScope()
+      if result.isNone { scope.dispose() }
+      ()
+    }
+    match result {
+      Option::Some(v) => v
+      Option::None => throw Error("createRoot callback did not complete")
+    }
+  }
+
+  /// Registers a cleanup callback on the innermost active Effect or ReactiveScope.
+  onCleanup(_ cleanup: () -> Unit) -> Unit {
+    let mut index = _trackingStack.size
+    while index > 0 {
+      index = index - 1
+      match _trackingStack.at(index).activeEffectCleanups {
+        Option::Some(cleanups) => {
+          cleanups.append(cleanup)
+          return ()
+        }
+        Option::None => ()
+      }
+    }
+    match self.activeScope {
+      Option::Some(scope) => scope.onCleanup(cleanup)
+      Option::None => ()
+    }
+  }
+
+  // ── Package-private runtime internals ──────────────────────────────────
+
+  package signals -> SlotMap<SignalTag, SignalEntry> = _signals
+
+  package computeds -> SlotMap<ComputedTag, ComputedEntry> = _computeds
+
+  package effects -> SlotMap<EffectTag, EffectEntry> = _effects
+
+  internal proxies -> SlotMap<ProxyNodeTag, ProxyEntry> = _proxies
+
+  internal queueProxy(_ id: ProxyNodeId) -> Unit {
+    _pendingProxies.append(id)
+  }
+
+  package pushFrame(_ frame: TrackingFrame) -> Unit {
+    _trackingStack.append(frame)
+  }
+
+  package popFrame() -> Unit {
+    let _ = _trackingStack.popLast
+  }
+
+  private popScope() -> Unit {
+    let _ = _scopeStack.popLast
+  }
+
+  package advanceEpoch() -> Epoch {
+    _epoch = _epoch.next
+    _epoch
+  }
+
+  internal assertWritable() -> Unit {
+    if _trackingStack.size > 0 {
+      let top = _trackingStack.at(_trackingStack.size - 1)
+      if top.isPureComputed {
+        throw WriteInsideComputedError("cannot mutate reactive state inside pure computed '\(top.label)'")
+      }
+    }
+  }
+
+  package trackRead(_ source: SourceId, observedAt: Epoch, runtimeId: RuntimeId) -> Unit {
+    if not (runtimeId == _id) {
+      throw CrossRuntimeEdgeError("cross-runtime dependency between runtime \(runtimeId.raw) and \(_id.raw)")
+    }
+    if not self.isTracking { return () }
+    let top = _trackingStack.at(_trackingStack.size - 1)
+    if not top.sources.insert(source) { return () }
+    top.recordedDeps.append(DepEdge(source: source, observedAt: observedAt))
+    self.attachSingleDep(top.subscriber, source)
+  }
+
+  private attachSingleDep(_ sub: SubscriberId, _ source: SourceId) -> Unit {
+    match source {
+      SourceId::SourceSignal(sid) => {
+        if let Option::Some(sig) = _signals.get(sid) {
+          sig.addSubscriber(sub)
+        }
+      }
+      SourceId::SourceComputed(cid) => {
+        if let Option::Some(comp) = _computeds.get(cid) {
+          comp.addSubscriber(sub)
+        }
+      }
+    }
+  }
+
+  package activeCyclePath(closing: String) -> String {
+    let mut text = ""
+    let mut i = 0
+    while i < _trackingStack.size {
+      if i > 0 { text = text + " -> " }
+      text = text + _trackingStack.at(i).label
+      i = i + 1
+    }
+    if text.size > 0 { text = text + " -> " }
+    text + closing
+  }
+
+  /// Visit each affected computed once per push, including still-dirty nodes
+  /// whose previous transaction unwound without delivering its effect wave.
+  package notifySubscribers(_ subscribers: MutSet<SubscriberId>) -> Unit {
+    let work = List<SubscriberId>()
+    for sub in subscribers { work.append(sub) }
+    let direct = work.size
+    let mut i = 0
+    while i < work.size {
+      let incoming = if i < direct then NodeState::Dirty else NodeState::Check
+      match work.at(i) {
+        SubscriberId::SubComputed(cid) => {
+          if let Option::Some(node) = _computeds.get(cid) {
+            node.state = node.state.merge(incoming)
+            if not (node.pushedAt == _epoch) {
+              node.pushedAt = _epoch
+              for downstream in node.subscribersList { work.append(downstream) }
+            }
+          }
+        }
+        SubscriberId::SubEffect(eid) => {
+          if let Option::Some(eff) = _effects.get(eid) {
+            if not eff.disposed {
+              eff.state = eff.state.merge(incoming)
+              if not eff.queued {
+                eff.queued = true
+                _pendingEffects.append(eid)
+              }
+            }
+          }
+        }
+      }
+      i = i + 1
+    }
+    self.flushEffects()
+  }
+
+  /// Verifies a SourceId and returns its up-to-date changedAt Epoch.
+  package verifySource(_ source: SourceId) -> Epoch {
+    match source {
+      SourceId::SourceSignal(sid) => {
+        match _signals.get(sid) {
+          Option::Some(sig) => sig.changedAt
+          Option::None => _epoch
+        }
+      }
+      SourceId::SourceComputed(cid) => {
+        match _computeds.get(cid) {
+          Option::Some(comp) => comp.verify()
+          Option::None => _epoch
+        }
+      }
+    }
+  }
+
+  package anyDepChanged(_ deps: List<DepEdge>) -> Bool {
+    let mut i = 0
+    while i < deps.size {
+      let edge = deps.at(i)
+      let currentEpoch = self.verifySource(edge.source)
+      if not (currentEpoch == edge.observedAt) {
+        return true
+      }
+      i = i + 1
+    }
+    false
+  }
+
+  package detachDeps(_ sub: SubscriberId, _ deps: List<DepEdge>) -> Unit {
+    let mut i = 0
+    while i < deps.size {
+      let edge = deps.at(i)
+      match edge.source {
+        SourceId::SourceSignal(sid) => {
+          if let Option::Some(sig) = _signals.get(sid) {
+            sig.removeSubscriber(sub)
+          }
+        }
+        SourceId::SourceComputed(cid) => {
+          if let Option::Some(comp) = _computeds.get(cid) {
+            comp.removeSubscriber(sub)
+          }
+        }
+      }
+      i = i + 1
+    }
+  }
+
+  private discardPending() -> Unit {
+    for eid in _pendingEffects {
+      if let Option::Some(eff) = _effects.get(eid) { eff.queued = false }
+    }
+    _pendingEffects.clear
+    for pid in _pendingProxies {
+      if let Option::Some(proxy) = _proxies.get(pid) { proxy.finishWrites(false) }
+    }
+    _pendingProxies.clear
+  }
+
+  /// Keep a wave's undelivered tail in the queue so even a throwing callback
+  /// releases every queued flag. Re-entrant writes append to the next wave.
+  package flushEffects() -> Unit {
+    if _flushing or _batchDepth > 0 or _runningInitial > 0 { return () }
+    if _pendingEffects.size == 0 and _pendingProxies.size == 0 { return () }
+    _flushing = true
+    let mut iterations = 0
+    let mut effectIndex = 0
+    let mut proxyIndex = 0
+    try {
+      while effectIndex < _pendingEffects.size or proxyIndex < _pendingProxies.size {
+        iterations = iterations + 1
+        if iterations > _maxFlushIterations {
+          throw EffectLoopLimitError("effect flush exceeded maximum wave limit (\(_maxFlushIterations))")
+        }
+        let endEffects = _pendingEffects.size
+        let endProxies = _pendingProxies.size
+        while effectIndex < endEffects {
+          let eid = _pendingEffects.at(effectIndex)
+          effectIndex = effectIndex + 1
+          self.runEffectIfNeeded(eid)
+        }
+        while proxyIndex < endProxies {
+          let pid = _pendingProxies.at(proxyIndex)
+          proxyIndex = proxyIndex + 1
+          if let Option::Some(proxy) = _proxies.get(pid) { proxy.finishWrites(true) }
+        }
+      }
+      _pendingEffects.clear
+      _pendingProxies.clear
+    } ensure {
+      _flushing = false
+      self.discardPending()
+    }
+    ()
+  }
+
+  package runEffectNow(_ eid: EffectId) -> Unit {
+    _runningInitial = _runningInitial + 1
+    let mut completed = false
+    try {
+      self.runEffectIfNeeded(eid)
+      completed = true
+    } ensure {
+      _runningInitial = _runningInitial - 1
+      if not completed and not _flushing and _batchDepth == 0 { self.discardPending() }
+    }
+    self.flushEffects()
+  }
+
+  private runEffectIfNeeded(_ eid: EffectId) -> Unit {
+    match _effects.get(eid) {
+      Option::None => ()
+      Option::Some(eff) => {
+        eff.queued = false
+        if eff.disposed { return () }
+
+        let needsRun = match eff.state {
+          NodeState::Clean => false
+          NodeState::Dirty => true
+          NodeState::Check => self.anyDepChanged(eff.deps)
+        }
+
+        if not needsRun {
+          eff.state = NodeState::Clean
+          return ()
+        }
+
+        eff.state = NodeState::Clean
+        eff.runCleanups()
+        // A cleanup can cancel this effect or dispose its entire owner.
+        if eff.disposed { return () }
+        let selfSub = SubscriberId::SubEffect(eid)
+        self.detachDeps(selfSub, eff.deps)
+        let _ = eff.deps.removeAll(where: |_| { true })
+
+        let frame = TrackingFrame(
+          subscriber: selfSub,
+          label: eff.label,
+          isPureComputed: false,
+          activeEffectCleanups: Option::Some(eff.cleanups),
+        )
+        self.pushFrame(frame)
+        try {
+          eff.run.call()
+          ()
+        } ensure {
+          self.popFrame()
+          if eff.disposed {
+            self.detachDeps(selfSub, frame.recordedDeps)
+            eff.runCleanups()
+          } else {
+            let mut k = 0
+            while k < frame.recordedDeps.size {
+              eff.deps.append(frame.recordedDeps.at(k))
+              k = k + 1
+            }
+          }
+          ()
+        }
+        ()
+      }
+    }
+  }
+}
+
+let defaultRuntime: ReactiveRuntime = ReactiveRuntime()
+
+impl ReactiveRuntime {
+  Self.current -> ReactiveRuntime = defaultRuntime
+}
+
+export ReactiveRuntime

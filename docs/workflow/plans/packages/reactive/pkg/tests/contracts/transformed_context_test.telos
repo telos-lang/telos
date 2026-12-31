@@ -1,0 +1,43 @@
+//! Annotating a call with its transformed result must not lose the callee.
+//! No reactive import. The inferred binding is the working control.
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Protocol, Transformation, TransformSend, TransformedSurface
+
+type Same<T> = T
+data Box<T>(_ value: T)
+data Boxer()
+
+impl<S> TransformSend<S, Same, Box> for Boxer {
+  transformSend<Site, Arm>(around t: Transformation<S, Same, Box, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Box>>, Arm |= Intercepted<TransformedSurface<S, Same, Box>>,
+          Arm |= MappedArmOf<S, Same, Box>
+  {
+    let args = t.arguments
+    Box(t.proceed(with: args))
+  }
+}
+
+protocol Price {
+  amount -> Int
+  ...
+}
+class Item {
+  amount -> Int = 3
+  init Self() {}
+}
+
+fn boxed<S, T>(of target: T) -> TransformedSurface<S, Same, Box> where S |= Protocol, T <: S {
+  Proxy.transforming<S, T, Same, Box, Boxer>(of: target, via: Boxer())
+}
+
+@test fn inferredBinding() -> Unit {
+  let view = boxed<Price, Item>(of: Item())
+  expectEqual(view.amount.value, 3)
+}
+
+@test fn annotatedBinding() -> Unit {
+  let view: TransformedSurface<Price, Same, Box> = boxed<Price, Item>(of: Item())
+  expectEqual(view.amount.value, 3)
+}

@@ -1,0 +1,12 @@
+from universe.proxy import Capability
+
+protocol CartReader {
+  items -> Int
+  ...
+}
+class Cart {
+  mut items: Int = 0
+  init Self() {}
+}
+let read = Capability.attenuate<CartReader, Cart>(Cart())
+read.items = 5

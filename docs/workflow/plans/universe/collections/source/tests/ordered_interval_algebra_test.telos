@@ -2,8 +2,8 @@
 
 from universe.collection.interval import Interval
 from universe.collection.ordered_interval_algebra import OrderedIntervalAlgebra
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn orderedIntervalAlgebraMatchesOrdinaryIntIntervalSemantics() -> Unit {

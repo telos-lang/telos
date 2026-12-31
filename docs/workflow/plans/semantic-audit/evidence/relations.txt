@@ -1,0 +1,26 @@
+true <: Bool: Proven { value: (), evidence: RelationEvidence { notes: [] } } definitive_negative=false
+false <: Bool: Proven { value: (), evidence: RelationEvidence { notes: [] } } definitive_negative=false
+true <: false: Refuted(TypeMismatch { actual: TypeId(4), expected: TypeId(5) }) definitive_negative=true
+true | false <: Bool: Proven { value: (), evidence: RelationEvidence { notes: [] } } definitive_negative=false
+Bool <: true | false: Refuted(TypeMismatch { actual: TypeId(7), expected: TypeId(8) }) definitive_negative=true
+true & false <: Never: Refuted(TypeMismatch { actual: TypeId(9), expected: TypeId(1) }) definitive_negative=true
+Unit <: exact(()): Refuted(TypeMismatch { actual: TypeId(2), expected: TypeId(6) }) definitive_negative=true
+exact(()) <: Unit: Proven { value: (), evidence: RelationEvidence { notes: [] } } definitive_negative=false
+Unit <: L & R: Proven { value: (), evidence: RelationEvidence { notes: [] } } definitive_negative=false
+L & R <: L: Refuted(TypeMismatch { actual: TypeId(12), expected: TypeId(10) }) definitive_negative=true
+L & R <: R: Refuted(TypeMismatch { actual: TypeId(12), expected: TypeId(11) }) definitive_negative=true
+L & R <: Unit: Refuted(TypeMismatch { actual: TypeId(12), expected: TypeId(2) }) definitive_negative=true
+(Bool, Never) <: Never: Proven { value: (), evidence: RelationEvidence { notes: [] } } definitive_negative=false
+Bool == true | false: Decided(false) hashes=(Decided(7992961060187369333), Decided(12290839327034572731))
+Never == true & false: Decided(false) hashes=(Decided(18352780062698693692), Decided(9906921370114354607))
+Unit == exact(()): Decided(false) hashes=(Decided(10526000843878792920), Decided(3461851540346877839))
+Never == (Bool, Never): Decided(true) hashes=(Decided(18352780062698693692), Decided(14761215875192009801))
+true | false == false | true: Decided(true) hashes=(Decided(12290839327034572731), Decided(12290839327034572731))
+meet vs bottom round 1: Refuted(TypeMismatch { actual: TypeId(9), expected: TypeId(1) }) entries=1 hits=0
+meet vs bottom round 2: Refuted(TypeMismatch { actual: TypeId(9), expected: TypeId(1) }) entries=1 hits=1
+zero steps: BudgetExceeded(BudgetReport { kind: Steps, limit: 0, used: 1 })
+disagreements from B: [("-", "TF")]
+disagreements from U: [("-", "E")]
+disagreements from I: [("-", "U"), ("-", "E"), ("-", "N"), ("-", "P")]
+disagreements from M: [("-", "U"), ("-", "E"), ("-", "L"), ("-", "R")]
+correct=134 false_proof=0 false_refutation=10 other=0

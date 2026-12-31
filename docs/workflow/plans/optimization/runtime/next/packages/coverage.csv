@@ -1,0 +1,31 @@
+field,first_campaign,new_positive_per_invocation,any_witness
+send.dnu,True,,True
+send.type_env_materialize,True,scan/supervised=2 scan/unrestricted=2 cell/supervised=4103 cell/unrestricted=4103 slots/supervised=12064 slots/unrestricted=12062,True
+send.conformance_env_materialize,True,,True
+callable.exact_live_family_activation,True,,True
+callable.pattern_family_activation,True,,True
+callable.bound_method_activation,False,,False
+callable.method_family_activation,True,,True
+callable.unbound_family_bind,True,,True
+callable.exact_family_selector_decode,True,,True
+callable.exact_family_method_lookup,True,,True
+callable.symbolic_proxy_rest_specialize,False,,False
+frame.source_frame_pushes,True,scan/supervised=8454 scan/unrestricted=8454 cell/supervised=4107 cell/unrestricted=4107 slots/supervised=10785 slots/unrestricted=10784,True
+frame.source_returns,True,scan/supervised=8454 scan/unrestricted=8454 cell/supervised=4107 cell/unrestricted=4107 slots/supervised=10785 slots/unrestricted=10784,True
+frame.native_reentry,False,slots/supervised=1 slots/unrestricted=1,True
+frame.exception_unwinds,True,,True
+frame.non_local_returns,False,,False
+frame.fiber_switches,True,,True
+product.construct_data,True,scan/supervised=129 scan/unrestricted=129 cell/supervised=2 cell/unrestricted=2 slots/supervised=774 slots/unrestricted=774,True
+product.load_singleton,True,,True
+product.data_object_alloc,True,scan/supervised=129 scan/unrestricted=129 cell/supervised=2 cell/unrestricted=2 slots/supervised=774 slots/unrestricted=774,True
+heap.gc_collections,True,,True
+heap.gc_marked_objects,True,,True
+heap.gc_swept_objects,True,,True
+heap.gc_total_ns,True,,True
+route.route_slot_sorts,True,,True
+route.route_predicate_linear_scans,True,,True
+bilateral.outcome_direct,True,,True
+bilateral.outcome_reflected,True,,True
+bilateral.outcome_fallback,True,,True
+bilateral.outcome_exhausted,True,,True

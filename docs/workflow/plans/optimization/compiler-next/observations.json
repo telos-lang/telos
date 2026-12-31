@@ -1,0 +1,168 @@
+[
+  {
+    "label": "m-first",
+    "argv": ["$ROOT/target/debug/archon", "--perf-report", "$SCRATCH/m-first.json", "--perf-level", "summary", "--perf-run-id", "m-first", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/measure/Archon.toml", "--target-dir", "$SCRATCH/out/packages/measure", "--offline", "--plain"],
+    "exit": 2,
+    "wall_ms": 15.001708,
+    "first_diagnostic_or_message": "archon: --perf-report requires a binary built with --features perf-observability"
+  },
+  {
+    "label": "m-cold",
+    "argv": ["$ROOT/target/debug/archon", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/measure/Archon.toml", "--target-dir", "$SCRATCH/out/packages/measure", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 6771.168875,
+    "first_stdout_line": "checked measure 0.1.0: no errors"
+  },
+  {
+    "label": "m-warm1",
+    "argv": ["$ROOT/target/debug/archon", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/measure/Archon.toml", "--target-dir", "$SCRATCH/out/packages/measure", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 6387.498958,
+    "first_stdout_line": "checked measure 0.1.0: no errors"
+  },
+  {
+    "label": "m-warm2",
+    "argv": ["$ROOT/target/debug/archon", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/measure/Archon.toml", "--target-dir", "$SCRATCH/out/packages/measure", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 6455.849125,
+    "first_stdout_line": "checked measure 0.1.0: no errors"
+  },
+  {
+    "label": "ret-m",
+    "argv": ["$ROOT/target/debug/examples/retained_check", "measure", "retained", "2"],
+    "exit": 101,
+    "wall_ms": 10526.373958,
+    "example_stdout_ns": ["setup 2989680875", "first 3660990292 Some(Initialized)"],
+    "failure_excerpt": "assertion `left == right` failed\n  left: Initialized\n right: Exact"
+  },
+  {
+    "label": "t-check-m",
+    "argv": ["$ROOT/target/debug/telos", "check", "--package-root", "$SCRATCH/packages/measure/src", "--entry", "main", "--name", "measure", "--version", "0.1.0", "--universe", "$ROOT/artifacts/universe.telosc", "--plain"],
+    "exit": 3,
+    "wall_ms": 7569.457833,
+    "first_diagnostic_or_message": "error[type.generic.constraint_unsatisfied]: generic constraint is not satisfied"
+  },
+  {
+    "label": "p-check",
+    "argv": ["$ROOT/target/debug/archon", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/examples/printing-demo/Archon.toml", "--target-dir", "$SCRATCH/out/examples/printing-demo", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 2847.220042,
+    "first_stdout_line": "checked printing-demo 0.1.0: no errors"
+  },
+  {
+    "label": "p-explicit",
+    "argv": ["$ROOT/target/debug/telos", "check", "--package-root", "$SCRATCH/examples/printing-demo/src", "--entry", "main", "--name", "printing-demo", "--namespace", "printing_demo", "--version", "0.1.0", "--universe", "$ROOT/artifacts/universe.telosc", "--plain"],
+    "exit": 0,
+    "wall_ms": 2851.076791,
+    "first_stdout_line": "printing-demo 0.1.0: no errors"
+  },
+  {
+    "label": "p-run",
+    "argv": ["$ROOT/target/debug/archon", "run", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/examples/printing-demo/Archon.toml", "--target-dir", "$SCRATCH/out/examples/printing-demo", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 6061.237209,
+    "first_stdout_line": "=== Display and numeric formatting | stdout ==="
+  },
+  {
+    "label": "p-rerun",
+    "argv": ["$ROOT/target/debug/archon", "run", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/examples/printing-demo/Archon.toml", "--target-dir", "$SCRATCH/out/examples/printing-demo", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 9057.239,
+    "first_stdout_line": "=== Display and numeric formatting | stdout ==="
+  },
+  {
+    "label": "p-after",
+    "argv": ["$ROOT/target/debug/archon", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/examples/printing-demo/Archon.toml", "--target-dir", "$SCRATCH/out/examples/printing-demo", "--offline", "--plain"],
+    "exit": 0,
+    "wall_ms": 5586.963625,
+    "first_stdout_line": "checked printing-demo 0.1.0: no errors"
+  },
+  {
+    "label": "p-artifact",
+    "argv": ["$ROOT/target/debug/telos", "run", "--universe", "$ROOT/artifacts/universe.telosc", "$SCRATCH/out/examples/printing-demo/printing_demo-0.1.0.telosc", "--plain"],
+    "exit": 0,
+    "wall_ms": 5100.868208,
+    "first_stdout_line": "=== Display and numeric formatting | stdout ==="
+  },
+  {
+    "label": "m-single",
+    "argv": ["$ROOT/target/debug/archon", "test", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/measure/Archon.toml", "--target-dir", "$SCRATCH/out/packages/measure", "--offline", "--plain", "--lane", "runtime", "--tests", "--filter", "testMilliScale", "--jobs", "1"],
+    "exit": 65,
+    "wall_ms": 11185.432916,
+    "first_diagnostic_or_message": "error[type.call.argument_mismatch]: argument at position 1 does not match expected parameter type `numerator`"
+  },
+  {
+    "label": "dev-run",
+    "argv": ["$ROOT/target/debug/telos", "dev", "run", "--source", "print(42)", "--plain"],
+    "exit": 101,
+    "wall_ms": 2610.482584,
+    "env": {"TELOS_UNIVERSE_ARTIFACT": "$ROOT/artifacts/universe.telosc", "TELOS_UNIVERSE_ARTIFACT_STRICT": "1", "TELOS_UNIVERSE_STATE": "$SCRATCH/universe-state"},
+    "first_diagnostic_or_message": "TELOS_UNIVERSE_ARTIFACT artifact is not usable: $ROOT/artifacts/universe.telosc was built from different Universe source (artifact ArtifactDigest(ddf6c248cd434b7592dcdee755638f76d5910290ddb717e83864828c57655f3f), binary ArtifactDigest(1169b88b251164ad4060e115cc5233916c624938501d95c42421a17a1a2ed620)); refresh it with `telos universe ensure --state $SCRATCH/universe-state --output $ROOT/artifacts/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)"
+  },
+  {
+    "label": "cli-case",
+    "argv": ["$ROOT/target/debug/archon", "test", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/cli/Archon.toml", "--target-dir", "$SCRATCH/out/packages/cli", "--offline", "--plain", "--lane", "runtime", "--test", "runtime", "--filter", "testRequiredPositionalReportsAbsence", "--jobs", "1"],
+    "exit": 65,
+    "wall_ms": 15974.012459,
+    "first_diagnostic_or_message": "error[class.stateful_without_constructor]: concrete class `SampleCommands` declares instance field(s) without a constructor; add a primary header `(...)`, `init Self(...)`, or `deriving Init`"
+  },
+  {
+    "label": "ret-e",
+    "argv": ["$ROOT/target/debug/examples/retained_check", "ecom", "retained", "1"],
+    "exit": 101,
+    "wall_ms": 24897.371167,
+    "example_stdout_ns": ["setup 2440231125", "first 21252574250 Some(Initialized)", "exact 105854208 Some(Exact)"],
+    "failure_excerpt": "called `Result::unwrap()` on an `Err` value: Build(Compile { package: \"ecom\", error: Build(PackageCompilerImage(Compile(SemanticUpdate(Failed(\"current callable body CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \\\"FiscalAmount\\\" }), selector: Selector { base: Named(\\\"plus\\\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) } has no canonical signature CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \\\"FiscalAmount\\\" }), selector: Selector { base: Named(\\\"plus\\\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }\"))))) })"
+  },
+  {
+    "label": "ordinary-e",
+    "argv": ["$ROOT/target/debug/examples/retained_check", "ecom", "ordinary", "1"],
+    "exit": 0,
+    "wall_ms": 75682.964083,
+    "example_stdout_ns": ["setup 83", "first 25177797708 None", "exact 19448194959 None", "edit 11479703041 None", "edited-exact 9899680041 None", "revert 9542619709 None", "teardown 583"]
+  },
+  {
+    "label": "trial-case",
+    "argv": ["$ROOT/target/debug/archon", "test", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/trial/Archon.toml", "--target-dir", "$SCRATCH/out/trial", "--offline", "--plain", "--lane", "runtime", "--lib", "--jobs", "1", "--filter", "alpha"],
+    "exit": 0,
+    "wall_ms": 4957.956042,
+    "first_stdout_line": "running test target `lib`"
+  },
+  {
+    "label": "trial-case-repeat",
+    "argv": ["$ROOT/target/debug/archon", "test", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/trial/Archon.toml", "--target-dir", "$SCRATCH/out/trial", "--offline", "--plain", "--lane", "runtime", "--lib", "--jobs", "1", "--filter", "alpha"],
+    "exit": 0,
+    "wall_ms": 3981.984208,
+    "first_stdout_line": "running test target `lib`"
+  },
+  {
+    "label": "trial-both",
+    "argv": ["$ROOT/target/debug/archon", "test", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/trial/Archon.toml", "--target-dir", "$SCRATCH/out/trial", "--offline", "--plain", "--lane", "runtime", "--lib", "--jobs", "1"],
+    "exit": 0,
+    "wall_ms": 5308.999875,
+    "first_stdout_line": "running test target `lib`"
+  },
+  {
+    "label": "m-bin",
+    "argv": ["$ROOT/target/debug/archon", "check", "--toolchain", "$ROOT", "--manifest-path", "$SCRATCH/packages/measure/Archon.toml", "--target-dir", "$SCRATCH/out/packages/measure", "--offline", "--plain", "--bin", "measure"],
+    "exit": 65,
+    "wall_ms": 8911.918209,
+    "first_diagnostic_or_message": "error[type.generic.constraint_unsatisfied]: generic constraint is not satisfied"
+  },
+  {
+    "label": "dev-run-source",
+    "argv": ["$ROOT/target/debug/telos", "dev", "run", "--source", "print(42)", "--plain"],
+    "exit": 0,
+    "wall_ms": 44359.220917,
+    "env": {"TELOS_UNIVERSE_ARTIFACT": "", "TELOS_UNIVERSE_STATE": "$SCRATCH/scratch-universe-state"},
+    "first_stdout_line": "42"
+  },
+  {
+    "label": "dev-check-source",
+    "argv": ["$ROOT/target/debug/telos", "dev", "check", "--source", "print(42)", "--plain"],
+    "exit": 65,
+    "wall_ms": 78098.983208,
+    "env": {"TELOS_UNIVERSE_ARTIFACT": "", "TELOS_UNIVERSE_STATE": "$SCRATCH/scratch-universe-state"},
+    "first_diagnostic_or_message": "warning[lint.deprecated]: `toString` is deprecated: Any#toString is deprecated; conform to `Display` for user-facing formatting or `Debug` for inspection."
+  }
+]

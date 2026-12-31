@@ -1,0 +1,4 @@
+row,registration,test_id,consumer_sha256,provider_sha256
+scan,check-parse-kernel::lib::probe::<module-behavior>::scanDigits(),00c3ae730f88b7dcfdae5128babc5ad6,4132e3ba9719ca4903e3362b5338133987c278fb16eece0858142b1f1c51ba03,c5947d40bd51af144552203edcf9f8db58b42a943055311c2b874a7751753aab
+cell,check-state::lib::probe::<module-behavior>::replaceCell(),fda05a0e306f4422f1fbdb1d4c8f5224,65514f7be81c63fb8e5c44486008039ac2ffefa6119e6c23d3cd4fd48c7f945a,3ad65e199330a4609936bfa79d1917836fa0ed026c4e8ba257ddaa7b6be96030
+slots,check-slotmap::lib::probe::<module-behavior>::churnSlots(),712984ec035ca3162231f814fd02362f,e6125502f6c59b58f7b1ce7a713ade36ece62acb09fc1d865f9b3fd142cdbc72,8ec18c4fb5dc0d90e52d6755cc7b12c4e37d814aecc44dba70f76a27c9a12a9e

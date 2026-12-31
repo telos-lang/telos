@@ -1,0 +1,69 @@
+//! Owner-level checks for heap mechanics. This module is installed only in
+//! a temporary test Universe. The comparator deliberately fails during sifts.
+
+from .heap_core import HeapCore
+
+/// Runs in the owning package so production constructors stay internal.
+export class HeapChecks {
+  Self.run() -> Unit {
+    let entries = List<Int>()
+    let mut i = 0
+    while i < 97 {
+      entries.append((i * 17) % 97)
+      i = i + 1
+    }
+    let mut failAt = -1
+    let mut comparisons = 0
+    let compare: (Int, Int) -> Bool = |left, right| {
+      comparisons = comparisons + 1
+      if comparisons == failAt { throw Error("injected ordering failure") }
+      left > right
+    }
+    let heap = HeapCore<Int>(entries, compare)
+    heap.heapify
+    if heap.peek.unwrap != 96 or comparisons > 194 { throw Error("linear heapify") }
+    let saved = heap.freeze
+    failAt = comparisons + 3
+    let mut caught = false
+    try { let _ = heap.pop } catch error { caught = true }
+    if not caught { throw Error("pop must compare") }
+    failAt = comparisons + 2
+    caught = false
+    try { heap.push(120) } catch error { caught = true }
+    if not caught { throw Error("push must compare") }
+    failAt = -1
+    if heap.size != saved.size { throw Error("failed sift changed size") }
+    let after = heap.freeze
+    i = 0
+    while i < saved.size {
+      if after.rawAt(i) != saved.rawAt(i) { throw Error("failed sift moved an item") }
+      i = i + 1
+    }
+    let resident = heap.pushPop(96)
+    if resident != 96 or heap.size != 97 { throw Error("equal maximum") }
+    if heap.replaceTop(96).unwrap != 96 { throw Error("replacement") }
+    let copy = HeapCore<Int>.restore(saved, compare)
+    i = 96
+    while i >= 0 {
+      if heap.pop.unwrap != i or copy.pop.unwrap != i { throw Error("extraction order") }
+      i = i - 1
+    }
+    if heap.pop.isSome or heap.pushPop(5) != 5 or not heap.isEmpty { throw Error("empty heap") }
+    if heap.replaceTop(3).isSome or heap.pop.unwrap != 3 { throw Error("empty replacement") }
+
+    let mut target: Option<HeapCore<Int>> = Option::None
+    let callback: (Int, Int) -> Bool = |a, b| {
+      if target.isSome { target.unwrap.clear }
+      a > b
+    }
+    let guarded = HeapCore<Int>(List<Int>(), callback)
+    guarded.push(1)
+    target = Option::Some(guarded)
+    caught = false
+    try { guarded.push(2) } catch error { caught = true }
+    target = Option::None
+    if not caught or guarded.size != 1 { throw Error("reentrant edit") }
+    guarded.push(2)
+    if guarded.pop.unwrap != 2 { throw Error("edit guard leaked") }
+  }
+}

@@ -1,0 +1,22 @@
+//! Unimplemented functionality error.
+//!
+//! [`Unimplemented`] is the structured error produced by the `unimplemented()`
+//! bottom intrinsic when a stub member is reached. The compiler owns the
+//! intrinsic; this module owns only the error identity.
+
+from universe.diagnostic.attributes import error
+
+from ..reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+/// Error raised when a stubbed member is reached.
+///
+/// `holder` is the exact type that declares the stub and `selector` names the member.
+@error("\(holder).\(selector) is not implemented", code: "E_UNIMPLEMENTED")
+export data Unimplemented(
+  /// The type that declares the unimplemented member.
+  holder: TypeDescriptor,
+
+  /// The selector of the unimplemented member.
+  selector: Selector,
+)

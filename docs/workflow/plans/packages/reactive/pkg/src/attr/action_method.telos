@@ -1,0 +1,27 @@
+//! One transaction per outermost action, including nested attributed calls.
+
+from universe.attribute import (
+  Attribute, CallableTarget, ImplementationContext, ImplementationDerive,
+  ImplementationInvocation, ImplementationTransform,
+)
+from ..graph import ReactiveRuntime
+
+export const data action()
+impl Attribute for action {}
+
+const data ActionTransform()
+
+impl<R, A, Out> ImplementationTransform<R, A, Out> for ActionTransform {
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    ReactiveRuntime.current.batch(|| { invocation.proceed() })
+  }
+}
+
+impl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for action {
+  deriveImplementation(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.transform(target, using: ActionTransform())
+  }
+}

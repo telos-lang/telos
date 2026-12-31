@@ -1,0 +1,117 @@
+error[match.coverage-blocked]: match analysis could not establish executable coverage
+    +-[telos-semantic/src/checking/context.telos:153:5]
+153 |     match _arena.item(itemId) {
+    :     ---------------------------
+    :     `-- match analysis could not establish executable coverage (spans 26 lines)
+    `----
+  context: while building `telos-semantic`; phase: semantic analysis
+error[match.coverage-blocked]: match analysis could not establish executable coverage
+    +-[telos-semantic/src/checking/context.telos:162:9]
+162 |         match _arena.pattern(patternId) {
+    :         ---------------------------------
+    :         `-- match analysis could not establish executable coverage (spans 6 lines)
+    `----
+  context: while building `telos-semantic`; phase: semantic analysis
+error[match.coverage-blocked]: match analysis could not establish executable coverage
+    +-[telos-semantic/src/checking/context.telos:186:20]
+186 |     let inferred = match expr {
+    :                    ------------
+    :                    `-- match analysis could not establish executable coverage (spans 201 lines)
+    `----
+  context: while building `telos-semantic`; phase: semantic analysis
+error[match.coverage-blocked]: match analysis could not establish executable coverage
+    +-[telos-semantic/src/checking/context.telos:244:9]
+244 |         match _arena.expr(callee) {
+    :         ---------------------------
+    :         `-- match analysis could not establish executable coverage (spans 45 lines)
+    `----
+  context: while building `telos-semantic`; phase: semantic analysis
+error[match.coverage-blocked]: match analysis could not establish executable coverage
+    +-[telos-semantic/src/session.telos:578:25]
+578 |         let subClosed = match subRow.tail {
+    :                         -------------------
+    :                         `-- match analysis could not establish executable coverage (spans 4 lines)
+    `----
+  context: while building `telos-semantic`; phase: semantic analysis
+error[match.coverage-blocked]: match analysis could not establish executable coverage
+    +-[telos-semantic/src/session.telos:582:25]
+582 |         let supClosed = match supRow.tail {
+    :                         -------------------
+    :                         `-- match analysis could not establish executable coverage (spans 4 lines)
+    `----
+  context: while building `telos-semantic`; phase: semantic analysis
+error[type.generic.inference_conflict]: generic argument constraints conflict
+    +-[telos-semantic/src/types/alias_template.telos:182:20]
+182 |               |id| ready.get(id.raw).map(|template| Analysis::Ready(templa...
+    :                    ----------------------------------------------------------
+    :                    `-- generic argument constraints conflict
+    `----
+  types:
+    assumed    IndexedDict<Int, TypeAliasTemplate>
+    declared   IndexedDict<Int, TypeAliasTemplate>
+    inferred   Option<V>
+    assumed    DeclarationId
+    declared   DeclarationId
+    inferred   Int
+    required   Int
+    assumed    Int
+    inferred   Option<U>
+    proven     class Analysis
+    assumed    TypeAliasTemplate
+    declared   TypeAliasTemplate
+    assumed    Analysis<TypeAliasTemplate>::Ready(_)
+    proven     (TypeAliasTemplate) -> Analysis<TypeAliasTemplate>
+  inference:
+    inference for T760:
+      Argument { parameter_index: 0 }: is a supertype of (TypeAliasTemplate) -> Analysis<TypeAliasTemplate>
+    inference for T1045:
+      Argument { parameter_index: 0 }: is a supertype of TypeAliasTemplate
+      solution Assumed TypeAliasTemplate
+    inference for generic parameters:
+      conflicting constraints (5)
+  because:
+    binding requires `IndexedDict<Int, TypeAliasTemplate>` and the value produces `IndexedDict<Int, TypeAliasTemplate>`
+    binding read produces `IndexedDict<Int, TypeAliasTemplate>`
+    selected callable `get(_)`
+    the selected callable is an ordinary method
+    its declared result is `Option<V>`
+    `Option<V>` specialized for receiver `IndexedDict<Int, TypeAliasTemplate>` resolves to `Option<TypeAliasTemplate>`
+    binding requires `DeclarationId` and the value produces `DeclarationId`
+    binding read produces `DeclarationId`
+    selected callable `raw`
+    its declared result is `Int`
+    this context requires `Int` (CallableSignature)
+    `Int` satisfies required `Int`
+    argument 1 produces `Int`; parameter requires `Int`
+    selected callable `map(_)`
+    its declared result is `Option<U>`
+    binding requires `TypeAliasTemplate` and the value produces `TypeAliasTemplate`
+    binding read produces `TypeAliasTemplate`
+    generic parameter `T1045` receives SupertypeOf(TypeId(7504)) evidence from Argument { parameter_index: 0 }
+    generic parameter `T1045` resolves to `TypeAliasTemplate` (Assumed)
+    generic parameter `T760` receives SupertypeOf(TypeId(14387)) evidence from Argument { parameter_index: 0 }
+    generic constraints have no common solution
+  context: while building `telos-semantic`; phase: semantic analysis
+error[type.generic.underconstrained]: generic inference has insufficient value-producing evidence
+    +-[telos-semantic/src/types/alias_template.telos:183:17]
+183 |                 Analysis::Blocked(AnalysisBlock::MissingAuthority("type al...
+    :                 -------------------------------------------------------------
+    :                 `-- generic inference has insufficient value-producing evidence
+    `----
+  types:
+    required   String
+    proven     String
+    proven     class AnalysisBlock
+    required   AnalysisBlock
+    proven     AnalysisBlock::MissingAuthority(_)
+  because:
+    this context requires `String` (CallableSignature)
+    `String` satisfies required `String`
+    argument 1 produces `String`; parameter requires `String`
+    this context requires `AnalysisBlock` (GenericArgument)
+    formal type evidence becomes unavailable here (UnderconstrainedTypeVariable)
+  guidance:
+    provide value or contextual evidence for generic parameter `T1045`
+  context:
+    analysis status: unknown (UnderconstrainedTypeVariable)
+  context: while building `telos-semantic`; phase: semantic analysis

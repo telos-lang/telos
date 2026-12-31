@@ -1,3 +1,5 @@
+//! Lazy filtering with a predicate.
+
 from .iter import Iter
 
 class FilterIter<I> {

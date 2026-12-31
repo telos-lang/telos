@@ -1,0 +1,25 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from reactive.proxy import reactive(of: _)
+from reactive.transform import signalize(of: _)
+
+protocol Price {
+  amount -> Int
+  ...
+}
+class Item {
+  mut amount: Int = 3
+  init Self() {}
+}
+
+@test fn signalizedGetterTracksInnerProxy() -> Unit {
+  let (item, handle) = reactive<Item::Surface, Item>(of: Item())
+  let view = signalize<Price, Item::Surface>(of: item)
+  let amount = view.amount
+  expectEqual(handle.trackedKeyCount, 0)
+  item.amount = 6
+  expectEqual(amount.get(), 6)
+  item.amount = 10
+  expectEqual(amount.get(), 10)
+  handle.dispose()
+}

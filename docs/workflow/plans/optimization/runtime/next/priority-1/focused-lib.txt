@@ -1,0 +1,25 @@
+Tue Dec 29 20:46:28 UTC 2026
+22a70afcede126fa2a2b83f6a56e48ae9a4d0300e64312a5596229c270021e43  telos-core/src/typing/runtime_conformance.rs
+   Compiling telos-producer-fingerprint v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-core)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `telos-core` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 44.32s
+     Running unittests src/lib.rs (/tmp/telos-priority1.lU4ZNoWp/target/debug/deps/telos_core-3e69b715a2c805d5)
+
+running 7 tests
+test typing::runtime_conformance::tests::callable_identity_selects_the_defining_pool_over_a_local_signature ... ok
+test typing::runtime_conformance::tests::missing_callable_identity_is_an_error_only_when_layout_is_needed ... ok
+test typing::runtime_conformance::tests::receiver_self_specialization_preserves_only_exact_receivers ... ok
+test typing::runtime_conformance::tests::zero_slot_conformance_requires_runtime_proof ... ok
+test vm::dispatch::tests::call_entry_closed_recipes_reuse_environments_and_validate_parents ... ok
+test vm::send::tests::callee_return_integrity_checks_instantiated_generic_result_at_frame_finalization ... ok
+test vm::send::tests::dispatch_world_capture_retains_replaced_exact_binding ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 804 filtered out; finished in 45.49s
+
+1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b  /tmp/telos-priority1.lU4ZNoWp/target/test-universe.telosc
+Tue Dec 29 20:47:58 UTC 2026

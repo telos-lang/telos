@@ -1,0 +1,95 @@
+//! Run after canonical FrozenOrder capture and comparison are available.
+
+from universe.collection import BTreeMap, MutBTreeMap, BTreeSet, MutBTreeSet
+from universe.collection import BinaryHeap, MutBinaryHeap, PriorityQueue, MutPriorityQueue
+from universe.collection.algorithms import stableSorted(_), sortInPlace(_), minMax(_), min(_), max(_)
+from universe.collection.algorithms import lowerBound(_, _), upperBound(_, _), binarySearch(_, _), equalRange(_, _), BinarySearchResult
+from universe.traits import Collect
+
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw Error(message) }
+}
+
+fn sortedKeys() -> Unit {
+  let original = BTreeMap<Int, Int>().setting(11, for: 1).setting(30, for: 3)
+  let table = original.thaw
+  table[2] = 20
+  require(table.lowerBound(2).unwrap.key == 2 and table.upperBound(2).unwrap.key == 3, "map bounds")
+  require(not original.containsKey(2), "map version")
+  let history = table.freeze
+  let cursor = table.iter
+  require(table.insert(20, for: 2).unwrap == 20 and cursor.next.unwrap.key == 1, "no change")
+  require(table.remove(2).unwrap == 20 and history.size == 3, "mutation")
+  let mut raised = false
+  try { let _ = cursor.next } catch error { raised = true }
+  require(raised, "changed map")
+  let rebuilt = MutBTreeMap<Int, Int>.collect(history)
+  require(rebuilt.firstEntry.unwrap.key == 1 and rebuilt.lastEntry.unwrap.key == 3, "sorted extreme keys")
+  let left = BTreeSet<Int>().adding(3).adding(2)
+  let right = BTreeSet<Int>().adding(1).adding(2)
+  require(left.union(right).size == 3 and left.intersection(right).first.unwrap == 2, "set algebra")
+  require(left.difference(right).first.unwrap == 3 and left.symmetricDifference(right).size == 2, "set difference")
+  let writable = MutBTreeSet<Int>.collect(left)
+  require(not writable.insert(2) and writable.remove(2) and left.contains(2), "set write isolation")
+}
+
+fn priorities() -> Unit {
+  let heap = MutBinaryHeap<Int>()
+  let mut i = 0
+  while i < 65 {
+    heap.push((i * 17) % 65)
+    i = i + 1
+  }
+  let saved = heap.freeze
+  require(heap.pushPop(80) == 80 and heap.size == 65, "push-pop")
+  require(heap.replaceTop(0).unwrap == 64, "replacement")
+  require(heap.drainSorted.at(0) == 63 and heap.isEmpty, "drain")
+  let sorted = saved.sorted
+  i = 0
+  while i < sorted.size {
+    require(sorted.at(i) == 64 - i, "heap order")
+    i = i + 1
+  }
+  require(BinaryHeap<Int>.collect(sorted).peek.unwrap == 64, "heapify")
+  let pending = MutPriorityQueue<String, Int>()
+  pending.enqueue("first", priority: 1)
+  pending.enqueue("second", priority: 1)
+  pending.enqueue("urgent", priority: 2)
+  let checkpoint: PriorityQueue<String, Int> = pending.freeze
+  let later = checkpoint.thaw
+  later.enqueue("third", priority: 1)
+  require(later.dequeue.unwrap.value == "urgent" and later.dequeue.unwrap.value == "first", "maximum and oldest")
+  require(later.dequeue.unwrap.value == "second" and later.dequeue.unwrap.value == "third", "tie after thaw")
+  require(later.dequeue.isNone and checkpoint.size == 3, "snapshot")
+}
+
+fn ordering() -> Unit {
+  let values = List<Int>()
+  values.append(7)
+  values.append(2)
+  values.append(5)
+  values.append(2)
+  let sorted = stableSorted(values.iter)
+  require(values.at(0) == 7 and sorted.at(0) == 2 and sorted.at(3) == 7, "ordered copy")
+  let extremes = minMax(values.iter).unwrap
+  require(extremes.min == 2 and extremes.max == 7, "ordered extrema")
+  require(min(values).unwrap == 2 and max(values).unwrap == 7, "min and max")
+  sortInPlace(values)
+  require(lowerBound(values, 2) == 0 and upperBound(values, 2) == 2, "equal keys")
+  let interval = equalRange(values, 3)
+  require(interval.start == 2 and interval.end == 2, "empty equal range")
+  match binarySearch(values, 2) {
+    BinarySearchResult::Found(index) => require(index == 0, "first equal key")
+    BinarySearchResult::InsertAt(_) => throw Error("missed duplicate key")
+  }
+  match binarySearch(values, 6) {
+    BinarySearchResult::Found(_) => throw Error("found a missing key")
+    BinarySearchResult::InsertAt(index) => require(index == 3, "interior insertion gap")
+  }
+}
+
+ordering()
+sortedKeys()
+priorities()
+let passed = true
+export passed

@@ -1,0 +1,259 @@
+//! Hypothesis shrinks each graph's seed. All choices, including the write
+//! sequence, are deterministic functions of that seed.
+from hypothesis.core.settings import Settings
+from hypothesis.core.result import PropertyResult
+from hypothesis.property.property import Property
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.primitives import IntStrategy
+from universe.testing import test, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+from universe.testing.assertions import expect(_, message), expectEqual(_, _), expectRaises(_, message)
+from reactive.core import EqPolicy
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+from reactive.error import DisposedNodeError
+
+fn checkSeeds(_ name: Symbol, _ verify: (Int) -> Bool) -> Unit {
+  let path = List<String>()
+  path.append(name.toString)
+  let id = TestId(lane: TestLane::Runtime, namespace: "reactive", path: path)
+  let instance = TestInstanceIdentity(run: TestRunIdentity(key: "reactive-fixed-seed"), test: id, ordinal: 0)
+  let context = TestContext(instance: instance, seedRoot: 20261229, laneOrdinal: 0)
+  let settings = Settings.with(maxExamples: 100, maxDiscards: 0, maxShrinkEvaluations: 500, maxAcceptedShrinks: 100)
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 1000000, shrinkTowards: 0),
+    property: verify, identity: name,
+  )
+  match Property.checkInContext(specification: spec, settings: settings, context: context) {
+    Passed(stats) => {
+      expectEqual(stats.validExamples, 100)
+      expectEqual(stats.discardedExamples, 0)
+    }
+    Falsified(seed, failure, _, _) => expect(false, message: "seed \(seed) failed: \(failure.message)")
+    Flaky(seed, _, _) => expect(false, message: "unstable replay for seed \(seed)")
+    GaveUp(reason, _, _) => expect(false, message: reason)
+    Errored(reason, _) => expect(false, message: reason)
+  }
+}
+
+class Choices {
+  mut _state: Int
+
+  init Self(_ seed: Int) { _state = seed + 1 }
+
+  below(_ n: Int) -> Int {
+    _state = (_state * 48271) % 2147483647
+    _state % n
+  }
+}
+
+data Operation(_ kind: Int, _ a: Int, _ b: Int, _ c: Int)
+
+/// Source indices precede all computed indices. Each derived node can only
+/// choose earlier nodes. The reference pass never reads a derived value.
+class Dag {
+  _rt: ReactiveRuntime
+  _sources: List<Signal<Int>>
+  _ops: List<Operation>
+  _nodes: List<Computed<Int>>
+  _model: List<Int>
+
+  init Self(_ random: Choices) {
+    _rt = ReactiveRuntime()
+    _sources = List<Signal<Int>>()
+    _ops = List<Operation>()
+    _nodes = List<Computed<Int>>()
+    _model = List<Int>()
+    let count = 2 + random.below(7)
+    while _sources.size < count {
+      let value = random.below(31)
+      _sources.append(Signal<Int>.inRuntime(_rt, value, policy: EqPolicy::Structural))
+      _model.append(value)
+    }
+    let derived = 4 + random.below(21)
+    while _nodes.size < derived {
+      let limit = count + _nodes.size
+      let op = Operation(random.below(5), random.below(limit), random.below(limit), random.below(limit))
+      _ops.append(op)
+      _nodes.append(self.makeNode(op))
+    }
+  }
+
+  private read(_ index: Int) -> Int {
+    if index < _sources.size then _sources.at(index).get() else _nodes.at(index - _sources.size).get()
+  }
+
+  private makeNode(_ op: Operation) -> Computed<Int> {
+    Computed<Int>.inRuntime(_rt, policy: EqPolicy::Structural, compute: || {
+      let a = self.read(op.a)
+      match op.kind {
+        0 => a + self.read(op.b)
+        1 => 2 * a - self.read(op.b)
+        2 => (a + self.read(op.b)) % 3
+        3 => if a % 2 == 0 then self.read(op.b) else self.read(op.c)
+        _ => a % 2
+      }
+    })
+  }
+
+  private agrees() -> Bool {
+    let values = List<Int>()
+    for v in _model { values.append(v) }
+    let mut i = 0
+    while i < _ops.size {
+      let op = _ops.at(i)
+      let x = values.at(op.a)
+      let y = values.at(op.b)
+      let z = values.at(op.c)
+      let result = match op.kind {
+        0 => x + y
+        1 => x + x - y
+        2 => (x + y) % 3
+        3 => if x % 2 == 0 then y else z
+        _ => x % 2
+      }
+      if _nodes.at(i).get() != result { return false }
+      values.append(result)
+      i = i + 1
+    }
+    true
+  }
+
+  private write(_ choices: Choices) -> Unit {
+    let i = choices.below(_sources.size)
+    let value = choices.below(31)
+    _model[i] = value
+    _sources.at(i).set(value)
+  }
+
+  exercise(_ choices: Choices) -> Bool {
+    if not self.agrees() { return false }
+    let mut step = 0
+    while step < 20 {
+      if choices.below(2) == 0 {
+        self.write(choices)
+      } else {
+        _rt.batch(|| {
+          self.write(choices)
+          self.write(choices)
+        })
+      }
+      if not self.agrees() { return false }
+      step = step + 1
+    }
+    true
+  }
+}
+
+@test fn generatedDagMatchesOracle() -> Unit {
+  checkSeeds(#dag, |seed: Int| {
+    let choices = Choices(seed)
+    Dag(choices).exercise(choices)
+  })
+}
+
+fn branch(_ rt: ReactiveRuntime, _ prior: Computed<Int>, _ offset: Int) -> Computed<Int> {
+  Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { prior.get() + offset })
+}
+
+fn join(_ rt: ReactiveRuntime, _ left: Computed<Int>, _ right: Computed<Int>) -> Computed<Int> {
+  Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { left.get() + right.get() })
+}
+
+@test fn generatedDiamondSingleFlush() -> Unit {
+  checkSeeds(#diamond, |seed: Int| {
+    let rt = ReactiveRuntime()
+    let s = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+    let mut prior = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { s.get() % 2 })
+    let mut depth = seed % 12
+    while depth > 0 {
+      prior = join(rt, branch(rt, prior, 1), branch(rt, prior, -1))
+      depth = depth - 1
+    }
+    let left = branch(rt, prior, 1)
+    let right = branch(rt, prior, -1)
+    let mut consistent = true
+    let mut runs = 0
+    let effect = EffectHandle.inRuntime(rt, run: || {
+      runs = runs + 1
+      if left.get() - right.get() != 2 { consistent = false }
+    })
+    rt.batch(|| { s.set(1)
+                  s.set(2) })
+    let cutoff = runs == 1
+    rt.batch(|| { s.set(4)
+                  s.set(5) })
+    effect.dispose()
+    consistent and cutoff and runs == 2
+  })
+}
+
+fn double(_ rt: ReactiveRuntime, _ s: Signal<Int>) -> Computed<Int> {
+  Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { s.get() * 2 })
+}
+
+@test fn generatedGenerationalAba() -> Unit {
+  checkSeeds(#aba, |seed: Int| {
+    let rt = ReactiveRuntime()
+    let choices = Choices(seed)
+    let stale = List<Signal<Int>>()
+    let retired = List<Computed<Int>>()
+    let mut live = Signal<Int>.inRuntime(rt, seed, policy: EqPolicy::Structural)
+    let mut node = double(rt, live)
+    let mut step = 0
+    while step < 12 {
+      if step == 0 or choices.below(3) == 0 {
+        stale.append(live)
+        retired.append(node)
+        node.dispose()
+        live.dispose()
+        live = Signal<Int>.inRuntime(rt, step, policy: EqPolicy::Structural)
+        node = double(rt, live)
+      }
+      let i = choices.below(stale.size)
+      let old = stale.at(i)
+      let value = choices.below(32)
+      live.set(value)
+      let read = expectRaises(|| { old.get() }, message: "disposed signal read")
+      let write = expectRaises(|| { old.set(-1) }, message: "disposed signal write")
+      let derived = expectRaises(|| { retired.at(i).get() }, message: "disposed computed")
+      if not (read is DisposedNodeError and write is DisposedNodeError and derived is DisposedNodeError) { return false }
+      if live.get() != value or node.get() != 2 * value { return false }
+      step = step + 1
+    }
+    true
+  })
+}
+
+fn nested(_ rt: ReactiveRuntime, _ depth: Int, _ body: () -> Unit) -> Unit {
+  if depth == 0 { body.call() } else {
+    rt.batch(|| { nested(rt, depth - 1, body) })
+  }
+}
+
+@test fn generatedUnwindIntegrity() -> Unit {
+  checkSeeds(#unwind, |seed: Int| {
+    let rt = ReactiveRuntime()
+    let s = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+    let mode = seed % 3
+    let c = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+      let n = s.get()
+      if n == 1 and mode == 0 { throw Error("injected") }
+      n
+    })
+    let bad = EffectHandle.inRuntime(rt, run: || {
+      if c.get() == 1 and mode == 1 { throw Error("injected") }
+    })
+    let mut last = 0
+    let healthy = EffectHandle.inRuntime(rt, run: || { last = s.get() })
+    let error = expectRaises(|| {
+      nested(rt, seed % 6 + 1, || {
+        s.set(1)
+        if mode == 2 { throw Error("injected") }
+      })
+    }, message: "fault injection")
+    let clean = not rt.isTracking and not rt.isFlushing and rt.batchDepth == 0
+    s.set(2)
+    bad.dispose()
+    healthy.dispose()
+    clean and error.message == "injected" and last == 2 and c.get() == 2
+  })
+}

@@ -1,0 +1,32 @@
+//! Observability and execution trace logging sinks.
+//!
+//! Defines [`Tracer`] for logging callable invocations, normal returns,
+//! and raised errors to diagnostic outputs.
+
+from .error import AnyError
+
+/// Observability and execution trace sink.
+
+class Tracer {
+
+  /// Returns a standard output tracer.
+
+  Self.stdout -> Tracer = Tracer()
+
+  /// Records callable entry with argument representation.
+  enter(_ name: Object, _ args: Object) -> Unit {
+    print("-> " + name.toString + " " + args.toString)
+  }
+
+  /// Records callable normal exit with result and elapsed time.
+  exit(_ name: Object, _ result: Dynamic, _ elapsed: Object) -> Unit {
+    print("<- " + name.toString + " = " + result.toString)
+  }
+
+  /// Records callable abnormal exit with raised error.
+  threw(_ name: Object, _ err: AnyError) -> Unit {
+    print("!! " + name.toString + " threw " + err.message)
+  }
+}
+
+export Tracer

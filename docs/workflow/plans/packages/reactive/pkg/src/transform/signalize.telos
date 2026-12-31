@@ -1,0 +1,58 @@
+//! The original argument pack stays fixed while every evaluation sends live.
+from universe.proxy import Proxy
+from universe.callable.dispatch import (
+  Protocol, CallSite, Intercepted, MappedArmOf, Transformation, TransformSend,
+)
+from ..graph import ReactiveRuntime, ReadOnlySignal
+from .options import TransformOptions
+from .results import Same
+from .types import Signalized
+
+data SignalizingTransformer(_ runtime: ReactiveRuntime, _ options: TransformOptions)
+
+impl<S> TransformSend<S, Same, ReadOnlySignal> for SignalizingTransformer {
+  transformSend<Site, Arm>(around t: Transformation<S, Same, ReadOnlySignal, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<Signalized<S>>, Arm |= Intercepted<Signalized<S>>,
+          Arm |= MappedArmOf<S, Same, ReadOnlySignal>
+  {
+    // Reading t.selector would materialize the caller's message on every send.
+    let args = t.arguments
+    let result = self.options.derive<<Arm::Source as CallSite<S>>::Result>(
+      in: self.runtime, label: "signalized result", compute: || { t.proceed(with: args) })
+    result.asReadOnly
+  }
+}
+
+/// Lift every call on `S` into a lazy, memoized read-only handle.
+export fn signalize<S, T>(of target: T, in runtime: ReactiveRuntime, options: TransformOptions) -> Signalized<S>
+  where S |= Protocol, T <: S
+{
+  Proxy.transforming<S, T, Same, ReadOnlySignal, SignalizingTransformer>(
+    of: target, via: SignalizingTransformer(runtime, options))
+}
+
+// Each overload binds the view before returning it. Archon loses the callee when
+// the call itself is checked against a transformed surface. See
+// tests/contracts/transformed_context_test.telos.
+export fn signalize<S, T>(of target: T, in runtime: ReactiveRuntime) -> Signalized<S>
+  where S |= Protocol, T <: S
+{
+  let view = signalize<S, T>(of: target, in: runtime, options: TransformOptions.default)
+  view
+}
+
+export fn signalize<S, T>(of target: T, options: TransformOptions) -> Signalized<S>
+  where S |= Protocol, T <: S
+{
+  let view = signalize<S, T>(of: target, in: ReactiveRuntime.current, options: options)
+  view
+}
+
+export fn signalize<S, T>(of target: T) -> Signalized<S>
+  where S |= Protocol, T <: S
+{
+  let view = signalize<S, T>(of: target, in: ReactiveRuntime.current, options: TransformOptions.default)
+  view
+}
+
+export SignalizingTransformer

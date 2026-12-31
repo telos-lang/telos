@@ -1,0 +1,20 @@
+Tue Dec 29 20:47:58 UTC 2026
+22a70afcede126fa2a2b83f6a56e48ae9a4d0300e64312a5596229c270021e43  telos-core/src/typing/runtime_conformance.rs
+   Compiling telos-core v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-core)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `telos-core` (test "core") generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 57.42s
+     Running tests/core/mod.rs (/tmp/telos-priority1.lU4ZNoWp/target/debug/deps/core-685b63afbdd81d76)
+
+running 3 tests
+test execution_artifact_side_tables::exact_variant_descriptor_survives_source_denied_artifact ... ok
+test execution_artifact_side_tables::value_classified_type_arguments_survive_source_denied_artifact ... ok
+test modules_attribute_forwarding::inherited_generic_method_runs_across_source_denied_packages ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1527 filtered out; finished in 101.55s
+
+1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b  /tmp/telos-priority1.lU4ZNoWp/target/test-universe.telosc
+Tue Dec 29 20:50:38 UTC 2026

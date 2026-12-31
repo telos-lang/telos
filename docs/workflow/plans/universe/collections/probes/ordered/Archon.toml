@@ -1,0 +1,8 @@
+[package]
+name = "ordered_collection_probe"
+namespace = "ordered_collection_probe"
+version = "0.1.0"
+[lib]
+[[bin]]
+name = "ordered_collection_probe"
+entry = "ordered_collection_probe.main"

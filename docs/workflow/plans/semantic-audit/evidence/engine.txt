@@ -1,0 +1,73 @@
+refuted
+solved
+true
+true
+false
+failed
+failed
+true
+blocked
+true
+true
+false
+true
+blocked
+1
+no match
+1
+1
+ambiguous
+blocked
+blocked
+products
+refuted
+proven
+refuted
+proven
+true
+assumptions
+proven
+blocked
+proven
+blocked
+shared premise
+2
+2
+true
+sufficient alternatives
+refuted
+refuted
+blocked
+necessary premises
+true
+blocked
+refuted
+refuted
+retained dependency list
+true
+false
+proof after read
+2
+1
+lexical snapshot
+proven
+0
+proven
+blocked
+blocked
+blocked
+boundaries
+proven
+blocked
+reflexive
+proven
+blocked
+reflexive
+proven
+proven
+reflexive
+decision budget
+blocked
+0
+proven
+0

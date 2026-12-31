@@ -1,3 +1,5 @@
+//! One-shot cursors and their lazy adapters.
+
 from .map import MappedIter, MapWhileIter
 from .filter import FilterIter, FilterMapIter
 from .flatmap import FlatMapIter
@@ -7,6 +9,10 @@ from .skip import SkipIter, SkipWhileIter
 from .take import TakeIter, TakeWhileIter
 from .inspect import InspectIter
 from .zip import StrictZipIter
+from .adapters.batches import ChunksIter, WindowsIter
+from .adapters.lookahead import PeekableIter, IntersperseIter
+from .adapters.zip_longest import ZipLongestIter
+from .adapters.scan import ScanIter
 from .iterate import Iterate
 
 /// Iter protocol defining sequential item production.
@@ -109,6 +115,30 @@ trait Iter {
   zip<J>(_ other: J) -> StrictZipIter<Self, J>
     where J |= Iter
   { StrictZipIter(self, other) }
+
+  /// Yields independent lists of at most n consecutive items, including a short tail.
+  /// Raises ArgumentError before reading the source if n is not positive.
+  chunks(_ n: Int) -> ChunksIter<Self> = ChunksIter(upstream: self, width: n)
+
+  /// Yields full, overlapping lists of width n. Each new window advances by one.
+  /// Raises ArgumentError before reading the source if n is not positive.
+  windows(_ n: Int) -> WindowsIter<Self> = WindowsIter(upstream: self, width: n)
+
+  /// Yields each new accumulated state. The seed produces no item of its own.
+  scan<S>(_ initial: S, using combine: (S, Self::Item) -> S) -> ScanIter<Self, S>
+    = ScanIter(upstream: self, state: initial, combine: combine)
+
+  /// Yields one separator between successive items with at most one item buffered.
+  intersperse(_ separator: Self::Item) -> IntersperseIter<Self>
+    = IntersperseIter(upstream: self, separator: separator)
+
+  /// Pairs to the longer input. A missing item is None in its own lane.
+  zipLongest<J>(_ other: J) -> ZipLongestIter<Self, J>
+    where J |= Iter
+    = ZipLongestIter(left: self, right: other)
+
+  /// Creates a one-item lookahead cursor. Repeated peek reads the same item.
+  peekable -> PeekableIter<Self> = PeekableIter(upstream: self)
 }
 
 export Iter

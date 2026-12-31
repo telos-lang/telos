@@ -1,0 +1,16 @@
+//! Standard input/output facilities.
+//!
+//! Provides streams, standard I/O handles, formatted output, and
+//! buffer-oriented input/output abstractions.
+
+expose .console
+expose .error
+
+export (
+  ColorMode,
+  PrettyOptions
+) from .console
+
+export (format..., pformat...) from .console
+
+export (IoErrorKind, IoOperation, IoError) from .error

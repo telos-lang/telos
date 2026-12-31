@@ -1,0 +1,230 @@
+--- a/telos-ast/src/ast.rs
++++ b/telos-ast/src/ast.rs
+@@ -3538,10 +3538,6 @@
+     CurrentModule {
+         range: SourceRange,
+     },
+-    /// The implicit target of a catch-all. It cannot be shadowed by a lexical binding.
+-    CatchAllTarget {
+-        range: SourceRange,
+-    },
+     SuperVar {
+         range: SourceRange,
+     },
+@@ -3549,6 +3545,12 @@
+     /// A native range bound descriptor. It stays explicit until direct bytecode
+     /// construction and never desugars through overridable class creation.
+     Range(Box<RangeExpr>),
++    /// An explicit target is lexical. A missing target is the canonical catch-all.
++    HandlerTarget { ty: Option<Box<TypeAnnotation>>, range: SourceRange },
++    /// Retain the synthetic callback boundary for local-return validation.
++    TryScope { expanded: Box<Expr>, range: SourceRange },
++    /// A Result exit belongs to the nearest real callable.
++    Propagate { operand: Box<Expr>, question: SourceRange, range: SourceRange },
+     Unary(Box<UnaryExpr>),
+     Binary(Box<BinaryExpr>),
+     /// A relational chain whose middle operands are evaluated once.
+@@ -3640,10 +3642,10 @@
+             | Expr::SelfVar { range }
+             | Expr::SelfClass { range }
+             | Expr::CurrentModule { range }
+-            | Expr::CatchAllTarget { range }
+             | Expr::SuperVar { range } => *range,
+             Expr::Assignment(e) => e.range,
+             Expr::Range(e) => e.range,
++            Expr::HandlerTarget { range, .. } | Expr::TryScope { range, .. } | Expr::Propagate { range, .. } => *range,
+             Expr::Unary(e) => e.range,
+             Expr::Binary(e) => e.range,
+             Expr::ComparisonChain(e) => e.range,
+--- a/telos-ast/src/structural_hash.rs
++++ b/telos-ast/src/structural_hash.rs
+@@ -1930,6 +1930,18 @@
+                 11u16.hash_structure(state);
+                 value0.hash_structure(state);
+             }
++            Self::HandlerTarget { ty, .. } => {
++                50u16.hash_structure(state);
++                ty.hash_structure(state);
++            }
++            Self::TryScope { expanded, .. } => {
++                51u16.hash_structure(state);
++                expanded.hash_structure(state);
++            }
++            Self::Propagate { operand, .. } => {
++                52u16.hash_structure(state);
++                operand.hash_structure(state);
++            }
+             Self::Unary(value0) => {
+                 12u16.hash_structure(state);
+                 value0.hash_structure(state);
+@@ -2052,9 +2064,6 @@
+             Self::MatchTest(value0) => {
+                 45u16.hash_structure(state);
+                 value0.hash_structure(state);
+-            }
+-            Self::CatchAllTarget { .. } => {
+-                53u16.hash_structure(state);
+             }
+             Self::CurrentModule { range: _ } => {
+                 42u16.hash_structure(state);
+--- a/telos-ast/src/parser.rs
++++ b/telos-ast/src/parser.rs
+@@ -2547,69 +2547,41 @@
+         // example).
+         let mut needs_wrap = false;
+ 
++        let mut saw_catch = false;
+         loop {
+             let is_on = matches!(self.peek(), Token::Identifier(kw) if kw == "on");
+             let is_catch = matches!(self.peek(), Token::Identifier(kw) if kw == "catch");
+-            if is_on {
+-                self.bump(); // 'on'
+-                let class_start = self.cur_start();
+-                let class_name = self.expect_identifier(&["error class name"])?;
+-                let class_range: SourceRange = (class_start..self.prev_end).into();
+-                let param_start = self.cur_start();
+-                let param = self.expect_identifier(&["handler parameter"])?;
+-                let param = ClosureParameter {
+-                    name: param,
+-                    range: (param_start..self.prev_end).into(),
+-                    annotation: Some(TypeAnnotation {
+-                        expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
+-                            root: class_name.clone(),
+-                            root_range: class_range,
+-                            members: Vec::new(),
+-                            range: class_range,
+-                        }),
+-                        range: class_range,
+-                    }),
+-                };
+-                let handler = self.parse_named_param_block(param)?;
+-                if needs_wrap {
+-                    acc = Self::wrap_expr_as_block(acc);
+-                }
+-                acc = self.wrap_on(
+-                    acc,
+-                    Expr::Var {
+-                        value: class_name,
+-                        range: class_range,
+-                    },
+-                    handler,
+-                    start,
+-                );
+-                has_handler = true;
+-                needs_wrap = true;
+-            } else if is_catch {
+-                let start_of_catch = self.cur_start();
+-                self.bump(); // 'catch'
+-                let class_range = (start_of_catch..self.prev_end).into();
+-                let param_start = self.cur_start();
+-                let param = self.expect_identifier(&["handler parameter"])?;
+-                let param_end = self.prev_end;
+-                let param = ClosureParameter {
+-                    name: param,
+-                    range: (param_start..param_end).into(),
+-                    annotation: None,
+-                };
+-                let handler = self.parse_named_param_block(param)?;
+-                if needs_wrap {
+-                    acc = Self::wrap_expr_as_block(acc);
+-                }
+-                acc = self.wrap_on(acc, Expr::CatchAllTarget { range: class_range }, handler, start);
+-                if matches!(self.peek(), Token::Identifier(kw) if kw == "catch" || kw == "on") {
+-                    return Err(self.error_here(strs(&["ensure or end of try after catch (nest another try to handle the handler)"])));
+-                }
+-                has_handler = true;
+-                needs_wrap = true;
++            if !is_on && !is_catch {
++                break;
++            }
++            if saw_catch {
++                return Err(self.error_here(strs(&["ensure or end of try after catch"])));
++            }
++            let clause_start = self.cur_start();
++            self.bump();
++            let target = if is_on {
++                let ty = self.parse_type_annotation()?;
++                Expr::HandlerTarget { range: ty.range, ty: Some(Box::new(ty)) }
+             } else {
+-                break;
+-            }
++                saw_catch = true;
++                Expr::HandlerTarget { range: (clause_start..self.prev_end).into(), ty: None }
++            };
++            let mut fixed = Vec::with_capacity(2);
++            loop {
++                let start = self.cur_start();
++                let name = self.expect_identifier(&["handler binding"])?;
++                fixed.push(ClosureParameter { name, range: (start..self.prev_end).into(), annotation: None });
++                if fixed.len() == 2 || !self.eat(&Token::Comma) {
++                    break;
++                }
++            }
++            let handler = self.parse_handler_block(fixed)?;
++            if needs_wrap {
++                acc = Self::wrap_expr_as_block(acc);
++            }
++            acc = self.wrap_on(acc, target, handler, start);
++            has_handler = true;
++            needs_wrap = true;
+         }
+ 
+         if matches!(self.peek(), Token::Identifier(kw) if kw == "ensure") {
+@@ -2640,7 +2612,8 @@
+         }
+ 
+         let range = (start..self.prev_end).into();
+-        Ok(Statement::Expr { expr: acc, range })
++        let expr = Expr::TryScope { expanded: Box::new(acc), range };
++        Ok(Statement::Expr { expr, range })
+     }
+ 
+     /// Wraps `protected` in the `.on(class, handler)` send that one `try`
+@@ -2669,16 +2642,8 @@
+         }))
+     }
+ 
+-    /// Parses `{ statements }` into a 1-parameter, statement-bodied
+-    /// [`BlockExpr`] naming `param` — the handler-block shape `try`'s
+-    /// `on ClassName param { … }` / `catch param { … }` clauses lower to
+-    /// (`Self::parse_try`). Unlike [`Self::parse_brace_block`] (0 params), this
+-    /// binds the caught `Error` to `param` inside the body.
+-    ///
+-    /// # Errors
+-    ///
+-    /// Returns an error if the braces or the enclosed statements are malformed.
+-    fn parse_named_param_block(&mut self, param: ClosureParameter) -> ParserResult<Expr> {
++    /// A handler takes a payload and, optionally, its immutable occurrence.
++    fn parse_handler_block(&mut self, fixed: Vec<ClosureParameter>) -> ParserResult<Expr> {
+         let start = self.cur_start();
+         self.expect(&Token::LBrace, &["\"{\""])?;
+         let body = self.parse_block_statements()?;
+@@ -2686,7 +2651,7 @@
+         let range = (start..self.prev_end).into();
+         Ok(Expr::Block(Box::new(BlockExpr {
+             params: ClosureParameters {
+-                fixed: vec![param],
++                fixed,
+                 positional_rest: None,
+             },
+             body,
+@@ -11769,6 +11734,19 @@
+         let mut expr = self.parse_primary()?;
+         let mut trailing_target = TrailingTarget::None;
+         loop {
++            // The lexer already reserves ?. and ??. Never skip a newline
++            // before looking for a standalone propagation token.
++            if matches!(self.peek(), Token::Question) {
++                let question_start = self.cur_start();
++                self.bump();
++                expr = Expr::Propagate {
++                    operand: Box::new(expr),
++                    question: (question_start..self.prev_end).into(),
++                    range: (start..self.prev_end).into(),
++                };
++                trailing_target = TrailingTarget::None;
++                continue;
++            }
+             if matches!(self.peek(), Token::Newline) {
+                 if self.newline_terminates_expr {
+                     break;

@@ -1,0 +1,27 @@
+//! Pass a workload name for full measurement or use the small smoke sizes.
+from universe.system import System
+from .harness import Harness
+from .graph_bench import diamondChain(_), wideFanout(_), earlyCutoff(_)
+from .proxy_bench import hotRead(_), subscriptMap(_)
+from .attr_bench import attrVsProxy(_)
+
+let args = System.args
+let name = if args.size == 0 then "smoke" else args.at(0)
+let h = Harness(name == "smoke")
+match name {
+  "smoke" => {
+    diamondChain(h)
+    wideFanout(h)
+    earlyCutoff(h)
+    hotRead(h)
+    subscriptMap(h)
+    attrVsProxy(h)
+  }
+  "diamond_1000" => diamondChain(h)
+  "wide_fanout" => wideFanout(h)
+  "early_cutoff" => earlyCutoff(h)
+  "proxy_hot_read" => hotRead(h)
+  "subscript_map" => subscriptMap(h)
+  "attr_vs_proxy" => attrVsProxy(h)
+  _ => throw Error("choose smoke, diamond_1000, wide_fanout, early_cutoff, proxy_hot_read, subscript_map or attr_vs_proxy")
+}

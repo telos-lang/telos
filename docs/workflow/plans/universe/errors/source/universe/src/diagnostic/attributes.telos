@@ -1,0 +1,148 @@
+//! Passive declaration metadata. The semantic owner binds holes before staging.
+from universe.attribute import Attribute
+
+/// Only the compiler can issue a descriptor for a checked literal/template.
+export const data ErrorTemplate internal()
+
+/// Compiler-normalized payload shared by the product and case forms.
+/// The compiler retains typed segments, ranges and component IDs at the site.
+export const data error internal(
+  text: Option<ErrorTemplate>,
+  code: Option<String>,
+  help: Option<ErrorTemplate>,
+  cause: Option<Symbol>,
+  convert: Bool,
+  forwarding: Bool,
+)
+
+impl Attribute for error {}
+
+impl error {
+  /// Bare application uses the author's Display.
+  Self.call() -> error {
+    error(text: Option::None, code: Option::None, help: Option::None,
+      cause: Option::None, convert: false, forwarding: false)
+  }
+
+  /// A forwarding wrapper keeps its payload as a real cause.
+  Self.forward -> error = error.forward(convert: false)
+  Self.forward(convert: Bool) -> error {
+    error(text: Option::None, code: Option::None, help: Option::None,
+      cause: Option::None, convert: convert, forwarding: true)
+  }
+
+  // Concrete selector routes for the permitted label sets.
+  Self.call(_ text: ErrorTemplate) -> error {
+    error(text: Option::Some(text), code: Option::None,
+      help: Option::None, cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, convert: Bool) -> error {
+    error(text: Option::Some(text), code: Option::None,
+      help: Option::None, cause: Option::None,
+      convert: convert, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, cause: Symbol) -> error {
+    error(text: Option::Some(text), code: Option::None,
+      help: Option::None, cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, help: ErrorTemplate) -> error {
+    error(text: Option::Some(text), code: Option::None,
+      help: Option::Some(help), cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, help: ErrorTemplate, convert: Bool) -> error {
+    error(text: Option::Some(text), code: Option::None,
+      help: Option::Some(help), cause: Option::None,
+      convert: convert, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, help: ErrorTemplate, cause: Symbol) -> error {
+    error(text: Option::Some(text), code: Option::None,
+      help: Option::Some(help), cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, code: String) -> error {
+    error(text: Option::Some(text), code: Option::Some(code),
+      help: Option::None, cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, code: String, convert: Bool) -> error {
+    error(text: Option::Some(text), code: Option::Some(code),
+      help: Option::None, cause: Option::None,
+      convert: convert, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, code: String, cause: Symbol) -> error {
+    error(text: Option::Some(text), code: Option::Some(code),
+      help: Option::None, cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, code: String, help: ErrorTemplate) -> error {
+    error(text: Option::Some(text), code: Option::Some(code),
+      help: Option::Some(help), cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, code: String, help: ErrorTemplate, convert: Bool) -> error {
+    error(text: Option::Some(text), code: Option::Some(code),
+      help: Option::Some(help), cause: Option::None,
+      convert: convert, forwarding: false)
+  }
+
+  Self.call(_ text: ErrorTemplate, code: String, help: ErrorTemplate, cause: Symbol) -> error {
+    error(text: Option::Some(text), code: Option::Some(code),
+      help: Option::Some(help), cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(cause: Symbol) -> error {
+    error(text: Option::None, code: Option::None,
+      help: Option::None, cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(help: ErrorTemplate) -> error {
+    error(text: Option::None, code: Option::None,
+      help: Option::Some(help), cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(help: ErrorTemplate, cause: Symbol) -> error {
+    error(text: Option::None, code: Option::None,
+      help: Option::Some(help), cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(code: String) -> error {
+    error(text: Option::None, code: Option::Some(code),
+      help: Option::None, cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(code: String, cause: Symbol) -> error {
+    error(text: Option::None, code: Option::Some(code),
+      help: Option::None, cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+
+  Self.call(code: String, help: ErrorTemplate) -> error {
+    error(text: Option::None, code: Option::Some(code),
+      help: Option::Some(help), cause: Option::None,
+      convert: false, forwarding: false)
+  }
+
+  Self.call(code: String, help: ErrorTemplate, cause: Symbol) -> error {
+    error(text: Option::None, code: Option::Some(code),
+      help: Option::Some(help), cause: Option::Some(cause),
+      convert: false, forwarding: false)
+  }
+}

@@ -1,0 +1,29 @@
+//! First-class closure capturing lexical scope.
+//!
+//! [`Closure`] represents an anonymous function or block that captures its
+//! enclosing lexical environment, supporting invocation, error handling, and loops.
+
+/// First-class closure value inheriting from [`Function`].
+export primitive class Closure is Function {
+  /// Returns the arity of this closure.
+  native arity -> Int
+
+  /// Returns the synthetic or debug name of this closure.
+  native name -> Symbol
+
+  /// Executes this closure repeatedly while evaluating `body`.
+  ///
+  /// @param body — Loop body closure to execute on each iteration.
+  native whileTrue(_ body: Dynamic) -> Dynamic
+
+  /// Executes this closure with an active error handler for `error`.
+  ///
+  /// @param error — Verified concrete, exact case, or grouping target.
+  /// @param handler — Consumes the refined error and optionally its Raised occurrence.
+  native on(_ error: Dynamic, _ handler: Dynamic) -> Dynamic
+
+  /// Runs cleanup once after normal completion or an ordinary guest transfer.
+  ///
+  /// @param cleanup — Zero-argument callable executed after completion or unwind.
+  native ensure(_ cleanup: Dynamic) -> Dynamic
+}

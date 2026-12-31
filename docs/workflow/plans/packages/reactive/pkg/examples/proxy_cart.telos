@@ -1,0 +1,31 @@
+//! Keyed dependencies and selector watchers on a plain cart.
+from universe.selector import Selector, SelectorPattern
+from universe.collection import MutMap
+from reactive import EffectHandle
+from reactive.proxy import reactive(of: _)
+
+class Cart {
+  mut items: Int = 0
+  _prices: MutMap<String, Int>
+  init Self() { _prices = MutMap<String, Int>() }
+  [_ sku: String] -> Int = _prices.get(sku).unwrapOr(0)
+  [_ sku: String]=(_ price: Int) -> Unit { let _ = _prices.insert(price, for: sku) }
+  edit(_ change: () -> Unit) -> Unit { change.call() }
+}
+
+let (cart, handle) = reactive<Cart::Surface, Cart>(of: Cart())
+let events = List<Selector>()
+let sub = handle.watch(SelectorPattern(#[...]=(_)), |sel: Selector, args: Any| { events.append(sel) })
+let totals = List<Int>()
+let sink = EffectHandle.create(|| { totals.append(cart.items * cart["book"]) })
+cart.edit(|| {
+  cart.items = 2
+  cart["book"] = 15
+  ()
+})
+cart["pen"] = 4
+if events.size != 2 or totals.size != 2 or totals.at(1) != 30 { throw Error("keyed tracking failed") }
+print("book subtotal = \(totals.at(1)), index writes = \(events.size)")
+sub.cancel()
+sink.dispose()
+handle.dispose()

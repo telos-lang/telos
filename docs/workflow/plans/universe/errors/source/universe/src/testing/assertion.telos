@@ -1,0 +1,37 @@
+from .failure import AssertionRelation
+from .identity import SourceIdentity
+from .value import TestValue
+
+
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+from universe.diagnostic.attributes import error
+
+/// Typed assertion error carrying source identity and rendered operands.
+@error
+export data AssertionRaised(
+  site: SourceIdentity,
+  relation: AssertionRelation,
+  actual: TestValue,
+  expected: TestValue,
+  detailMessage: Option<String>,
+)
+
+impl AssertionRaised {
+  Self.call(site: SourceIdentity, relation: AssertionRelation,
+            actual: TestValue, expected: TestValue,
+            message: Option<String>) -> AssertionRaised {
+    AssertionRaised(site: site, relation: relation, actual: actual,
+                    expected: expected, detailMessage: message)
+  }
+}
+
+impl Display for AssertionRaised {
+  format(_ writer: any TextWriter) -> Unit {
+    match self.detailMessage {
+      Option::Some(detail) => writer.write(detail)
+      Option::None => writer.write("assertion failed: " + self.actual.rendered +
+        " " + self.relation.label + " " + self.expected.rendered)
+    }
+  }
+}

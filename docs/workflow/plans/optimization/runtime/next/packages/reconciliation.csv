@@ -1,0 +1,7 @@
+row,policy,histogram,physical,bypassed,fused,wrapper_denied,wrapper_elided,residual
+scan,supervised,949434.0,949434.0,0.0,0.0,0.0,0.0,0.0
+scan,unrestricted,949434.0,815285.0,117380.0,16769.0,0.0,0.0,0.0
+cell,supervised,131171.0,131171.0,0.0,0.0,0.0,0.0,0.0
+cell,unrestricted,131171.0,102494.0,24580.0,4097.0,0.0,0.0,0.0
+slots,supervised,300605.0,300605.0,0.0,0.0,1.0,0.0,0.0
+slots,unrestricted,300600.0,299315.0,1028.0,257.0,0.0,1.0,0.0

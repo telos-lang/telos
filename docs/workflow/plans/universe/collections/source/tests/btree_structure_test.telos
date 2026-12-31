@@ -4,8 +4,8 @@
 //! can call the internal `validateInvariants` debug hook.
 
 from universe.collection.btree_map import BTreeMap
-from testkit import test
-from testkit.assertions import expect, expectEqual
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 
 @test
 fn ascendingInsertExercisesRepeatedRightSplits() -> Unit {

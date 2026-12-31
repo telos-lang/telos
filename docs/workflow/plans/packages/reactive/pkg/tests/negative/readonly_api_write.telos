@@ -1,0 +1,9 @@
+from reactive.proxy import reactive(of: _), readonlyView(_)
+
+class Cart {
+  mut items: Int = 1
+  init Self() {}
+}
+let (cart, handle) = reactive<Cart::Surface, Cart>(of: Cart())
+let view = readonlyView<Cart::Surface>(cart)
+view.items = 5

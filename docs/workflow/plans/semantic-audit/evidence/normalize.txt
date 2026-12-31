@@ -1,0 +1,64 @@
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[normalize.telos:4:45]
+ 4 | fn useFirst(_ x: First<Int, Bool>) -> Int { x }
+   :                                             -
+   :                                             `-- required `Int`
+   :                                             -
+   :                                             `-- assumed `First<Int, Bool>`
+   `----
+  types:
+    assumed    First<Int, Bool>
+    required   Int
+  because:
+    `First<Int, Bool>` is not assignable to `Int`
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[normalize.telos:5:33]
+ 5 | fn useId(_ x: Id<Int>) -> Int { x }
+   :                                 -
+   :                                 `-- required `Int`
+   :                                 -
+   :                                 `-- assumed `Id<Int>`
+   `----
+  types:
+    assumed    Id<Int>
+    required   Int
+  because:
+    `Id<Int>` is not assignable to `Int`
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[normalize.telos:6:42]
+ 6 | fn useSame(_ x: Meet<Int, Int>) -> Int { x }
+   :                                          -
+   :                                          `-- required `Int`
+   :                                          -
+   :                                          `-- assumed `Meet<Int, Int>`
+   `----
+  types:
+    assumed    Meet<Int, Int>
+    required   Int
+  because:
+    `Meet<Int, Int>` is not assignable to `Int`
+error[type.return.mismatch]: return value conflicts with declared return type
+   +-[normalize.telos:7:41]
+ 7 | fn useAny(_ x: Meet<Int, Any>) -> Int { x }
+   :                                         -
+   :                                         `-- required `Int`
+   :                                         -
+   :                                         `-- assumed `Meet<Int, Any>`
+   `----
+  types:
+    assumed    Meet<Int, Any>
+    required   Int
+  because:
+    `Meet<Int, Any>` is not assignable to `Int`
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[normalize.telos:11:15]
+11 | print(useSame(7))
+   :               -
+   :               `-- argument at position 1 does not match expected parameter type `x`
+   `----
+error[type.call.argument_mismatch]: argument conflicts with parameter type
+   +-[normalize.telos:12:14]
+12 | print(useAny(7))
+   :              -
+   :              `-- argument at position 1 does not match expected parameter type `x`
+   `----

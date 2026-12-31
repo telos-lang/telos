@@ -1,0 +1,5 @@
+running bench target `lib`
+  plan: 1 of 2 catalog entries selected
+  BENCH rif-layout-control::lib::control::<module-behavior>::genericDispatchControl(): 249473850 ns/iter (5 measured, 3 warmup, 1247369250 ns total) [95df9cebec10c0939a9fc9b8f8c0ae0b]
+  lib: 1 passed, 0 failed, 0 skipped, 1 filtered out
+bench result: ok. 1 passed

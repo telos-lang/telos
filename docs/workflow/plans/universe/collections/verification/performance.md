@@ -2,6 +2,31 @@
 
 All accepted measurements follow `docs/perf/METHODOLOGY.md`.
 
+## Collection measurements
+
+Use the [public consumer](../probes/contracts/src/main.telos) for correctness.
+Keep startup, analysis, compilation, artifact loading, input generation and
+validation outside an operation timer. Require the same answer and callback
+order from the reference and candidate before comparing their costs. Report
+cold and warmed runs separately. A Telos release contract mode alone says
+nothing about the host compiler profile.
+
+| Operation | Reference | Measure separately |
+| --- | --- | --- |
+| Queue fill and drain | FIFO order from List with a read index | Ordinary dequeue, split latency, moves per item and retained capacity |
+| Stack push and pop | List tail operations | Endpoint cost, top-first collection, snapshot creation and retained tails |
+| Deque alternating ends | Contiguous List model | One long lineage, repeated forks at the same split, prefix and full traversal |
+| Ring overwrite | Fixed-capacity sequence model | Fill, reject and evict, slot clears and retained references after removal |
+| Vector collection | Repeated persistent append | 31/32/33, 1055/1056/1057 and larger boundaries, slots copied, allocations and retained versions |
+| Bit operations | Set of the same members | Density, highest bit, empty word runs, cardinality queries and algebra |
+| Grouped entries | Map of immutable per-key sequences | Duplicate rate, skew, callback count, group removal and cursor allocations |
+| Disjoint sets | Label-per-member partition | Random unions, repeated finds after compression, failed admission and snapshots |
+| Heap operations | Repeated insertion and a sorted-list model | Heapify, comparisons, slot moves, equal priorities and failed comparisons |
+
+A compiler optimization must preserve mutation checks, errors, callback
+count and order. Compare the guarded and fallback paths under method
+publication. See [assistance candidates](../architecture/implementation/performance-assistance-matrix.md).
+
 ## Questions to answer
 
 Performance testing is not one leaderboard. Each experiment must answer a specific question.

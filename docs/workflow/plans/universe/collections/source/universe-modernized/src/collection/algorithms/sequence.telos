@@ -1,0 +1,99 @@
+//! Stream comparisons use ordinary equality. None in a payload stays an item.
+
+from universe.iteration import Iter, Iterate
+from .reorder import reverseInPlace(_)
+
+/// Stops on a mismatch or at the end of prefix. Never probes a surplus
+/// source item after the last successful match, even for a one-shot source.
+export fn startsWith<I, J>(_ source: I, _ prefix: J) -> Bool
+  where I |= Iterate, J |= Iterate<Item = <I as Iterate>::Item>
+{
+  let wanted = prefix.iter
+  let mut expected = wanted.next
+  if expected.isNone { return true }
+  let items = source.iter
+  while expected.isSome {
+    let actual = items.next
+    if actual.isNone or actual.unwrap != expected.unwrap { return false }
+    expected = wanted.next
+  }
+  true
+}
+
+/// Compares a finite source to a suffix in one pass over each. A rotating
+/// tail retains at most the suffix length. An empty suffix reads no input.
+export fn endsWith<I, J>(_ source: I, _ suffix: J) -> Bool
+  where I |= Iterate, J |= Iterate<Item = <I as Iterate>::Item>
+{
+  let pattern = List<<I as Iterate>::Item>()
+  let wanted = suffix.iter
+  while let Option::Some(value) = wanted.next { pattern.append(value) }
+  let n = pattern.size
+  if n == 0 { return true }
+  let items = source.iter
+  let tail = List<<I as Iterate>::Item>()
+  let mut head = 0
+  while let Option::Some(value) = items.next {
+    if tail.size < n {
+      tail.append(value)
+    } else {
+      tail.at(head, put: value)
+      head = head + 1
+      if head == n { head = 0 }
+    }
+  }
+  if tail.size < n { return false }
+  let mut i = 0
+  while i < n {
+    if tail.at(head) != pattern.at(i) { return false }
+    head = head + 1
+    if head == n { head = 0 }
+    i = i + 1
+  }
+  true
+}
+
+/// Counts the equal leading pairs. A mismatch consumes the examined pair.
+export fn commonPrefixLength<I, J>(_ left: I, _ right: J) -> Int
+  where I |= Iterate, J |= Iterate<Item = <I as Iterate>::Item>
+{
+  let a = left.iter
+  let b = right.iter
+  let mut n = 0
+  let mut value = a.next
+  while value.isSome {
+    let other = b.next
+    if other.isNone or value.unwrap != other.unwrap { return n }
+    n = n + 1
+    value = a.next
+  }
+  n
+}
+
+/// Returns the first differing zero-based index, including a length
+/// difference. Equal sequences return None.
+export fn mismatch<I, J>(_ left: I, _ right: J) -> Option<Int>
+  where I |= Iterate, J |= Iterate<Item = <I as Iterate>::Item>
+{
+  let a = left.iter
+  let b = right.iter
+  let mut i = 0
+  while true {
+    let x = a.next
+    let y = b.next
+    if x.isNone and y.isNone { return Option::None }
+    if x.isNone or y.isNone or x.unwrap != y.unwrap { return Option::Some(i) }
+    i = i + 1
+  }
+}
+
+/// Materializes a finite source once in reverse encounter order.
+export fn reversed<I>(_ source: I) -> List<<I as Iterate>::Item>
+  where I |= Iterate
+{
+  let result = List<<I as Iterate>::Item>()
+  let cursor = source.iter
+  while let Option::Some(value) = cursor.next { result.append(value) }
+  reverseInPlace(result)
+  result
+}

@@ -1,4 +1,4 @@
-//! Architectural source draft: runtime-sized persistent indexed vector.
+//! Runtime-sized persistent indexed vectors with 32-element leaf chunks.
 //!
 //! `PersistentVector<T>` is distinct from the existing `Vector<T,N>`: N is
 //! part of Vector's static type identity, while this type has runtime length.
@@ -8,6 +8,7 @@
 
 from .dense_storage import FrozenStorage, BoundedStorage
 from universe.iteration import Iter, Iterate
+from universe.traits import Collect
 from universe.operators import Index
 from universe.diagnostic.argument import IndexError
 
@@ -49,19 +50,8 @@ impl<T> PersistentVectorNode<T> {
     }
   }
 
-  /// Returns 32 raised to `exponent` using ordinary integer arithmetic.
-  ///
-  /// This keeps the reference algorithm independent of bit-shift syntax. C05
-  /// may specialize branch-index arithmetic for the fixed power-of-two fanout.
-  Self.power(_ exponent: Int) -> Int {
-    let mut result = 1
-    let mut i = 0
-    while i < exponent {
-      result = result * PV_BRANCH
-      i = i + 1
-    }
-    return result
-  }
+  /// Each trie level consumes five bits of the canonical index.
+  Self.power(_ exponent: Int) -> Int = 1 << (5 * exponent)
 
   /// Reads `index` using the precomputed span of each immediate child.
   ///
@@ -309,17 +299,17 @@ impl<T> PersistentVectorNode<T> {
 ///
 /// @typeparam T — Element type.
 export data PersistentVector<T> private(
-  _ _size: Int,
-  _ _height: Int,
-  _ _root: Option<PersistentVectorNode<T>>,
-  _ _tail: FrozenStorage<T>
+  _size: Int,
+  _height: Int,
+  _root: Option<PersistentVectorNode<T>>,
+  _tail: FrozenStorage<T>
 )
 
 impl<T> PersistentVector<T> {
 
   /// Constructs the canonical empty persistent vector.
   Self.call() -> PersistentVector<T> {
-    return PersistentVector<T>(0, 0, Option::None, FrozenStorage<T>.empty())
+    return PersistentVector<T>(size: 0, height: 0, root: Option::None, tail: FrozenStorage<T>.empty())
   }
 
   /// Constructs a normalized state. Only the owner can publish structural
@@ -330,7 +320,7 @@ impl<T> PersistentVector<T> {
     root: Option<PersistentVectorNode<T>>,
     tail: FrozenStorage<T>
   ) -> PersistentVector<T> {
-    return PersistentVector<T>(size, height, root, tail)
+    return PersistentVector<T>(size: size, height: height, root: root, tail: tail)
   }
 
   /// Number of logical elements. O(1).
@@ -343,9 +333,9 @@ impl<T> PersistentVector<T> {
   internal tailOffset -> Int = _size - _tail.size
 
   /// Removes redundant one-child roots after right-edge deletion.
-  private Self.normalizeRoot(
-    _ root: Option<PersistentVectorNode<T>>,
-    _ height: Int
+  private Self.normalize(
+    root: Option<PersistentVectorNode<T>>,
+    height: Int
   ) -> PersistentVectorRoot<T> {
     let mut current = root
     let mut currentHeight = height
@@ -387,6 +377,15 @@ impl<T> PersistentVector<T> {
     return PersistentVectorRoot<T>(root: current, height: currentHeight)
   }
 
+  /// Reads the first element, or None on an empty vector.
+  first -> Option<T> = self.get(0)
+
+  /// Reads a zero-based position. Negative positions belong to get.
+  at(_ index: Int) -> T {
+    if index < 0 or index >= _size { throw IndexError("PersistentVector index out of bounds") }
+    self.get(index).unwrap
+  }
+
   /// Returns the element at `index`, supporting negative indices.
   ///
   /// Trie access is O(log_32 n); tail access is O(1).
@@ -426,17 +425,29 @@ impl<T> PersistentVector<T> {
       )
     }
 
-    let fullLeaf = PersistentVectorNode<T>::Leaf(_tail)
     let nextTail = BoundedStorage<T>(PV_BRANCH)
     nextTail.rawPush(value)
+    self.appendingChunk(nextTail.freeze)
+  }
 
+  /// Install one new tail. The previous tail must be full or absent.
+  /// Both individual append and bulk construction use this promotion path.
+  internal appendingChunk(_ nextTail: FrozenStorage<T>) -> PersistentVector<T> {
+    if nextTail.size == 0 { return self }
+    if nextTail.size > PV_BRANCH or (_size > 0 and _tail.size != PV_BRANCH) {
+      throw Error("PersistentVector requires a full tail before promotion")
+    }
+    if _size == 0 {
+      return PersistentVector<T>.state(size: nextTail.size, height: 0, root: Option::None, tail: nextTail)
+    }
+    let fullLeaf = PersistentVectorNode<T>::Leaf(_tail)
     match _root {
       Option::None => {
         return PersistentVector<T>.state(
-          size: _size + 1,
+          size: _size + nextTail.size,
           height: 1,
           root: Option::Some(fullLeaf),
-          tail: nextTail.freeze
+          tail: nextTail
         )
       }
 
@@ -444,10 +455,10 @@ impl<T> PersistentVector<T> {
         match PersistentVectorNode.pushLeaf(root, _height, fullLeaf) {
           PersistentVectorPush::Updated(updated) => {
             return PersistentVector<T>.state(
-              size: _size + 1,
+              size: _size + nextTail.size,
               height: _height,
               root: Option::Some(updated),
-              tail: nextTail.freeze
+              tail: nextTail
             )
           }
 
@@ -456,10 +467,10 @@ impl<T> PersistentVector<T> {
             children.rawPush(left)
             children.rawPush(right)
             return PersistentVector<T>.state(
-              size: _size + 1,
+              size: _size + nextTail.size,
               height: _height + 1,
               root: Option::Some(PersistentVectorNode<T>::Branch(children.freeze)),
-              tail: nextTail.freeze
+              tail: nextTail
             )
           }
         }
@@ -537,7 +548,7 @@ impl<T> PersistentVector<T> {
       Option::Some(root) => {
         let nextTail = PersistentVectorNode.rightmostLeaf(root, _height)
         let pruned = PersistentVectorNode.removingRightmostLeaf(root, _height)
-        let normalized = PersistentVector<T>.normalizeRoot(pruned, _height)
+        let normalized = PersistentVector<T>.normalize(root: pruned, height: _height)
 
         return PersistentVector<T>.state(
           size: _size - 1,
@@ -720,6 +731,8 @@ export class MutPersistentVector<T> is Object {
   isEmpty -> Bool = _value.isEmpty
 
   /// Returns the element at `index`, supporting the persistent peer's indexing.
+  first -> Option<T> = _value.first
+  at(_ index: Int) -> T = _value.at(index)
   get(_ index: Int) -> Option<T> = _value.get(index)
 
   /// Final element, or `None` when empty.
@@ -854,13 +867,56 @@ impl<T> Iterate for PersistentVector<T> {
 impl<T> Index<Int> for PersistentVector<T> {
   type Output = T
 
-  [_ index: Int] -> T {
-    if index < 0 or index >= size {
-      throw IndexError("PersistentVector index out of bounds")
+  [_ index: Int] -> T = self.at(index)
+}
+
+/// Private bulk builder. Each input occupies one initialized slot. Freeze
+/// once per chunk and reuse the ordinary right-spine insertion algorithm.
+class VectorChunks<T> {
+  mut _value: PersistentVector<T>
+  mut _tail: BoundedStorage<T>
+
+  init Self() {
+    _value = PersistentVector<T>()
+    _tail = BoundedStorage<T>(PV_BRANCH)
+  }
+
+  append(_ item: T) -> Unit {
+    if _tail.size == PV_BRANCH {
+      _value = _value.appendingChunk(_tail.freeze)
+      _tail = BoundedStorage<T>(PV_BRANCH)
     }
-    match get(index) {
-      Option::Some(value) => return value
-      Option::None => throw IndexError("PersistentVector index out of bounds")
-    }
+    _tail.rawPush(item)
+  }
+
+  finish -> PersistentVector<T> {
+    if _tail.size == 0 { return _value }
+    _value.appendingChunk(_tail.freeze)
+  }
+}
+
+impl<T> Collect for PersistentVector<T> {
+  type Item = T
+
+  Self.collect<I>(_ source: I) -> PersistentVector<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let chunks = VectorChunks<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { chunks.append(value) }
+    chunks.finish
+  }
+}
+
+impl<T> Collect for MutPersistentVector<T> {
+  type Item = T
+
+  Self.collect<I>(_ source: I) -> MutPersistentVector<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let chunks = VectorChunks<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { chunks.append(value) }
+    chunks.finish.thaw
   }
 }

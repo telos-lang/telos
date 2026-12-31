@@ -1,0 +1,44 @@
+{
+  "row": "cell",
+  "policy": "unrestricted",
+  "delay": 6.65,
+  "sha256": "b68314f7367e5c5f7860ff549d02f55550288e8df1122f7ac01e8e6309effe14",
+  "scale": 96,
+  "items": 393216,
+  "cmd": [
+    "/private/tmp/telos-priority0.dHs34kJk/archon-symbols",
+    "bench",
+    "--toolchain",
+    "/private/tmp/telos-priority0.dHs34kJk/workloads/profiles",
+    "--manifest-path",
+    "/private/tmp/telos-priority0.dHs34kJk/workloads/profiles/consumers/state/Archon.toml",
+    "--lib",
+    "--offline",
+    "--timeout",
+    "0",
+    "--filter",
+    "replaceCell"
+  ],
+  "load": [
+    6.3388671875,
+    5.25732421875,
+    5.8623046875
+  ],
+  "sample_status": 0,
+  "sample_stdout": "",
+  "sample_stderr": "Sampling process 87263 for 1 second with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 87263 written to file /private/tmp/telos-priority0.dHs34kJk/workloads/profiles/cell-unrestricted-87263.txt\n",
+  "status": 0,
+  "stdout": "running bench target `lib`\n  plan: 1 of 2 catalog entries selected\n  BENCH check-state::lib::probe::<module-behavior>::replaceCell(): 1840583575 ns/iter (5 measured, 3 warmup, 9202917875 ns total) [fda05a0e306f4422f1fbdb1d4c8f5224]\n  lib: 1 passed, 0 failed, 0 skipped, 1 filtered out\nbench result: ok. 1 passed\n",
+  "stderr": "BENCH_CONTROL unrestricted fda05a0e306f4422f1fbdb1d4c8f5224\n",
+  "wall_ns": 16439140375,
+  "start_after_marker_ns": 6655094459,
+  "finish_after_marker_ns": 7862410292,
+  "exit_after_marker_ns": 14913817125,
+  "start_margin_ns": 944195209,
+  "end_margin_ns": 1340507583,
+  "test_id": "fda05a0e306f4422f1fbdb1d4c8f5224",
+  "artifact": {
+    "consumers/state/.telos/build/debug/dev/check_state-0.1.0/unit-lib-check-state.telosc": "478d02fdb611c6d9530bcb00168b7909654cf925068bb5c41fac39fe384cf788",
+    "packages/state/.telos/build/debug/state-0.1.0.telosc": "3ad65e199330a4609936bfa79d1917836fa0ed026c4e8ba257ddaa7b6be96030"
+  }
+}

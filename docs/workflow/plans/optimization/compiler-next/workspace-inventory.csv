@@ -1,0 +1,27 @@
+name,path,lib,bins,src_files,src_bytes,markers,direct_normal,direct_dev,normal_closure,overlay_closure,manifest_and_src_sha256
+attribute-ergonomics-demo,packages/attributes,1,0,10,13694,1,,,,,65b5a6778dd8a535a2b1a2b057ab1c264edf1c507d804494758402ab7be4591d
+attribute-lab,packages/attribute-lab,0,1,2,4708,1,,,,,4d03ebe6a63be8b18f2d53a93eed003e55338339894203ee6da5d9139a1bacd0
+cli,packages/cli,1,0,19,111806,1,,,,,6215ba4bb26c8cddfda776e88420cde538757e6c72c8a0a2ae160d33bb44d2bb
+experiments,packages/experiments,1,0,19,35867,6,measure,,measure,measure,7c669901b44b500ad5e019e9fe039876c57d8c38c6ca70f1495f13614243cf2d
+http,packages/http,1,0,54,83021,11,,hypothesis,,hypothesis,60a8fdcf93b28f10a73af987b54dbd17055a33259d0fa04d4968f9a9ba43a1c4
+hypothesis,packages/hypothesis,1,1,44,145744,7,,,,,1b946b2a777ef3f7f96bfe87672402668a763c351b1d93ab2e586fd1c02e084f
+measure,packages/measure,1,1,38,90218,8,,,,,f21cd4ca22a9a2776a52e691360946dfd2d1799889cd8df41d422cd027811cc2
+nanoid,packages/nanoid,1,1,6,9992,1,,hypothesis,,hypothesis,dd03d362f20ed1bd74e01a00c7c7394484c615b3bf45250ea79ba2058f6beebc
+numerics,packages/numerics,1,0,24,125162,6,,,,,7da198aac7e8e6a6b70cb2c9d51c855d0fcb8466c9be39b14a1a43f0c92df1ce
+parse,packages/parse,1,1,16,47180,3,,,,,1bd3d491122b30dd38d73d4960f6732fb4e0aa11b8d01f8c06e6bdc8489bc616
+parse-kernel,packages/parse-kernel,1,0,10,18334,3,,,,,c7dc0bcda4015fd0a1d0dc6dfc5670ebddf5836ad5f87525e4dc3e2191811636
+prolog,packages/telogue,1,1,41,126142,3,,,,,7c07f86497c3ffd65393279fe987873a5c25ec17f8b816445ed6323e55ed36f3
+semver,packages/semver,1,1,7,52167,3,cli,hypothesis,cli,cli hypothesis,4ef6f761455a2bc9b969c3e4de653428cd8f01456e220b23bd392a944a254914
+similarity,packages/similarity,1,1,1,511,0,,,,,a4ca35911cce46c901a1adee89ed0f3e8aa7d74130ede5358cbb206fba2e3820
+slotmap,packages/slotmap,1,1,4,15950,1,,hypothesis,,hypothesis,d2007fb94448c8ec523c579240c8851530ae5265e9155638489b68f8cee01826
+snowflake,packages/snowflake,1,1,8,17071,1,,hypothesis,,hypothesis,8c8ea3a13609749238fe4f0c209d82272fd867e435c67a4b614ec5b3a24bb3d7
+state,packages/state,1,0,114,100363,11,,,,,62fb59167df9d5b1ad31bf5c10f056f59cb623a50b2f7baa1fc4b893b2d52905
+telos,packages/telos,1,0,3,12109,1,telos-parser telos-semantic,,telos-parser telos-semantic,telos-parser telos-semantic,84713c171d114542a6a8cc7ce4c62603a7f72e4373945ed7692100b91962eb3e
+telos-parser,packages/telos-parser,1,1,39,252508,4,,,,,86afdd6d13f59b358d9e230be9a579239e813735d29d7bace7b8ecd1102e95fa
+telos-semantic,packages/telos-semantic,1,0,69,480874,10,telos-parser,,telos-parser,telos-parser,58f996059dd0319b59461691b53d510b68a72dc359bba12a8dba2a4f0c660e94
+toml,packages/toml,1,1,5,10036,1,cli parse,hypothesis,cli parse,cli hypothesis parse,4ebd6afacc8254a1d5706f7dafa90ba9f2b3d4d7abc9cfe822877e8f47419e51
+universe,packages/universe,1,0,272,1185766,29,,,,,00e3371f753e31d8d2ca34aa466887ef163a35d049f07574528f8d41a7441af4
+uri,packages/uri,1,0,24,130068,2,,,,,c1013c55b9b93393a775fb729ab0815577f479f22195f0d4cab466329b0b7c6c
+uuid,packages/uuid,1,1,7,15273,1,cli,hypothesis,cli,cli hypothesis,9cfdcf6e3a398f9a8ddfbcd1b20d3a1f476d7ef07a2d617a6bae2764b8f2585a
+weave,packages/weave,1,0,48,181090,9,,,,,8bb1e85ef2d695089713224d1598e870224478d2b59f7dd16912672d27b37095
+weave-composable-api,packages/weave-composable-api,1,0,52,270128,7,,,,,3f5c7243af6f4f31566587c3c5acef9d0042c0b3547bd37b8ee26f372fe0d240

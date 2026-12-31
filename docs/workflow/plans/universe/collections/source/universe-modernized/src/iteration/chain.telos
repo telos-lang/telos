@@ -1,3 +1,5 @@
+//! Traverse the first cursor to exhaustion before advancing the second.
+
 from .iter import Iter
 
 class ChainIter<I, J> {

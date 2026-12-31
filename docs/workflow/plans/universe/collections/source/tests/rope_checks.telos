@@ -1,0 +1,37 @@
+//! Structural checks installed only in the temporary test Universe.
+
+from .rope import Rope, RopeBuilder
+
+/// Recompute all metrics and balance factors independently of cached getters.
+export class RopeChecks {
+  Self.run() -> Unit {
+    let writer = RopeBuilder()
+    let mut left = Rope()
+    let mut right = Rope()
+    let mut i = 0
+    while i < 257 {
+      let chunk = if i % 2 == 0 { "é" } else { "x" }
+      left = left.prepending(chunk)
+      right = right.appending(chunk)
+      writer.append(chunk)
+      if i % 31 == 0 {
+        left.validateInvariants
+        right.validateInvariants
+        writer.build.validateInvariants
+      }
+      i = i + 1
+    }
+    let joined = left.concatenating(right)
+    joined.validateInvariants
+    writer.build.validateInvariants
+    let middle = joined.sliceBytes(2, joined.byteCount - 2)
+    middle.validateInvariants
+    let edited = joined.replacingBytes(2, joined.byteCount - 2, with: "λ")
+    edited.validateInvariants
+    if writer.build.toString != right.toString or edited.toString != "éλé" {
+      throw Error("rope text disagrees with tree edits")
+    }
+    left.validateInvariants
+    right.validateInvariants
+  }
+}

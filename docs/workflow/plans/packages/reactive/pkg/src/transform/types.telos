@@ -1,0 +1,11 @@
+//! Mapped surfaces name one read-only handle for every lifted slot.
+//! ReadSignal is a trait. ReadOnlySignal is the class that carries its authority.
+from universe.callable.dispatch import TransformedSurface
+from ..graph import ReadOnlySignal
+from .results import Same
+
+/// Every result `R` of `S` becomes `ReadOnlySignal<R>`. Arguments keep their types.
+export type Signalized<S> = TransformedSurface<S, Same, ReadOnlySignal>
+
+/// Every argument and result slot of `S` becomes a `ReadOnlySignal`.
+export type ReactivePipeline<S> = TransformedSurface<S, ReadOnlySignal, ReadOnlySignal>

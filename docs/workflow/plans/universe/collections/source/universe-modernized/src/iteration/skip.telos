@@ -1,3 +1,5 @@
+//! Skip a prefix before yielding the remaining items.
+
 from .iter import Iter
 from universe.diagnostic.argument import ArgumentError
 

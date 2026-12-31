@@ -10,22 +10,22 @@ The starting package snapshot was taken from `packages/universe` at revision
 `3e4e8a7d6b7b25ad1a3a6c6cfae15925480e351d`. Generated `.telos` cache data and
 `.DS_Store` files were left out.
 
-## Staged changes
+## How to use the snapshot
 
-The collection and text modules under `src/` are overlaid from the repository's
-`docs/workflow/plans/universe/collections/source/universe/` drafts. The iteration
-construction modules are overlaid from
-`docs/workflow/plans/universe/iteration/source/universe/iteration/`.
+The [collection facade](src/collection/.telos) declares the complete planned
+import surface. New implementations are mirrored from
+[the collection sources](../universe/collection/). Existing Map and Set
+modules carry the candidate builder and conversion changes here. The
+[validator](../../scripts/validate-source-drafts.sh) compares the selected
+copies. Unrelated files retain their original review context.
 
-The mutable bag module uses the current-spec sticky-exhaustion draft. The
-separate fail-fast proposal is excluded because R005 has not been ratified.
-Existing package documentation remains the copied baseline and will need
-revision as the staged APIs settle.
+The [consumer runner](../../scripts/check-collections.sh) starts with
+the current live Universe, installs only the chosen modules in a temporary
+copy and compiles the selected client. This keeps current native signatures,
+iteration and the existing MutableBag contract. It never installs the R005
+experiment. See [status](../../STATUS.md) for the exact checked subset.
 
-## Status
-
-This is planning source, not production authorization. Collection/runtime
-features whose COLL007 prerequisites remain open stay draft-only. The iterator
-plan is parser-validated but its semantic and runtime gates remain blocked by
-the compatible compiler/artifact baseline. No semantic, runtime, or
-performance validation is claimed here.
+The historical text and iteration material remains separate. The
+[iteration checks](../../../../../tasks/closed/universe.iteration-capabilities.md)
+cover the live Universe. No check of the selected files certifies the whole
+snapshot as a replacement package.

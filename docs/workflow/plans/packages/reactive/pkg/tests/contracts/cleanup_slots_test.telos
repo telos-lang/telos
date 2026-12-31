@@ -1,0 +1,34 @@
+//! Independent compiler probe for the original reverse cleanup loop.
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _), expectRaises(_, message)
+
+class Callbacks {
+  _cleanups: List<() -> Unit>
+  init Self(_ callbacks: List<() -> Unit>) { _cleanups = callbacks }
+
+  runCleanups() -> Unit {
+    let mut firstError: Option<Error> = Option::None
+    while let Option::Some(cleanup) = _cleanups.popLast {
+      try {
+        cleanup.call()
+      } catch failure {
+        if firstError.isNone { firstError = Option::Some(failure) }
+      }
+    }
+    if let Option::Some(failure) = firstError { throw failure }
+  }
+}
+
+@test fn catchBindingDoesNotEscapeIteration() -> Unit {
+  let callbacks = List<() -> Unit>()
+  let seen = List<Int>()
+  callbacks.append(|| { seen.append(1) })
+  callbacks.append(|| { throw Error("failure") })
+  callbacks.append(|| { seen.append(3) })
+  let node = Callbacks(callbacks)
+  let failure = expectRaises(|| { node.runCleanups() }, message: "propagate the first error after draining")
+  expectEqual(failure.message, "failure")
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(0), 3)
+  expectEqual(seen.at(1), 1)
+}

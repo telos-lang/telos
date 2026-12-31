@@ -1,0 +1,69 @@
+//! Selection and delivery belong to the graph's outermost batch.
+
+from universe.selector import Selector, SelectorPattern
+from state.observation import Emitter, Subscription
+
+data Watcher(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit)
+
+class Watchers {
+  // State issues the cancellation tokens. A single reactive wave may contain
+  // several writes, so selection must happen once, before the first callback.
+  _registrations: Emitter<Unit>
+  _entries: List<(token: Subscription, watcher: Watcher)>
+  mut _pending: List<(Selector, Any)>
+
+  package init Self() {
+    _registrations = Emitter<Unit>()
+    _entries = List<(token: Subscription, watcher: Watcher)>()
+    _pending = List<(Selector, Any)>()
+  }
+
+  private prune() -> Unit {
+    let _ = _entries.removeAll(where: |entry| { not entry.token.isActive })
+  }
+
+  package watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription {
+    self.prune()
+    let token = _registrations.subscribe(|_: Unit| { () })
+    _entries.append((token: token, watcher: Watcher(pattern, run)))
+    token
+  }
+
+  /// True for the first event of a wave only.
+  package enqueue(_ sel: Selector, _ args: Any) -> Bool {
+    if _entries.size == 0 { return false }
+    if _pending.size == 0 {
+      self.prune()
+      if _entries.size == 0 { return false }
+    }
+    _pending.append((sel, args))
+    _pending.size == 1
+  }
+
+  package finish(_ deliver: Bool) -> Unit {
+    if not deliver {
+      _pending.clear
+      return ()
+    }
+    let events = _pending
+    _pending = List<(Selector, Any)>()
+    let selected = List<Watcher>()
+    for entry in _entries {
+      if entry.token.isActive { selected.append(entry.watcher) }
+    }
+    for event in events {
+      let (sel, args) = event
+      for watcher in selected {
+        if watcher.pattern.matches(sel) { watcher.run.call(sel, args) }
+      }
+    }
+  }
+
+  package dispose() -> Unit {
+    for entry in _entries { entry.token.cancel() }
+    _entries.clear
+    _pending.clear
+  }
+}
+
+export Watchers

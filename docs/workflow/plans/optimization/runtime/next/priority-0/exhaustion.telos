@@ -1,0 +1,14 @@
+from universe.testing import bench
+from universe.testing.assertions import expectEqual(_, _)
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+@bench
+fn positiveControl() -> Unit {
+  let text = Opaque.pass("text")
+  let caught = || {
+    let _ = 5 & text
+    false
+  }.on(Error) |e| { true }
+  expectEqual(caught, true)
+}

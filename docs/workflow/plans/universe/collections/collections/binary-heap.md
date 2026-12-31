@@ -1,39 +1,26 @@
-# BinaryHeap plan
+# BinaryHeap and MutBinaryHeap
 
-## Purpose
+[MutBinaryHeap](../source/universe/collection/binary_heap.telos) owns a
+[shared heap](../source/universe/collection/heap_core.telos) and one
+retained total order. `BinaryHeap` stores an immutable snapshot of the
+slots with the same order. Equal elements have no FIFO guarantee. Use
+[PriorityQueue](priority-queue.md) for stable ties or unordered payloads.
 
-Provide a priority queue while serving as a focused `Ord` + indexed-storage benchmark.
+Both constructors accept an empty call, `from(source)` or `collect(source)`.
+Bottom-up heapification is linear. Both expose `size`, `isEmpty` and O(1)
+`peek`. The mutable peer supports `push`, `pop`, `replaceTop`, `pushPop`,
+`clear`, `freeze` and `drainSorted`. On an empty heap, pop returns None,
+replacement inserts the candidate and returns None, and push-pop
+returns its input without changing the heap.
 
-## Target family
+`pushPop` retains the resident on a tie. It needs at most one descent.
+The kernel records directions as bits in an Int, then moves one child per
+level without comparing again. Insert determines the destination before
+appending. A comparison failure leaves the old slots intact. A nested
+mutation raises and the guard clears on all exits.
 
-Likely mutable first:
-
-```text
-BinaryHeap<T |= Ord>
-```
-
-Potential persistent heap is a separate design and should not delay the essential mutable structure.
-
-## Operations
-
-- `size`
-- `peek`
-- `push`
-- `pop`
-- `replaceTop`
-- `clear`
-- iteration only with explicitly documented ordering semantics
-
-## Architecture
-
-Use growable contiguous storage and source-level sift-up/sift-down.
-
-This exercises:
-
-- repeated `Ord` calls;
-- tight indexed loops;
-- swap/move operations;
-- bounds-check elimination;
-- compiler inlining.
-
-If BinaryHeap remains slow after generic storage and comparison specialization, that is strong evidence of a general language/runtime optimization gap.
+`sorted` returns a descending List from an independent thawed copy.
+`drainSorted` consumes the writable heap. Both cost O(n log n). A snapshot
+or thaw copies O(n) slots without reheapification. Ordinary iteration is
+absent because array order and extraction order differ in meaning and cost.
+Public promotion requires R001.

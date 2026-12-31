@@ -1,0 +1,594 @@
+//! Public API regression program. A failed assertion exits through a guest error.
+
+from universe.collection import StringPrefixMap, MutStringPrefixMap
+from universe.collection import Queue, MutQueue, Stack, MutStack, Deque, MutDeque
+from universe.collection import RingBuffer, MutRingBuffer, BitSet, MutBitSet
+from universe.collection import PersistentVector, MutPersistentVector, MutDisjointSet
+from universe.collection import MultiMap, MutMultiMap, Map, MutMap, Set
+from universe.collection.algorithms import startsWith(_, _), endsWith(_, _), commonPrefixLength(_, _), mismatch(_, _)
+from universe.collection.algorithms import reversed(_), reverseInPlace(_), rotateLeft(_, _), rotateRight(_, _)
+from universe.collection.algorithms import copyWithin(_, from, to, count), fill(_, with)
+from universe.collection.algorithms import deduplicated(_), deduplicatedAdjacent(_), frequencies(_)
+from universe.traits import Collect
+from universe.iteration import Iter, Iterate
+
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw Error(message) }
+}
+
+fn fifo() -> Unit {
+  let empty = Queue<Int>()
+  require(empty.dequeuing.isNone, "empty persistent queue")
+  let prefix = empty.enqueuing(10).enqueuing(20)
+  let step = prefix.enqueuing(30).dequeuing.unwrap
+  require(step.value == 10 and step.rest.peek.unwrap == 20, "queue removal")
+  require(prefix.peek.unwrap == 10 and prefix.size == 2, "branch isolation")
+  let q = prefix.thaw
+  let active = q.iter
+  require(active.next.unwrap == 10, "front cursor")
+  q.enqueue(30)
+  let mut raised = false
+  try { let _ = active.next } catch error { raised = true }
+  require(raised, "active queue cursor")
+  let saved = q.freeze
+  q.clear
+  let done = q.iter
+  q.clear
+  require(q.dequeue.isNone and done.next.isNone, "empty queue no-ops")
+  q.enqueue(1)
+  require(done.next.isNone and saved.size == 3, "sticky exhaustion and freeze")
+  let copy = MutQueue<Int>.collect(saved)
+  require(copy.dequeue.unwrap == 10 and copy.dequeue.unwrap == 20, "queue collection")
+  require(copy.dequeue.unwrap == 30 and copy.isEmpty, "queue final item")
+}
+
+fn lifo() -> Unit {
+  let stack = Stack<Int>().pushing(10).pushing(20)
+  let top = stack.popping.unwrap
+  require(top.value == 20 and top.rest.peek.unwrap == 10, "persistent stack order")
+  require(stack.peek.unwrap == 20 and top.rest.popping.unwrap.rest.isEmpty, "shared tail")
+  let writable = stack.thaw
+  let saved = writable.freeze
+  writable.push(30)
+  require(writable.pop.unwrap == 30 and saved.peek.unwrap == 20, "stack snapshot")
+  let cursor = writable.iter
+  require(cursor.next.unwrap == 20 and cursor.next.unwrap == 10, "pop order")
+  writable.clear
+  let mut raised = false
+  try { let _ = cursor.next } catch error { raised = true }
+  require(raised, "cursor has not observed None")
+  let done = writable.iter
+  require(writable.pop.isNone and done.next.isNone, "empty stack")
+  writable.push(9)
+  require(done.next.isNone, "stack stays exhausted")
+  let copy = MutStack<Int>.collect(saved.iter)
+  require(copy.pop.unwrap == 20 and copy.pop.unwrap == 10, "one-shot stack collect")
+  require(Stack<Int>.collect(saved).popping.unwrap.value == 20, "persistent stack collect")
+  let nested = MutStack<Option<Int>>()
+  nested.push(Option::None)
+  require(nested.pop.unwrap.isNone and nested.pop.isNone, "None is a payload")
+}
+
+fn endpoints() -> Unit {
+  let mutable = MutDeque<Int>()
+  let mut persistent = Deque<Int>()
+  let mut i = 0
+  while i < 97 {
+    mutable.pushBack(i)
+    persistent = persistent.pushingFront(i)
+    i = i + 1
+  }
+  persistent = persistent.reversed
+  let history = persistent
+  require(mutable.get(-1).unwrap == 96 and persistent.get(-98).isNone, "end-relative lookup")
+  let mut raised = false
+  try { let _ = persistent.at(-1) } catch error { raised = true }
+  require(raised, "strict direct index")
+  let mut left = 0
+  let mut right = 96
+  while left <= right {
+    let front = persistent.poppingFront.unwrap
+    require(front.value == left and mutable.popFront.unwrap == left, "front split")
+    persistent = front.rest
+    left = left + 1
+    if left <= right {
+      let back = persistent.poppingBack.unwrap
+      require(back.value == right and mutable.popBack.unwrap == right, "back split")
+      persistent = back.rest
+      right = right - 1
+    }
+  }
+  require(mutable.isEmpty and persistent.isEmpty and history.size == 97, "historical deque")
+  let other = MutDeque<Int>()
+  other.pushFront(1)
+  other.pushFront(2)
+  other.pushFront(3)
+  require(other.popBack.unwrap == 1 and other.freeze.last.unwrap == 2, "opposite split")
+}
+
+fn bounded() -> Unit {
+  let zero = MutRingBuffer<Int>(0)
+  require(zero.isFull and zero.isEmpty and zero.pushBack(0).isErr, "zero capacity")
+  require(zero.pushFrontOverwriting(1).isErr, "zero cannot overwrite")
+  let ring = MutRingBuffer<Int>(3)
+  ring.pushBack(1).unwrap
+  ring.pushBack(2).unwrap
+  ring.pushFront(3).unwrap
+  let cursor = ring.iter
+  require(ring.pushBack(4).isErr and cursor.next.unwrap == 3, "rejection preserves cursor")
+  let saved = ring.freeze
+  require(ring.pushBackOverwriting(4).unwrap.unwrap == 3, "evict first")
+  require(ring.pushFrontOverwriting(5).unwrap.unwrap == 4, "evict last")
+  require(ring.first.unwrap == 5 and ring.get(-1).unwrap == 2, "wrapped order")
+  require(saved.thaw.popFront.unwrap == 3 and saved.capacity == 3, "save capacity")
+  require(RingBuffer<Int>.from(saved, capacity: 2).isErr, "reject oversized source")
+  let nested = MutRingBuffer<Option<Int>>(1)
+  nested.pushBack(Option::None).unwrap
+  require(nested.popFront.unwrap.isNone, "nested None ring")
+}
+
+fn packed() -> Unit {
+  let bits = MutBitSet()
+  bits.insert(0)
+  bits.insert(62)
+  bits.insert(63)
+  bits.insert(190)
+  let saved = bits.freeze
+  let cursor = bits.iter
+  bits.clear
+  require(cursor.next.unwrap == 0 and cursor.next.unwrap == 62, "snapshot bit iterator")
+  require(saved.count == 4 and bits.count == 0, "packed cardinality")
+  require(saved.nextSetBit(after: 62).unwrap == 63, "word transition")
+  require(saved.nextSetBit(after: 63).unwrap == 190, "skip empty word")
+  require(saved.last.unwrap == 190 and saved.removing(190).last.unwrap == 63, "trim words")
+  bits.insert(63)
+  bits.insert(66)
+  require(saved.intersection(bits).size == 1 and bits.union(saved).size == 5, "mixed union")
+  require(saved.difference(bits).size == 3 and bits.symmetricDifference(saved).size == 4, "xor")
+  require(BitSet.collect(saved).size == 4 and saved.first.unwrap == 0, "collect normalized words")
+}
+
+fn groups() -> Unit {
+  let groups = MutMultiMap<Int, Int>()
+  groups.add(11, for: 1)
+  groups.add(22, for: 2)
+  groups.add(11, for: 1)
+  groups.add(13, for: 1)
+  let saved = groups.freeze
+  let cursor = groups.iter
+  require(groups.remove(11, for: 1) and groups.values(for: 1).at(1) == 13, "remove first")
+  require(groups.removeAll(for: 1) == 2 and not groups.containsKey(1), "remove group")
+  require(saved.size == 4 and saved.keyCount == 2 and saved.values(for: 1).size == 3, "preserve duplicates")
+  require(cursor.next.unwrap.value == 11 and cursor.next.unwrap.value == 11, "group order")
+  require(cursor.next.unwrap.value == 13 and cursor.next.unwrap.value == 22, "key order")
+  require(cursor.next.isNone and cursor.next.isNone, "multimap exhausted")
+  let partition = MutDisjointSet<Int>()
+  require(partition.add(7) and partition.add(8) and not partition.add(7), "unique members")
+  let before = partition.freeze
+  require(partition.union(7, 8).unwrap and not before.connected(7, 8).unwrap, "partition snapshot")
+  require(partition.freeze.thaw.componentSize(8).unwrap == 2, "partition restore")
+  require(partition.connected(8, 9).isNone, "absent member")
+}
+
+fn vectors() -> Unit {
+  let values = MutPersistentVector<Int>()
+  let mut i = 0
+  while i < 67 {
+    values.append(i)
+    i = i + 1
+  }
+  let saved = values.freeze
+  values.set(400, at: 32)
+  require(saved.at(32) == 32 and values.get(32).unwrap == 400, "shared trie")
+  require(saved.first.unwrap == 0 and saved.get(-1).unwrap == 66, "tail access")
+  let copy = PersistentVector<Int>.collect(saved)
+  require(copy.removingLast.last.unwrap == 65, "collect vector")
+  let source = List<Int>()
+  let empty = PersistentVector<Int>.collect(source)
+  require(empty.isEmpty, "empty vector builder")
+  i = 0
+  while i < 1057 {
+    source.append(i)
+    i = i + 1
+  }
+  let deep = MutPersistentVector<Int>.collect(source.iter)
+  let original = deep.freeze
+  require(deep.popLast.unwrap == 1056 and deep.last.unwrap == 1055, "collapse one level")
+  require(original.at(1023) == 1023 and original.at(1024) == 1024, "multi-level boundary")
+  require(original.at(1056) == 1056 and original.size == 1057, "saved tail")
+  deep.set(42, at: 1)
+  require(deep.at(1) == 42 and original.at(1) == 1, "historical branch")
+}
+
+// Compare both storage strategies to an independent contiguous sequence.
+// The fixed schedule revisits singletons and alternates the side being drained.
+fn histories() -> Unit {
+  let model = List<Int>()
+  let editable = MutDeque<Int>()
+  let mut saved = Deque<Int>()
+  let mut seed = 31
+  let mut step = 0
+  while step < 512 {
+    seed = (seed * 251 + 73) % 65521
+    let op = seed % 6
+    if op == 0 or model.isEmpty {
+      editable.pushFront(step)
+      saved = saved.pushingFront(step)
+      model.insert(step, at: 0).unwrap
+    } else if op == 1 or op == 2 {
+      editable.pushBack(step)
+      saved = saved.pushingBack(step)
+      model.append(step)
+    } else if op == 3 or op == 4 {
+      let expected = model.at(0)
+      let _ = model.remove(at: 0)
+      let result = saved.poppingFront.unwrap
+      require(result.value == expected and editable.popFront.unwrap == expected, "model front")
+      saved = result.rest
+    } else {
+      let expected = model.popLast.unwrap
+      let result = saved.poppingBack.unwrap
+      require(result.value == expected and editable.popBack.unwrap == expected, "model back")
+      saved = result.rest
+    }
+    require(model.size == editable.size and model.size == saved.size, "model size")
+    if not model.isEmpty {
+      require(saved.first.unwrap == model.at(0) and editable.last.unwrap == model.last.unwrap, "model heads")
+    }
+    if step % 17 == 0 {
+      let a = saved.iter
+      let b = editable.freeze.iter
+      let mut i = 0
+      while i < model.size {
+        require(model.at(i) == a.next.unwrap and model.at(i) == b.next.unwrap, "model contents")
+        i = i + 1
+      }
+      require(a.next.isNone and b.next.isNone, "model exhaustion")
+    }
+    step = step + 1
+  }
+}
+
+fn keyed() -> Unit {
+  let pairs = List<(key: Int, value: Int)>()
+  pairs.append((key: 1, value: 11))
+  pairs.append((key: 2, value: 20))
+  pairs.append((key: 1, value: 12))
+  let index = Map<Int, Int>.collect(pairs.iter)
+  let writable = index.thaw
+  writable.insert(30, for: 3)
+  require(writable.size == 3 and index.size == 2, "map independent writes")
+  require(index.get(1).unwrap == 12 and index.iter.next.unwrap.key == 1, "map first position last value")
+  let grouped = MultiMap<Int, Int>.collect(pairs)
+  require(grouped.size == 3 and grouped.values(for: 1).at(0) == 11, "all pairs retained")
+  let unique = Set<Int>.collect(grouped.values(for: 1))
+  let changed = unique.thaw
+  changed.insert(13)
+  require(changed.size == 3 and not unique.contains(13), "set independent writes")
+}
+
+fn adapters() -> Unit {
+  let items = List<Int>()
+  items.append(1)
+  items.append(2)
+  items.append(3)
+  items.append(4)
+  items.append(5)
+  let parts = items.iter.chunks(2)
+  let head = parts.next.unwrap
+  require(head.size == 2 and head.last.unwrap == 2, "first chunk")
+  head.clear
+  require(parts.next.unwrap.first.unwrap == 3 and parts.next.unwrap.size == 1, "independent short tail")
+  require(parts.next.isNone and parts.next.isNone, "chunks exhausted")
+  let spans = items.iter.windows(3)
+  let first = spans.next.unwrap
+  first.at(1, put: 99)
+  require(spans.next.unwrap.first.unwrap == 2, "window isolation")
+  let finalWindow = spans.next.unwrap
+  require(finalWindow.first.unwrap == 3 and finalWindow.last.unwrap == 5, "wrapped window")
+  require(spans.next.isNone and items.iter.windows(6).next.isNone, "full windows only")
+  let sums = items.iter.scan(0, using: |sum, x| sum + x)
+  require(sums.next.unwrap == 1 and sums.next.unwrap == 3, "scan skips seed")
+  require(sums.next.unwrap == 6 and sums.next.unwrap == 10 and sums.next.unwrap == 15, "scan state")
+  require(sums.next.isNone, "scan exhausted")
+  let separated = items.iter.intersperse(0).peekable
+  require(separated.peek.unwrap == 1 and separated.peek.unwrap == 1, "peek is stable")
+  require(separated.next.unwrap == 1 and separated.peek.unwrap == 0, "separator pending")
+  let mut i = 2
+  while i <= 5 {
+    require(separated.next.unwrap == 0 and separated.next.unwrap == i, "separator order")
+    i = i + 1
+  }
+  require(separated.peek.isNone and separated.next.isNone, "no trailing separator")
+  let optional = List<Option<Int>>()
+  optional.append(Option::None)
+  let cache = optional.iter.peekable
+  require(cache.peek.unwrap.isNone and cache.next.unwrap.isNone and cache.next.isNone, "peek optional payload")
+  let source = items.iter
+  let mut caught = false
+  try { let _ = source.windows(0) } catch error { caught = true }
+  require(caught, "reject empty window")
+  caught = false
+  try { let _ = source.chunks(-1) } catch error { caught = true }
+  require(caught and source.next.unwrap == 1, "reject invalid chunk before pull")
+}
+
+// Each cursor produces 1, throws once, produces 2 and 3, then ends.
+// The call count detects extra reads after a full batch or terminal None.
+class Interrupted {
+  mut _calls: Int
+
+  init Self() { _calls = 0 }
+
+  calls -> Int = _calls
+  next -> Option<Int> {
+    _calls = _calls + 1
+    if _calls == 2 { throw Error("interrupted") }
+    if _calls > 4 { return Option::None }
+    if _calls == 1 { return Option::Some(1) }
+    Option::Some(_calls - 1)
+  }
+}
+
+impl Iter for Interrupted {
+  type Item = Int
+}
+
+fn adapterFailures() -> Unit {
+  let source = Interrupted()
+  let parts = source.chunks(2)
+  let mut caught = false
+  try { let _ = parts.next } catch error { caught = true }
+  require(caught and source.calls == 2, "chunk forwards upstream error")
+  let batch = parts.next.unwrap
+  require(batch.at(0) == 1 and batch.at(1) == 2 and source.calls == 3, "resume partial batch without lookahead")
+  require(parts.next.unwrap.at(0) == 3 and parts.next.isNone and parts.next.isNone, "tail after retry")
+  require(source.calls == 5, "chunk latches exhaustion")
+  let input = Interrupted()
+  let windows = input.windows(2)
+  caught = false
+  try { let _ = windows.next } catch error { caught = true }
+  require(caught and windows.next.unwrap.at(0) == 1, "resume partially filled window")
+  require(windows.next.unwrap.at(1) == 3 and windows.next.isNone and windows.next.isNone, "windows latch")
+  require(input.calls == 5, "no terminal window pull")
+  let values = List<Int>()
+  values.append(1)
+  values.append(2)
+  values.append(3)
+  let scan = values.iter.scan(10, using: |sum, value| {
+    if value == 2 { throw Error("skip second update") }
+    sum + value
+  })
+  require(scan.next.unwrap == 11, "initial scan state")
+  caught = false
+  try { let _ = scan.next } catch error { caught = true }
+  require(caught and scan.next.unwrap == 14 and scan.next.isNone, "throw preserves accumulated state")
+  let single = List<Option<Int>>()
+  single.append(Option::None)
+  let peek = single.iter.intersperse(Option::Some(4)).peekable
+  require(peek.peek.unwrap.isNone and peek.next.unwrap.isNone, "nested optional peek")
+  require(peek.peek.isNone and peek.next.isNone, "no trailing separator")
+}
+
+fn mapTools() -> Unit {
+  let counts = MutMap<Int, Int>()
+  let liveKeys = counts.keyView
+  let liveValues = counts.valueView
+  let liveEntries = counts.entryView
+  let mut calls = 0
+  let factory: () -> Int = || {
+    calls = calls + 1
+    10
+  }
+  require(counts.getOrInsert(1, default: factory) == 10, "insert on miss")
+  require(counts.getOrInsert(1, default: factory) == 10 and calls == 1, "skip factory on hit")
+  require(counts.update(2, default: 0, with: |old| old + 1) == 1, "seed missing value")
+  require(counts.update(1, default: 0, with: |old| old + 1) == 11, "use existing value")
+  require(liveKeys.size == 2 and liveKeys.containsKey(2), "keys follow edits")
+  let first = liveValues.iter
+  let second = liveValues.iter
+  require(first.next.unwrap == 11 and first.next.unwrap == 1 and second.next.unwrap == 11, "independent cursors")
+  require(liveEntries.containsEntry((key: 1, value: 11)), "entry membership")
+  require(counts.remove(1, if: |v| v == 2).isNone and second.next.unwrap == 1, "no-op preserves version")
+  let before = counts.freeze
+  let snapshot = before.keyView
+  let copy = counts.valuesList
+  let added = counts.update(3, with: |v| Option::Some(30))
+  require(added.unwrap == 30 and liveKeys.size == 3 and snapshot.size == 2, "live and frozen")
+  let mut caught = false
+  try { let _ = second.next } catch error { caught = true }
+  require(caught, "active view observes invalidation")
+  require(copy.size == 2 and copy.at(0) == 11 and copy.at(1) == 1, "values materialize in order")
+  require(before.filterKeys(|k| k == 1).valueView.iter.next.unwrap == 11, "key filter")
+  require(before.filterValues(|v| v == 1).keyView.iter.next.unwrap == 2, "value filter")
+  let filtered = counts.freeze.filterEntries(|k, v| k == 3 or v == 11)
+  let keys = filtered.keyView.iter
+  require(keys.next.unwrap == 1 and keys.next.unwrap == 3 and keys.next.isNone, "filter order")
+  require(filtered.entryView.size == 2 and filtered.valuesList.last.unwrap == 30, "repeatable entries")
+  require(counts.remove(1, if: |v| v == 11).unwrap == 11, "conditional remove")
+  require(counts.update(2, with: |v| Option::None).isNone and not counts.containsKey(2), "remove by update")
+  caught = false
+  let edit: (Int) -> Int = |value| {
+    counts.insert(50, for: 5)
+    value + 1
+  }
+  try { counts.update(3, default: 0, with: edit) } catch error { caught = true }
+  require(caught and counts.get(3).unwrap == 30 and counts.get(5).unwrap == 50, "reentry cancels outer commit")
+  caught = false
+  let fail: () -> Int = || { throw Error("factory failed") }
+  try { counts.getOrInsert(7, default: fail) } catch error { caught = true }
+  require(caught and not counts.containsKey(7), "factory failure is atomic")
+  let nested = MutMap<Int, Option<Int>>()
+  nested.insert(Option::None, for: 1)
+  require(nested.getOrInsert(1, default: || Option::Some(7)).isNone, "present optional value")
+}
+
+fn algorithms() -> Unit {
+  let values = List<Int>()
+  values.append(2)
+  values.append(2)
+  values.append(1)
+  values.append(3)
+  values.append(2)
+  let global = deduplicated(values.iter)
+  let runs = deduplicatedAdjacent(values.iter)
+  require(global.size == 3 and global.first.unwrap == 2 and global.last.unwrap == 3, "first representatives")
+  require(runs.size == 4 and runs.at(3) == 2, "adjacent runs")
+  let totals = frequencies(values)
+  require(totals.get(2).unwrap == 3 and totals.keys.next.unwrap == 2, "ordered frequencies")
+  let prefix = List<Int>()
+  prefix.append(2)
+  prefix.append(2)
+  let oneShot = values.iter
+  require(startsWith(oneShot, prefix) and oneShot.next.unwrap == 1, "prefix stops on time")
+  require(commonPrefixLength(values, prefix) == 2 and mismatch(values, prefix).unwrap == 2, "length mismatch")
+  require(mismatch(values, values).isNone and mismatch(values, global).unwrap == 1, "value mismatch")
+  let suffix = List<Int>()
+  suffix.append(3)
+  suffix.append(2)
+  require(endsWith(values.iter, suffix.iter) and not endsWith(suffix, values), "bounded suffix")
+  let empty = List<Int>()
+  let untouched = values.iter
+  require(startsWith(untouched, empty) and endsWith(untouched, empty) and untouched.next.unwrap == 2, "empty pattern")
+  let nullable = List<Option<Int>>()
+  nullable.append(Option::None)
+  nullable.append(Option::None)
+  nullable.append(Option::Some(4))
+  require(deduplicatedAdjacent(nullable).size == 2, "optional runs")
+  let edits = reversed(global)
+  require(edits.at(0) == 3 and global.at(0) == 2, "reverse copy")
+  reverseInPlace(edits)
+  rotateLeft(edits, 7)
+  require(edits.first.unwrap == 1 and edits.last.unwrap == 2, "rotate by residue")
+  rotateRight(edits, -2)
+  require(mismatch(edits, global).isNone, "negative rotate")
+  rotateRight(empty, 17)
+  copyWithin(values, from: 0, to: 1, count: 4)
+  require(values.at(3) == 1 and values.at(4) == 3, "overlap right")
+  copyWithin(values, from: 1, to: 0, count: 4)
+  require(values.at(2) == 1 and values.at(3) == 3, "overlap left")
+  copyWithin(values, from: 5, to: 5, count: 0)
+  let mut rejected = false
+  try { copyWithin(values, from: 0, to: 3, count: 3) } catch error { rejected = true }
+  require(rejected and values.at(3) == 3 and values.at(4) == 3, "invalid copy writes nothing")
+  fill(edits, with: 4)
+  require(edits.size == 3 and edits.first.unwrap == 4 and edits.last.unwrap == 4, "fill existing slots")
+}
+
+fn prefixMaps() -> Unit {
+  let routes = MutStringPrefixMap<Int>()
+  require(routes.get("").isNone and routes.longestPrefix(of: "user").isNone, "empty index")
+  routes.insert(10, for: "catalog")
+  routes.insert(20, for: "car")
+  routes.insert(30, for: "cat")
+  routes.insert(40, for: "category")
+  routes.insert(50, for: "dog")
+  routes.insert(0, for: "")
+  require(routes.longestPrefix(of: "carpet").unwrap.value == 20, "longest key")
+  require(routes.longestPrefix(of: "catch").unwrap.key == "cat", "edge fallback")
+  require(routes.longestPrefix(of: "can").unwrap.key == "", "empty fallback")
+  require(routes.get("ca").isNone and not routes.containsKey("cata"), "internal prefix misses")
+  require(routes.entries(startingWith: "cata").next.unwrap.key == "catalog", "mid-edge prefix")
+  let matches = routes.entries(startingWith: "ca")
+  let history = routes.freeze
+  require(routes.insert(31, for: "cat").unwrap == 30 and routes.size == 6, "replacement count")
+  require(routes.remove("cat").unwrap == 31 and routes.get("catalog").unwrap == 10, "remove parent")
+  require(routes.remove("catalog").isSome and routes.remove("catalog").isNone, "compress unary path")
+  require(routes["category"] == 40 and history["cat"] == 30, "historical root")
+  require(matches.next.unwrap.key == "car" and matches.next.unwrap.key == "cat", "prefix order")
+  require(matches.next.unwrap.key == "catalog" and matches.next.unwrap.key == "category", "prefix extensions")
+  require(matches.next.isNone and matches.next.isNone, "prefix terminal")
+  routes["éclair"] = 70
+  routes["ê"] = 80
+  routes["😀"] = 90
+  routes["😁"] = 100
+  require(routes.longestPrefix(of: "éclairs").unwrap.value == 70 and routes["ê"] == 80, "shared UTF-8 lead byte")
+  require(routes.remove("😀").unwrap == 90 and routes["😁"] == 100, "shared UTF-8 continuation bytes")
+  let copy = StringPrefixMap<Int>.collect(routes.iter)
+  routes.clear
+  require(routes.isEmpty and copy.get("😁").unwrap == 100, "copy survives clear")
+  let edit = copy.thaw
+  edit.remove("")
+  require(edit.longestPrefix(of: "other").isNone and copy.iter.next.unwrap.key == "", "remove empty key")
+  let nested = MutStringPrefixMap<Option<Int>>()
+  nested.insert(Option::None, for: "x")
+  require(nested.remove("x").unwrap.isNone and nested.isEmpty, "optional prefix value")
+}
+
+// Compare edits with a plain hash map and choose the longest prefix by scan.
+fn prefixHistories() -> Unit {
+  let keys = List<String>()
+  keys.append("")
+  keys.append("a")
+  keys.append("apple")
+  keys.append("apply")
+  keys.append("app")
+  keys.append("ape")
+  keys.append("b")
+  keys.append("b/α")
+  keys.append("b/β")
+  keys.append("b/β/")
+  keys.append("β")
+  keys.append("βeta")
+  keys.append("βeta2")
+  let index = MutStringPrefixMap<Int>()
+  let model = MutMap<String, Int>()
+  let mut seed = 37
+  let mut step = 0
+  while step < 256 {
+    seed = (seed * 73 + 19) % 997
+    let key = keys.at(seed % keys.size)
+    let previous = model.get(key)
+    let old = if seed % 3 == 0 {
+      model.remove(key)
+      index.remove(key)
+    } else {
+      model.insert(step, for: key)
+      index.insert(step, for: key)
+    }
+    require(old.isSome == previous.isSome, "prefix occupancy")
+    if old.isSome { require(old.unwrap == previous.unwrap, "prefix previous value") }
+    require(model.size == index.size, "prefix model cardinality")
+    let query = keys.at((seed + step) % keys.size) + "/tail"
+    let mut best: Option<String> = Option::None
+    let mut i = 0
+    while i < keys.size {
+      let candidate = keys.at(i)
+      let value = model.get(candidate)
+      let actual = index.get(candidate)
+      require(value.isSome == actual.isSome, "prefix model membership")
+      if value.isSome {
+        require(actual.unwrap == value.unwrap, "prefix model lookup")
+        if query.startsWith(candidate) and (best.isNone or candidate.byteCount > best.unwrap.byteCount) {
+          best = Option::Some(candidate)
+        }
+      }
+      i = i + 1
+    }
+    let found = index.longestPrefix(of: query)
+    require(found.isSome == best.isSome, "prefix model fallback")
+    if found.isSome {
+      require(found.unwrap.key == best.unwrap, "prefix model depth")
+      require(found.unwrap.value == model.get(best.unwrap).unwrap, "prefix model matched value")
+    }
+    step = step + 1
+  }
+}
+
+fifo()
+lifo()
+endpoints()
+bounded()
+packed()
+groups()
+vectors()
+histories()
+keyed()
+adapters()
+adapterFailures()
+mapTools()
+algorithms()
+prefixMaps()
+prefixHistories()
+let passed = true
+export passed

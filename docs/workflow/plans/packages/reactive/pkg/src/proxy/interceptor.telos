@@ -1,0 +1,150 @@
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.collection import MutMap
+from universe.selector import Selector, SelectorPattern
+from state.observation import Subscription
+from ..core import EqPolicy, ProxyNodeId
+from ..graph import ReactiveRuntime, Signal
+from ..error import DisposedNodeError
+from .dep_key import DepKey
+from .options import ProxyOptions
+from .watchers import Watchers
+
+/// Shared by the generated receiver and its companion handle.
+class ProxyNode {
+  package runtime: ReactiveRuntime
+  package id: ProxyNodeId
+  package options: ProxyOptions
+  _members: MutMap<DepKey, Signal<Int>>
+  _version: Signal<Int>
+  _watchers: Watchers
+
+  package Self.register(in runtime: ReactiveRuntime, options: ProxyOptions) -> ProxyNode {
+    let mut created: Option<ProxyNode> = Option::None
+    let _ = runtime.proxies.insertWithKey |id: ProxyNodeId| {
+      let node = ProxyNode(runtime, id, options)
+      created = Option::Some(node)
+      node
+    }
+    match created {
+      Option::Some(value) => value
+      Option::None => throw DisposedNodeError("proxy registration failed")
+    }
+  }
+
+  private init Self(_ runtime: ReactiveRuntime, _ id: ProxyNodeId, _ options: ProxyOptions) {
+    _runtime = runtime
+    _id = id
+    _options = options
+    _members = MutMap<DepKey, Signal<Int>>()
+    _version = Signal<Int>.inRuntime(runtime, 0, policy: EqPolicy::AlwaysNotify, label: "proxy.version")
+    _watchers = Watchers()
+  }
+
+  package isDisposed -> Bool = not _runtime.proxies.containsKey(_id)
+
+  package checkLive() -> Unit {
+    if self.isDisposed { throw DisposedNodeError("disposed reactive proxy") }
+  }
+
+  package version -> Int = _version.get()
+
+  package trackedKeyCount -> Int {
+    self.checkLive()
+    _members.size
+  }
+
+  package watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription {
+    self.checkLive()
+    _watchers.watch(pattern, run)
+  }
+
+  package key(_ sel: Selector, _ args: Any) -> DepKey {
+    DepKey.forAccess(sel, arguments: args, trackSubscripts: _options.trackSubscripts)
+  }
+
+  package track(_ key: DepKey) -> Unit {
+    let source = match _members.get(key) {
+      Option::Some(existing) => existing
+      Option::None => {
+        let fresh = Signal<Int>.inRuntime(_runtime, 0, policy: EqPolicy::AlwaysNotify, label: "proxy.member")
+        let _ = _members.insert(fresh, for: key)
+        fresh
+      }
+    }
+    let _ = source.get()
+  }
+
+  package commit(_ key: DepKey, _ sel: Selector, _ args: Any) -> Unit {
+    if let Option::Some(source) = _members.get(key) { source.set(source.peek() + 1) }
+    _version.set(_version.peek() + 1)
+    if _watchers.enqueue(sel, args) { _runtime.queueProxy(_id) }
+  }
+
+  finishWrites(_ deliver: Bool) -> Unit {
+    _watchers.finish(deliver)
+  }
+
+  package dispose() -> Unit {
+    if self.isDisposed { return () }
+    let _ = _runtime.proxies.remove(_id)
+    _watchers.dispose()
+    _version.dispose()
+    for entry in _members { entry.value.dispose() }
+    _members.clear
+  }
+}
+
+class ReactiveInterceptor<S> {
+  package node: ProxyNode
+
+  package init Self(_ node: ProxyNode) {
+    _node = node
+  }
+}
+
+impl<S> Intercept<S> for ReactiveInterceptor<S> {
+  intercept<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let node = self.node
+    node.checkLive()
+    let rt = node.runtime
+    let sel = invocation.selector
+    match sel {
+      #_ | #[...] => {
+        if rt.isTracking { node.track(node.key(sel, invocation.arguments)) }
+        invocation.proceed()
+      }
+      #_=(_) | #[...]=(_) => {
+        rt.assertWritable()
+        let args = invocation.arguments
+        let key = node.key(sel, args)
+        rt.beginBatch()
+        let mut result: Option<Arm::Result> = Option::None
+        try {
+          let value = invocation.proceed()
+          node.commit(key, sel, args)
+          result = Option::Some(value)
+        } ensure {
+          rt.endBatch(result.isSome)
+        }
+        result.unwrap
+      }
+      #_(...) => {
+        if not node.options.batchActions or node.options.isQuery(sel) {
+          return invocation.proceed()
+        }
+        rt.beginBatch()
+        let mut result: Option<Arm::Result> = Option::None
+        try {
+          result = Option::Some(invocation.proceed())
+        } ensure {
+          rt.endBatch(result.isSome)
+        }
+        result.unwrap
+      }
+    }
+  }
+}
+
+export ReactiveInterceptor, ProxyNode

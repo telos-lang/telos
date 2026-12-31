@@ -1,0 +1,13 @@
+from universe.type import Type
+type Id<A: Type>: Type { A }
+type First<A: Type, B: Type>: Type { A }
+fn form<T>() -> Type { T }
+let i: Type = form<Int>()
+let s: Type = form<String>()
+let reduced: Type = form<Id<Int>>()
+let first: Type = form<First<Int, Bool>>()
+print(i == reduced)
+print(i == first)
+print(s == reduced)
+print(i.isSubtype(of: reduced))
+print(reduced.isSubtype(of: i))

@@ -1,8 +1,8 @@
 //! Differential fixtures comparing BTreeMap with the independent IntMapModel.
 
 from universe.collection.btree_map import BTreeMap
-from testkit import test
-from testkit.assertions import expectEqual
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 from .btree_model import IntMapModel
 
 fn assertEquivalent(_ map: BTreeMap<Int, Int>, _ model: IntMapModel<Int>) -> Unit {

@@ -1,0 +1,13 @@
+kind domain value-membership lookup literal-to-source source-to-target literal-to-target
+Bool broad Member optional-unit proven refuted refuted
+Bool hit Member absent refuted proven refuted
+Bool miss NotMember absent refuted proven refuted
+Int broad Member optional-unit proven refuted refuted
+Int hit Member absent refuted proven refuted
+Int miss NotMember absent refuted proven refuted
+String broad Member optional-unit proven refuted refuted
+String hit Member absent refuted proven refuted
+String miss NotMember absent refuted proven refuted
+Symbol broad Member optional-unit proven refuted refuted
+Symbol hit Member absent refuted proven refuted
+Symbol miss NotMember absent refuted proven refuted

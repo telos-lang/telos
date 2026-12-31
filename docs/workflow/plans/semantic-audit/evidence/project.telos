@@ -1,0 +1,5 @@
+type Meet<A: Type, B: Type>: Type { A & B }
+fn projectLeft(_ x: Meet<Int | String, Int | Bool>) -> Int | String { x }
+fn projectRight(_ x: Meet<Int | String, Int | Bool>) -> Int | Bool { x }
+print(projectLeft(7))
+print(projectRight(7))

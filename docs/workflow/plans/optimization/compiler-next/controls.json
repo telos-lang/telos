@@ -1,0 +1,97 @@
+{
+  "sha256": {
+    "target/debug/archon": "a9042c01dd891b2ba1a6987a0c2a508f28cbcbc4a12057f76b383cc9b0341dca",
+    "target/debug/telos": "0346764fc2923c47b9ba68b3e9075c2f34a27da3cdd302f99110aaf1207b4480",
+    "artifacts/universe.telosc": "1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b"
+  },
+  "python": "3.14.6",
+  "pairs": [
+    {
+      "archon_version_ms": 15.314792,
+      "telos_version_ms": 14.420292,
+      "readinto_ms": 4.390084,
+      "read_and_compare_ms": 13.95075,
+      "stream_and_compare_ms": 8.062916
+    },
+    {
+      "telos_version_ms": 10.242792,
+      "archon_version_ms": 32.398958,
+      "read_and_compare_ms": 6.328709,
+      "stream_and_compare_ms": 8.801625,
+      "readinto_ms": 5.697208
+    },
+    {
+      "archon_version_ms": 13.285708,
+      "telos_version_ms": 10.666542,
+      "stream_and_compare_ms": 10.144125,
+      "readinto_ms": 6.25675,
+      "read_and_compare_ms": 7.102208
+    },
+    {
+      "telos_version_ms": 10.091291,
+      "archon_version_ms": 10.765958,
+      "readinto_ms": 5.735917,
+      "read_and_compare_ms": 9.308875,
+      "stream_and_compare_ms": 16.960667
+    },
+    {
+      "archon_version_ms": 10.674458,
+      "telos_version_ms": 9.997333,
+      "read_and_compare_ms": 11.294333,
+      "stream_and_compare_ms": 17.428541,
+      "readinto_ms": 8.257208
+    },
+    {
+      "telos_version_ms": 11.26375,
+      "archon_version_ms": 11.761291,
+      "stream_and_compare_ms": 12.15325,
+      "readinto_ms": 5.472125,
+      "read_and_compare_ms": 9.003958
+    },
+    {
+      "archon_version_ms": 11.141709,
+      "telos_version_ms": 12.284667,
+      "readinto_ms": 7.783167,
+      "read_and_compare_ms": 9.779,
+      "stream_and_compare_ms": 9.684625
+    },
+    {
+      "telos_version_ms": 10.368709,
+      "archon_version_ms": 10.793125,
+      "read_and_compare_ms": 8.044,
+      "stream_and_compare_ms": 8.784583,
+      "readinto_ms": 4.814958
+    },
+    {
+      "archon_version_ms": 11.251959,
+      "telos_version_ms": 10.1915,
+      "stream_and_compare_ms": 9.660333,
+      "readinto_ms": 5.424709,
+      "read_and_compare_ms": 7.453209
+    },
+    {
+      "telos_version_ms": 10.108792,
+      "archon_version_ms": 11.042833,
+      "readinto_ms": 5.495834,
+      "read_and_compare_ms": 8.153833,
+      "stream_and_compare_ms": 17.599917
+    },
+    {
+      "archon_version_ms": 12.207917,
+      "telos_version_ms": 10.758666,
+      "read_and_compare_ms": 14.176417,
+      "stream_and_compare_ms": 8.350333,
+      "readinto_ms": 6.05525
+    },
+    {
+      "telos_version_ms": 11.272833,
+      "archon_version_ms": 12.321042,
+      "stream_and_compare_ms": 8.373333,
+      "readinto_ms": 4.941291,
+      "read_and_compare_ms": 10.27525
+    }
+  ],
+  "archon_stdout": "archon 0.1.0\nBuilt at: 2026-12-29T22:38:09Z\nUniverse: live",
+  "telos_stdout": "telos 0.1.0\nBuilt at: 2026-12-29T13:52:42Z\nUniverse: live",
+  "bytes": 48769315
+}

@@ -1,0 +1,21 @@
+from universe.testing import bench, test
+from universe.testing.assertions import expectEqual(_, _)
+from numerics.statistics import mean, sampleVariance
+
+fn run(_ count: Int) -> Unit {
+  let values: List<Float> = [1.0, 2.0, 3.0]
+  let mut i = 0
+  let mut total = 0.0
+  while i < count {
+    total = total + mean(values) + sampleVariance(values)
+    i = i + 1
+  }
+  if count == 2 { expectEqual(total, 6.0) }
+  if count == 128 { expectEqual(total, 384.0) }
+}
+
+@test
+fn checkStats() -> Unit { run(2) }
+
+@bench
+fn descriptiveStats() -> Unit { run(128) }

@@ -1,0 +1,59 @@
+//! Error evidence, occurrences, recovery and reporting.
+
+expose .attributes
+expose .indexing
+expose .error
+expose .protocol
+expose .argument
+expose .contracts
+expose .iteration
+expose .unimplemented
+expose .type_error
+expose .method_acquisition_error
+expose .runtime
+expose .search
+expose .report
+expose .render
+expose .tracer
+
+export (
+  Error, AnyError, FromError, RetryableError, RaiseOrigin, TraceFrame, Traceback,
+  Raised, MessageError, ErrorDetails, BaseError, UnwrapError, MessageNotUnderstood,
+  Timeout
+) from .error
+export (
+  ArgumentFailure, CollectionFailure, ArgumentError, IntervalProblem, IntervalError,
+  RangeOverlapError, IndexingError, CollectionConflict, RangeError
+) from .argument
+export (
+  ContractViolation
+) from .contracts
+export (
+  ZipLengthMismatch
+) from .iteration
+export (
+  Unimplemented
+) from .unimplemented
+export (
+  TypeCheckSite, TypeError
+) from .type_error
+export (
+  MethodAcquisitionError
+) from .method_acquisition_error
+export (
+  FiberError, FutureError, MutationError, ResourceExhausted, MatchError, AccessError
+) from .runtime
+export (
+  SearchEnd, ErrorSearch, ErrorSources
+) from .search
+export (
+  Fallible, Report, Context
+) from .report
+export (
+  DiagnosticStyle, ErrorFormatOptions
+) from .render
+export (
+  Tracer
+) from .tracer
+export (bail..., check...) from .report
+export (formatError..., writeError..., eprintError...) from .render

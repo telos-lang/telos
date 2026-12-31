@@ -1,3 +1,5 @@
+//! Observers and completion of asynchronous results.
+
 from universe.diagnostic.argument import ArgumentError
 from universe.diagnostic.error import TimeoutError
 from universe.system import System

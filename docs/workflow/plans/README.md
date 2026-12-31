@@ -5,7 +5,7 @@ Start with [branch finalization](finalization-cleanup/README.md). The index belo
 | Area | Outstanding work and entry points |
 |---|---|
 | Language | [Dispatch and reflection](language/dispatch/STATUS.md), [pattern matching](language/matching/STATUS.md), [typing](language/typing/STATUS.md), [tuple conformance and qualification](language/tuples/README.md) |
-| Universe | [Collections](universe/collections/STATUS.md) and [iteration](universe/iteration/STATUS.md). Check proposed source against the shipping library before promoting tests. |
+| Universe | [Collections](universe/collections/STATUS.md). Check proposed source against the shipping library before promoting tests. |
 | Tooling | [CLI application platform](tooling/cli/STATUS.md), [TelosDoc expectations](tooling/expectations/README.md) |
 | Documentation | [Review and promote TelosDoc source documentation](documentation/telosdoc/STATUS.md) |
 | Packages | [Semantic package design](packages/telos-semantic/design/STATUS.md) and [implementation](packages/telos-semantic/implementation/README.md), [Weave](packages/weave/STATUS.md), [JSON](packages/json/README.md), [Ecom certification gaps](packages/ecom/ecom-runtime-certification.md#ordered-closure-work) |

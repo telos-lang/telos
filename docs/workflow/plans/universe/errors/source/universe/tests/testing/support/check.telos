@@ -1,0 +1,9 @@
+from universe.diagnostic.error import MessageError
+
+class Check {
+  Self.require(_ condition: Bool, _ message: String) -> Unit {
+    if not condition { throw MessageError(message) }
+  }
+}
+
+export Check

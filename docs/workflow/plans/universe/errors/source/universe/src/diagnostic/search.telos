@@ -1,0 +1,51 @@
+//! Explicit, bounded inspection of a cause chain. Handlers never use this traversal.
+from .error import (Error, AnyError)
+from universe.collection.list import List
+
+/// Distinguishes absence from a search that had to stop.
+export data SearchEnd {
+  Found
+  Complete
+  Cycle
+  Truncated
+}
+
+/// The first authorized match, or the reason there was no match.
+export data ErrorSearch<T>(value: Option<T>, end: SearchEnd)
+
+/// Visits each cause once. Only live objects participate in reference identity.
+export fn searchErrors<T>(_ start: Option<AnyError>) -> ErrorSearch<T> {
+  let mut next = start
+  let seen = List<AnyError>()
+  let mut remaining = 64
+  while next.isSome {
+    let node = next.unwrap
+    if remaining == 0 {
+      return ErrorSearch(value: Option<T>::None, end: SearchEnd::Truncated)
+    }
+    remaining = remaining - 1
+    if node is Object {
+      let mut i = 0
+      while i < seen.size {
+        if node === seen.at(i) {
+          return ErrorSearch(value: Option<T>::None, end: SearchEnd::Cycle)
+        }
+        i = i + 1
+      }
+      seen.rawPush(node)
+    }
+    if node is T {
+      return ErrorSearch(value: Option<T>::Some(node), end: SearchEnd::Found)
+    }
+    next = node.cause
+  }
+  ErrorSearch(value: Option<T>::None, end: SearchEnd::Complete)
+}
+
+/// Import separately so generic inspection does not add slots to Error.
+export trait ErrorSources where Self |= Error {
+  findSource<T>() -> Option<T> = searchErrors<T>(self.cause).value
+  hasSource<T>() -> Bool = self.findSource<T>().isSome
+}
+
+impl<E> ErrorSources for E where E |= Error {}

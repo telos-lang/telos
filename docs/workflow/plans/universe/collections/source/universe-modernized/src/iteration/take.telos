@@ -1,3 +1,5 @@
+//! Limit traversal to a prefix of a source.
+
 from .iter import Iter
 from universe.diagnostic.argument import ArgumentError
 

@@ -1,31 +1,25 @@
-//! Architectural source draft: stable ordered-key evidence for sorted collections.
-//!
-//! This file mirrors a proposed future Universe module. It is not currently
-//! compiled from docs/plans. The native implementation must be backed by
-//! canonical semantic Ord evidence; see architecture/implementation/ordered-evidence.md.
-
+//! One retained comparison per ordered lineage.
 from universe import Ordering
 from universe.traits import Ord
 
-/// Stable total-order evidence retained by a sorted collection.
-///
-/// `capture` freezes the effective comparison capability used to establish
-/// tree topology. `compare` must not re-resolve ordinary live `<=>` behavior.
-/// @typeparam K — Value domain whose admitted total ordering is retained.
-native class FrozenOrder<K> is Value {
-  /// Captures the canonical total-order capability available for `K` at this site.
-  ///
-  /// Capture retains the effective bilateral comparison semantics and behavior
-  /// world. Later behavior publication must not reinterpret data structures
-  /// built with the returned capability.
-  ///
-  /// @returns Stable ordering evidence suitable for long-lived topology.
-  internal native Self.capture() -> FrozenOrder<K>
-    where K |= Ord
+/// Captures both orientations of the checked comparison and the behavior
+/// world in which this order was acquired. Descendants keep the same value.
+export class FrozenOrder<K> is Value {
+  _operation: (K, K) -> Ordering
 
-  /// Compares two admitted K values under the retained order relation.
-  ///
-  /// An implementation returning Ordering::Unordered violates Ord and must
-  /// surface an invariant/runtime contract failure rather than a map miss.
-  internal native compare(_ left: K, _ right: K) -> Ordering
+  private init Self(_ operation: (K, K) -> Ordering) {
+    _operation = operation
+  }
+
+  /// The compiler retains this operator's lexical type and witness slots.
+  internal Self.capture() -> FrozenOrder<K> where K |= Ord {
+    FrozenOrder<K>(|left, right| { left <=> right })
+  }
+
+  /// Unordered is a violation of the admitted total order, never a key miss.
+  internal compare(_ left: K, _ right: K) -> Ordering {
+    let result = _operation.call(left, right)
+    if result === Ordering::Unordered { throw Error("Ord comparison returned Unordered") }
+    result
+  }
 }

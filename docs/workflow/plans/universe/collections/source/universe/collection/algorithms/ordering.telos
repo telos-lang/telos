@@ -1,0 +1,68 @@
+//! Ordered algorithms. Each invocation captures canonical Ord evidence
+//! once and retains it through the final comparison.
+
+from universe.iteration import Iterate
+from universe.traits import Ord
+from ..btree_order import FrozenOrder
+from .ordering_core import OrderingCore, BinarySearchResult
+
+class Invocation<T |= Ord> {
+  Self.start() -> OrderingCore<T> {
+    let order = FrozenOrder<T>.capture()
+    OrderingCore<T>(|left, right| order.compare(left, right))
+  }
+}
+
+/// Returns a new list in stable ascending order. Consumes the source once.
+export fn stableSorted<I>(_ source: I) -> List<<I as Iterate>::Item>
+  where I |= Iterate, <I as Iterate>::Item |= Ord
+{
+  Invocation<<I as Iterate>::Item>.start().sorted(source)
+}
+
+/// Stable ascending sort. A comparison failure leaves the caller's edits
+/// intact and publishes no permutation from the sort.
+export fn sortInPlace<T>(_ items: List<T>) -> Unit where T |= Ord {
+  Invocation<T>.start().sortInPlace(items)
+}
+
+/// First position whose value is at least key, or size. Requires sorted input.
+export fn lowerBound<T>(_ items: List<T>, _ key: T) -> Int where T |= Ord {
+  Invocation<T>.start().lowerBound(items, key)
+}
+
+/// First position whose value exceeds key, or size. Requires sorted input.
+export fn upperBound<T>(_ items: List<T>, _ key: T) -> Int where T |= Ord {
+  Invocation<T>.start().upperBound(items, key)
+}
+
+/// Half-open interval of all equal elements in a sorted list.
+export fn equalRange<T>(_ items: List<T>, _ key: T) -> (start: Int, end: Int) where T |= Ord {
+  Invocation<T>.start().equalRange(items, key)
+}
+
+/// Finds the first match or reports the insertion gap in a sorted list.
+export fn binarySearch<T>(_ items: List<T>, _ key: T) -> BinarySearchResult where T |= Ord {
+  Invocation<T>.start().binarySearch(items, key)
+}
+
+/// First minimum in encounter order, or None for an empty source.
+export fn min<I>(_ source: I) -> Option<<I as Iterate>::Item>
+  where I |= Iterate, <I as Iterate>::Item |= Ord
+{
+  Invocation<<I as Iterate>::Item>.start().extreme(source, false)
+}
+
+/// First maximum in encounter order, or None for an empty source.
+export fn max<I>(_ source: I) -> Option<<I as Iterate>::Item>
+  where I |= Iterate, <I as Iterate>::Item |= Ord
+{
+  Invocation<<I as Iterate>::Item>.start().extreme(source, true)
+}
+
+/// First minimum and maximum in one pass, or None for an empty source.
+export fn minMax<I>(_ source: I) -> Option<(min: <I as Iterate>::Item, max: <I as Iterate>::Item)>
+  where I |= Iterate, <I as Iterate>::Item |= Ord
+{
+  Invocation<<I as Iterate>::Item>.start().minMax(source)
+}

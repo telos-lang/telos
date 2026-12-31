@@ -1,5 +1,39 @@
 # Frozen bilateral dispatch capability
 
+## Implemented representation in COLL007.C1.P11
+
+The body of `FrozenOrder.capture` contains one comparison of two values
+of the same constrained type. Semantic analysis checks that expression
+and selects both orientations using the normal bilateral dispatch plan.
+The compiler emits the operator as a nested prototype with two parameters
+and no captured values. Its instructions carry the checked calls, decline
+targets, preference and result checks. The factory belongs to the builtin
+Universe. Package declarations with similar names have no special behavior.
+
+On each factory invocation the VM leases the current immutable dispatch
+world, binds the lexical type environment and refreshes family witnesses
+against that world. The resulting block keeps all three together. When it
+executes a bilateral comparison, both lookups and subclass preference use
+that world. User methods called by the comparison still execute ordinary
+sends in their own frames. The existing decline protocol tries the other
+orientation when allowed. The VM validates the result and the Telos
+wrapper rejects `Ordering::Unordered` before a collection publishes an edit.
+
+Portable images carry the builtin factory's stable callable identity and
+the checked nested prototype. Validation checks the method installation.
+Readmission checks the template before enabling acquisition. A live
+comparison already bound to a world cannot be serialized as a template.
+The first acquisition after loading the image leases the new VM's world.
+
+A persistent update shares the order, as do freeze, thaw and empty
+descendants. This can keep earlier method tables and their traced objects
+alive. The lease uses the VM's existing historical world roots. It neither
+blocks publication nor holds a global lock. When the last holder disappears,
+ordinary world and heap reclamation apply. No tree node or heap operation
+has a special VM instruction.
+
+The remaining sections describe the design and its broader test matrix.
+
 ## Motivation
 
 `FrozenOrder<K>` needs stable execution of the ordinary bilateral `<=>` operation. The required mechanism is not specific to ordering: Telos has multiple bilateral operators whose semantics include direct/reflected candidates, preference, private `unsupported()` decline, call-boundary evidence, and one DispatchWorld lease.

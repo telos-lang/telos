@@ -1,0 +1,4 @@
+failed attempt frozen
+failed attempt bound
+26 positive of 30 new probes
+no positive ['callable.bound_method_activation', 'callable.symbolic_proxy_rest_specialize', 'frame.native_reentry', 'frame.non_local_returns']

@@ -1,0 +1,3 @@
+from reactive.bin import Harness, hotRead(_)
+
+hotRead(Harness(false))

@@ -1,0 +1,40 @@
+//! Time the workload and validate its result outside the measured interval.
+from universe.time.clock import SystemClock
+
+class Harness {
+  _smoke: Bool
+
+  init Self(_ smoke: Bool) { _smoke = smoke }
+
+  size(_ full: Int, smoke: Int) -> Int = if _smoke then smoke else full
+
+  measure(_ name: String, operations: Int, run: () -> Unit, verify: () -> Bool) -> Unit {
+    let clock = SystemClock.instance
+    let warm = self.size(10, smoke: 1)
+    let samples = self.size(50, smoke: 2)
+    let sorted = List<Int>()
+    let mut i = 0
+    while i < warm + samples {
+      let start = clock.now
+      run.call()
+      let elapsed = clock.now.since(start).nanoseconds
+      if not verify.call() { throw Error("incorrect result in \(name), iteration \(i)") }
+      if i >= warm {
+        let mut index = sorted.size
+        while index > 0 and sorted.at(index - 1) > elapsed { index = index - 1 }
+        sorted.insert(elapsed, at: index)
+      }
+      i = i + 1
+    }
+    if _smoke {
+      print("smoke \(name) ok")
+    } else {
+      let median = (sorted.at(24) + sorted.at(25)) / 2
+      if median <= 0 { throw Error("clock resolution insufficient for \(name)") }
+      let rate = (operations * 1000000000) / median
+      print("\(name) median_us=\(median / 1000) ops_per_sec=\(rate) samples=\(samples)")
+    }
+  }
+}
+
+export Harness

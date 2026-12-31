@@ -1,0 +1,38 @@
+//! Exact control arms refine the selected arm before argument destructuring.
+from universe.callable.dispatch import Protocol, Intercept, Intercepted, CallSite, Invocation
+from .handle import ReactiveHandle
+from .interceptor import ReactiveInterceptor
+from .controls import Observable
+
+class ObservableInterceptor<S> {
+  package handle: ReactiveHandle<S>
+  package inner: ReactiveInterceptor<Observable<S>>
+
+  package init Self(_ handle: ReactiveHandle<S>, _ inner: ReactiveInterceptor<Observable<S>>) {
+    _handle = handle
+    _inner = inner
+  }
+}
+
+impl<S> Intercept<Observable<S>> for ObservableInterceptor<S>
+  where S |= Protocol, Observable<S> |= Protocol
+{
+  intercept<Site, Arm>(around invocation: Invocation<Observable<S>, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<Observable<S>>, Arm |= Intercepted<Observable<S>>
+  {
+    match invocation.selector {
+      #version => self.handle.version
+      #watch(_, _) => {
+        let (pattern, run) = invocation.arguments
+        self.handle.watch(pattern, run)
+      }
+      #batch(_) => {
+        let (body,) = invocation.arguments
+        self.handle.batch(body)
+      }
+      _ => self.inner.intercept<Site, Arm>(around: invocation)
+    }
+  }
+}
+
+export ObservableInterceptor

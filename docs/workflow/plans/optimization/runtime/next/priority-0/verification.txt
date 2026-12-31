@@ -1,0 +1,22 @@
+Tue Dec 29 19:35:31 UTC 2026
+candidate/foundational-consolidation-20261216
+201284b75064508405a0c8715d63218a615f0d39
+Status count:
+    1250
+13 regenerated tables byte-identical
+Scoped git diff --check clean
+Scoped diff checked against live files
+rustfmt --check clean for edited Rust files
+Reviewed 80 fields
+Source inventory 2017 af24b03b669c7dd3cdb81d7dd400f78e1e472e59e59a17fa37405727bf2f8070
+Verified 16 aa windows 45d239dd833f6b59015154053ed0efeb2f54c0a04e06efa551eb780542ef96ce
+Verified 80 pairs windows 45d239dd833f6b59015154053ed0efeb2f54c0a04e06efa551eb780542ef96ce
+Verified 8 count windows 0fee96d9a733b4a58370ac59830d79b55781577e462cc367d24e3380a5b8fd70
+Verified 8 mix windows 19ccc707e1caf8e483bc2168c905fbe205a8c56b6bcfa39a72f10359b0a25f16
+Checked 18 edits files
+Checked 132 guest-inputs files
+Internal links 370 errors 0
+1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b  artifacts/universe.telosc
+766721e592ee14e937b2096d622a3eb7614f02500f4a8b59f85f556942d1d02c  Cargo.lock
+bb3b3110c4ea2fe63a51ff9ef6627e7450efdbbcfc44fe58e871e7a0af1982f8  Archon.lock
+e24c5d6312ac8537085db4de7a7d3971faf4daf7525d802281ccbe40485d9dea  examples/ecom/Archon.toml

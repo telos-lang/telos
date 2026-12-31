@@ -1,0 +1,7 @@
+Tue Dec 29 19:41:38 UTC 2026
+23:41  up 5 days, 4 hrs, 1 user, load averages: 4.77 4.82 5.79
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=23265379)	100%; charged; 0:00 remaining present: true
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded

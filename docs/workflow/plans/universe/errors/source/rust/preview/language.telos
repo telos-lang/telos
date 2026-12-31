@@ -1,0 +1,40 @@
+//! Requires the syntax patch and the new semantic evidence.
+from universe.diagnostic.attributes import error
+from universe.diagnostic.error import (Error, AnyError, Raised)
+from universe.diagnostic.report import (Fallible, Context, check...)
+from universe.diagnostic.render import eprintError...
+from universe.text.errors import Utf8Error
+from universe.collection.bytes import Bytes
+
+export data LoadError {
+  @error("cannot decode the manifest", convert: true)
+  Decode(_ failure: Utf8Error)
+
+  @error("empty manifest", help: "add a deployment target")
+  Empty
+}
+
+export fn decode(_ input: Bytes) -> Result<String, LoadError> {
+  let text = String.fromUtf8(input)?
+  if text.isEmpty { return Result::Error(LoadError::Empty) }
+  Result::Ok(text)
+}
+
+export fn load(_ input: Bytes) -> Fallible<String> {
+  check(input.size <= 65536, || { "manifest exceeds 64 KiB" })?
+  let text = decode(input).context("reading deploy.toml")?
+  Result::Ok(text)
+}
+
+export fn run(_ input: Bytes, release: () -> Unit, audit: (Raised) -> Unit) -> Unit {
+  try {
+    print(decode(input).get())
+  } on LoadError::Decode(_) failure, raised {
+    audit.call(raised)
+    raised.rethrow()
+  } catch error, raised {
+    eprintError(raised)
+  } ensure {
+    release.call()
+  }
+}

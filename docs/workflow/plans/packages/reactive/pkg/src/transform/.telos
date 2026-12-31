@@ -1,0 +1,13 @@
+//! Typed transformations with deferred evaluation.
+expose .options
+expose .results
+expose .types
+expose .signalize
+
+from .signalize import SignalizingTransformer, signalize(of: _), signalize(of: _, in: _), signalize(of: _, options: _), signalize(of: _, in: _, options: _)
+
+export TransformOptions from .options
+export (Same, ComputedResults) from .results
+export (Signalized, ReactivePipeline) from .types
+export SignalizingTransformer
+export signalize(of: _), signalize(of: _, in: _), signalize(of: _, options: _), signalize(of: _, in: _, options: _)

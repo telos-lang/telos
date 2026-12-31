@@ -1,0 +1,81 @@
+field,had_writer,was_printed,writer_candidates
+send.invoke_total,True,yes,vm/dispatch.rs:3117
+send.ic_hit,True,yes,vm/dispatch.rs:3315
+send.ic_miss,True,yes,vm/dispatch.rs:3370
+send.value_class_before_ic,True,no,vm/dispatch.rs:3122
+send.selector_decode,True,yes,vm/dispatch.rs:3146 vm/dispatch.rs:3150 vm/dispatch.rs:5424
+send.layout_build,True,yes,vm/dispatch.rs:3145
+send.send_site_lookup,True,yes,vm/dispatch.rs:3148
+send.rest_lookup,True,yes,vm/dispatch.rs:3417 vm/dispatch.rs:5425
+send.dnu,False,yes,vm/send.rs:4212
+send.dispatch_world_capture,True,no,vm/dispatch.rs:3127
+send.call_env_recipe_present,True,no,vm/dispatch.rs:3130
+send.type_env_materialize,False,no,vm/dispatch.rs:4115
+send.conformance_env_materialize,False,no,vm/dispatch.rs:4229
+send.method_activations,True,no,vm/dispatch.rs:3316 vm/dispatch.rs:3373
+callable.exact_live_family_activation,False,yes,vm/send.rs:3504
+callable.pattern_family_activation,False,yes,vm/send.rs:3533
+callable.bound_method_activation,False,yes,vm/send.rs:2800
+callable.method_family_activation,False,yes,vm/send.rs:3002
+callable.unbound_family_bind,False,no,vm/send.rs:2386
+callable.exact_family_selector_decode,False,yes,vm/send.rs:3505
+callable.exact_family_method_lookup,False,yes,vm/send.rs:3086
+callable.symbolic_proxy_rest_specialize,False,yes,vm/proxy.rs:1498
+frame.dispatch_iterations,True,yes,vm/dispatch.rs:4564
+frame.source_frame_pushes,False,yes,vm/runtime_counters.rs:328
+frame.source_returns,False,yes,vm/dispatch.rs:7073
+frame.native_activations,True,yes,vm/send.rs:507 vm/send.rs:1877
+frame.native_reentry,False,yes,vm/send.rs:336
+frame.exception_unwinds,False,yes,vm/control.rs:623
+frame.non_local_returns,False,yes,vm/dispatch.rs:1878
+frame.fiber_switches,False,yes,primitive/fiber.rs:622 vm/dispatch.rs:2449 vm/dispatch.rs:2472 vm/mod.rs:867
+product.construct_data,False,yes,vm/dispatch.rs:6270
+product.load_singleton,False,yes,vm/dispatch.rs:6248
+product.get_data_component,True,yes,vm/dispatch.rs:6309 vm/dispatch.rs:6883
+product.get_data_product_slot,True,yes,vm/dispatch.rs:6546
+product.data_classify,True,yes,vm/dispatch.rs:6310 vm/dispatch.rs:6547 vm/dispatch.rs:6884
+product.descriptor_lookup,True,yes,vm/dispatch.rs:6311 vm/dispatch.rs:6548 vm/dispatch.rs:6885
+product.component_map,True,yes,vm/dispatch.rs:6312 vm/dispatch.rs:6886
+product.represented_slot_path,True,yes,vm/dispatch.rs:6320 vm/dispatch.rs:6556 vm/dispatch.rs:6893
+product.product_storage_load,True,yes,vm/dispatch.rs:6316 vm/dispatch.rs:6552 vm/dispatch.rs:6889
+product.data_object_alloc,False,yes,vm/data.rs:548
+safepoint.check_execution_control_entries,True,yes,vm/api.rs:611
+safepoint.active_execution_control_entries,True,yes,vm/api.rs:615
+safepoint.deadline_checks,True,yes,vm/api.rs:623
+safepoint.refresh_live_estimated_bytes,True,yes,vm/api.rs:632
+safepoint.service_gc_safepoint,True,yes,vm/gc.rs:342
+safepoint.gc_due_checks,True,yes,vm/gc.rs:355
+safepoint.gc_due,True,yes,vm/gc.rs:357
+safepoint.gc_taken,True,yes,vm/gc.rs:358
+safepoint.reactor_signal_checks,True,yes,vm/gc.rs:349
+safepoint.reactor_try_recv_probes,True,yes,vm/gc.rs:350
+safepoint.reactor_os_polls,True,yes,vm/gc.rs:351
+safepoint.reactor_countdown_polls,True,yes,vm/gc.rs:352
+safepoint.reactor_completions_drained,True,no,vm/gc.rs:353
+heap.total_allocations,True,yes,heap/mod.rs:370
+heap.total_estimated_bytes,True,yes,heap/mod.rs:371
+heap.data_allocations,True,yes,heap/mod.rs:374
+heap.string_allocations,True,yes,heap/mod.rs:377
+heap.list_allocations,True,yes,heap/mod.rs:378
+heap.closure_allocations,True,no,heap/mod.rs:379
+heap.other_allocations,True,no,heap/mod.rs:380
+heap.data_descriptor_counts,True,no,heap/mod.rs:375
+heap.gc_collections,False,yes,heap/mod.rs:975
+heap.gc_marked_objects,False,no,heap/mod.rs:976
+heap.gc_swept_objects,False,no,heap/mod.rs:977
+heap.gc_total_ns,False,yes,heap/mod.rs:978
+route.route_selections,True,yes,vm/interception.rs:557 vm/send.rs:663 vm/send.rs:1130
+route.route_slot_sorts,False,yes,vm/dispatch.rs:1567
+route.route_predicate_linear_scans,False,yes,vm/dispatch.rs:1598 vm/dispatch.rs:1609
+route.route_plan_fast_hits,True,yes,vm/interception.rs:559 vm/send.rs:665 vm/send.rs:1132
+bilateral.prefer_reflected,True,yes,vm/dispatch.rs:5868
+bilateral.arm_candidate,True,yes,vm/dispatch.rs:6059
+bilateral.try_invoke_exact,True,yes,vm/dispatch.rs:5891
+bilateral.disarm_candidate,True,yes,vm/dispatch.rs:6076
+bilateral.jump_if_unsupported,True,yes,vm/dispatch.rs:7236
+bilateral.raise_unsupported,True,yes,vm/dispatch.rs:6048
+bilateral.validate_ordering,True,yes,vm/dispatch.rs:6012
+bilateral.outcome_direct,False,no,vm/runtime_counters.rs:391
+bilateral.outcome_reflected,False,no,vm/runtime_counters.rs:392
+bilateral.outcome_fallback,False,no,vm/control.rs:1005 vm/dispatch.rs:5928 vm/dispatch.rs:5983 vm/dispatch.rs:5992 vm/dispatch.rs:6002 vm/send.rs:681 vm/send.rs:1350
+bilateral.outcome_exhausted,False,no,vm/dispatch.rs:6049

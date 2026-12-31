@@ -1,0 +1,33 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _), expectRaises(_, message)
+from reactive.proxy import reactive(of: _), readonlyView(_), readonlyViewAs(_)
+from reactive.graph import EffectHandle
+
+protocol Reader {
+  count -> Int
+  ...
+}
+
+class Counter {
+  mut count: Int = 1
+  init Self() {}
+  reset() -> Unit { _count = 0 }
+}
+
+@test fn readonlyViewsTrackAndConfine() -> Unit {
+  let (source, handle) = reactive<Counter::Surface, Counter>(of: Counter())
+  let plain = readonlyView<Counter::Surface>(source)
+  let safe = readonlyViewAs<Reader, Counter::Surface>(source)
+  let log = List<Int>()
+  let sink = EffectHandle.create(|| { log.append(plain.count + safe.count) })
+  source.count = 3
+  expectEqual(log.size, 2)
+  expectEqual(log.at(1), 6)
+  let erased: Dynamic = plain
+  let narrow: Dynamic = safe
+  let _ = expectRaises(|| { erased.count = 4 }, message: "omitted setter")
+  let _ = expectRaises(|| { narrow.reset() }, message: "omitted method")
+  expectEqual(source.count, 3)
+  sink.dispose()
+  handle.dispose()
+}

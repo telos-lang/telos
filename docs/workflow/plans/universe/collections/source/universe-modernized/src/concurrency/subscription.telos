@@ -1,3 +1,5 @@
+//! Detachable subscriptions for asynchronous notifications.
+
 from universe.system import System
 from .fiber import Fiber
 

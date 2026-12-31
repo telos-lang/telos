@@ -1,0 +1,37 @@
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from universe.attribute import (
+  Attribute, MutablePropertyTarget, ImplementationContext, ImplementationDerive,
+  SetterImplementationInvocation, SetterImplementationTransform,
+)
+
+const data positive()
+impl Attribute for positive {}
+
+const data Clamp()
+impl<R> SetterImplementationTransform<R, Int> for Clamp {
+  invoke(_ call: SetterImplementationInvocation<R, Int>) -> Unit {
+    call.proceed(with: if call.value < 0 then 0 else call.value)
+  }
+}
+
+impl<R> ImplementationDerive<R, MutablePropertyTarget<R, Int>> for positive {
+  deriveImplementation(
+    _ target: MutablePropertyTarget<R, Int>,
+    _ context: ImplementationContext<R, MutablePropertyTarget<R, Int>>,
+  ) -> Unit {
+    context.transformSetter(target.setter, using: Clamp())
+  }
+}
+
+class Meter {
+  @positive
+  mut level: Int = 1
+  init Self() {}
+}
+
+@test fn localPropertyTargetSelectsSetter() -> Unit {
+  let meter = Meter()
+  meter.level = -1
+  expectEqual(meter.level, 0)
+}

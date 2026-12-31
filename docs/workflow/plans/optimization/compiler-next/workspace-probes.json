@@ -1,0 +1,454 @@
+{
+  "archon_sha256": "a9042c01dd891b2ba1a6987a0c2a508f28cbcbc4a12057f76b383cc9b0341dca",
+  "universe_sha256": "1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b",
+  "stdout_limit_chars": 500,
+  "stderr_limit_chars": 350,
+  "checks": [
+    {
+      "name": "full-rejection",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "-p",
+        "cli"
+      ],
+      "exit": 1,
+      "interval_ms": 5,
+      "stdout": "",
+      "stderr": "error[ARCHON-WORKSPACE-MEMBER-NOT-PACKAGE]: workspace member at `$PROBE/workspace/packages/universe/Archon.toml` is not a valid package: Invalid project manifest: $PROBE/workspace/packages/universe/Archon.toml: invalid `package.namespace`: `universe` is a reserved import root\n",
+      "lock": "bb3b3110c4ea2fe63a51ff9ef6627e7450efdbbcfc44fe58e871e7a0af1982f8"
+    },
+    {
+      "name": "cli",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "-p",
+        "cli"
+      ],
+      "exit": 0,
+      "interval_ms": 5,
+      "stdout": "checked cli 0.1.0: no errors\n",
+      "stderr": "",
+      "lock": "64cc860f4a9a6891ee1a7dfefee2b7d95e1a6019fdbd4fbc0442ad4260ff50b6"
+    },
+    {
+      "name": "measure",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "--manifest-path",
+        "packages/measure/Archon.toml"
+      ],
+      "exit": 0,
+      "interval_ms": 5,
+      "stdout": "checked measure 0.1.0: no errors\n",
+      "stderr": "",
+      "lock": "64cc860f4a9a6891ee1a7dfefee2b7d95e1a6019fdbd4fbc0442ad4260ff50b6"
+    },
+    {
+      "name": "semver1",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "-p",
+        "semver"
+      ],
+      "exit": 0,
+      "interval_ms": null,
+      "stdout": "compiled cli 0.1.0 -> $PROBE/workspace/packages/cli/.telos/build/debug/cli-0.1.0.telosc\nchecked semver 0.1.0: no errors\n",
+      "stderr": "",
+      "lock": "64cc860f4a9a6891ee1a7dfefee2b7d95e1a6019fdbd4fbc0442ad4260ff50b6"
+    },
+    {
+      "name": "semver2",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "-p",
+        "semver"
+      ],
+      "exit": 0,
+      "interval_ms": null,
+      "stdout": "compiled cli 0.1.0 -> $PROBE/workspace/packages/cli/.telos/build/debug/cli-0.1.0.telosc\nchecked semver 0.1.0: no errors\n",
+      "stderr": "",
+      "lock": "64cc860f4a9a6891ee1a7dfefee2b7d95e1a6019fdbd4fbc0442ad4260ff50b6"
+    },
+    {
+      "name": "semver3",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "-p",
+        "semver"
+      ],
+      "exit": 0,
+      "interval_ms": 10,
+      "stdout": "compiled cli 0.1.0 -> $PROBE/workspace/packages/cli/.telos/build/debug/cli-0.1.0.telosc\nchecked semver 0.1.0: no errors\n",
+      "stderr": "",
+      "lock": "64cc860f4a9a6891ee1a7dfefee2b7d95e1a6019fdbd4fbc0442ad4260ff50b6"
+    },
+    {
+      "name": "semantic",
+      "argv": [
+        "$PROBE/archon",
+        "check",
+        "--toolchain",
+        "$PROBE/workspace",
+        "--offline",
+        "--locked",
+        "--jobs",
+        "1",
+        "--plain",
+        "-p",
+        "telos-semantic"
+      ],
+      "exit": 65,
+      "interval_ms": 15,
+      "stdout": "compiled telos-parser 0.1.0 -> $PROBE/workspace/packages/telos-parser/.telos/build/debug/telos_parser-0.1.0.telosc\n",
+      "stderr": "error[match.coverage-blocked]: match analysis could not establish executable coverage\n    +-[$PROBE/workspace/packages/telos-semantic/src/checking/context.telos:153:5]\n153 |     match _arena.item(itemId) {\n    :     ---------------------------\n    :     `-- match analysis could not establish executable coverage (spans ",
+      "lock": "64cc860f4a9a6891ee1a7dfefee2b7d95e1a6019fdbd4fbc0442ad4260ff50b6"
+    }
+  ],
+  "cli_files_before_semver1": 0,
+  "cli_files_after_semver1": [
+    {
+      "path": "packages/cli/.telos/build/debug/cli-0.1.0.telosc",
+      "bytes": 12646859,
+      "sha256": "ec511eb5f30c1e389d872268453fa6807b683ec5457bdb78df4003f5705f3b94",
+      "after_semver2": {
+        "same_inode": true,
+        "same_mtime": true
+      }
+    },
+    {
+      "path": "packages/cli/.telos/current/debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405",
+      "bytes": 65,
+      "sha256": "4a8c1d57a61351818b5fa39fcb567ff60ef476a568de062d81490976b3db75d6",
+      "after_semver2": {
+        "same_inode": true,
+        "same_mtime": true
+      }
+    },
+    {
+      "path": "packages/cli/.telos/generations/2a7b6cd779e42e542b2861e5ef6677d66c31d9d57a9c6932ffbeedece653bf6b/manifest",
+      "bytes": 1533,
+      "sha256": "c423ffde154f46ea8687e766118004ebdad095eb73a3feec9ba6a372a9fac13b",
+      "after_semver2": {
+        "same_inode": true,
+        "same_mtime": true
+      }
+    },
+    {
+      "path": "packages/cli/.telos/objects/1f/1f7b6de13162f9a157cbdb85013bacc26ca0b37b57c46cd73db70edad01cc847",
+      "bytes": 12646859,
+      "sha256": "ec511eb5f30c1e389d872268453fa6807b683ec5457bdb78df4003f5705f3b94",
+      "after_semver2": {
+        "same_inode": true,
+        "same_mtime": true
+      }
+    },
+    {
+      "path": "packages/cli/.telos/sources.idx",
+      "bytes": 1403,
+      "sha256": "c3fcd672c41e5bb24c3d6c388440f9167858fafdb13784ac5527049b9112aa1b",
+      "rows_sha256": "bb801a73aef4fa686962079d7b223a04c9ad4bf4975bcaef37ce055b0ea12918",
+      "after_semver2": {
+        "sha256": "020f674b2dc6210b594c9dc09f7712f222350f88eef3dbf8a20e4d6d3e08df5c",
+        "same_inode": false,
+        "same_mtime": false
+      }
+    },
+    {
+      "path": "packages/cli/.telos/staging/<txn>/candidate.telosc",
+      "bytes": 12646859,
+      "sha256": "ec511eb5f30c1e389d872268453fa6807b683ec5457bdb78df4003f5705f3b94",
+      "after_semver2": null
+    }
+  ],
+  "distinct_inodes_for_three_copies": 3,
+  "selection_controls": [
+    {
+      "workspace": "checkout",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps"
+      ],
+      "exit": 0,
+      "members": 26,
+      "selected": [
+        "attribute_lab",
+        "attribute_ergonomics_demo",
+        "cli",
+        "experiments",
+        "http",
+        "hypothesis",
+        "measure",
+        "nanoid",
+        "numerics",
+        "parse",
+        "parse_kernel",
+        "semver",
+        "similarity",
+        "slotmap",
+        "snowflake",
+        "state",
+        "prolog",
+        "telos",
+        "telos_parser",
+        "telos_semantic",
+        "toml",
+        "universe",
+        "uri",
+        "uuid",
+        "weave",
+        "weave_composable_api"
+      ]
+    },
+    {
+      "workspace": "checkout",
+      "cwd": "packages/cli/src",
+      "args": [
+        "metadata",
+        "--no-deps"
+      ],
+      "exit": 0,
+      "members": 26,
+      "selected": [
+        "cli"
+      ]
+    },
+    {
+      "workspace": "checkout",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps",
+        "--manifest-path",
+        "packages/measure/Archon.toml"
+      ],
+      "exit": 0,
+      "members": 26,
+      "selected": [
+        "measure"
+      ]
+    },
+    {
+      "workspace": "checkout",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps",
+        "-p",
+        "semver"
+      ],
+      "exit": 0,
+      "members": 26,
+      "selected": [
+        "semver"
+      ]
+    },
+    {
+      "workspace": "checkout",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps",
+        "--workspace",
+        "--exclude",
+        "cli"
+      ],
+      "exit": 0,
+      "members": 26,
+      "selected": [
+        "attribute_lab",
+        "attribute_ergonomics_demo",
+        "experiments",
+        "http",
+        "hypothesis",
+        "measure",
+        "nanoid",
+        "numerics",
+        "parse",
+        "parse_kernel",
+        "semver",
+        "similarity",
+        "slotmap",
+        "snowflake",
+        "state",
+        "prolog",
+        "telos",
+        "telos_parser",
+        "telos_semantic",
+        "toml",
+        "universe",
+        "uri",
+        "uuid",
+        "weave",
+        "weave_composable_api"
+      ]
+    },
+    {
+      "workspace": "ordinary_copy",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps"
+      ],
+      "exit": 0,
+      "members": 25,
+      "selected": [
+        "attribute_lab",
+        "attribute_ergonomics_demo",
+        "cli",
+        "experiments",
+        "http",
+        "hypothesis",
+        "measure",
+        "nanoid",
+        "numerics",
+        "parse",
+        "parse_kernel",
+        "semver",
+        "similarity",
+        "slotmap",
+        "snowflake",
+        "state",
+        "prolog",
+        "telos",
+        "telos_parser",
+        "telos_semantic",
+        "toml",
+        "uri",
+        "uuid",
+        "weave",
+        "weave_composable_api"
+      ]
+    },
+    {
+      "workspace": "ordinary_copy",
+      "cwd": "packages/cli/src",
+      "args": [
+        "metadata",
+        "--no-deps"
+      ],
+      "exit": 0,
+      "members": 25,
+      "selected": [
+        "cli"
+      ]
+    },
+    {
+      "workspace": "ordinary_copy",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps",
+        "--manifest-path",
+        "packages/measure/Archon.toml"
+      ],
+      "exit": 0,
+      "members": 25,
+      "selected": [
+        "measure"
+      ]
+    },
+    {
+      "workspace": "ordinary_copy",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps",
+        "-p",
+        "semver"
+      ],
+      "exit": 0,
+      "members": 25,
+      "selected": [
+        "semver"
+      ]
+    },
+    {
+      "workspace": "ordinary_copy",
+      "cwd": ".",
+      "args": [
+        "metadata",
+        "--no-deps",
+        "--workspace",
+        "--exclude",
+        "cli"
+      ],
+      "exit": 0,
+      "members": 25,
+      "selected": [
+        "attribute_lab",
+        "attribute_ergonomics_demo",
+        "experiments",
+        "http",
+        "hypothesis",
+        "measure",
+        "nanoid",
+        "numerics",
+        "parse",
+        "parse_kernel",
+        "semver",
+        "similarity",
+        "slotmap",
+        "snowflake",
+        "state",
+        "prolog",
+        "telos",
+        "telos_parser",
+        "telos_semantic",
+        "toml",
+        "uri",
+        "uuid",
+        "weave",
+        "weave_composable_api"
+      ]
+    }
+  ]
+}

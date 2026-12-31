@@ -1,0 +1,8 @@
+from universe.proxy import Capability
+from universe.callable.dispatch import Protocol
+
+export fn readonlyViewAs<R, S>(_ source: S) -> R::Closed
+  where R |= Protocol, S |= Protocol, S::Surface <: R::Requirements::Open
+{
+  Capability.attenuate<R, S>(source)
+}

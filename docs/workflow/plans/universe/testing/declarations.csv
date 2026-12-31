@@ -1,0 +1,272 @@
+source,target,focus,declaration_candidates
+.telos,foundation,functions or facade,
+any.telos,foundation,behavior,Any
+attribute.telos,reflection,behavior,Attribute ClassTarget DataTarget CallableTarget GetterTarget NullaryMethodTarget UnaryMethodTarget SetterTarget PendingCallableTarget PendingGetterTarget StorageTarget MutablePropertyTarget DataComponentTarget ParameterTarget LayoutSlot DynamicLayoutSlot StorageCell StorageRepresentation PhysicalStorage ImplementationInvocation GetterImplementationInvocation SetterImplementationInvocation DerivedInvocation DerivedGetterInvocation ImplementationTransform GetterImplementationTransform SetterImplementationTransform ImplementationBody GetterImplementationBody DeclarationInvocation DeclarationIntercept LayoutContext ImplementationContext DynamicContext DynamicClassContext RegistrationTargetIdentity PublishedRegistration RegistrationContext LayoutDerive ImplementationDerive DynamicBehavior DynamicClassBehavior RegistrationDerive
+behavior.telos,foundation,behavior,Behavior
+bool.telos,foundation,behavior,Bool
+callable/.telos,reflection,functions or facade,
+callable/associated_family.telos,reflection,behavior,AssociatedFamily
+callable/closure.telos,reflection,behavior,Closure
+callable/dispatch.telos,reflection,behavior,Behavioral Protocol CallShape Responds Understands Accepts Applies CallKey CallSite Call ArmOf Intercepted TransformedSurface SurfaceOf OpenSurface RequirementsSurface OpenOf RequirementsOf AssociatedSurfaceOf PickOf PickAssociatedOf MappedArmOf Intercept TransformSend Invocation Transformation
+callable/family.telos,reflection,behavior,Family
+callable/function.telos,reflection,behavior,Function Proceed
+callable/legacy_family.telos,reflection,behavior,MethodFamily BoundMethodFamily
+callable/method.telos,reflection,behavior,Method BoundMethod
+callable/spec.telos,reflection,behavior,DispatchSide FamilySpec
+callable/unbound_family.telos,reflection,behavior,UnboundFamily
+char.telos,text,behavior,Char
+class.telos,foundation,behavior,Class
+collection/.telos,collections,functions or facade,
+collection/algorithms/.telos,collections,functions or facade,
+collection/algorithms/dedup.telos,collections,functions or facade,
+collection/algorithms/ordering.telos,collections,behavior,Invocation
+collection/algorithms/ordering_core.telos,collections,behavior,BinarySearchResult OrderingCore
+collection/algorithms/reorder.telos,collections,behavior,ListEdits
+collection/algorithms/sequence.telos,collections,functions or facade,
+collection/array.telos,collections,behavior,Array
+collection/bag.telos,collections,behavior,Bag BagIter
+collection/bijection.telos,collections,behavior,Bijection BijectionIter
+collection/binary_heap.telos,collections,behavior,MutBinaryHeap BinaryHeap
+collection/bitset.telos,collections,behavior,BitWords BitMath BitSet MutBitSet BitOperation BitSetIter
+collection/btree_map.telos,collections,behavior,BTreeSearch BTreeInsert BTreeDelete DeletePreparation BTreeNode BTreeNodeBuilder BTreeMap BTreePathFrame BTreeMapIter BTreeMapRangeIter BTreeNodeSummary MutBTreeMap MutBTreeMapIter MutBTreeMapRangeIter
+collection/btree_order.telos,collections,behavior,FrozenOrder
+collection/btree_set.telos,collections,behavior,BTreeSet BTreeSetIter BTreeSetRangeIter MutBTreeSet MutBTreeSetIter MutBTreeSetRangeIter
+collection/buffer.telos,collections,behavior,Buffer
+collection/bytes.telos,bytes io,behavior,Bytes OpenMode Path Resource UnflushedError ConcurrentOperationError StreamProtocolError WriteZeroError BytesReader BytesWriter BufferedWriter BufferedReader
+collection/dense_storage.telos,collections,private boundary,FrozenStorage BoundedStorage
+collection/deque.telos,collections,behavior,MutDeque MutDequeIter Deque DequeIter
+collection/disjoint_set.telos,collections,behavior,PartitionCell PartitionRow DisjointSet MutDisjointSet
+collection/heap_core.telos,collections,behavior,HeapCore
+collection/indexed_dict.telos,collections,behavior,IndexedDict
+collection/interval.telos,collections,behavior,Bound Interval LowerBound UpperBound IntervalView IntervalPieces IntervalRelation AllenRelation
+collection/list.telos,collections,behavior,List
+collection/map.telos,collections,behavior,Map MapIter MapKeysIter MapValuesIter MapKeysView MapValuesView MapEntriesView
+collection/multi_map.telos,collections,behavior,MultiMap MultiMapIter MutMultiMap
+collection/mutable_bag.telos,collections,behavior,MutableBag MutableBagIter MutableBagEntriesView MutableBagEntriesIter
+collection/mutable_btree_map.telos,collections,functions or facade,
+collection/mutable_map.telos,collections,behavior,MutMap MutMapIter MutMapKeysIter MutMapValuesIter MutMapKeysView MutMapValuesView MutMapEntriesView
+collection/mutable_set.telos,collections,behavior,MutSet MutSetIter
+collection/ordered_interval_algebra.telos,collections,behavior,OrderedIntervalAlgebra
+collection/ordered_set.telos,collections,behavior,OrderedSet
+collection/persistent_vector.telos,collections,behavior,PersistentVectorNode PersistentVectorPush PersistentVectorRoot PersistentVector PersistentVectorIter MutPersistentVector MutPersistentVectorIter VectorChunks
+collection/priority_queue.telos,collections,behavior,PriorityEntry PriorityQueue MutPriorityQueue
+collection/queue.telos,collections,behavior,Queue MutQueue
+collection/range.telos,collections,behavior,Range RangeIter
+collection/range_map.telos,collections,behavior,RangeMapNode RangeMap RangeMapIter
+collection/ring_buffer.telos,collections,behavior,MutRingBuffer MutRingBufferIter RingBuffer
+collection/set.telos,collections,behavior,Set SetIter
+collection/slice.telos,collections,behavior,Slice
+collection/snapshot.telos,collections,behavior,SnapshotIter
+collection/stack.telos,collections,behavior,Stack MutStack MutStackIter
+collection/string_prefix_map.telos,collections,behavior,PrefixNode PrefixStep StringPrefixMap StringPrefixMapIter MutStringPrefixMap
+collection/traits.telos,collections,functions or facade,
+collection/vector.telos,collections,behavior,Vector
+concurrency/.telos,concurrency,functions or facade,
+concurrency/backoff.telos,concurrency,behavior,Backoff
+concurrency/completion_source.telos,concurrency,behavior,CompletionSource
+concurrency/fiber.telos,concurrency,behavior,Fiber
+concurrency/future.telos,concurrency,behavior,Future
+concurrency/subscription.telos,concurrency,behavior,FutureSubscription
+crypto/.telos,crypto,functions or facade,
+crypto/sha1.telos,crypto,behavior,SHA1
+data.telos,products,behavior,Data SumData
+diagnostic/.telos,diagnostics,functions or facade,
+diagnostic/argument.telos,diagnostics,behavior,ArgumentError KeyError IndexError SliceError DuplicateKeyError BijectionConflictError InvalidIntervalError RangeOverlapError
+diagnostic/contracts.telos,diagnostics,behavior,PreconditionError PostconditionError InvariantError
+diagnostic/error.telos,diagnostics,behavior,Error MessageNotUnderstood CannotYieldAcrossNativeFrame UseAfterCloseError UnwrapError TimeoutError
+diagnostic/indexing.telos,diagnostics,no declaration,
+diagnostic/iteration.telos,diagnostics,behavior,ZipLengthMismatchError
+diagnostic/method_acquisition_error.telos,diagnostics,behavior,MethodAcquisitionError
+diagnostic/tracer.telos,diagnostics,behavior,Tracer
+diagnostic/type_error.telos,diagnostics,behavior,TypeCheckSite TypeError
+diagnostic/unimplemented.telos,diagnostics,behavior,Unimplemented
+ellipsis.telos,foundation,behavior,Ellipsis
+feature/.telos,diagnostics,functions or facade,
+feature/flag.telos,diagnostics,behavior,OffBehavior
+feature/unsupported.telos,diagnostics,behavior,Unsupported
+float.telos,numeric,behavior,Float
+fs/.telos,,no declaration,
+functional/.telos,functional,functions or facade,
+functional/algebra.telos,functional,behavior,Semigroup Monoid Additive Multiplicative AllTrue AnyTrue First Last Dual Endo
+functional/arrow.telos,functional,behavior,Profunctor Arrow ArrowContext
+functional/chain.telos,functional,behavior,Chain Partition ChainIter NonEmpty
+functional/effects.telos,functional,behavior,Effects
+functional/either.telos,functional,behavior,Either
+functional/fold.telos,functional,behavior,Fold FoldFactory
+functional/folds.telos,functional,behavior,Folds
+functional/higher_kinded.telos,functional,behavior,Functor Applicative Monad Identity IdentityContext OptionContext ChainContext NonEmptyContext
+functional/journal.telos,functional,behavior,Journal
+functional/lens.telos,functional,behavior,Lens
+functional/optics.telos,functional,behavior,Iso Optional Prism
+functional/reader.telos,functional,behavior,Reader
+functional/reader_result.telos,functional,behavior,ReaderResult
+functional/state.telos,functional,behavior,StateStep State
+functional/state_result.telos,functional,behavior,StateResult
+functional/validation.telos,functional,behavior,Validation
+functional/writer.telos,functional,behavior,Writer
+int.telos,numeric,behavior,Int
+io/.telos,io,functions or facade,
+io/console.telos,io,behavior,ColorMode PrettyOptions
+iteration/.telos,iteration,functions or facade,
+iteration/adapters/.telos,iteration,functions or facade,
+iteration/adapters/batches.telos,iteration,behavior,ChunksIter WindowsIter
+iteration/adapters/chain.telos,iteration,behavior,ChainIter
+iteration/adapters/filter.telos,iteration,behavior,FilterIter FilterMapIter
+iteration/adapters/flatmap.telos,iteration,behavior,FlatMapIter
+iteration/adapters/flatten.telos,iteration,behavior,FlattenIter
+iteration/adapters/indexed.telos,iteration,behavior,IndexedIter
+iteration/adapters/inspect.telos,iteration,behavior,InspectIter
+iteration/adapters/lookahead.telos,iteration,behavior,PeekableIter IntersperseIter
+iteration/adapters/map.telos,iteration,behavior,MappedIter MapWhileIter
+iteration/adapters/scan.telos,iteration,behavior,ScanIter
+iteration/adapters/skip.telos,iteration,behavior,SkipIter SkipWhileIter
+iteration/adapters/take.telos,iteration,behavior,TakeIter TakeWhileIter
+iteration/adapters/zip.telos,iteration,behavior,StrictZipIter
+iteration/adapters/zip_longest.telos,iteration,behavior,ZipLongestIter
+iteration/base/.telos,iteration,functions or facade,
+iteration/base/cursor.telos,iteration,behavior,Cursor
+iteration/base/indexed_cursor.telos,iteration,behavior,IndexedCursor
+iteration/base/stateful_cursor.telos,iteration,behavior,StatefulCursor
+iteration/cursors/.telos,iteration,functions or facade,
+iteration/cursors/indexed.telos,iteration,behavior,IndexedSourceIter
+iteration/cursors/pull.telos,iteration,behavior,PullIter
+iteration/cursors/sequential.telos,iteration,behavior,SequentialSource SequentialIter
+iteration/cursors/unfold.telos,iteration,behavior,UnfoldIter
+iteration/cursors/versioned.telos,iteration,behavior,VersionedIter
+iteration/factory.telos,iteration,behavior,IterableSource
+iteration/iter.telos,iteration,behavior,Iter
+iteration/iterate.telos,iteration,behavior,Iterate IterSupport
+json/.telos,json,defer contract,
+math/.telos,math,functions or facade,
+math/complex.telos,math,functions or facade,
+math/errors.telos,math,behavior,NumericalRangeError NumericalEvaluationError
+math/float.telos,math,functions or facade,
+math/integer.telos,math,functions or facade,
+math/reduction.telos,math,functions or facade,
+message.telos,reflection,behavior,Message AnyMessage
+metaclass.telos,foundation,behavior,Metaclass
+module.telos,reflection,behavior,Module
+net/.telos,,no declaration,
+nil.telos,foundation,private boundary,Nil
+number.telos,numeric,behavior,Number
+numeric/.telos,numeric,functions or facade,
+numeric/algebra.telos,numeric,behavior,I J K Basis EmbedReal RealizeBasis
+numeric/complex.telos,numeric,behavior,Complex ComplexDivision
+numeric/float_complex.telos,numeric,functions or facade,
+numeric/quaternion.telos,numeric,behavior,Quaternion
+numeric/rational.telos,numeric,behavior,Rational
+object.telos,foundation,behavior,Object
+operators.telos,traits,behavior,Add RAdd Sub RSub Mul RMul Div RDiv FloorDiv RFloorDiv Mod RMod Pow RPow BitAnd RBitAnd BitOr RBitOr BitXor RBitXor BitNot Neg Shl RShl Shr RShr Zero One Default Clone Size Index IndexMut
+option.telos,option,behavior,Option
+ordering.telos,traits,behavior,Ordering
+package.telos,reflection,behavior,Package
+path/.telos,,no declaration,
+process/.telos,,no declaration,
+project.telos,reflection,behavior,Project
+proxy.telos,reflection,behavior,Proxy Capability
+random/.telos,random,functions or facade,
+random/bernoulli.telos,random,behavior,Bernoulli
+random/distribution.telos,random,behavior,Distribution
+random/generator.telos,random,behavior,Generator
+random/secure.telos,random,behavior,EntropyError SecureRandom
+random/uniform_int.telos,random,behavior,UniformInt
+random/xoshiro256pp.telos,random,behavior,Xoshiro256PlusPlus
+record.telos,products,behavior,RecordFields FieldKey Record EmptyRecord
+reflect/.telos,reflection,functions or facade,
+reflect/attribute.telos,reflection,behavior,StorageMemberKind AttributeStage AttributeEffectDescriptor AttributeTargetDescriptor AttributeApplicationDescriptor StorageMemberDescriptor DataComponentDescriptor DataVariantDescriptor DeclarationMetadata
+reflect/child_module_table.telos,reflection,behavior,ChildModuleTable
+reflect/context.telos,reflection,behavior,TypingContext Typing
+reflect/dependency_phase.telos,reflection,behavior,DependencyPhase
+reflect/dependency_reason.telos,reflection,behavior,DependencyReason
+reflect/dynamic_route.telos,reflection,behavior,DynamicRoute MethodSelectionDescriptor MethodResolution MethodTable
+reflect/evidence.telos,reflection,behavior,ReflectionCapability
+reflect/export.telos,reflection,behavior,Export
+reflect/export_kind.telos,reflection,behavior,ExportKind
+reflect/export_table.telos,reflection,behavior,ExportTable
+reflect/generic_signature.telos,reflection,behavior,GenericSignature
+reflect/metadata_attribute.telos,reflection,behavior,MetadataAttribute
+reflect/metadata_target.telos,reflection,behavior,MetadataTarget
+reflect/metadata_value.telos,reflection,behavior,MetadataField MetadataValue
+reflect/module_dependency.telos,reflection,behavior,ModuleDependency
+reflect/module_identity.telos,reflection,behavior,ModuleIdentity
+reflect/module_metadata.telos,reflection,behavior,ModuleMetadata
+reflect/package_author.telos,reflection,behavior,PackageAuthor
+reflect/package_identity.telos,reflection,behavior,PackageIdentity
+reflect/package_info.telos,reflection,behavior,PackageInfo
+reflect/package_requirement.telos,reflection,behavior,PackageRequirement
+reflect/project_dependency_declaration.telos,reflection,behavior,ProjectDependencyDeclaration
+reflect/project_identity.telos,reflection,behavior,StableProjectIdentity ProjectSessionToken ProjectIdentity
+reflect/project_manifest.telos,reflection,behavior,ProjectManifest
+reflect/resolved_project_dependency.telos,reflection,behavior,ResolvedProjectDependency
+reflect/result.telos,reflection,behavior,TypingResult TypeRelationResult MemberLookupResult
+reflect/routes.telos,reflection,behavior,LaneTail ParameterShape DispatchRoute DynamicMethodView TypeArgumentView TypeDescriptorView CallKeyDescriptor RouteDescriptor BehaviorOrigin ImplementationKind ModuleProjectionKind RouteSetDescriptor SurfaceEntry RestSurfaceEntry SurfaceResolution SurfaceDescriptor GenericInstantiationDescriptor GenericInferenceDescriptor RouteMismatchDescriptor RouteMethodSelection DynamicRouteResolution MethodDescriptor DynamicMethod
+reflect/signature.telos,reflection,behavior,FieldSignature
+reflect/structural.telos,reflection,behavior,Product OrderedProduct UnorderedProduct ProductKind ProductShape OrderedTail PositionalTail LabeledTail OrderedShape Presence FieldInfo ProductField FixedFields UnorderedTail UnorderedShape FieldLookup UnorderedShapeView Sum Variant Variants VariantNames StructuralRequirement StructuralRequirements StructuralObservation
+reflect/type_descriptor.telos,reflection,behavior,GeneratedTypeIdentity TypeConstructor DeclarationForm TypeParameterDescriptor GenericParameterDescriptor ParameterIdentity BoundDescriptor RestKind RestContractDescriptor ParameterDescriptor CallableSignature RowTail RecordFieldDescriptor RecordRowDescriptor TupleElementDescriptor TupleTailDescriptor TupleShapeDescriptor TypeDescriptor
+reflect/type_parameter.telos,reflection,behavior,Variance GenericConstraint TypeParameter
+reflect/uri.telos,reflection,behavior,UriScheme UriAuthority UriPath UriOpaquePart Uri UriSyntaxError
+regex/.telos,,no declaration,
+result.telos,result,behavior,Result
+selector.telos,reflection,behavior,SelectorSyntaxError SelectorFormationError SelectorBase SelectorKind SelectorSlot Selector SelectorPattern
+string.telos,text,behavior,String StringChars StringCharIter StringByteSequence StringByteIter StringCodePointSequence StringCodePointIter
+string_index.telos,text,behavior,StringIndex
+symbol.telos,reflection,behavior,Symbol
+system.telos,foundation,behavior,System
+testing/.telos,registration,functions or facade,
+testing/assertion.telos,assertions,behavior,AssertionRaised
+testing/assertions.telos,assertions,functions or facade,
+testing/context.telos,context,behavior,TestContext
+testing/event-stream.telos,events,behavior,TestEventStream
+testing/event.telos,events,behavior,RunStarted RunFinished TestStarted TestPassed TestFailed TestSkipped TestTimedOut TestCrashed TestCancelled TestOutputChannel TestOutput TestAttachment TestProgress TestEvent
+testing/failure.telos,origin,behavior,AssertionRelation AssertionFailure PropertyFailureDetail FailureDetail TestFailure
+testing/harness.telos,harness,behavior,Harness
+testing/identity.telos,context,behavior,TestLane TestId TestRunIdentity TestInstanceIdentity SourceIdentity
+testing/origin.telos,origin,behavior,FailureOrigin
+testing/outcome.telos,outcome,behavior,PassedTest SkippedTest TimedOutTest CrashedTest CancelledTest TestOutcome
+testing/phase.telos,origin,behavior,TestPhase CrashKind ErrorType
+testing/registration.telos,registration,behavior,test example bench TestRegistrationKey TestRegistrationMetadata ExampleRegistrationKey ExampleRegistrationMetadata BenchRegistrationKey BenchRegistrationMetadata tag timeout TestIsolation isolate skip TestTagKey TestTagMetadata TestTimeoutKey TestTimeoutMetadata TestIsolationKey TestIsolationMetadata TestSkipKey TestSkipMetadata TestDescriptor DiscoveredTest TestCatalog
+testing/render.telos,harness,behavior,OutcomeRenderer
+testing/suite.telos,harness,behavior,CaseBody CasePolicy Suite
+testing/value.telos,assertions,behavior,TestValue
+testing/wire.telos,events,behavior,EventWire
+text/.telos,text,functions or facade,
+text/builder.telos,text,behavior,StringBuilder
+text/cursor.telos,text,behavior,TextCursor
+text/errors.telos,text,behavior,Utf8Error IntParseError FloatParseError BoolParseError
+text/format.telos,text,behavior,Display DebugToken DebugStruct DebugTuple DebugList DebugMap DebugSet DebugFormatter Debug LowerHex UpperHex Binary Octal LowerExp UpperExp
+text/line_map.telos,text,behavior,SourceLocation LineMap
+text/lines.telos,text,functions or facade,
+text/patterns.telos,text,behavior,TextPattern
+text/rope.telos,text,behavior,RopeNode Rope RopeChunkIter RopeBuilder RopeNodeSummary
+text/split.telos,text,functions or facade,
+text/substring.telos,text,behavior,Substring SubstringChars SubstringCharIter SubstringBytes SubstringByteIter Split SplitIter SplitWhitespace SplitWhitespaceIter Lines LinesIter
+text/traits.telos,text,behavior,Text
+text/writer.telos,text,behavior,TextWriter
+time/.telos,time,functions or facade,
+time/calendar/.telos,time,functions or facade,
+time/calendar/date.telos,time,behavior,DateOverflow Date
+time/calendar/datetime.telos,time,behavior,DateTime LocalTimeDisambiguation ZonedDateTime LocalTimeResolution
+time/calendar/month.telos,time,behavior,Gregorian Month
+time/calendar/partial.telos,time,behavior,YearMonth MonthDay
+time/calendar/period.telos,time,behavior,Period
+time/calendar/time.telos,time,behavior,Time
+time/calendar/weekday.telos,time,behavior,Weekday
+time/clock.telos,time,behavior,Instant Clock SystemClock
+time/duration.telos,time,behavior,Duration Measurement
+time/offset.telos,time,behavior,UtcOffset
+time/resolution.telos,time,functions or facade,
+time/testing.telos,time,behavior,ManualClock ManualWallClock
+time/timestamp.telos,time,behavior,WallClock SystemWallClock Timestamp
+time/timezone.telos,time,behavior,TimeZone
+time/zone_transition.telos,time,behavior,ZoneTransition
+time/zoned.telos,time,functions or facade,
+traits.telos,traits,behavior,Eq Hash KeyEq PartialOrd Ord Bounded Enum Collect
+tuple.telos,products,behavior,TypePack LabeledTypePack CompleteTypePack Tuple TupleIter TupleZipIter TupleZipView
+type/.telos,reflection,functions or facade,
+type/boundary.telos,reflection,behavior,Boundary
+type/domain.telos,reflection,behavior,Kind Parameter BinderMode BoundType
+type/identity.telos,reflection,behavior,DeclarationRef
+type/shape.telos,reflection,behavior,CallableRestMode CallableRestContract CallableParameterShape CallableShape TypeShape Argument
+type/type.telos,reflection,behavior,TypeForm AnyForm Type SubtypeOf TestOf Narrow Meta Any Never
+unit.telos,products,behavior,Unit
+value.telos,foundation,behavior,Value

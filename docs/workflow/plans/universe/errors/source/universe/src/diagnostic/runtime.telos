@@ -1,0 +1,57 @@
+//! Recoverable runtime conditions. Host cancellation and fatal VM faults stay outside Error.
+from .attributes import error
+from universe.selector import Selector
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.text.format import (Debug, DebugFormatter, DebugToken)
+
+export data FiberError {
+  @error("cannot yield across a native frame")
+  YieldAcrossNativeFrame(native boundary: Option<Selector>)
+  @error("the target frame has already returned")
+  DeadFrame
+  @error("invalid fiber operation: \(reason)")
+  InvalidState(reason: String)
+}
+
+export data FutureError {
+  @error("the scheduler is empty while the future is pending",
+         help: "schedule the producer before awaiting its result")
+  Deadlock
+  @error("a future cannot adopt itself")
+  SelfAdoption
+}
+
+export data MutationError {
+  @error("collection changed during iteration")
+  ConcurrentCollection(collection: String)
+  @error("cannot modify a frozen collection")
+  FrozenCollection(collection: String)
+  @error("cannot modify a case payload")
+  ImmutablePayload
+}
+
+export data ResourceExhausted {
+  @error("managed allocation of \(requested) bytes failed") Memory(requested: Int)
+  @error("requested capacity \(requested) exceeds \(limit)") Capacity(requested: Int, limit: Int)
+  @error("call depth exceeds \(limit)") Depth(limit: Int)
+  @error("type depth exceeds \(limit)") TypeDepth(limit: Int)
+  @error("send has \(found) arguments, maximum \(limit)") SendArity(found: Int, limit: Int)
+}
+
+@error("no pattern matched", code: "E_MATCH")
+export data MatchError(value: Any)
+
+impl Debug for MatchError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("MatchError").fieldToken("value", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+@error("access denied", code: "E_ACCESS")
+export data AccessError(holder: Option<TypeDescriptor>, selector: Option<Selector>)
+
+impl Debug for AccessError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("AccessError").fieldToken("member", "<private>", DebugToken::Keyword).finish()
+  }
+}

@@ -1,0 +1,67 @@
+//! Exercise the public factories together across a real provider boundary.
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _), expectRaises(_, message)
+from reactive.attr import reactive, computed
+from reactive.error import DisposedNodeError
+from reactive.graph import ReactiveRuntime, Signal, EffectHandle
+from reactive.proxy import Observable, ProxyOptions, observable(of: _, in: _, options: _), readonlyViewAs(_)
+from reactive.scope import ReactiveScope
+from reactive.transform import TransformOptions, signalize(of: _, options: _), liftPipeline(of: _, in: _)
+
+class Line {
+  @reactive
+  mut units: Int = 1
+  init Self() {}
+
+  @computed
+  subtotal -> Int = self.units * 10
+}
+
+protocol Totals {
+  subtotal -> Int
+  ...
+}
+
+protocol Pricing {
+  due(_ subtotal: Int, discount: Int) -> Int
+  ...
+}
+
+class Service {
+  init Self() {}
+  due(_ subtotal: Int, discount: Int) -> Int = subtotal - discount
+}
+
+@test fn allModesShareOneTransactionAndLifetime() -> Unit {
+  let rt = ReactiveRuntime.current
+  let discount = Signal<Int>.of(0)
+  let seen = List<Int>()
+  let (owner, line, price) = rt.createRoot(|scope: ReactiveScope| {
+    let item = observable<Line::Surface, Line>(of: Line(), in: rt, options: ProxyOptions.default)
+    let view = readonlyViewAs<Totals, Observable<Line::Surface>>(item)
+    let values = signalize<Totals, Totals::Closed>(of: view, options: TransformOptions.default.with(scope: scope))
+    let service = liftPipeline<Pricing, Service>(of: Service(), in: rt)
+    let result = service.due(values.subtotal, discount: discount.asReadOnly)
+    let _ = EffectHandle.create(|| {
+      let due = result.get()
+      expectEqual(due, item.units * 10 - discount.get())
+      seen.append(due)
+    })
+    (scope, item, result)
+  })
+  line.batch(|| {
+    line.units = 3
+    discount.set(2)
+  })
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(0), 10)
+  expectEqual(seen.at(1), 28)
+  owner.dispose()
+  discount.set(5)
+  expectEqual(seen.size, 2)
+  let expired = expectRaises(|| { price.get() }, message: "disposed pipeline result")
+  expect(expired is DisposedNodeError)
+  let stale = expectRaises(|| { line.units }, message: "disposed observable")
+  expect(stale is DisposedNodeError)
+  discount.dispose()
+}

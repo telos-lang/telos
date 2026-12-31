@@ -1,0 +1,25 @@
+//! A tuple match in an inherent method must keep its actual callable owner.
+from universe.testing import test
+from universe.testing.assertions import expect(_)
+from universe.traits import Eq
+
+data Source {
+  Input(_ id: Int)
+  Derived(_ id: Int)
+}
+impl Eq for Source {}
+impl Source {
+  ==(_ other: Any) -> Bool {
+    if not (other is Source) { return false }
+    match (self, other) {
+      (Source::Input(a), Source::Input(b)) => a == b
+      (Source::Derived(a), Source::Derived(b)) => a == b
+      _ => false
+    }
+  }
+}
+
+@test fn matchRetainsMethodActivation() -> Unit {
+  expect(Source::Input(3) == Source::Input(3))
+  expect(not (Source::Input(3) == Source::Derived(3)))
+}

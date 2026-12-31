@@ -197,3 +197,20 @@ Eight cold debug checks succeeded on the real Testkit/Hypothesis/Measure depende
 
 - [2026-12-12-compiler-matched-dependency-qualification.md](2026-12-12-compiler-matched-dependency-qualification.md)
 - [2026-12-12-runtime-resolve-universe-bindings-once.md](2026-12-12-runtime-resolve-universe-bindings-once.md)
+
+## 2026-12-25 — incremental semantic warm-edit optimizations
+
+- [2026-12-25-semantic-session-persistent-native-dispatch-cache.md](2026-12-25-semantic-session-persistent-native-dispatch-cache.md)
+- [2026-12-25-semantic-publication-recompute-gating-and-cow-static-values.md](2026-12-25-semantic-publication-recompute-gating-and-cow-static-values.md)
+- [2026-12-25-semantic-source-index-range-lookup-indexing.md](2026-12-25-semantic-source-index-range-lookup-indexing.md)
+- [2026-12-25-semantic-span-shift-interface-fingerprints-and-provenance-relocation.md](2026-12-25-semantic-span-shift-interface-fingerprints-and-provenance-relocation.md)
+- [2026-12-25-semantic-downstream-body-retention-and-static-main-gating.md](2026-12-25-semantic-downstream-body-retention-and-static-main-gating.md)
+- [2026-12-25-semantic-advisory-incremental-reuse-span-shifts.md](2026-12-25-semantic-advisory-incremental-reuse-span-shifts.md)
+- [2026-12-26-semantic-gate-static-ineligibility-on-const-callables.md](2026-12-26-semantic-gate-static-ineligibility-on-const-callables.md)
+- [2026-12-26-semantic-reuse-source-index-on-trailing-trivia.md](2026-12-26-semantic-reuse-source-index-on-trailing-trivia.md)
+- [2026-12-26-semantic-gate-route-and-def-fast-paths-on-delta.md](2026-12-26-semantic-gate-route-and-def-fast-paths-on-delta.md)
+- [2026-12-29-runtime-opcode-histogram-labels.md](2026-12-29-runtime-opcode-histogram-labels.md)
+- [2026-12-29-runtime-counter-writers-and-coverage.md](2026-12-29-runtime-counter-writers-and-coverage.md)
+- [2026-12-29-runtime-ecom-policy-benchmarks.md](2026-12-29-runtime-ecom-policy-benchmarks.md)
+- [2026-12-29-runtime-package-execution-probes.md](2026-12-29-runtime-package-execution-probes.md)
+- [2026-12-29-runtime-callable-identity-reuse.md](2026-12-29-runtime-callable-identity-reuse.md)

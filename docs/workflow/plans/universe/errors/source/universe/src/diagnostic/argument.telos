@@ -1,0 +1,116 @@
+//! Bounds, caller mistakes and collection conflicts have distinct catch sets.
+from .attributes import error
+from .error import Error
+from universe.selector import Selector
+from universe.text.format import (Debug, DebugFormatter, DebugToken)
+
+/// The former broad argument catch includes invalid intervals and overlaps.
+export trait ArgumentFailure where Self |= Error {}
+
+/// Heterogeneous collection APIs preserve the concrete case through this group.
+export trait CollectionFailure where Self |= Error {}
+
+/// Library guards without a reified selector use the one-argument factory.
+@error("\(reason)", code: "E_ARGUMENT")
+export data ArgumentError(selector: Option<Selector>, slot: Option<Int>, reason: String)
+
+impl ArgumentError {
+  /// Argument slots are zero based. Use the shorter route for a joint constraint.
+  Self.at(_ selector: Selector, _ slot: Int, _ reason: String) -> ArgumentError {
+    ArgumentError(selector: Option::Some(selector), slot: Option::Some(slot), reason: reason)
+  }
+
+  Self.at(_ selector: Selector, _ reason: String) -> ArgumentError {
+    ArgumentError(selector: Option::Some(selector), slot: Option::None, reason: reason)
+  }
+
+  Self.call(_ reason: String) -> ArgumentError {
+    ArgumentError(selector: Option::None, slot: Option::None, reason: reason)
+  }
+}
+
+impl ArgumentFailure for ArgumentError {}
+
+export data IntervalProblem {
+  Unordered
+  Empty
+  Reversed
+}
+
+/// Preserve the actual bounds, including open or unbounded endpoints.
+@error("invalid interval", code: "E_INTERVAL")
+export data IntervalError(lower: Any, upper: Any, problem: IntervalProblem)
+
+impl ArgumentFailure for IntervalError {}
+
+@error("interval overlaps an existing entry", code: "E_RANGE_OVERLAP")
+export data RangeOverlapError(lower: Any, upper: Any)
+
+impl ArgumentFailure for RangeOverlapError {}
+impl CollectionFailure for RangeOverlapError {}
+
+/// A rejected slice can have a non-integral endpoint. Keep the rejected value.
+export data IndexingError {
+  @error("index \(index) is outside a collection of size \(count)", code: "E_INDEX")
+  Index(index: Int, count: Int)
+
+  @error("key is absent", code: "E_KEY")
+  Key(key: Any)
+
+  @error("invalid slice: \(reason)", code: "E_SLICE")
+  Slice(lower: Any, upper: Any, count: Int, reason: String)
+
+  @error("invalid text position: \(reason)", code: "E_TEXT_BOUNDARY")
+  Text(index: Any, count: Int, reason: String)
+}
+
+impl CollectionFailure for IndexingError {}
+
+impl Debug for IndexingError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("IndexingError").field("message", self.message).finish()
+  }
+}
+
+/// Neither case is an argument failure. A key may contain sensitive data.
+export data CollectionConflict {
+  @error("duplicate key", code: "E_DUPLICATE_KEY")
+  DuplicateKey(key: Any)
+
+  @error("conflicting association", code: "E_BIJECTION")
+  BijectionConflict(key: Any, value: Any)
+}
+
+impl CollectionFailure for CollectionConflict {}
+
+impl Debug for CollectionConflict {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("CollectionConflict").fieldToken("entry", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+export data RangeError {
+  @error("range has no lower bound") MissingLower
+  @error("range has no upper bound") MissingUpper
+  @error("unbounded range has no size") UnboundedSize
+  @error("range index is outside its bounds") Outside(index: Any, count: Option<Number>)
+}
+
+impl Debug for IntervalError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("IntervalError").field("problem", self.problem)
+      .fieldToken("bounds", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+impl Debug for RangeOverlapError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("RangeOverlapError").fieldToken("bounds", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+impl Debug for RangeError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("RangeError").field("message", self.message).finish()
+  }
+}

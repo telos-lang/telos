@@ -1,0 +1,103 @@
+from telos_parser import SourceDocument
+from telos_semantic.inference import (
+  GenericCallInstantiation, InferenceConstraint, InferenceOutcome,
+  InferenceSolver, SolverTerm, instantiateGenericCall(_, _, _, _, _, _, _, _, _),
+)
+from telos_semantic import (
+  CallableParameter, CallableRest, CallableType, CoreDeclarationAuthority,
+  FrozenList, ModuleId, PackageId, PackageInput, Relation, SemanticConfig,
+  SemanticModuleKind, SemanticModulePath, SemanticTypeId, TypeParameterId,
+  TypeStore, WorkspaceAuthority, WorkspacePackageInput, WorkspacePackageKind,
+  analyzeSession(_, _, _, _), indexWorkspace(_), parseModuleInput(_, _, _, _),
+)
+
+let input = parseModuleInput(
+  ModuleId(10), SemanticModuleKind::Package,
+  SemanticModulePath(["main"]), SourceDocument("class Atom\n"),
+)
+let workspace = indexWorkspace([
+  WorkspacePackageInput(
+    PackageInput(PackageId(1), "sample", [input]),
+    "sample", WorkspacePackageKind::Package, [],
+  ),
+])
+let store = TypeStore()
+let session = analyzeSession(
+  workspace, WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+  store, SemanticConfig(512, 512),
+)
+let owner = workspace.allDeclarations.at(0).id
+let env = session.constraintEnvironment(owner)
+let atom = store.nominal(owner, [])
+let top = SolverTerm::Concrete(store.any)
+let bottom = SolverTerm::Concrete(store.never)
+
+fn describe(_ relation: Relation) -> String {
+  match relation {
+    Relation::Proven => "proven"
+    Relation::Refuted => "refuted"
+    Relation::Blocked(_) => "blocked"
+  }
+}
+
+print(describe(session.subtypeInEnvironment(env, store.any, store.never)))
+for reverse in [false, true] {
+  let solver = InferenceSolver(store)
+  let x = SolverTerm::Var(solver.freshVar)
+  let y = SolverTerm::Var(solver.freshVar)
+  let lower = InferenceConstraint::Subtype(top, x)
+  let upper = InferenceConstraint::Subtype(y, bottom)
+  let same = InferenceConstraint::Equal(x, y)
+  let constraints = List<InferenceConstraint>()
+  if reverse { constraints.append(same) }
+  constraints.append(lower)
+  constraints.append(upper)
+  if not reverse { constraints.append(same) }
+  match solver.solve(session, env, constraints) {
+    InferenceOutcome::Solved(bindings, _) => {
+      print("solved")
+      print(store.same(bindings.at(0).ty, store.any))
+      print(store.same(bindings.at(1).ty, store.never))
+      print(store.same(bindings.at(0).ty, bindings.at(1).ty))
+    }
+    InferenceOutcome::Failed(_) => print("failed")
+  }
+}
+
+for reverse in [false, true] {
+  let solver = InferenceSolver(store)
+  let x = SolverTerm::Var(solver.freshVar)
+  let a = InferenceConstraint::Subtype(SolverTerm::Concrete(atom), x)
+  let b = InferenceConstraint::Subtype(top, x)
+  let constraints = List<InferenceConstraint>()
+  if reverse { constraints.append(b) }
+  constraints.append(a)
+  if not reverse { constraints.append(b) }
+  match solver.solve(session, env, constraints) {
+    InferenceOutcome::Solved(bindings, _) => print(store.same(bindings.at(0).ty, store.any))
+    InferenceOutcome::Failed(_) => print("failed")
+  }
+}
+
+let tp = TypeParameterId(1)
+let param = store.parameter(tp)
+let labeled = store.callableShape(CallableType(
+  FrozenList<CallableParameter>([CallableParameter(Some("to"), atom, CallableRest::None)]),
+  atom,
+))
+let bare = store.callable([atom], atom)
+print(describe(session.subtypeInEnvironment(env, bare, labeled)))
+for callback in [bare, labeled] {
+  match instantiateGenericCall(
+    store, session, env, [tp], [param, callback], param, [], [atom, bare],
+    Option<SemanticTypeId>::None,
+  ) {
+    GenericCallInstantiation::Instantiated(_, result, _) => print(store.same(result, atom))
+    GenericCallInstantiation::Failed(_) => print("failed")
+  }
+}
+let l = store.union(atom, bare)
+let r = store.union(atom, store.tuple([atom, atom]))
+let m = store.intersection(l, r)
+print(describe(session.subtypeInEnvironment(env, m, l)))
+print(describe(session.subtypeInEnvironment(env, m, r)))

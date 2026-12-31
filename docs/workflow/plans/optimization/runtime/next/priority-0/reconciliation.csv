@@ -1,0 +1,9 @@
+row,policy,histogram,physical,producers_bypassed,branches_fused,unexplained_difference,frame_delta,generated_delta
+genericDispatchControl,supervised,229417.0,229417.0,0.0,0.0,0.0,0.0,0.0
+genericDispatchControl,unrestricted,229417.0,229416.0,0.0,1.0,0.0,0.0,0.0
+signedFiscalRoundingBatch,supervised,1168484.0,1168484.0,0.0,0.0,0.0,0.0,0.0
+signedFiscalRoundingBatch,unrestricted,1168484.0,1017714.0,120768.0,30002.0,0.0,0.0,0.0
+pricingEnterpriseBatch,supervised,950041.0,950041.0,0.0,0.0,0.0,0.0,0.0
+pricingEnterpriseBatch,unrestricted,950041.0,870038.0,60002.0,20001.0,0.0,0.0,0.0
+pricingStressBatch,supervised,9500041.0,9500041.0,0.0,0.0,0.0,0.0,0.0
+pricingStressBatch,unrestricted,9500041.0,8700038.0,600002.0,200001.0,0.0,0.0,0.0

@@ -1,0 +1,425 @@
+//! Runnable Milestone M1 verification harness exercising all 16 M1 invariant checks
+//! (`REACT-I01`..`REACT-I12`, `REACT-I25`..`REACT-I28`).
+
+from universe.traits import Eq
+from state.resources import Disposable
+from reactive.core import (
+  Epoch, NodeState, EqPolicy, SourceId, SubscriberId, ReadSignal,
+)
+from reactive.error import (
+  CycleDetectedError,
+  DisposedNodeError,
+  DisposedScopeError,
+  WriteInsideComputedError,
+  EffectLoopLimitError,
+)
+from reactive.scope import ReactiveScope
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+
+fn assertTrue(_ cond: Bool, _ msg: String) -> Unit {
+  if not cond {
+    throw Error("ASSERTION FAILED: \(msg)")
+  }
+}
+
+fn assertEq<T>(_ actual: T, _ expected: T, _ msg: String) -> Unit {
+  if not (actual == expected) {
+    throw Error("ASSERTION FAILED: \(msg)")
+  }
+}
+
+class Box {
+  _v: Int
+  init Self(_ v: Int) { _v = v }
+  v -> Int = _v
+}
+
+fn readAny<R>(_ source: R) -> Int where R |= ReadSignal<Int> {
+  source.get()
+}
+
+class TrackedResource {
+  _tag: String
+  _log: List<String>
+  mut _disposed: Bool
+
+  init Self(_ tag: String, _ log: List<String>) {
+    _tag = tag
+    _log = log
+    _disposed = false
+  }
+
+  isDisposed -> Bool = _disposed
+
+  dispose() -> Unit {
+    if _disposed { return () }
+    _disposed = true
+    _log.append(_tag)
+  }
+}
+
+impl Disposable for TrackedResource {}
+
+// 1. Epoch monotonicity & ordering (REACT-I03)
+let e0 = Epoch.zero
+let e1 = e0.next
+let e2 = e1.next
+assertEq(e0.raw, 0, "e0 == 0")
+assertEq(e1.raw, 1, "e1 == 1")
+assertEq(e2.raw, 2, "e2 == 2")
+assertTrue(e0 < e1 and e1 < e2, "epoch ordering")
+print("[PASS] 1. epochMonotonicAndOrdered")
+
+// 2. NodeState lattice merge (REACT-I05)
+assertEq(NodeState::Clean.merge(NodeState::Check).rank, 1, "Clean+Check=Check")
+assertEq(NodeState::Check.merge(NodeState::Dirty).rank, 2, "Check+Dirty=Dirty")
+assertEq(NodeState::Dirty.merge(NodeState::Clean).rank, 2, "Dirty+Clean=Dirty")
+print("[PASS] 2. nodeStateLatticeMerge")
+
+// 3. EqPolicy modes (REACT-I04, REACT-I28)
+let rtEq = ReactiveRuntime()
+let sStruct = Signal<Int>.inRuntime(rtEq, 10, policy: EqPolicy::Structural, label: "s")
+let mut sRuns = 0
+let eff1 = EffectHandle.inRuntime(rtEq, label: "e1", run: || {
+  let _ = sStruct.get()
+  sRuns = sRuns + 1
+})
+sStruct.set(10)
+assertEq(sRuns, 1, "structural suppresses equal write")
+sStruct.set(11)
+assertEq(sRuns, 2, "structural fires on unequal write")
+eff1.dispose()
+
+let b1 = Box(1)
+let b2 = Box(1)
+let sId = Signal<Box>.inRuntime(rtEq, b1, policy: EqPolicy::Identity, label: "sb")
+let mut bRuns = 0
+let eff2 = EffectHandle.inRuntime(rtEq, label: "e2", run: || {
+  let _ = sId.get()
+  bRuns = bRuns + 1
+})
+sId.set(b1)
+assertEq(bRuns, 1, "identity suppresses same ref")
+sId.set(b2)
+assertEq(bRuns, 2, "identity fires on distinct ref")
+eff2.dispose()
+
+let sCustom = Signal<Int>.inRuntime(
+  rtEq,
+  2,
+  policy: EqPolicy::Custom(|a: Int, b: Int| { (a % 2) == (b % 2) }),
+  label: "sc",
+)
+let mut cRuns = 0
+let eff3 = EffectHandle.inRuntime(rtEq, label: "e3", run: || {
+  let _ = sCustom.get()
+  cRuns = cRuns + 1
+})
+sCustom.set(4)
+assertEq(cRuns, 1, "custom parity suppresses 2->4")
+sCustom.set(5)
+assertEq(cRuns, 2, "custom parity fires 4->5")
+eff3.dispose()
+
+let sAlways = Signal<Int>.inRuntime(rtEq, 7, policy: EqPolicy::AlwaysNotify, label: "sa")
+let mut aRuns = 0
+let eff4 = EffectHandle.inRuntime(rtEq, label: "e4", run: || {
+  let _ = sAlways.get()
+  aRuns = aRuns + 1
+})
+sAlways.set(7)
+assertEq(aRuns, 2, "AlwaysNotify fires on identical value")
+eff4.dispose()
+print("[PASS] 3. eqPolicyModesControlNotification")
+
+// 4. ReadOnlySignal & Computed satisfy ReadSignal<T> (REACT-I02)
+let rtRo = ReactiveRuntime()
+let count = Signal<Int>.inRuntime(rtRo, 5, policy: EqPolicy::Structural, label: "count")
+let ro = count.asReadOnly
+let doubled = Computed<Int>.inRuntime(rtRo, label: "doubled", policy: EqPolicy::Structural, compute: || { ro.get() * 2 })
+assertEq(readAny(count), 5, "Signal as ReadSignal")
+assertEq(readAny(ro), 5, "ReadOnlySignal as ReadSignal")
+assertEq(readAny(doubled), 10, "Computed as ReadSignal")
+count.update(|n: Int| { n + 3 })
+assertEq(doubled.get(), 16, "Signal.update updates Computed")
+print("[PASS] 4. readOnlySignalAndComputedSatisfyReadSignal")
+
+// 5. RuntimeId isolation (REACT-I01, REACT-I25)
+let rtA = ReactiveRuntime()
+let rtB = ReactiveRuntime()
+assertTrue(not (rtA.id == rtB.id), "distinct runtimes have distinct RuntimeIds")
+let sigA = Signal<Int>.inRuntime(rtA, 1, policy: EqPolicy::Structural, label: "sigA")
+assertTrue(SourceId::SourceSignal(sigA.id) == SourceId::SourceSignal(sigA.id), "SourceId eq")
+print("[PASS] 5. runtimeIdIsolation")
+
+// 6. Diamond glitch-freedom (REACT-I05, REACT-I06)
+let rtDia = ReactiveRuntime()
+let da = Signal<Int>.inRuntime(rtDia, 1, policy: EqPolicy::Structural, label: "a")
+let db = Computed<Int>.inRuntime(rtDia, label: "b", policy: EqPolicy::Structural, compute: || { da.get() * 2 })
+let dc = Computed<Int>.inRuntime(rtDia, label: "c", policy: EqPolicy::Structural, compute: || { da.get() * 3 })
+let mut dEvals = 0
+let dd = Computed<Int>.inRuntime(rtDia, label: "d", policy: EqPolicy::Structural, compute: || {
+  dEvals = dEvals + 1
+  db.get() + dc.get()
+})
+let diaObs = List<Int>()
+let diaEff = EffectHandle.inRuntime(rtDia, label: "diamondEff", run: || {
+  diaObs.append(dd.get())
+})
+assertEq(diaObs.size, 1, "initial diamond run")
+assertEq(diaObs.at(0), 5, "initial diamond value")
+da.set(2)
+assertEq(diaObs.size, 2, "single glitch-free diamond run on update")
+assertEq(diaObs.at(1), 10, "consistent diamond value 10")
+assertEq(dEvals, 2, "d evaluated once per update")
+diaEff.dispose()
+print("[PASS] 6. diamondGlitchFreedom")
+
+// 7. Early cutoff (REACT-I06)
+let rtCut = ReactiveRuntime()
+let cn = Signal<Int>.inRuntime(rtCut, 2, policy: EqPolicy::Structural, label: "n")
+let mut parityEvals = 0
+let isEven = Computed<Bool>.inRuntime(rtCut, label: "isEven", policy: EqPolicy::Structural, compute: || {
+  parityEvals = parityEvals + 1
+  (cn.get() % 2) == 0
+})
+let mut labelEvals = 0
+let parityLabel = Computed<String>.inRuntime(rtCut, label: "label", policy: EqPolicy::Structural, compute: || {
+  labelEvals = labelEvals + 1
+  if isEven.get() then "even" else "odd"
+})
+let mut cutRuns = 0
+let cutEff = EffectHandle.inRuntime(rtCut, label: "cutoffEff", run: || {
+  let _ = parityLabel.get()
+  cutRuns = cutRuns + 1
+})
+cn.set(4)
+assertEq(parityEvals, 2, "isEven recomputed")
+assertEq(labelEvals, 1, "label skipped via early cutoff")
+assertEq(cutRuns, 1, "effect skipped via early cutoff")
+cn.set(5)
+assertEq(labelEvals, 2, "label recomputed on parity flip")
+assertEq(cutRuns, 2, "effect ran on parity flip")
+assertEq(parityLabel.get(), "odd", "parityLabel == odd")
+cutEff.dispose()
+print("[PASS] 7. earlyCutoffSkipsDownstreamRecomputation")
+
+// 8. Dynamic branch pruning (REACT-I08)
+let rtPrune = ReactiveRuntime()
+let useLeft = Signal<Bool>.inRuntime(rtPrune, true, policy: EqPolicy::Structural, label: "useLeft")
+let left = Signal<Int>.inRuntime(rtPrune, 10, policy: EqPolicy::Structural, label: "left")
+let right = Signal<Int>.inRuntime(rtPrune, 100, policy: EqPolicy::Structural, label: "right")
+let mut branchEvals = 0
+let selected = Computed<Int>.inRuntime(rtPrune, label: "selected", policy: EqPolicy::Structural, compute: || {
+  branchEvals = branchEvals + 1
+  if useLeft.get() { left.get() } else { right.get() }
+})
+let mut branchRuns = 0
+let branchEff = EffectHandle.inRuntime(rtPrune, label: "branchEff", run: || {
+  let _ = selected.get()
+  branchRuns = branchRuns + 1
+})
+right.set(200)
+assertEq(branchEvals, 1, "inactive right ignored")
+useLeft.set(false)
+assertEq(selected.peek(), 200, "switched to right")
+assertEq(branchEvals, 2, "recomputed on branch switch")
+left.set(99)
+assertEq(branchEvals, 2, "pruned left ignored")
+assertEq(branchRuns, 2, "effect not re-run for pruned left")
+right.set(300)
+assertEq(selected.peek(), 300, "active right updates")
+assertEq(branchEvals, 3, "active right recomputed")
+branchEff.dispose()
+print("[PASS] 8. dynamicBranchPruning")
+
+// 9. WriteInsideComputedError (REACT-I10)
+let rtWic = ReactiveRuntime()
+let wicSig = Signal<Int>.inRuntime(rtWic, 0, policy: EqPolicy::Structural, label: "counter")
+let impure = Computed<Int>.inRuntime(rtWic, label: "impure", policy: EqPolicy::Structural, compute: || {
+  wicSig.set(1)
+  wicSig.get()
+})
+let mut caughtWic = false
+try {
+  let _ = impure.get()
+} catch err {
+  let e: Any = err
+  if e is WriteInsideComputedError { caughtWic = true }
+}
+assertTrue(caughtWic, "WriteInsideComputedError thrown")
+assertEq(rtWic.isTracking, false, "tracking stack unwound")
+assertEq(wicSig.peek(), 0, "signal remained unchanged")
+print("[PASS] 9. writeInsideComputedThrows")
+
+// 10. CycleDetectedError (REACT-I09)
+let rtCyc = ReactiveRuntime()
+let mut cycHolder: Option<Computed<Int>> = Option::None
+let cycComp = Computed<Int>.inRuntime(rtCyc, label: "selfCycle", policy: EqPolicy::Structural, compute: || {
+  match cycHolder {
+    Option::Some(target) => target.get() + 1
+    Option::None => 0
+  }
+})
+cycHolder = Option::Some(cycComp)
+let mut caughtCyc = false
+try {
+  let _ = cycComp.get()
+} catch err {
+  let e: Any = err
+  if e is CycleDetectedError { caughtCyc = true }
+}
+assertTrue(caughtCyc, "CycleDetectedError thrown")
+assertEq(rtCyc.isTracking, false, "tracking stack unwound after cycle")
+print("[PASS] 10. cycleDetectionThrows")
+
+// 11. Batch coalescing & abnormal unwind (REACT-I07, REACT-I26)
+let rtBat = ReactiveRuntime()
+let bf = Signal<Int>.inRuntime(rtBat, 1, policy: EqPolicy::Structural, label: "first")
+let bs = Signal<Int>.inRuntime(rtBat, 2, policy: EqPolicy::Structural, label: "second")
+let bsum = Computed<Int>.inRuntime(rtBat, label: "sum", policy: EqPolicy::Structural, compute: || { bf.get() + bs.get() })
+let bseen = List<Int>()
+let beff = EffectHandle.inRuntime(rtBat, label: "batchEff", run: || { bseen.append(bsum.get()) })
+let bout = rtBat.batch(|| {
+  bf.set(10)
+  rtBat.batch(|| {
+    bs.set(20)
+    bf.set(30)
+  })
+  assertEq(bseen.size, 1, "inner batch does not flush")
+  bsum.peek()
+})
+assertEq(bout, 50, "batch return value")
+assertEq(bseen.size, 2, "outer batch flushed once")
+assertEq(bseen.at(1), 50, "coalesced value 50")
+
+let mut caughtBoom = false
+try {
+  rtBat.batch(|| {
+    bf.set(100)
+    throw Error("boom")
+  })
+} catch err {
+  caughtBoom = true
+}
+assertTrue(caughtBoom, "original error propagated from batch")
+assertEq(rtBat.batchDepth, 0, "batchDepth unwound to 0")
+assertEq(bseen.size, 2, "pending effects cleared on abnormal unwind")
+beff.dispose()
+print("[PASS] 11. batchCoalescesAndUnwindsCleanly")
+
+// 12. untracked (REACT-I26)
+let rtUnt = ReactiveRuntime()
+let utTracked = Signal<Int>.inRuntime(rtUnt, 1, policy: EqPolicy::Structural, label: "tracked")
+let utIgnored = Signal<Int>.inRuntime(rtUnt, 100, policy: EqPolicy::Structural, label: "ignored")
+let mut utRuns = 0
+let mut utLast = 0
+let utEff = EffectHandle.inRuntime(rtUnt, label: "untrackedEff", run: || {
+  utRuns = utRuns + 1
+  let a = utTracked.get()
+  let b = rtUnt.untracked(|| { utIgnored.get() })
+  utLast = a + b
+})
+utIgnored.set(200)
+assertEq(utRuns, 1, "untracked read did not subscribe")
+utTracked.set(2)
+assertEq(utRuns, 2, "tracked read triggered re-run")
+assertEq(utLast, 202, "re-run observed updated ignored value")
+utEff.dispose()
+print("[PASS] 12. untrackedSuppressesDependencyRecording")
+
+// 13. EffectLoopLimitError (REACT-I27)
+let rtLoop = ReactiveRuntime.withMaxFlushIterations(5)
+let loopSig = Signal<Int>.inRuntime(rtLoop, 0, policy: EqPolicy::Structural, label: "loopCount")
+let mut caughtLoop = false
+try {
+  let _ = EffectHandle.inRuntime(rtLoop, label: "infiniteLoop", run: || {
+    let cur = loopSig.get()
+    loopSig.set(cur + 1)
+  })
+} catch err {
+  let e: Any = err
+  if e is EffectLoopLimitError { caughtLoop = true }
+}
+assertTrue(caughtLoop, "EffectLoopLimitError thrown")
+assertEq(rtLoop.isFlushing, false, "isFlushing reset after loop error")
+print("[PASS] 13. effectLoopLimitThrows")
+
+// 14. Nested ReactiveScope LIFO teardown & idempotency (REACT-I11)
+let rtSc = ReactiveRuntime()
+let scEvents = List<String>()
+let rootScope = rtSc.createRoot(|outer: ReactiveScope| {
+  outer.onCleanup(|| { scEvents.append("outer-1") })
+  outer.onCleanup(|| { scEvents.append("outer-2") })
+  outer.own(TrackedResource("outer-res", scEvents))
+  let _ = rtSc.createRoot(|childA: ReactiveScope| {
+    childA.onCleanup(|| { scEvents.append("childA") })
+    childA
+  })
+  let _ = rtSc.createRoot(|childB: ReactiveScope| {
+    childB.onCleanup(|| { scEvents.append("childB") })
+    childB
+  })
+  outer
+})
+rootScope.dispose()
+assertEq(scEvents.size, 5, "5 teardown events")
+assertEq(scEvents.at(0), "childB", "LIFO childB first")
+assertEq(scEvents.at(1), "childA", "LIFO childA second")
+assertEq(scEvents.at(2), "outer-2", "LIFO outer-2 third")
+assertEq(scEvents.at(3), "outer-1", "LIFO outer-1 fourth")
+assertEq(scEvents.at(4), "outer-res", "owned Disposable disposed")
+rootScope.dispose()
+assertEq(scEvents.size, 5, "idempotent second dispose")
+let mut caughtDispScope = false
+try {
+  rootScope.onCleanup(|| { scEvents.append("never") })
+} catch err {
+  let e: Any = err
+  if e is DisposedScopeError { caughtDispScope = true }
+}
+assertTrue(caughtDispScope, "DisposedScopeError thrown")
+print("[PASS] 14. nestedScopesDisposeInLifoOrder")
+
+// 15. Effect owned by ReactiveScope + onCleanup (REACT-I11)
+let rtOwn = ReactiveRuntime()
+let ownSig = Signal<Int>.inRuntime(rtOwn, 1, policy: EqPolicy::Structural, label: "sig")
+let ownLog = List<String>()
+let ownRoot = rtOwn.createRoot(|scope: ReactiveScope| {
+  let _ = EffectHandle.inRuntime(rtOwn, label: "ownedEff", run: || {
+    let v = ownSig.get()
+    ownLog.append("run:\(v)")
+    rtOwn.onCleanup(|| { ownLog.append("cleanup:\(v)") })
+  })
+  scope
+})
+ownSig.set(2)
+ownRoot.dispose()
+ownSig.set(3)
+assertEq(ownLog.size, 4, "run:1, cleanup:1, run:2, cleanup:2")
+assertEq(ownLog.at(0), "run:1", "log 0")
+assertEq(ownLog.at(1), "cleanup:1", "log 1")
+assertEq(ownLog.at(2), "run:2", "log 2")
+assertEq(ownLog.at(3), "cleanup:2", "log 3")
+print("[PASS] 15. effectOwnedByRootRunsOnCleanup")
+
+// 16. Disposed Signal & Computed generational rejection (REACT-I12)
+let rtDisp = ReactiveRuntime()
+let dSig = Signal<Int>.inRuntime(rtDisp, 42, policy: EqPolicy::Structural, label: "ephemeral")
+let dComp = Computed<Int>.inRuntime(rtDisp, label: "ephemeralComp", policy: EqPolicy::Structural, compute: || { dSig.get() * 2 })
+assertEq(dComp.get(), 84, "live computed == 84")
+dSig.dispose()
+dSig.dispose()
+let mut dRead = false
+try { let _ = dSig.get() } catch err { let e: Any = err; if e is DisposedNodeError { dRead = true } }
+let mut dPeek = false
+try { let _ = dSig.peek() } catch err { let e: Any = err; if e is DisposedNodeError { dPeek = true } }
+let mut dWrite = false
+try { dSig.set(99) } catch err { let e: Any = err; if e is DisposedNodeError { dWrite = true } }
+dComp.dispose()
+let mut dcRead = false
+try { let _ = dComp.get() } catch err { let e: Any = err; if e is DisposedNodeError { dcRead = true } }
+assertTrue(dRead and dPeek and dWrite and dcRead, "disposed Signal & Computed reject access")
+print("[PASS] 16. disposedSignalAndComputedRejectStaleAccess")
+
+print("ALL 16 MILESTONE M1 CHECKS PASSED")

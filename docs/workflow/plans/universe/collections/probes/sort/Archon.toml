@@ -1,0 +1,8 @@
+[package]
+name = "sort_probe"
+namespace = "sort_probe"
+version = "0.1.0"
+[lib]
+[[bin]]
+name = "sort_probe"
+entry = "sort_probe.main"

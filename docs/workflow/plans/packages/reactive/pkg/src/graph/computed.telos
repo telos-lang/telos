@@ -1,0 +1,279 @@
+//! Lazy memoized derived computation with early cutoff and cycle detection (`REACT-I06`, `REACT-I09`, `REACT-I26`).
+
+from state.resources import Disposable
+from universe.traits import Eq
+from universe.collection import MutSet
+from ..core import (
+  ComputedId, SourceId, SubscriberId, Epoch, NodeState, EqPolicy,
+  ReadSignal,
+)
+from ..error import CycleDetectedError, DisposedNodeError
+from .internal import DepEdge, TrackingFrame, ComputedEntry
+from .runtime import ReactiveRuntime
+from .signal import ReadOnlySignal
+
+/// Backing storage slot inside ReactiveRuntime._computeds.
+class ComputedSlot<T> {
+  _runtime: ReactiveRuntime
+  _id: ComputedId
+  _label: String
+  _policy: EqPolicy<T>
+  _compute: () -> T
+  mut _state: NodeState
+  mut _changedAt: Epoch
+  mut _pushedAt: Epoch
+  mut _evaluating: Bool
+  mut _cached: Option<T>
+  _deps: List<DepEdge>
+  _subscribers: MutSet<SubscriberId>
+
+  package init Self(
+    runtime: ReactiveRuntime,
+    id: ComputedId,
+    label: String,
+    policy: EqPolicy<T>,
+    compute: () -> T,
+  ) {
+    _runtime = runtime
+    _id = id
+    _label = label
+    _policy = policy
+    _compute = compute
+    _state = NodeState::Dirty
+    _changedAt = Epoch.zero
+    _pushedAt = Epoch.zero
+    _evaluating = false
+    _cached = Option::None
+    _deps = List<DepEdge>()
+    _subscribers = MutSet<SubscriberId>()
+  }
+
+  label -> String = _label
+
+  state -> NodeState = _state
+
+  state=(_ next: NodeState) -> Unit {
+    _state = next
+  }
+
+  changedAt -> Epoch = _changedAt
+
+  pushedAt -> Epoch = _pushedAt
+
+  pushedAt=(_ epoch: Epoch) -> Unit { _pushedAt = epoch }
+
+  package cached -> Option<T> = _cached
+
+  subscribersList -> MutSet<SubscriberId> = _subscribers
+
+  addSubscriber(_ sub: SubscriberId) -> Unit {
+    let _ = _subscribers.insert(sub)
+  }
+
+  removeSubscriber(_ sub: SubscriberId) -> Unit {
+    let _ = _subscribers.remove(sub)
+  }
+
+  package clearAll() -> Unit {
+    _runtime.detachDeps(SubscriberId::SubComputed(_id), _deps)
+    let _ = _deps.removeAll(where: |_| { true })
+    _subscribers.clear
+    _cached = Option::None
+  }
+
+  /// Phase 2 Pull/Verify: verifies upstream epochs, performs early cutoff on Check,
+  /// or recomputes with dynamic branch pruning on Dirty.
+  verify() -> Epoch {
+    if _evaluating {
+      let path = _runtime.activeCyclePath(closing: _label)
+      throw CycleDetectedError("reactive cycle detected: \(path)")
+    }
+
+    match _state {
+      NodeState::Clean => { return _changedAt }
+
+      NodeState::Check => {
+        if not _runtime.anyDepChanged(_deps) {
+          _state = NodeState::Clean
+          return _changedAt
+        }
+        _state = NodeState::Dirty
+      }
+
+      NodeState::Dirty => ()
+    }
+
+    let selfSub = SubscriberId::SubComputed(_id)
+    _runtime.detachDeps(selfSub, _deps)
+    let _ = _deps.removeAll(where: |_| { true })
+
+    let frame = TrackingFrame(
+      subscriber: selfSub,
+      label: _label,
+      isPureComputed: true,
+      activeEffectCleanups: Option::None,
+    )
+
+    _evaluating = true
+    _runtime.pushFrame(frame)
+    let mut computedOpt: Option<T> = Option::None
+    try {
+      computedOpt = Option::Some(_compute.call())
+    } ensure {
+      _runtime.popFrame()
+      _evaluating = false
+      let mut k = 0
+      while k < frame.recordedDeps.size {
+        _deps.append(frame.recordedDeps.at(k))
+        k = k + 1
+      }
+      ()
+    }
+
+    let nextValue = match computedOpt {
+      Option::Some(v) => v
+      Option::None => throw DisposedNodeError("computed '\(_label)' did not produce a value")
+    }
+
+    let outputChanged = match _cached {
+      Option::None => true
+      Option::Some(prev) =>
+        not _runtime.untracked(|| { _policy.isEquivalent(prev, nextValue) })
+    }
+
+    if outputChanged {
+      _cached = Option::Some(nextValue)
+      _changedAt = _runtime.epoch
+    }
+
+    _state = NodeState::Clean
+    _changedAt
+  }
+}
+
+/// Lazy, memoized derived computation implementing ReadSignal<T> only (`REACT-I02`).
+class Computed<T> {
+  _runtime: ReactiveRuntime
+  _id: ComputedId
+  _slot: ComputedSlot<T>
+
+  package init Self.create(_ runtime: ReactiveRuntime, _ id: ComputedId, _ slot: ComputedSlot<T>) {
+    _runtime = runtime
+    _id = id
+    _slot = slot
+  }
+
+  /// Creates a Computed in `runtime` with explicit policy and label.
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    label: String,
+    policy: EqPolicy<T>,
+    compute: () -> T,
+  ) -> Computed<T> {
+    let mut createdSlot: Option<ComputedSlot<T>> = Option::None
+    let id = runtime.computeds.insertWithKey |cid: ComputedId| {
+      let slot = ComputedSlot<T>(
+        runtime: runtime,
+        id: cid,
+        label: label,
+        policy: policy,
+        compute: compute,
+      )
+      createdSlot = Option::Some(slot)
+      slot
+    }
+    match createdSlot {
+      Option::Some(slot) => Computed<T>.create(runtime, id, slot)
+      Option::None => throw DisposedNodeError("failed to initialize computed slot")
+    }
+  }
+
+  /// Creates a Computed in `runtime` with explicit policy and default label.
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    policy: EqPolicy<T>,
+    compute: () -> T,
+  ) -> Computed<T> {
+    Computed<T>.inRuntime(runtime, label: "computed", policy: policy, compute: compute)
+  }
+
+  /// Creates a Computed in the ambient runtime using structural equality (`T |= Eq`).
+  Self.of(_ compute: () -> T, label: String) -> Computed<T>
+    where T |= Eq
+  {
+    Computed<T>.inRuntime(
+      ReactiveRuntime.current,
+      label: label,
+      policy: EqPolicy::Structural,
+      compute: compute,
+    )
+  }
+
+  /// Creates a Computed in the ambient runtime using structural equality (`T |= Eq`).
+  Self.of(_ compute: () -> T) -> Computed<T>
+    where T |= Eq
+  {
+    Computed<T>.of(compute, label: "computed")
+  }
+
+  /// Creates a Computed in the ambient runtime using reference identity (`===`).
+  Self.byIdentity(_ compute: () -> T, label: String) -> Computed<T> {
+    Computed<T>.inRuntime(
+      ReactiveRuntime.current,
+      label: label,
+      policy: EqPolicy::Identity,
+      compute: compute,
+    )
+  }
+
+  /// Creates a Computed in the ambient runtime using reference identity (`===`).
+  Self.byIdentity(_ compute: () -> T) -> Computed<T> {
+    Computed<T>.byIdentity(compute, label: "computed")
+  }
+
+  id -> ComputedId = _id
+
+  isDisposed -> Bool = not _runtime.computeds.containsKey(_id)
+
+  /// Exposes a read-only handle. Disposal stays with the owner of this Computed.
+  asReadOnly -> ReadOnlySignal<T> = ReadOnlySignal<T>(get: || { self.get() }, peek: || { self.peek() })
+
+  /// Verifies/recomputes if needed, records a dependency edge, and returns the value.
+  get() -> T {
+    if not _runtime.computeds.containsKey(_id) {
+      throw DisposedNodeError("cannot read disposed computed '\(_slot.label)'")
+    }
+    let epoch = _slot.verify()
+    if _runtime.isTracking {
+      _runtime.trackRead(SourceId::SourceComputed(_id), observedAt: epoch, runtimeId: _runtime.id)
+    }
+    match _slot.cached {
+      Option::Some(v) => v
+      Option::None => throw DisposedNodeError("computed '\(_slot.label)' has no cached value")
+    }
+  }
+
+  /// Verifies/recomputes if needed and returns the up-to-date value without tracking.
+  peek() -> T {
+    if not _runtime.computeds.containsKey(_id) {
+      throw DisposedNodeError("cannot peek disposed computed '\(_slot.label)'")
+    }
+    let _ = _slot.verify()
+    match _slot.cached {
+      Option::Some(v) => v
+      Option::None => throw DisposedNodeError("computed '\(_slot.label)' has no cached value")
+    }
+  }
+
+  /// Detaches all upstream edges and removes this Computed from the runtime arena.
+  dispose() -> Unit {
+    if not _runtime.computeds.containsKey(_id) { return () }
+    _slot.clearAll()
+    let _ = _runtime.computeds.remove(_id)
+  }
+}
+
+impl<T> ReadSignal<T> for Computed<T> {}
+impl<T> Disposable for Computed<T> {}
+
+export Computed

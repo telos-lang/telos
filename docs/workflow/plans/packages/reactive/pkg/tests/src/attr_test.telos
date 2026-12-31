@@ -1,0 +1,207 @@
+//! Attribute behavior on nominal classes with explicit signals and attributed properties.
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _), expectRaises(_, message)
+from reactive.attr import reactive, computed, action, untracked
+from reactive.error import WriteInsideComputedError
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+
+class Quote {
+  _quantity: Signal<Int>
+  _price: Signal<Int>
+  mut evaluations: Int = 0
+
+  init Self() {
+    _quantity = Signal<Int>.of(1)
+    _price = Signal<Int>.of(4)
+  }
+
+  @computed
+  total -> Int {
+    _evaluations = _evaluations + 1
+    _quantity.get() * _price.get()
+  }
+
+  @action
+  change(_ quantity: Int, _ price: Int) -> Int {
+    _quantity.set(quantity)
+    _price.set(price)
+    self.total
+  }
+
+  @untracked
+  sample -> Int = _quantity.get()
+
+  @untracked
+  readPrice() -> Int = _price.get()
+}
+
+fn nominal(_ value: Any) -> Bool = value is Quote
+
+@test fn memoizedNominalGettersAndBatchedActions() -> Unit {
+  let a = Quote()
+  let b = Quote()
+  expect(nominal(a))
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| { seen.append(a.total) })
+  expectEqual(a.total, 4)
+  expectEqual(a.evaluations, 1)
+  expectEqual(b.change(2, 10), 20)
+  expectEqual(seen.size, 1)
+  expectEqual(a.change(3, 7), 21)
+  expectEqual(a.total, 21)
+  expectEqual(a.evaluations, 2)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 21)
+  expectEqual(b.total, 20)
+  sink.dispose()
+}
+
+@test fn untrackedAttributeSuspendsGetterAndMethodReads() -> Unit {
+  let profile = Quote()
+  let trigger = Signal<Int>.of(1)
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| { seen.append(profile.sample + profile.readPrice() + trigger.get()) })
+  let _ = profile.change(2, 12)
+  expectEqual(seen.size, 1)
+  trigger.set(3)
+  expectEqual(seen.at(1), 17)
+  sink.dispose()
+  trigger.dispose()
+}
+
+class Profile {
+  @reactive
+  mut units: Int = 1
+
+  @reactive
+  mut price: Int = 4
+
+  mut evaluations: Int = 0
+
+  init Self() {}
+
+  @computed
+  total -> Int {
+    _evaluations = _evaluations + 1
+    self.units * self.price
+  }
+
+  @action
+  change(_ units: Int, _ price: Int) -> Int {
+    self.units = units
+    self.price = price
+    self.total
+  }
+
+  @untracked
+  sample -> Int = self.units
+
+  storeDirectly(_ units: Int) -> Unit { _units = units }
+}
+
+fn isProfile(_ value: Any) -> Bool = value is Profile
+
+@test fn nominalIdentityAndPerReceiverLayoutIsolation() -> Unit {
+  let first = Profile()
+  let second = Profile()
+  expect(isProfile(first))
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| { seen.append(first.total) })
+  expectEqual(first.total, 4)
+  expectEqual(first.evaluations, 1)
+  expectEqual(second.change(2, 10), 20)
+  expectEqual(seen.size, 1)
+  expectEqual(first.change(3, 7), 21)
+  expectEqual(first.evaluations, 2)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 21)
+  expectEqual(second.total, 20)
+  sink.dispose()
+}
+
+/// A committed write to an existing change signal always advances the epoch.
+/// A write that leaves the epoch alone found no signal to notify.
+@test fn untrackedPropertyHasNoChangeSignal() -> Unit {
+  let rt = ReactiveRuntime.current
+  let profile = Profile()
+  let before = rt.epoch
+  profile.units = 6
+  expectEqual(profile.units, 6)
+  expectEqual(profile.sample, 6)
+  profile.units = 7
+  expect(rt.epoch == before)
+  let sink = EffectHandle.create(|| { let _ = profile.units })
+  profile.units = 8
+  expect(not (rt.epoch == before))
+  sink.dispose()
+}
+
+@test fn untrackedReadsAndSiblingPropertiesDoNotSubscribe() -> Unit {
+  let profile = Profile()
+  let trigger = Signal<Int>.of(1)
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| { seen.append(profile.sample + profile.price + trigger.get()) })
+  profile.units = 2
+  expectEqual(seen.size, 1)
+  profile.price = 5
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 8)
+  sink.dispose()
+  trigger.dispose()
+}
+
+@test fn computedCannotWriteAReactiveProperty() -> Unit {
+  let profile = Profile()
+  let impure = Computed<Int>.of(|| {
+    profile.units = 99
+    profile.units
+  })
+  let err = expectRaises(|| { impure.get() }, message: "guard the property before storing")
+  expect(err is WriteInsideComputedError)
+  expectEqual(profile.units, 1)
+  let constructed = Computed<Int>.of(|| { Profile().total })
+  expectEqual(constructed.get(), 4)
+  impure.dispose()
+  constructed.dispose()
+}
+
+@test fn storesInsideTheClassNotifyToo() -> Unit {
+  let profile = Profile()
+  let seen = List<Int>()
+  let sink = EffectHandle.create(|| { seen.append(profile.units) })
+  profile.storeDirectly(8)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 8)
+  sink.dispose()
+}
+
+@test fn throwingObserverKeepsTheCommittedProperty() -> Unit {
+  let profile = Profile()
+  let sink = EffectHandle.create(|| { if profile.units == 2 { throw Error("observer") } })
+  let err = expectRaises(|| { profile.units = 2 }, message: "observer failure reaches the writer")
+  expectEqual(err.message, "observer")
+  expectEqual(profile.units, 2)
+  profile.units = 3
+  expectEqual(profile.units, 3)
+  sink.dispose()
+}
+
+class Slot<T> {
+  @reactive
+  mut item: T
+  init Self(_ item: T) { _item = item }
+}
+
+@test fn genericPropertiesKeepSeparateTypedCells() -> Unit {
+  let text = Slot<String>("a")
+  let number = Slot<Int>(1)
+  let seen = List<String>()
+  let sink = EffectHandle.create(|| { seen.append(text.item) })
+  number.item = 2
+  expectEqual(seen.size, 1)
+  text.item = "b"
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), "b")
+  expectEqual(number.item, 2)
+  sink.dispose()
+}

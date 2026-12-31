@@ -13,11 +13,13 @@ export type PositionalPack<T: Type> = Pack<*: T>
 export type LabeledPack<T: Type> = Pack<**: T>
 export type CompletePack<T: Type> = Pack<***: T>
 
+/// Expose the first positional value and the remaining pack when present.
 export data PositionalPackView<T> {
   Empty
   Entry(_ value: T, _ rest: PositionalPack<T>)
 }
 
+/// Expose the first label, its value and the remaining pack when present.
 export data LabeledPackView<T> {
   Empty
   Entry(_ label: Symbol, _ value: T, _ rest: LabeledPack<T>)

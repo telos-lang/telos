@@ -1,0 +1,3 @@
+from universe.selector import SelectorPattern
+export type ReadOnlySurface<S> =
+  S::Omit<SelectorPattern.setters>::Omit<SelectorPattern.subscriptSetters>::Closed

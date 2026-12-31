@@ -1,0 +1,81 @@
+counter,in_dump_summary,candidate_writer_sites_relative_to_telos_core_src
+send.invoke_total,yes,vm/dispatch.rs:3098
+send.ic_hit,yes,vm/dispatch.rs:3296
+send.ic_miss,yes,vm/dispatch.rs:3351
+send.value_class_before_ic,no,vm/dispatch.rs:3103
+send.selector_decode,yes,vm/dispatch.rs:3127 vm/dispatch.rs:3131 vm/dispatch.rs:5400
+send.layout_build,yes,vm/dispatch.rs:3126
+send.send_site_lookup,yes,vm/dispatch.rs:3129
+send.rest_lookup,yes,vm/dispatch.rs:3398 vm/dispatch.rs:5401
+send.dnu,yes,none found
+send.dispatch_world_capture,no,vm/dispatch.rs:3108
+send.call_env_recipe_present,no,vm/dispatch.rs:3111
+send.type_env_materialize,no,none found
+send.conformance_env_materialize,no,none found
+send.method_activations,no,vm/dispatch.rs:3297 vm/dispatch.rs:3354
+callable.exact_live_family_activation,yes,none found
+callable.pattern_family_activation,yes,none found
+callable.bound_method_activation,yes,none found
+callable.method_family_activation,yes,none found
+callable.unbound_family_bind,no,none found
+callable.exact_family_selector_decode,yes,none found
+callable.exact_family_method_lookup,yes,none found
+callable.symbolic_proxy_rest_specialize,yes,none found
+frame.dispatch_iterations,yes,vm/dispatch.rs:4542
+frame.source_frame_pushes,yes,none found
+frame.source_returns,yes,none found
+frame.native_activations,yes,vm/send.rs:506 vm/send.rs:1862
+frame.native_reentry,yes,none found
+frame.exception_unwinds,yes,none found
+frame.non_local_returns,yes,none found
+frame.fiber_switches,yes,none found
+product.construct_data,yes,none found
+product.load_singleton,yes,none found
+product.get_data_component,yes,vm/dispatch.rs:6278 vm/dispatch.rs:6851
+product.get_data_product_slot,yes,vm/dispatch.rs:6514
+product.data_classify,yes,vm/dispatch.rs:6279 vm/dispatch.rs:6515 vm/dispatch.rs:6852
+product.descriptor_lookup,yes,vm/dispatch.rs:6280 vm/dispatch.rs:6516 vm/dispatch.rs:6853
+product.component_map,yes,vm/dispatch.rs:6281 vm/dispatch.rs:6854
+product.represented_slot_path,yes,vm/dispatch.rs:6289 vm/dispatch.rs:6524 vm/dispatch.rs:6861
+product.product_storage_load,yes,vm/dispatch.rs:6285 vm/dispatch.rs:6520 vm/dispatch.rs:6857
+product.data_object_alloc,yes,none found
+safepoint.check_execution_control_entries,yes,vm/api.rs:609
+safepoint.active_execution_control_entries,yes,vm/api.rs:613
+safepoint.deadline_checks,yes,vm/api.rs:621
+safepoint.refresh_live_estimated_bytes,yes,vm/api.rs:630
+safepoint.service_gc_safepoint,yes,vm/gc.rs:342
+safepoint.gc_due_checks,yes,vm/gc.rs:355
+safepoint.gc_due,yes,vm/gc.rs:357
+safepoint.gc_taken,yes,vm/gc.rs:358
+safepoint.reactor_signal_checks,yes,vm/gc.rs:349
+safepoint.reactor_try_recv_probes,yes,vm/gc.rs:350
+safepoint.reactor_os_polls,yes,vm/gc.rs:351
+safepoint.reactor_countdown_polls,yes,vm/gc.rs:352
+safepoint.reactor_completions_drained,no,vm/gc.rs:353
+heap.total_allocations,yes,heap/mod.rs:365
+heap.total_estimated_bytes,yes,heap/mod.rs:366
+heap.data_allocations,yes,heap/mod.rs:369
+heap.string_allocations,yes,heap/mod.rs:372
+heap.list_allocations,yes,heap/mod.rs:373
+heap.closure_allocations,no,heap/mod.rs:374
+heap.other_allocations,no,heap/mod.rs:375
+heap.data_descriptor_counts,no,heap/mod.rs:370
+heap.gc_collections,yes,none found
+heap.gc_marked_objects,no,none found
+heap.gc_swept_objects,no,none found
+heap.gc_total_ns,yes,none found
+route.route_selections,yes,vm/interception.rs:557 vm/send.rs:662 vm/send.rs:1128
+route.route_slot_sorts,yes,none found
+route.route_predicate_linear_scans,yes,none found
+route.route_plan_fast_hits,yes,vm/interception.rs:559 vm/send.rs:664 vm/send.rs:1130
+bilateral.prefer_reflected,yes,vm/dispatch.rs:5844
+bilateral.arm_candidate,yes,vm/dispatch.rs:6030
+bilateral.try_invoke_exact,yes,vm/dispatch.rs:5867
+bilateral.disarm_candidate,yes,vm/dispatch.rs:6047
+bilateral.jump_if_unsupported,yes,vm/dispatch.rs:7193
+bilateral.raise_unsupported,yes,vm/dispatch.rs:6020
+bilateral.validate_ordering,yes,vm/dispatch.rs:5984
+bilateral.outcome_direct,no,none found
+bilateral.outcome_reflected,no,none found
+bilateral.outcome_fallback,no,none found
+bilateral.outcome_exhausted,no,none found

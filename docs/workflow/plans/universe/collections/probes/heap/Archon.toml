@@ -1,0 +1,8 @@
+[package]
+name = "heap_mechanics_probe"
+namespace = "heap_mechanics_probe"
+version = "0.1.0"
+[lib]
+[[bin]]
+name = "heap_mechanics_probe"
+entry = "heap_mechanics_probe.main"

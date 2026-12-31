@@ -1,0 +1,37 @@
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `telos-core` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 0.32s
+     Running unittests src/lib.rs (/tmp/telos-priority0.dHs34kJk/target/debug/deps/telos_core-5a885a7746e35c20)
+
+running 11 tests
+test heap::gc_stress_tests::collection_counters_count_survivors_and_reclaimed_objects_after_reset ... ok
+test vm::control::tests::any_raise_clears_an_armed_probe ... ok
+test vm::control::tests::matching_probe_consumes_decline_and_resumes_at_its_decline_ip ... ok
+test vm::dispatch::tests::route_miss_reports_the_first_empty_viable_frontier ... ok
+test vm::runtime_counters::tests::bilateral_success_requires_a_matching_cleanup_and_selector ... ok
+test vm::runtime_counters::tests::component_shape_does_not_imply_generated_provenance ... ok
+test vm::runtime_counters::tests::rest_materialization_excludes_empty_unit_and_warmup ... ok
+test vm::runtime_counters::tests::runtime_intrinsic_counters_default_to_zero ... ok
+test vm::runtime_counters::tests::runtime_intrinsic_counters_track_aggregates_per_operation_and_reset ... ok
+test vm::runtime_intrinsic::tests::input_quickening_input_quickening_records_physical_execution_and_policy_denial ... ok
+test vm::send::tests::bound_method_family_matches_labeled_setter_without_counting_rhs_as_index ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 806 filtered out; finished in 49.46s
+
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `telos-core` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 38.44s
+     Running unittests src/lib.rs (/tmp/telos-priority0.dHs34kJk/target/debug/deps/telos_core-a386b7773b48388c)
+
+running 1 test
+test opcode_stats::tests::histogram_names_pairs_and_warmup_reset_follow_the_numeric_opcode ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 809 filtered out; finished in 0.00s
+

@@ -1,0 +1,36 @@
+//! Preserve left and right types and keep the absence of each lane explicit.
+
+from universe.iteration import Iter
+
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw Error(message) }
+}
+
+fn longest() -> Unit {
+  let items = List<Int>()
+  items.append(1)
+  items.append(2)
+  items.append(3)
+  items.append(4)
+  items.append(5)
+  let more = List<String>()
+  more.append("one")
+  let pairs = more.iter.zipLongest(items.iter)
+  let pair = pairs.next.unwrap
+  require(pair.left.unwrap == "one" and pair.right.unwrap == 1, "typed lanes")
+  let rest = pairs.next.unwrap
+  require(rest.left.isNone and rest.right.unwrap == 2, "retain longer lane")
+  require(pairs.next.unwrap.right.unwrap == 3 and pairs.next.unwrap.right.unwrap == 4, "longer lane order")
+  require(pairs.next.unwrap.right.unwrap == 5 and pairs.next.isNone and pairs.next.isNone, "longest exhausts")
+  let values = List<Option<Int>>()
+  values.append(Option::None)
+  let empty = List<String>()
+  let paired = values.iter.zipLongest(empty.iter)
+  let nested = paired.next.unwrap
+  require(nested.left.unwrap.isNone and nested.right.isNone, "nested absence")
+  require(paired.next.isNone, "no empty pair")
+}
+
+longest()
+let passed = true
+export passed

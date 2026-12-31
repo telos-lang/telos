@@ -1,0 +1,6 @@
+from reactive.attr import reactive
+class Fixed {
+  @reactive
+  items: Int
+  init Self() { _items = 1 }
+}

@@ -389,6 +389,7 @@ impl<***Es> Tuple<***Es> {
 
 // Keep the factory generic over ordinary source/item types so it does not
 // need to infer Tuple's CompleteTypePack; the accessor preserves Element.
+/// A forward cursor over the indexed elements of a tuple.
 export class TupleIter<Source, ItemType> {
   mut _source: Source
   mut _size: Int

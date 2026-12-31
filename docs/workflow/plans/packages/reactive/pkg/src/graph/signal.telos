@@ -1,0 +1,216 @@
+//! Reactive source signal (`REACT-I01`, `REACT-I02`, `REACT-I04`, `REACT-I12`, `REACT-I28`).
+
+from state.resources import Disposable
+from universe.traits import Eq
+from universe.collection import MutSet
+from ..core import (
+  SignalId, SourceId, SubscriberId, Epoch, EqPolicy,
+  ReadSignal, WriteSignal,
+)
+from ..error import DisposedNodeError
+from .internal import SignalEntry
+from .runtime import ReactiveRuntime
+
+/// Backing storage slot inside ReactiveRuntime._signals.
+class SignalSlot<T> {
+  _label: String
+  mut _value: T
+  mut _changedAt: Epoch
+  _policy: EqPolicy<T>
+  _subscribers: MutSet<SubscriberId>
+
+  package init Self(label: String, value: T, epoch: Epoch, policy: EqPolicy<T>) {
+    _label = label
+    _value = value
+    _changedAt = epoch
+    _policy = policy
+    _subscribers = MutSet<SubscriberId>()
+  }
+
+  label -> String = _label
+
+  changedAt -> Epoch = _changedAt
+
+  package changedAt=(_ next: Epoch) -> Unit {
+    _changedAt = next
+  }
+
+  package value -> T = _value
+
+  package value=(_ next: T) -> Unit {
+    _value = next
+  }
+
+  package policy -> EqPolicy<T> = _policy
+
+  subscribersList -> MutSet<SubscriberId> = _subscribers
+
+  addSubscriber(_ sub: SubscriberId) -> Unit {
+    let _ = _subscribers.insert(sub)
+  }
+
+  removeSubscriber(_ sub: SubscriberId) -> Unit {
+    let _ = _subscribers.remove(sub)
+  }
+
+  package clearSubscribers() -> Unit {
+    _subscribers.clear
+  }
+}
+
+/// Read-only handle with neither write nor lifetime selectors (`REACT-I02`).
+/// It views a Signal<T> or a Computed<T>, so mapped surfaces can name one result
+/// constructor. It holds the two read operations and never the source itself.
+class ReadOnlySignal<T> {
+  _get: () -> T
+  _peek: () -> T
+
+  package init Self(get: () -> T, peek: () -> T) {
+    _get = get
+    _peek = peek
+  }
+
+  get() -> T = _get.call()
+
+  peek() -> T = _peek.call()
+}
+
+impl<T> ReadSignal<T> for ReadOnlySignal<T> {}
+
+/// Reactive source atom holding a value of type `T`.
+class Signal<T> {
+  _runtime: ReactiveRuntime
+  _id: SignalId
+  _slot: SignalSlot<T>
+
+  package init Self.create(_ runtime: ReactiveRuntime, _ id: SignalId, _ slot: SignalSlot<T>) {
+    _runtime = runtime
+    _id = id
+    _slot = slot
+  }
+
+  /// Creates a signal in `runtime` with an explicit EqPolicy and diagnostic label.
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    _ initial: T,
+    policy: EqPolicy<T>,
+    label: String,
+  ) -> Signal<T> {
+    let slot = SignalSlot<T>(
+      label: label,
+      value: initial,
+      epoch: runtime.epoch,
+      policy: policy,
+    )
+    let id = runtime.signals.insert(slot)
+    Signal<T>.create(runtime, id, slot)
+  }
+
+  /// Creates a signal in `runtime` with an explicit EqPolicy and default label.
+  Self.inRuntime(
+    _ runtime: ReactiveRuntime,
+    _ initial: T,
+    policy: EqPolicy<T>,
+  ) -> Signal<T> {
+    Signal<T>.inRuntime(runtime, initial, policy: policy, label: "signal")
+  }
+
+  Self.withPolicy(_ initial: T, policy: EqPolicy<T>) -> Signal<T> {
+    Signal<T>.inRuntime(ReactiveRuntime.current, initial, policy: policy)
+  }
+
+  /// Creates a signal in the ambient runtime using structural equality (`T |= Eq`).
+  Self.of(_ initial: T, label: String) -> Signal<T>
+    where T |= Eq
+  {
+    Signal<T>.inRuntime(
+      ReactiveRuntime.current,
+      initial,
+      policy: EqPolicy::Structural,
+      label: label,
+    )
+  }
+
+  /// Creates a signal in the ambient runtime using structural equality (`T |= Eq`).
+  Self.of(_ initial: T) -> Signal<T>
+    where T |= Eq
+  {
+    Signal<T>.of(initial, label: "signal")
+  }
+
+  /// Creates a signal in the ambient runtime using reference identity (`===`).
+  Self.byIdentity(_ initial: T, label: String) -> Signal<T> {
+    Signal<T>.inRuntime(
+      ReactiveRuntime.current,
+      initial,
+      policy: EqPolicy::Identity,
+      label: label,
+    )
+  }
+
+  /// Creates a signal in the ambient runtime using reference identity (`===`).
+  Self.byIdentity(_ initial: T) -> Signal<T> {
+    Signal<T>.byIdentity(initial, label: "signal")
+  }
+
+  id -> SignalId = _id
+
+  isDisposed -> Bool = not _runtime.signals.containsKey(_id)
+
+  /// Exposes a read-only handle that carries no write selectors (`REACT-I02`).
+  asReadOnly -> ReadOnlySignal<T> = ReadOnlySignal<T>(get: || { self.get() }, peek: || { self.peek() })
+
+  /// Reads the current value and records a dependency edge if tracking is active.
+  get() -> T {
+    if not _runtime.signals.containsKey(_id) {
+      throw DisposedNodeError("cannot read disposed signal '\(_slot.label)'")
+    }
+    if _runtime.isTracking {
+      _runtime.trackRead(SourceId::SourceSignal(_id), observedAt: _slot.changedAt, runtimeId: _runtime.id)
+    }
+    _slot.value
+  }
+
+  /// Reads the current value without recording a dependency edge.
+  peek() -> T {
+    if not _runtime.signals.containsKey(_id) {
+      throw DisposedNodeError("cannot peek disposed signal '\(_slot.label)'")
+    }
+    _slot.value
+  }
+
+  /// Replaces the value and propagates invalidation if EqPolicy reports a change.
+  set(_ next: T) -> Unit {
+    if not _runtime.signals.containsKey(_id) {
+      throw DisposedNodeError("cannot write disposed signal '\(_slot.label)'")
+    }
+    _runtime.assertWritable()
+    let equivalent = _runtime.untracked(|| {
+      _slot.policy.isEquivalent(_slot.value, next)
+    })
+    if equivalent { return () }
+
+    _slot.value = next
+    _slot.changedAt = _runtime.advanceEpoch()
+    _runtime.notifySubscribers(_slot.subscribersList)
+  }
+
+  /// Reads the current value untracked, applies `transform`, and commits via `set`.
+  update(_ transform: (T) -> T) -> Unit {
+    let next = transform.call(self.peek())
+    self.set(next)
+  }
+
+  /// Removes this signal from the runtime arena, advancing its SlotMap generation (`REACT-I12`).
+  dispose() -> Unit {
+    if not _runtime.signals.containsKey(_id) { return () }
+    _slot.clearSubscribers()
+    let _ = _runtime.signals.remove(_id)
+  }
+}
+
+impl<T> ReadSignal<T> for Signal<T> {}
+impl<T> WriteSignal<T> for Signal<T> {}
+impl<T> Disposable for Signal<T> {}
+
+export Signal, ReadOnlySignal

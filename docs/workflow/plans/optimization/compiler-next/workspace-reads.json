@@ -1,0 +1,231 @@
+{
+  "python": "3.14.6",
+  "clock": "perf_counter_ns",
+  "setup": "Enumerated paths, read reference bytes, compared each condition once before recording. Paths repeat in the object and projection case.",
+  "summary": {
+    "cli": {
+      "reads": 19,
+      "bytes": 111806,
+      "median_ns": 546625.0
+    },
+    "ordinary_25": {
+      "reads": 664,
+      "bytes": 2350016,
+      "median_ns": 19450333.0
+    },
+    "all_26": {
+      "reads": 936,
+      "bytes": 3535782,
+      "median_ns": 27012208.5
+    },
+    "universe_artifact": {
+      "reads": 1,
+      "bytes": 48769315,
+      "median_ns": 9850146.0
+    },
+    "cli_object_projection_twice": {
+      "reads": 4,
+      "bytes": 50587436,
+      "median_ns": 10600979.0
+    },
+    "combined_control": {
+      "reads": 941,
+      "bytes": 102892533,
+      "median_ns": 50670791.5
+    }
+  },
+  "trials_ns": [
+    {
+      "cli": 1399000,
+      "ordinary_25": 16158750,
+      "all_26": 23549583,
+      "universe_artifact": 9671125,
+      "cli_object_projection_twice": 12105209,
+      "combined_control": 89774208
+    },
+    {
+      "ordinary_25": 23787916,
+      "all_26": 28389334,
+      "universe_artifact": 9813417,
+      "cli_object_projection_twice": 28007084,
+      "combined_control": 60638333,
+      "cli": 552959
+    },
+    {
+      "all_26": 32639167,
+      "universe_artifact": 13044375,
+      "cli_object_projection_twice": 35649791,
+      "combined_control": 178920917,
+      "cli": 631416,
+      "ordinary_25": 134110125
+    },
+    {
+      "universe_artifact": 9379458,
+      "cli_object_projection_twice": 10182209,
+      "combined_control": 56494292,
+      "cli": 524292,
+      "ordinary_25": 21574459,
+      "all_26": 25617875
+    },
+    {
+      "cli_object_projection_twice": 12280166,
+      "combined_control": 136623541,
+      "cli": 675708,
+      "ordinary_25": 42006500,
+      "all_26": 97953459,
+      "universe_artifact": 10283250
+    },
+    {
+      "combined_control": 86673333,
+      "cli": 550250,
+      "ordinary_25": 32825667,
+      "all_26": 47915459,
+      "universe_artifact": 8255042,
+      "cli_object_projection_twice": 10949209
+    },
+    {
+      "combined_control": 151777083,
+      "cli_object_projection_twice": 9835542,
+      "universe_artifact": 9677667,
+      "all_26": 46781792,
+      "ordinary_25": 28145875,
+      "cli": 396000
+    },
+    {
+      "cli": 318708,
+      "combined_control": 69268500,
+      "cli_object_projection_twice": 10392375,
+      "universe_artifact": 24215959,
+      "all_26": 24093666,
+      "ordinary_25": 36374292
+    },
+    {
+      "ordinary_25": 18123542,
+      "cli": 1132750,
+      "combined_control": 66543667,
+      "cli_object_projection_twice": 12648583,
+      "universe_artifact": 8960416,
+      "all_26": 130364666
+    },
+    {
+      "all_26": 36483250,
+      "ordinary_25": 25778500,
+      "cli": 446209,
+      "combined_control": 44242958,
+      "cli_object_projection_twice": 11642958,
+      "universe_artifact": 9570125
+    },
+    {
+      "universe_artifact": 10026292,
+      "all_26": 32439916,
+      "ordinary_25": 29030375,
+      "cli": 543000,
+      "combined_control": 41828875,
+      "cli_object_projection_twice": 9961250
+    },
+    {
+      "cli_object_projection_twice": 10802709,
+      "universe_artifact": 9406709,
+      "all_26": 21610458,
+      "ordinary_25": 14966916,
+      "cli": 396750,
+      "combined_control": 46174250
+    },
+    {
+      "cli": 516250,
+      "ordinary_25": 22382916,
+      "all_26": 29977958,
+      "universe_artifact": 9716167,
+      "cli_object_projection_twice": 10296334,
+      "combined_control": 60770292
+    },
+    {
+      "ordinary_25": 16880875,
+      "all_26": 25790333,
+      "universe_artifact": 11280417,
+      "cli_object_projection_twice": 9360917,
+      "combined_control": 38136667,
+      "cli": 577667
+    },
+    {
+      "all_26": 26673875,
+      "universe_artifact": 9257500,
+      "cli_object_projection_twice": 10370250,
+      "combined_control": 51983667,
+      "cli": 525167,
+      "ordinary_25": 100779459
+    },
+    {
+      "universe_artifact": 11366125,
+      "cli_object_projection_twice": 11797958,
+      "combined_control": 50037000,
+      "cli": 590250,
+      "ordinary_25": 13709250,
+      "all_26": 18492792
+    },
+    {
+      "cli_object_projection_twice": 9553917,
+      "combined_control": 40326375,
+      "cli": 616667,
+      "ordinary_25": 16685750,
+      "all_26": 27350542,
+      "universe_artifact": 10622250
+    },
+    {
+      "combined_control": 45153875,
+      "cli": 616125,
+      "ordinary_25": 14235292,
+      "all_26": 20199750,
+      "universe_artifact": 10628583,
+      "cli_object_projection_twice": 10469583
+    },
+    {
+      "combined_control": 44741458,
+      "cli_object_projection_twice": 10732375,
+      "universe_artifact": 9886875,
+      "all_26": 23026542,
+      "ordinary_25": 18964291,
+      "cli": 395167
+    },
+    {
+      "cli": 343625,
+      "combined_control": 51304583,
+      "cli_object_projection_twice": 13779833,
+      "universe_artifact": 9357875,
+      "all_26": 21340166,
+      "ordinary_25": 14554417
+    },
+    {
+      "ordinary_25": 15625584,
+      "cli": 735625,
+      "combined_control": 42864416,
+      "cli_object_projection_twice": 11450958,
+      "universe_artifact": 10428083,
+      "all_26": 20064000
+    },
+    {
+      "all_26": 22772958,
+      "ordinary_25": 18572959,
+      "cli": 391584,
+      "combined_control": 41585500,
+      "cli_object_projection_twice": 9997083,
+      "universe_artifact": 10571542
+    },
+    {
+      "universe_artifact": 10330417,
+      "all_26": 28818833,
+      "ordinary_25": 19936375,
+      "cli": 582167,
+      "combined_control": 49545875,
+      "cli_object_projection_twice": 8806166
+    },
+    {
+      "cli_object_projection_twice": 8595333,
+      "universe_artifact": 7931208,
+      "all_26": 39695750,
+      "ordinary_25": 14466833,
+      "cli": 397167,
+      "combined_control": 45880292
+    }
+  ]
+}

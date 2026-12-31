@@ -1,6 +1,9 @@
+//! System services for console output and asynchronous work.
+
 from universe.concurrency import Fiber, Future
 from universe.time.duration import Duration
 
+/// Process services exposed through static methods.
 export native class System is Object {
 
   /// Prints the string representation of an object to the standard output.

@@ -1,0 +1,18 @@
+Tue Dec 29 19:00:00 UTC 2026
+23:00  up 5 days,  3:19, 1 user, load averages: 6.94 11.03 11.34
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=23265379)	96%; charging; 0:32 remaining present: true
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   427Gi   4.3Gi    99%    3.9M   45M    8%   /System/Volumes/Data
+Tue Dec 29 19:10:15 UTC 2026
+23:10  up 5 days,  3:29, 1 user, load averages: 3.30 5.51 8.23
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=23265379)	98%; charging; 0:23 remaining present: true
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   426Gi   6.4Gi    99%    3.9M   67M    5%   /System/Volumes/Data

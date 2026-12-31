@@ -1,0 +1,30 @@
+//! Stateful, single-pass transformation with one result per input.
+
+from ..iter import Iter
+
+/// Accumulates a state and yields each updated value. A throwing callback
+/// consumes that input but leaves the last successful state installed.
+export class ScanIter<I, S>(
+  _upstream: I,
+  mut _state: S,
+  _combine: (S, <I as Iter>::Item) -> S,
+)
+  where I |= Iter
+{
+  mut _ended: Bool = false
+
+  next -> Option<S> {
+    if _ended { return Option::None }
+    let step = _upstream.next
+    if step.isNone {
+      _ended = true
+      return Option::None
+    }
+    _state = _combine.call(_state, step.unwrap)
+    Option::Some(_state)
+  }
+}
+
+impl<I, S> Iter for ScanIter<I, S> where I |= Iter {
+  type Item = S
+}

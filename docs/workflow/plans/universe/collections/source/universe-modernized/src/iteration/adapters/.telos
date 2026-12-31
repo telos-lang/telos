@@ -1,0 +1,6 @@
+//! Additional lazy cursors for the staged collection package.
+
+export (ChunksIter, WindowsIter) from .batches
+export (PeekableIter, IntersperseIter) from .lookahead
+export ScanIter from .scan
+export ZipLongestIter from .zip_longest

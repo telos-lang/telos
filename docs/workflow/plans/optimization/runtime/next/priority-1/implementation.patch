@@ -1,0 +1,138 @@
+--- a/telos-core/src/typing/runtime_conformance.rs
++++ b/telos-core/src/typing/runtime_conformance.rs
+@@ -1303,8 +1303,9 @@
+     // Inspect the canonical callable layout before cloning the snapshot's type
+     // and static-value stores. Ordinary calls without generic obligations or
+     // trait-default receiver evidence need no query-local adapter at all.
+-    let callable_id = RuntimeTypes::callable_identity(&vm.typing_registry, &stable_callable)
+-        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: could not convert callable identity")))?;
++    // Snapshot selection only borrows the identity. Require it here so
++    // metadata-only calls can still return their checked projection above.
++    let callable_id = callable_identity.ok_or_else(|| RuntimeError::Internal(format!("{context_label}: could not convert callable identity")))?;
+     let callee_evidence = crate::modules::compile::callable_generic_evidence(&snapshot, &callable_id)
+         .map_err(|e| RuntimeError::Internal(format!("{context_label}: conformance layout failed: {e}")))?;
+     let trait_default_surface = if callable_id.side == DispatchSide::Instance
+@@ -2496,6 +2497,16 @@
+         // Exercise the metadata-only branch independently. No semantic
+         // snapshot is installed; the caller's unrelated slot is not evidence
+         // of the bounded callable's marker obligation.
++        let (mut vm, method, unrelated) = marker_method(metadata, record);
++        assert!(vm.typing_registry.semantic_snapshots().next().is_none());
++        assert!(
++            resolve_runtime_conformance_environment(&mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker").is_err(),
++            "metadata-only dynamic activation must not transfer an unrelated environment"
++        );
++    }
++
++    fn marker_method(metadata: Arc<telos_type_meta::bundle::SemanticMetadataBundle>, record: usize) -> (VM, ObjRef, RuntimeConformanceEnvironmentId) {
++        let empty = RuntimeConformanceEnvironmentId::EMPTY;
+         let mut vm = VM::new_kernel();
+         let pool = vm.typing_registry.register_pool(crate::typing::loader::LoadedSemanticMetadata::new(
+             crate::typing::handle::MetadataPoolId(0),
+@@ -2523,14 +2534,101 @@
+                 RuntimeTypeEnvironmentId::EMPTY,
+                 empty,
+             ))]));
+-        assert!(vm.typing_registry.semantic_snapshots().next().is_none());
+-        assert!(
+-            resolve_runtime_conformance_environment(&mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker").is_err(),
+-            "metadata-only dynamic activation must not transfer an unrelated environment"
+-        );
++        (vm, method, unrelated)
++    }
++
++    #[test]
++    fn missing_callable_identity_is_an_error_only_when_layout_is_needed() {
++        use crate::error::PhError;
++        use crate::typing::handle::MetadataPoolId;
++        use crate::typing::loader::LoadedSemanticMetadata;
++        use crate::typing::registry::ArtifactReceiverAuthority;
++
++        let source = "trait Marker {}\nclass Subject() { check<T>(_ x: T) -> Int where T |= Marker { 1 } }";
++        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile bounded method");
++        let snapshot = program.semantic_snapshot.as_ref().expect("source snapshot");
++        let mut metadata = program.semantic_metadata.as_ref().expect("metadata").clone();
++        let record = metadata
++            .callables
++            .iter()
++            .position(|r| r.callable.selector.as_ref() == "check(_)")
++            .expect("method");
++        let original = metadata.clone();
++        // Model an unprojectable identity without changing the constraint.
++        Arc::make_mut(&mut metadata).callables[record].callable.selector = "".into();
++        let (mut vm, method, projected) = marker_method(metadata, record);
++        let valid = &original.callables[record].callable;
++        let StableCallableOwnerRef::Declaration(owner) = &valid.owner else {
++            panic!("expected a declaration method");
++        };
++        vm.typing_registry.register_module_identity(program.entry.clone(), owner.module.clone());
++        assert!(RuntimeTypes::callable_identity(&vm.typing_registry, valid).is_some());
++        let empty = RuntimeConformanceEnvironmentId::EMPTY;
++        let types = RuntimeTypeEnvironmentId::EMPTY;
++        let complete = |vm: &mut VM, types, evidence| complete_runtime_conformance_environment(vm, method, None, types, evidence, empty, "identity");
++
++        // Without a usable snapshot, checked projections survive. Unprojected
++        // bounded calls still need proof, even for zero-slot marker traits.
++        assert_eq!(complete(&mut vm, types, projected).unwrap(), projected);
++        assert!(matches!(
++            complete(&mut vm, types, empty),
++            Err(PhError::Runtime(RuntimeError::Message(message))) if message.contains("required conformance authority is unavailable")
++        ));
++
++        vm.typing_registry
++            .register_pool(LoadedSemanticMetadata::new(MetadataPoolId(1), original).with_semantic_snapshot(Some(snapshot.clone())));
++        vm.typing_registry
++            .publish_artifact_receiver_authority(ArtifactReceiverAuthority {
++                anchor: snapshot.clone(),
++                owners: Default::default(),
++                generations: Box::new([snapshot.clone()]),
++                composed: Default::default(),
++            })
++            .expect("installed authority");
++        assert!(matches!(
++            complete(&mut vm, RuntimeTypeEnvironmentId(u32::MAX), projected),
++            Err(PhError::Runtime(RuntimeError::Internal(message))) if message == "identity: missing final runtime type environment"
++        ));
++        assert!(matches!(
++            complete(&mut vm, types, projected),
++            Err(PhError::Runtime(RuntimeError::Internal(message))) if message == "identity: could not convert callable identity"
++        ));
+     }
+ 
+     #[test]
++    fn callable_identity_selects_the_defining_pool_over_a_local_signature() {
++        use crate::typing::handle::MetadataPoolId;
++        use crate::typing::loader::LoadedSemanticMetadata;
++
++        // An admitted inherent impl contributes both a definition and a signature.
++        let source = "class Subject {}\nimpl Subject { Self.probe() -> Int { 1 } }";
++        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile method");
++        let definition = program.semantic_snapshot.as_ref().expect("source snapshot");
++        let metadata = program.semantic_metadata.as_ref().expect("metadata");
++        let stable = &metadata
++            .callables
++            .iter()
++            .find(|r| r.callable.selector.as_ref() == "probe()")
++            .expect("method")
++            .callable;
++        let signature = Arc::new(definition.as_ref().clone().with_callable_definitions(Default::default()));
++        let mut registry = RuntimeTypingRegistry::new();
++        let StableCallableOwnerRef::Declaration(owner) = &stable.owner else {
++            panic!("expected a declaration method");
++        };
++        registry.register_module_identity(program.entry.clone(), owner.module.clone());
++        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), metadata.clone()).with_semantic_snapshot(Some(definition.clone())));
++        let preferred =
++            registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(1), metadata.clone()).with_semantic_snapshot(Some(signature.clone())));
++        let identity = RuntimeTypes::callable_identity(&registry, stable).expect("projected identity");
++        assert!(definition.callable_definitions.contains_key(&identity));
++        assert!(signature.callable_signatures.get(&identity).is_some());
++        let selected = callable_semantic_snapshot(&registry, preferred, Some(&identity)).expect("authority");
++        assert!(Arc::ptr_eq(selected, definition));
++        assert!(crate::modules::compile::callable_generic_evidence(selected, &identity).is_ok());
++    }
++
++    #[test]
+     fn receiver_self_specialization_preserves_only_exact_receivers() {
+         let source = r#"
+ class ReceiverBox<T> {

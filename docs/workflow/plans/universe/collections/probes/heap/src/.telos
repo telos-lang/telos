@@ -1,0 +1,2 @@
+//! Exercises the internal heap in a test-only Universe overlay.
+expose .main

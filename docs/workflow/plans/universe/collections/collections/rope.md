@@ -1,189 +1,74 @@
-# Rope
+# Rope and RopeBuilder
 
-## Role
-
-`Rope` is a persistent UTF-8 text value optimized for large text, repeated concatenation, slicing, and edits where flattening a contiguous String on every change would be wasteful.
-
-It belongs to `universe.text`, not `universe.collection`: its invariants are text-specific.
-
-## Non-goals
-
-- It is not a replacement for small ordinary `String` values.
-- It is not a generic `Rope<T>` sequence in v1.
-- It does not change String's contiguous representation.
-- It does not introduce native rope policy.
-
-## Primary workloads
-
-- source buffers/editors;
-- compiler/parser text assembled from many fragments;
-- templating and generated source;
-- log/message construction that outgrows StringBuilder chunk lists;
-- persistent text edits retaining historical versions.
-
-## Proposed public surface
+Use [Rope](../source/universe/text/rope.telos) for UTF-8 text with frequent
+concatenation, persistent edits or multiple retained versions. Use String
+when the text needs to occupy a single contiguous buffer. Both Rope types
+live in `universe.text`. See [status](../STATUS.md) for execution coverage.
 
 ```telos
-export class Rope is Value {
-  Self() -> Rope
-  Self(_ text: String) -> Rope
+from universe.text import Rope, RopeBuilder
 
-  byteCount -> Int
-  charCount -> Int
-  isEmpty -> Bool
-
-  concatenating(_ other: Rope) -> Rope
-  appending(_ text: String) -> Rope
-  prepending(_ text: String) -> Rope
-
-  sliceBytes(_ start: Int, _ end: Int) -> Rope
-  inserting(_ text: String, atByte offset: Int) -> Rope
-  removingBytes(_ start: Int, _ end: Int) -> Rope
-  replacingBytes(_ start: Int, _ end: Int, with text: String) -> Rope
-
-  chunks -> RopeChunkIter
-  toString -> String
-}
+let draft = Rope("aé").appending("🙂z")
+let selection = draft.sliceBytes(1, 7)
+let revised = draft.replacingBytes(1, 7, with: "x")
+let output = RopeBuilder()
+output.append("[").append(rope: selection).append("]")
+let saved = output.build
+output.clear
 ```
 
-Character-index editing should be added only after the index abstraction is settled. Byte offsets must always be UTF-8 scalar boundaries.
+The selection contains `é🙂`, the revised text is `axz`, and `saved`
+still contains `[é🙂]` after the reset. These operations preserve the draft.
 
-## Representation
+## Read and edit
 
-Balanced immutable binary tree:
+| Operation | Contract |
+| --- | --- |
+| `Rope()`, `Rope(text)` | Empty root or one immutable nonempty String leaf |
+| `byteCount`, `charCount`, `isEmpty` | Constant-time UTF-8 byte count, Unicode scalar count and emptiness |
+| `concatenating(other)`, `appending(text)`, `prepending(text)` | Share unchanged subtrees and rebalance the joined spine |
+| `isCharBoundary(offset)` | True at the start, end or a scalar boundary. False outside the text |
+| `sliceBytes(start, end)` | Half-open range. Share complete subtrees and copy partial leaves |
+| `inserting(text, atByte: offset)` | Insert at a scalar boundary. An out-of-bounds offset throws IndexError |
+| `removingBytes(start, end)`, `replacingBytes(start, end, with: text)` | Splice validated half-open byte ranges |
+| `chunks` | Fresh single-pass Iter yielding nonempty Strings in text order |
+| `toString` | Return a single leaf directly or materialize contiguous text with one join |
 
-```text
-RopeNode
-  Leaf(text, bytes, chars)
-  Branch(left, right, bytes, chars, height)
-```
+Invalid ranges and offsets that split a scalar throw SliceError, even on
+a zero-width edit. A byte offset counts UTF-8 bytes. A Unicode scalar can
+occupy several bytes. A displayed character can contain several scalars.
 
-Cached subtree byte/character counts make navigation O(log n) once leaf metrics are known.
+## Build and reuse
 
-## Leaf policy
+`RopeBuilder` accepts `append(text)` and `append(rope: value)`. Both return
+the same builder. Empty inputs are ignored. Read `byteCount` and `isEmpty`
+at any time. `build` returns a persistent snapshot without consuming the
+builder. `clear` releases all pending segments.
 
-Initial target leaf size:
+An occupied slot i represents 2^i consecutive nonempty appends. When a
+new part arrives, join it to the right of each older occupied segment
+until a free slot is reached. Build from low slots to high, prepending
+each older segment. After n appends at most O(log n) slots remain.
+A snapshot needs at most one join per occupied slot. Joining existing
+ropes of different heights can cost more than joining single leaves.
 
-```text
-1–4 KiB UTF-8 bytes
-```
+## Storage and interoperability
 
-but this is tuning, not public semantics.
+Branches store height and both counts. Joining two AVL roots takes work
+proportional to one plus their height difference. Finding a boundary
+descends one spine. A partial slice also pays for the bytes copied from
+its boundary leaves. Traversing all chunks takes linear time in the leaf
+count and O(height) cursor space. Flattening several leaves adds a list
+of chunk references and a contiguous result.
 
-Construction from a String may retain that String directly as one leaf.
+A String can remain a single large leaf. The source imposes no fixed leaf
+size. Measure the cost of small edits within a large leaf before choosing a
+split threshold. A future content hash must ignore tree shape and leaf
+boundaries. Cross-type equality and Text conformance require a separate
+decision. The current Text contract requires a contiguous Substring view.
 
-Slicing a leaf should create a fresh String for a retained rope fragment unless the slice is the entire leaf. Retaining a tiny Substring into a huge String can pin the huge source indefinitely.
-
-That copy policy is especially important for editors.
-
-## Balancing
-
-Use AVL-style height balance first because:
-
-- source implementation is straightforward;
-- RangeMap already demonstrates AVL policy in Telos;
-- concatenation can rebalance in O(log n);
-- rotations preserve immutable sharing.
-
-Do not introduce a native rope balancing primitive.
-
-## Concatenation
-
-`concatenating` joins roots structurally.
-
-If one side is much taller, recurse down that side's inner spine and rebuild/rebalance only the path.
-
-Complexity target:
-
-```text
-O(|height(left) - height(right)| + 1)
-```
-
-rather than flattening either side.
-
-## Slicing
-
-Recursive byte-range slicing:
-
-- completely outside subtree -> empty;
-- completely covers subtree -> return subtree unchanged;
-- partial Leaf -> copy selected String bytes after boundary validation;
-- partial Branch -> slice children and concatenate normalized results.
-
-Historical versions share completely covered subtrees.
-
-## Edits
-
-Edits derive from split/slice + concat:
-
-```text
-insert = prefix + inserted + suffix
-remove = prefix + suffix
-replace = prefix + replacement + suffix
-```
-
-Later a dedicated split primitive can reduce traversal duplication if profiles justify it.
-
-## Iteration
-
-`RopeChunkIter` should traverse leaves using O(height) stack state and yield String chunks without flattening.
-
-Character/byte iterators can then stream through chunks.
-
-## Equality/hash
-
-Do not define equality by tree shape.
-
-Logical text equality compares UTF-8 content.
-
-Hash should be content-based and independent of chunk boundaries/tree shape. A composable rolling/hash-tree strategy is attractive, but must match String's equality/hash law if Rope and String are intended to compare cross-type.
-
-Cross-type String/Rope equality is deferred until Text equality semantics are explicit.
-
-## Text-trait problem
-
-The current Text trait requires a non-allocating `asSubstring -> Substring`, and Substring can only view one contiguous String.
-
-Rope therefore **must not implement current Text in v1**.
-
-Preferred compatibility migration:
-
-1. introduce a generalized text-view capability or revise Text;
-2. migrate TextCursor/LineMap away from requiring one Substring;
-3. add Rope's streaming chars/utf8 implementation;
-4. only then declare `impl Text for Rope`.
-
-See the implementation spec for concrete options.
-
-## Builder relationship
-
-`StringBuilder` and Rope have different goals:
-
-- StringBuilder: mutable one-shot construction ending in a contiguous String;
-- RopeBuilder: mutable one-shot construction ending in persistent non-contiguous Rope;
-- Rope: persistent editing/concatenation.
-
-A StringBuilder should not silently become Rope because `toString` promises String.
-
-## VM/language assistance
-
-Initial Rope should require **zero new primitives**.
-
-Reusable assistance:
-
-- final getter projection for RopeNode data;
-- scalar replacement of rotation/split result products;
-- List stack iterator inlining;
-- String raw slice/finalization already available;
-- generic concatenation-chain rewrite to StringBuilder/RopeBuilder where semantics permit.
-
-Potential later storage assistance must be generic immutable dense bytes/chunks, not Rope-native tree policy.
-
-## Success criteria
-
-- append/concat avoids quadratic copying;
-- substring edits share unaffected subtrees;
-- UTF-8 boundaries are never broken;
-- no hidden flattening in ordinary reads/navigation;
-- full flatten is one explicit O(n) allocation;
-- tree remains logarithmically balanced under adversarial concatenation.
+The [consumer](../probes/rope/src/main.telos) checks public edits, cursor
+order and snapshots. The [owner test](../source/tests/rope_checks.telos)
+recomputes cached counts and branch heights. See the
+[implementation notes](../architecture/implementation/rope.md) for the
+join and rotation rules.

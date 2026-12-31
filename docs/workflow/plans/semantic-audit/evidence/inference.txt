@@ -1,0 +1,16 @@
+impossible [0, 1, 2] conflicting
+impossible [0, 2, 1] conflicting
+impossible [1, 0, 2] conflicting
+impossible [1, 2, 0] conflicting
+impossible [2, 0, 1] conflicting
+impossible [2, 1, 0] conflicting
+forced [0, 1, 2] solved equal=true both_unit=true
+forced [0, 2, 1] solved equal=true both_unit=true
+forced [1, 0, 2] solved equal=true both_unit=true
+forced [1, 2, 0] solved equal=true both_unit=true
+forced [2, 0, 1] solved equal=true both_unit=true
+forced [2, 1, 0] solved equal=true both_unit=true
+lowers [TypeId(2), TypeId(3)] solved TypeId(3) all_fit=true is_top=true
+lowers [TypeId(3), TypeId(2)] solved TypeId(3) all_fit=true is_top=true
+lowers [TypeId(4), TypeId(2)] solved TypeId(5) all_fit=true is_top=false
+lowers [TypeId(2), TypeId(4)] solved TypeId(5) all_fit=true is_top=false

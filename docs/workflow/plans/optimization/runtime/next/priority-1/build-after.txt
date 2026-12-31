@@ -1,0 +1,12 @@
+Tue Dec 29 20:50:59 UTC 2026
+/tmp/telos-priority1.lU4ZNoWp/source
+22a70afcede126fa2a2b83f6a56e48ae9a4d0300e64312a5596229c270021e43  telos-core/src/typing/runtime_conformance.rs
+   Compiling telos-producer-fingerprint v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-core)
+   Compiling telos-interactive v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-interactive)
+   Compiling telos-repl v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-repl)
+   Compiling telos-cli v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/telos-cli)
+   Compiling archon v0.1.0 (/private/tmp/telos-priority1.lU4ZNoWp/source/archon)
+    Finished `release` profile [optimized] target(s) in 16m 25s
+7ecdac7f1217722d02f93026e6a1daeddc7e2c2909bc6047dc0bd683ae005725  /tmp/telos-priority1.lU4ZNoWp/bin/after
+Tue Dec 29 21:15:47 UTC 2026

@@ -1,0 +1,13 @@
+18 scoped edit hashes, Ecom guest inputs and 417 package inputs and templates checked
+Scoped diff, reverse patch check and rustfmt passed
+priority-0 AA, paired, counter, histogram windows 16 80 8 8
+packages AA, paired, counter, histogram windows 12 60 6 6
+time 45d239dd833f6b59015154053ed0efeb2f54c0a04e06efa551eb780542ef96ce
+count 0fee96d9a733b4a58370ac59830d79b55781577e462cc367d24e3380a5b8fd70
+mix 19ccc707e1caf8e483bc2168c905fbe205a8c56b6bcfa39a72f10359b0a25f16
+Expected failed and zero-selection outcomes kept separate from positive checks
+Reviewed 80 fields
+Source inventory 2017 af24b03b669c7dd3cdb81d7dd400f78e1e472e59e59a17fa37405727bf2f8070
+Replayed both campaigns and all four profile tables in a temporary copy.
+Compared 46 CSV files byte for byte, including unchanged input ledgers.
+Internal links 535 errors 0

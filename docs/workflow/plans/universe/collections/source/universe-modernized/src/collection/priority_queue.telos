@@ -1,0 +1,111 @@
+//! Stable max-priority queues. Only priorities need a total order.
+
+from .btree_order import FrozenOrder
+from .dense_storage import FrozenStorage
+from .heap_core import HeapCore
+from universe.traits import Ord
+
+// Sequence numbers are private and never participate in payload equality.
+data PriorityEntry<T, P>(value: T, priority: P, serial: Int)
+
+/// A frozen queue. Equal priorities retain FIFO order across freeze and thaw.
+/// Reading the head takes O(1). Restoring a writable copy takes O(n).
+export class PriorityQueue<T, P |= Ord> is Value {
+  _order: FrozenOrder<P>
+  _items: FrozenStorage<PriorityEntry<T, P>>
+  _next: Int
+
+  init Self() {
+    _order = FrozenOrder<P>.capture()
+    _items = FrozenStorage<PriorityEntry<T, P>>.empty()
+    _next = 0
+  }
+
+  internal init Self.snapshot(_ order: FrozenOrder<P>, _ items: FrozenStorage<PriorityEntry<T, P>>, _ next: Int) {
+    _order = order
+    _items = items
+    _next = next
+  }
+
+  size -> Int = _items.size
+  isEmpty -> Bool = _items.size == 0
+
+  /// Returns the oldest entry at the highest priority.
+  peek -> Option<(value: T, priority: P)> {
+    if _items.size == 0 { return Option::None }
+    let entry = _items.rawAt(0)
+    Option::Some((value: entry.value, priority: entry.priority))
+  }
+
+  /// Copies slots and retains the original ordering capability and next serial.
+  thaw -> MutPriorityQueue<T, P> = MutPriorityQueue<T, P>.restore(_order, _items, _next)
+}
+
+/// A writable max-priority FIFO for equal keys. Enqueue and dequeue take
+/// O(log n) comparisons. A payload needs neither equality nor ordering.
+export class MutPriorityQueue<T, P |= Ord> is Object {
+  _order: FrozenOrder<P>
+  _heap: HeapCore<PriorityEntry<T, P>>
+  mut _next: Int
+
+  init Self() {
+    let order = FrozenOrder<P>.capture()
+    _order = order
+    _heap = HeapCore<PriorityEntry<T, P>>(List<PriorityEntry<T, P>>(), MutPriorityQueue<T, P>.comparison(order))
+    _next = 0
+  }
+
+  internal init Self.restore(_ order: FrozenOrder<P>, _ items: FrozenStorage<PriorityEntry<T, P>>, _ next: Int) {
+    _order = order
+    _heap = HeapCore<PriorityEntry<T, P>>.restore(items, MutPriorityQueue<T, P>.comparison(order))
+    _next = next
+  }
+
+  /// Capture P's order itself. A fresh comparison on P during a later
+  /// operation could otherwise reinterpret the existing heap.
+  private Self.comparison(_ order: FrozenOrder<P>) -> (PriorityEntry<T, P>, PriorityEntry<T, P>) -> Bool {
+    |left, right| {
+      match order.compare(left.priority, right.priority) {
+        Ordering::Greater => true
+        Ordering::Less => false
+        Ordering::Equal => left.serial < right.serial
+        Ordering::Unordered => throw Error("PriorityQueue requires totally ordered priorities")
+      }
+    }
+  }
+
+  size -> Int = _heap.size
+  isEmpty -> Bool = _heap.isEmpty
+
+  /// A failed comparison consumes neither a slot nor a serial number.
+  enqueue(_ value: T, priority: P) -> Unit {
+    let next = _next + 1
+    _heap.push(PriorityEntry<T, P>(value: value, priority: priority, serial: _next))
+    _next = next
+  }
+
+  /// Reads the next scheduled value and its priority without removal.
+  peek -> Option<(value: T, priority: P)> {
+    match _heap.peek {
+      Option::None => Option::None
+      Option::Some(entry) => Option::Some((value: entry.value, priority: entry.priority))
+    }
+  }
+
+  /// Removes the next scheduled entry. Empty queues return None.
+  dequeue -> Option<(value: T, priority: P)> {
+    match _heap.pop {
+      Option::None => Option::None
+      Option::Some(entry) => Option::Some((value: entry.value, priority: entry.priority))
+    }
+  }
+
+  /// Reset the serial only after the last live entry has been discarded.
+  clear -> Unit {
+    _heap.clear
+    _next = 0
+  }
+
+  /// Captures the heap without comparisons or payload conversion.
+  freeze -> PriorityQueue<T, P> = PriorityQueue<T, P>.snapshot(_order, _heap.freeze, _next)
+}

@@ -1,0 +1,58 @@
+//! Only a proven mapped protocol may create a pipeline. Reading the inputs
+//! belongs to each evaluation, after the computed tracking frame is installed.
+from universe.proxy import Proxy
+from universe.callable.dispatch import (
+  Protocol, CallSite, Intercepted, MappedArmOf, Transformation, TransformSend, LowerArguments,
+)
+from ..graph import ReactiveRuntime, ReadOnlySignal
+from .options import TransformOptions
+from .types import ReactivePipeline
+
+data LiftingTransformer(_ runtime: ReactiveRuntime, _ options: TransformOptions)
+
+impl LowerArguments<ReadOnlySignal> for LiftingTransformer {
+  lower<T>(_ input: ReadOnlySignal<T>) -> T = input.get()
+}
+
+impl<S> TransformSend<S, ReadOnlySignal, ReadOnlySignal> for LiftingTransformer
+  where S |= Protocol, ReactivePipeline<S> |= Protocol
+{
+  transformSend<Site, Arm>(around t: Transformation<S, ReadOnlySignal, ReadOnlySignal, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<ReactivePipeline<S>>, Arm |= Intercepted<ReactivePipeline<S>>,
+          Arm |= MappedArmOf<S, ReadOnlySignal, ReadOnlySignal>
+  {
+    let result = self.options.derive<<Arm::Source as CallSite<S>>::Result>(
+      in: self.runtime, label: "pipeline result", compute: || { t.proceed(with: t.lowered(using: self)) })
+    result.asReadOnly
+  }
+}
+
+export fn liftPipeline<S, T>(of target: T, in runtime: ReactiveRuntime, options: TransformOptions) -> ReactivePipeline<S>
+  where S |= Protocol, T <: S, ReactivePipeline<S> |= Protocol
+{
+  Proxy.transforming<S, T, ReadOnlySignal, ReadOnlySignal, LiftingTransformer>(
+    of: target, via: LiftingTransformer(runtime, options))
+}
+
+export fn liftPipeline<S, T>(of target: T, in runtime: ReactiveRuntime) -> ReactivePipeline<S>
+  where S |= Protocol, T <: S, ReactivePipeline<S> |= Protocol
+{
+  let view = liftPipeline<S, T>(of: target, in: runtime, options: TransformOptions.default)
+  view
+}
+
+export fn liftPipeline<S, T>(of target: T, options: TransformOptions) -> ReactivePipeline<S>
+  where S |= Protocol, T <: S, ReactivePipeline<S> |= Protocol
+{
+  let view = liftPipeline<S, T>(of: target, in: ReactiveRuntime.current, options: options)
+  view
+}
+
+export fn liftPipeline<S, T>(of target: T) -> ReactivePipeline<S>
+  where S |= Protocol, T <: S, ReactivePipeline<S> |= Protocol
+{
+  let view = liftPipeline<S, T>(of: target, in: ReactiveRuntime.current, options: TransformOptions.default)
+  view
+}
+
+export LiftingTransformer

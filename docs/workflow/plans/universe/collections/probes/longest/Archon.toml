@@ -1,0 +1,8 @@
+[package]
+name = "longest_probe"
+namespace = "longest_probe"
+version = "0.1.0"
+[lib]
+[[bin]]
+name = "longest_probe"
+entry = "longest_probe.main"

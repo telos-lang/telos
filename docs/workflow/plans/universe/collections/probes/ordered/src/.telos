@@ -1,0 +1,2 @@
+//! Consumer of the ordered families with the real retained-order capability.
+expose .main

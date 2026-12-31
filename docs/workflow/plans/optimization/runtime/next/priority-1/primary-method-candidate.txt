@@ -1,0 +1,2 @@
+3398 inputs 1 changed
+telos-core/src/typing/runtime_conformance.rs 4612df1d7f39ad16a113d7c3d587dc5e8383ab634d05c0c67137a70d02e2de0c 0ca558d9dcc64174d94727eaeef30c1059562076efbf9e89cbd3e300659f600f

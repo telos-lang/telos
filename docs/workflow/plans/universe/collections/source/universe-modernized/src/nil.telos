@@ -1,3 +1,5 @@
+//! The singleton absence value.
+
 from universe.value import Value
 
 //! Private sentinel class presentation. `Nil` is not exported through the

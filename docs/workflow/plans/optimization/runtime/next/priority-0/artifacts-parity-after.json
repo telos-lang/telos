@@ -1,0 +1,14 @@
+{
+  "artifacts/universe.telosc": "1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b",
+  "benchmarks/vm/rif-layout-control/.telos/build/debug/dev/rif_layout_control-0.1.0/unit-lib-rif-layout-control.telosc": "21cf74f9aafbad51e0a19303a355f2c9345d5ae90ed56c56b224f1b9009c2f3f",
+  "benchmarks/vm/rif-layout-control/Archon.lock": "b78d3ab24ba927e60b8fe619fd96bf2abcc9630b6cec0e77e423afd4330190ef",
+  "examples/ecom/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9",
+  "examples/parity/Archon.lock": "330a7aa9e3e67137268b6e227a51cde1b1d6850f61c4131a4f21b81e07a538a6",
+  "examples/stress/.telos/build/debug/dev/ecom-0.1.0/unit-lib-ecom.telosc": "b669bd8ed4dcef7446c2deed7565c5234982022f1b59cb8157d60f569a80fd47",
+  "examples/stress/.telos/staging/74408-1798570595597138000/candidate.telosc": "b669bd8ed4dcef7446c2deed7565c5234982022f1b59cb8157d60f569a80fd47",
+  "examples/stress/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9",
+  "examples/stress-parity/.telos/build/debug/dev/ecom-0.1.0/unit-lib-ecom.telosc": "9e1fad049f8d8b1fb361bb825eb83a33cfff549f02436880a862eb30975e2a81",
+  "examples/stress-parity/Archon.lock": "de7aae90439729e26ea37f55ac175e564ed67974546519b01a05ea80bdcac5c9",
+  "packages/hypothesis/.telos/build/debug/hypothesis-0.1.0.telosc": "b3933b1a58c8f5e97aea3d20c8e3a2f6ef9cb9afeb95e0bbd276c89d893ac038",
+  "packages/measure/.telos/build/debug/measure-0.1.0.telosc": "ad73838a9cd880d7c7db7d1d85a0f096d4da5f9f8f55e02a5bdd4f87bec0351b"
+}

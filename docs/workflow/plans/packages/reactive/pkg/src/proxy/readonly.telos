@@ -1,0 +1,20 @@
+//! Strip both setter families. Use a specific R to exclude action methods too.
+from universe.callable.dispatch import Protocol
+from universe.proxy import Capability
+from universe.selector import SelectorPattern
+
+export type ReadOnlySurface<S> =
+  S::Omit<SelectorPattern.setters>::Omit<SelectorPattern.subscriptSetters>::Closed
+
+export fn readonlyView<S>(_ source: S) -> ReadOnlySurface<S>
+  where S |= Protocol, ReadOnlySurface<S> |= Protocol,
+        S::Surface <: ReadOnlySurface<S>::Requirements::Open
+{
+  Capability.attenuate<ReadOnlySurface<S>, S>(source)
+}
+
+export fn readonlyViewAs<R, S>(_ source: S) -> R::Closed
+  where R |= Protocol, S |= Protocol, S::Surface <: R::Requirements::Open
+{
+  Capability.attenuate<R, S>(source)
+}

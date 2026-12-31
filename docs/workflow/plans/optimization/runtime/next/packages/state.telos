@@ -1,0 +1,22 @@
+from universe.testing import bench, test
+from universe.testing.assertions import expectEqual(_, _)
+from state import Cell
+
+fn run(_ count: Int) -> Unit {
+  let cell = Cell<Int>(0)
+  let alias = cell
+  let mut previous = 0
+  let mut i = 0
+  while i < count {
+    previous = previous + cell.replace(i + 1)
+    i = i + 1
+  }
+  expectEqual(alias.value, count)
+  expectEqual(previous, count * (count - 1) ~/ 2)
+}
+
+@test
+fn checkCell() -> Unit { run(4) }
+
+@bench
+fn replaceCell() -> Unit { run(4096) }

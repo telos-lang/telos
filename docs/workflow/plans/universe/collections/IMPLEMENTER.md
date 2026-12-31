@@ -1,187 +1,98 @@
-# Implementer entry point
+# Executing the collections plan
 
-This is the short operational entry point for an implementation agent. Read linked architecture before editing production source.
+Check the active branch, scoped diff and untracked files. The original
+const-data snapshot is historical. Work from the requested checkout.
+[COLL007](../../../../implementation/COLL007-universe-collections/PROGRAM.md)
+owns implementation records. The [decision table](QUESTIONS.md) and
+[API guide](collections/api.md) describe what each family must preserve.
 
-## Before touching source
+## Independent implementation order
 
-1. Confirm worktree is `const-data`; record branch/HEAD.
-2. Run `scripts/capture-current-state.sh` and preserve output.
-3. Run `scripts/validate-plan.sh`.
-4. Run `scripts/run-source-probes.sh`; unrelated active-branch failures are blockers, not permission to repair them.
-5. Inspect diffs for every source path you intend to edit. Preserve unrelated work.
-6. Confirm the semantic/spec checkpoint required by your subprogram is closed.
+| Work | Owner | Acceptance |
+| --- | --- | --- |
+| Endpoint roles | Queue, Stack, Deque | FIFO, LIFO, persistence across splits, single-pass collect, strict indexing, no-op and terminal cursor cases |
+| Bounded histories | RingBuffer, SnapshotIter | Wrap both ways, full and zero capacity, explicit overwrite, release vacated values, preserve capacity and nested Option |
+| Packed sets | BitSet | Compare mixed operations and traversal with Set<Int> across word boundaries, including empty high words |
+| Persistent storage | PersistentVector, dense_storage | Trie growth and collapse, exact applied types, hidden state, GC and alias-safe copy-freeze |
+| Grouping and connectivity | MultiMap, DisjointSet | First representative, duplicates, missing keys, saved groups, rollback on throws, callback reentry and retained key evidence |
+| Prefix index | StringPrefixMap | Compare histories with a plain Map, check Unicode splits, snapshots and longest matches |
+| Streaming and bulk edits | Iter, algorithms, Map, MutMap | Pull counts, output independence, overlap, bounds, version changes and callback failure |
+| Persistent text | Rope, RopeBuilder | Check byte boundaries, branch heights, cached metrics, carries and saved roots |
+| Sorted families | FrozenOrder, BTreeMap, BTreeSet, HeapCore, BinaryHeap, PriorityQueue | C01 first. Then model comparisons, extremes, structural invariants, FIFO ties, publication, callback failures and GC |
+| Integration | Facade, tests, examples, compiler and VM | Source and fresh artifact agree, then qualify resource cost and optimized/fallback equivalence |
 
-## Lifecycle
+New family code belongs in `source/universe/collection`. Keep its selected
+modules byte-identical to the [staged package](source/universe-modernized/src/collection/).
+Map and Set edits to existing modules live in the staged package. The
+[consumer](probes/contracts/src/main.telos) imports public names, without
+private hooks. Ordinary behavioral tests belong in the package test world
+at promotion. Internal invariants need a test with owner access.
 
-`docs/workflow/plans/` is research/planning. Before numbered implementation, create/promote the accepted program/checkpoint under canonical `docs/implementation/` and link back here.
+## Check the installed sources
 
-Do not treat parser-valid source drafts as production authorization.
+Run `docs/workflow/plans/universe/collections/scripts/check-installed.sh`
+from the repository root. It runs the contract, longest-pair and ordered probes
+from source, builds the Universe incrementally and compiles and runs all
+three consumers with source bootstrap denied. It also runs the collection
+package tests as a consumer of the resulting builtin image. Use
+`COLLECTIONS_CACHE` to choose the state directory. The
+[handoff](../../../../implementation/COLL007-universe-collections/COLL007.C3-persistent-sequence-and-utilities/COLL007.C3.P1-handoff.md)
+lists the toolchain commands and the direct package link issue.
 
-## Source drafts
+## Run a draft consumer
 
-Read `source/README.md` first.
+Use a live-source Telos binary. Set `TELOS` to its absolute path to override
+`target/debug/telos`. From the repository root run
 
-### C01/C02 seams
+```sh
+plan=docs/workflow/plans/universe/collections
+"$plan/scripts/capture-current-state.sh"
+"$plan/scripts/validate-plan.sh"
+"$plan/scripts/check-collections.sh" check
+"$plan/scripts/check-collections.sh" release
+"$plan/scripts/check-collections.sh" artifact
+```
 
-- `source/universe/collection/btree_order.telos` — source-facing FrozenOrder facade;
-- `source/universe/collection/btree_storage.telos` — bounded/frozen dense storage facade;
-- `source/telos-core/vm/frozen_bilateral.rs` — retained bilateral runtime shape;
-- `source/telos-core/heap/dense_storage.rs` / `primitive/dense_storage.rs` — storage runtime sketches.
+| Mode | Action |
+| --- | --- |
+| `check` | Check the [public consumer](probes/contracts/src/main.telos) against the live-source overlay. |
+| `run` | Compile and execute with normal debug contracts from source. |
+| `release` | Execute from source with Telos release contract settings. The binary itself may be a debug build. |
+| `artifact` | Build a fresh Universe, then run in a new process with strict artifact selection. |
+| `heap` | Run the [internal mechanics checks](source/tests/heap_checks.telos) in a temporary owner module. This does not exercise retained order. |
+| `rope` | Run the [text consumer](probes/rope/src/main.telos) and [tree validator](source/tests/rope_checks.telos) from source in a separate text overlay. |
+| `rope-artifact` | Run the same text and structural checks with strict fresh artifact selection. |
+| `sort` | Run the [ordering engine checks](source/tests/ordering_checks.telos) with a counted comparison callback. This exercises no public order capture. |
+| `sort-artifact` | Execute the same ordering checks in a second process against a fresh artifact. |
+| `longest` | Add the [longest-pair adapter](source/universe/iteration/adapters/zip_longest.telos) and execute its [dedicated consumer](probes/longest/src/main.telos). The [current checkpoint](STATUS.md) records the fix for the original compiler diagnostic. |
+| `ordered` | Check the [ordered consumer](probes/ordered/src/main.telos) against the full facade. |
+| `ordered-model` | Run the installed sources with private tree checks, the sorted-list model, interval checks and counted sort tests in an isolated copy. |
+| `ordered-artifact` | Build and execute the ordered consumer with the same strict artifact settings. |
 
-### B-tree program
+The ordinary collection modes include the prefix map, sequence algorithms,
+map views and five streaming adapters. Only `longest` includes the sixth
+adapter and its selector. The ordered modes add the retained-order families and public ordering functions.
+The two Rope modes overlay only text and its owner test module.
 
-- `btree_map.telos` — full persistent algorithm, iterators, invariant validation;
-- `mutable_btree_map.telos` / `btree_set.telos` — correctness peers;
-- `source/experimental/mutable_btree_node.telos` — C05 in-place representation;
-- `source/tests/btree_*` — deterministic/model/reference fixtures.
+Pass a project path as the second argument to try another client. For
+example, `"$plan/scripts/check-collections.sh" release ./my-project` uses
+the same modules. The runner removes its temporary files at exit. It never
+changes the installed Universe or a checked-in artifact. The ordered checks use the
+builtin retained comparison factory and its checked operator prototype.
 
-### Other/new structures
+## Promotion gates
 
-- `binary_heap.telos` — stable-order heap, O(n) heapify, push/pop/replaceTop/pushPop;
-- `deque.telos` — two-List source baseline;
-- `bitset.telos` — compact word set plus source set algebra;
-- `ring_buffer.telos` — bounded circular Buffer-backed deque/control implementation;
-- `disjoint_set.telos` — source union-find over MutMap + dense Lists;
-- `persistent_vector.telos` — persistent + correctness-first mutable peers, O(n) leaf cursor, freeze/thaw;
-- `mutable_bag.telos` — drop-in fail-fast iterator/version replacement draft;
-- `source/universe/text/rope.telos` — persistent UTF-8 Rope;
-- `source/universe/text/string_builder.telos` — typed String chunk replacement draft;
-- `source/experimental/text_traits_v2.telos` — R004 capability experiment;
-- `indexed_sequence.telos` — indexed capability experiment.
-
-### Existing collection performance
-
-- `source/telos-core/compiler/collection_opt.rs` — per-function optimizer plan/rejection/cardinality data model;
-- `architecture/implementation/compiler-collection-plan.md` — integration into the actual AST→bytecode compiler;
-- `source/telos-core/heap/position_index.rs` — incremental IndexedDict/OrderedSet slot repair;
-- `source/telos-core/heap/mutable_bag.rs` + `primitive/mutable_bag.rs` — R005 versioned MutableBag alternative drafts;
-- `source/experimental/mutable_bag_live_sticky.telos` — current-spec live MutableBag with only sticky-exhaustion repair;
-- `source/universe/collection/{list,buffer,indexed_dict,ordered_set}.telos` — minimal sticky-exhaustion replacement drafts;
-- `source/telos-core/{heap/keyed_iter.rs,primitive/{ordered_hash,persistent_hash,persistent_keyed,persistent_order,map,set}.rs}` — Map/Set mechanical fast-path drafts;
-- `architecture/implementation/hash-map-performance.md` — persistent/mutable hash-map optimization sequence;
-- `architecture/implementation/hash-evidence-runtime.md` — R006 stable key-evidence gate;
-- `source/telos-core/primitive/string_join.rs` — strict two-pass rawJoin replacement;
-- `architecture/implementation/list-splice-lowering.md` — List compiler scalarization;
-- `architecture/implementation/string-builder.md` — String construction;
-- `architecture/implementation/existing-collection-performance.md` — consolidated audit implementation path.
-
-Run `scripts/validate-source-drafts.sh` before and after draft changes.
-
-Parser-valid means syntax only. C01/C02 source references remain semantically unavailable until canonical implementation lands.
-
-## B-tree execution order
-
-Do not start by copying BTreeMap into Universe.
-
-### C00
-
-Refresh evidence and establish runnable baseline.
-
-### C01
-
-Ratify and implement retained stable bilateral ordering. No local comparator hack.
-
-### C02
-
-Implement reusable persistent-safe runtime-sized dense storage. Decide reuse/generalization of Buffer/Vector machinery before creating redundant heap objects.
-
-### C03
-
-Promote persistent BTreeMap reference source and invariant/model tests.
-
-### C04
-
-Add mutable peer, set reuse, bulk-build/freeze-thaw.
-
-### C05
-
-Optimize from profiles only. Keep generic mechanisms separate from collection policy.
-
-### C06
-
-Integrate docs, Hypothesis strategies, central perf evidence, artifact/bootstrap checks, and polish.
-
-## Parallel/subsequent programs
-
-These can become their own canonical `docs/implementation` programs once dependencies close.
-
-### Existing collection hot paths
-
-Priority order:
-
-1. reconcile authoritative indexed-access semantics (`analysis/indexed-access-spec-drift.md`) before proven-index lowering;
-2. land canonical sticky-exhaustion fixes independently of live/fail-fast mutation policy;
-3. List rawReplaceSlice empty/singleton fast paths and later compiler temporary scalarization;
-4. IndexedDict/OrderedSet PositionIndex repair;
-5. iterator devirtualization/cursor scalarization only after cursor semantics are aligned;
-6. StringBuilder/string-build regions;
-7. RangeMap stable-order migration/invariant validator;
-8. Map/Set allocation-free bucket/collision scans + persistent-order leaf cursor; then measure tombstone/churn compaction;
-9. snapshot-iterator work only if measured.
-
-### Rope
-
-Can implement pure source Rope without R004 Text conformance.
-
-Before declaring `impl Text for Rope`, ratify Text/ContiguousText and migrate consumers.
-
-### PersistentVector
-
-Requires C02 storage. The source draft now has persistent append/update/pop/root-collapse, an O(n) promoted-leaf iterator, recursive validation, and a correctness-first mutable peer with freeze/thaw/fail-fast iteration. C05 may replace the mutable wrapper with exclusive mutable trie/tail storage only after preserving these semantics.
-
-## Architectural hard stops
-
-Escalate rather than improvise when:
-
-- stable ordering cannot be expressed without semantic change;
-- cached hash/key-class state would be queried using incompatible latest-world Hash/KeyEq behavior (R006);
-- persistent storage needs a new ownership rule;
-- optimization bypasses DispatchWorld/evidence compatibility;
-- native primitive starts knowing about medians/splits/rotations/trie paths/rope policy;
-- public collection identity would expose tuning parameters;
-- a source algorithm appears to require unsupported static arithmetic;
-- callback order/count would change without an explicit language rule;
-- a Text/Rope API would hide flattening behind a nonallocating-view contract;
-- a Bytes optimization would violate fixed-length/zeroization guarantees;
-- cursor optimization would revive an iterator after it has returned `None`, or would freeze a live mutable source's current size into a snapshot-length traversal;
-- indexed optimization would preserve legacy total-`at` behavior where authoritative `docs/spec` now requires a strict direct-access path.
-
-## Source ownership
-
-Telos owns:
-
-- collection/tree/trie/rope algorithms;
-- balancing/search/splitting;
-- iteration policy;
-- persistent sharing;
-- user-visible mutation semantics;
-- StringBuilder/RopeBuilder protocol.
-
-Runtime/compiler may own reusable:
-
-- storage allocation/copy/move/freeze;
-- GC tracing/barriers;
-- retained proven dispatch machinery;
-- devirtualization/inlining;
-- bounds-check proof;
-- product/cursor/builder scalar replacement;
-- existing primitive internal fast paths;
-- cached numeric position repair.
-
-## Most important reading
-
-- `STATUS.md`
-- `DECISIONS.md`
-- `QUESTIONS.md`
-- `analysis/existing-collections-audit.md`
-- `architecture/implementation/README.md`
-- `architecture/language-assistance.md`
-- `architecture/compiler-vm-assistance.md`
-- `collections/roadmap.md`
-- `collections/standard-library-expansion.md`
-- `source/README.md`
-- active checkpoint file.
-
-## Documentation standard
-
-Production-bound Telos source should follow `architecture/implementation/documentation-style.md`: explain semantic contracts, complexity, invariants and non-obvious implementation choices; do not narrate syntax.
+- Keep `List`, `Array`, `Vector`, literals, mutable bag iteration and the Text
+  contract unchanged. Exact indexing rules come from the family specs.
+- Do not replace the canonical storage module with a second set of native
+  declarations. Check slot visibility and artifact type identity before
+  publishing dense-storage consumers.
+- Keep stable ordering and hash proofs separate. R001 retains bilateral
+  order for topology. R006 owns key-equivalence lifetime. Neither a captured
+  source lambda nor equality on display strings can supply that proof.
+- Make the source path correct first. Use the [performance matrix](architecture/implementation/performance-assistance-matrix.md)
+  for compiler experiments. Preserve call order, observable allocation
+  failures, mutation checks, dynamic dispatch and fallback behavior.
+- [C00 through C06](checkpoints/README.md) are historical design labels.
+  Record promotion and validation in the owning COLL007 checkpoint. A
+  successful overlay check does not change a production checkpoint.

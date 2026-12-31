@@ -1,0 +1,560 @@
+source,function,action,universe_suite,retained_reason
+src/primitive/boolean.rs,bool_constructor_does_not_write_debug_output,pair,foundation/bool-test.telos,native injection or representation
+src/primitive/boolean.rs,bool_zero_argument_constructor_returns_catchable_error,pair,foundation/bool-test.telos,native injection or representation
+src/primitive/bytes.rs,bytes_new_enforces_limit_and_zero_filled_boundary,pair,bytes/limits-test.telos,native injection or representation
+src/primitive/dense_storage.rs,nominal_storage_reuses_payloads_without_aliasing_public_collections,keep,,native or storage invariant
+src/primitive/dense_storage.rs,frozen_exact_sameness_requires_same_applied_type_and_contents,keep,,native or storage invariant
+src/primitive/dense_storage.rs,bounded_storage_matches_initialized_prefix_model,keep,,native or storage invariant
+src/primitive/dense_storage.rs,frozen_slice_traces_only_selected_payloads,keep,,native or storage invariant
+src/primitive/float.rs,adjacent_values_preserve_zeros_subnormals_and_infinity_boundaries,pair,numeric/float-test.telos,native injection or representation
+src/primitive/float.rs,adjacent_values_preserve_nan_payloads_and_terminal_infinities,pair,numeric/float-test.telos,native injection or representation
+src/primitive/message.rs,fixed_message_generics_survive_construction_resend_and_exact_invocation,keep,,native or storage invariant
+src/primitive/message.rs,checked_message_admits_complete_and_split_rest_values,keep,,native or storage invariant
+src/primitive/message.rs,checked_message_infers_from_fixed_label_after_rest,keep,,native or storage invariant
+src/primitive/message.rs,checked_message_preserves_assigned_value_and_exact_labeled_rest,keep,,native or storage invariant
+src/primitive/message.rs,message_send_to_matches_direct_typed_route_selection,keep,,native or storage invariant
+src/primitive/module.rs,registration_slot_recipe_rejects_nested_forwarded_and_template_bindings,keep,,native or storage invariant
+src/primitive/module.rs,registration_authority_rejects_missing_section_wrong_module_decl_and_witness,keep,,native or storage invariant
+src/primitive/number.rs,dyadic_rounding_handles_ties_and_subnormal_boundary,keep,,native or storage invariant
+src/primitive/number.rs,mixed_comparison_keeps_integer_precision,keep,,native or storage invariant
+src/primitive/number.rs,immediate_int_kernels_match_canonical_bigint_kernel_across_edges_and_limits,keep,,native or storage invariant
+src/primitive/number.rs,promote_i128_integer_result_matches_bit_limit_and_normalization_directly,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,exact_bit_map_update_reuses_native_receiver,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,removing_last_entry_releases_current_order_history,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,bulk_hamt_matches_incremental_with_signed_deep_and_collision_hashes,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,p17_bulk_hamt_construction_probe,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,cached_hash_rebuild_preserves_full_collision_entries,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,p18_churn_rebuild_probe,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,p18_retained_memory_probe,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,pruned_order_subtrees_preserve_ordinals_and_historical_roots,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,bulk_order_construction_matches_incremental_at_radix_boundaries,keep,,native or storage invariant
+src/primitive/persistent_keyed.rs,cached_order_scan_matches_uncached_across_sparse_blocks_and_gc,keep,,native or storage invariant
+src/primitive/random.rs,secure_random_injected_failure_is_lifted_to_source_entropy_error,pair,random/secure-test.telos,native injection or representation
+src/primitive/random.rs,secure_random_native_success_fills_empty_and_nonempty_buffers,pair,random/secure-test.telos,native injection or representation
+src/primitive/reflection.rs,standalone_module_package_info_is_none,keep,,native or storage invariant
+src/primitive/route_reflection.rs,slot_only_component_metadata_requires_both_viewer_and_caller_authority,keep,,native or storage invariant
+src/primitive/route_reflection.rs,dynamic_method_reflects_its_captured_route_and_kind,keep,,native or storage invariant
+src/primitive/system.rs,windows_utf16le_encoder_preserves_ascii_unicode_and_unpaired_surrogates,keep,,native or storage invariant
+src/primitive/tuple.rs,tuple_strict_integer_lookup_kernel,pair,products/tuple-test.telos,native injection or representation
+src/primitive/tuple.rs,tuple_runtime_slice_preserves_labels_and_bounds,pair,products/tuple-test.telos,native injection or representation
+src/primitive/tuple.rs,tuple_slice_bound_normalization_matches_reference,keep,,native or storage invariant
+src/primitive/tuple.rs,tuple_tuple_slice_root_view_gc_exactness_and_parity,keep,,native or storage invariant
+src/primitive/uri.rs,parses_the_three_forms,keep,,native or storage invariant
+src/primitive/uri.rs,rejects_invalid_states,keep,,native or storage invariant
+src/timezone.rs,bundled_database_is_lazy_until_named_lookup,keep,,native or storage invariant
+src/timezone.rs,named_aliases_share_canonical_identity_and_cached_rules,pair,time/transitions-test.telos,tzdb facts and cache
+src/timezone.rs,local_resolution_preserves_fold_and_gap_facts,pair,time/transitions-test.telos,tzdb facts and cache
+src/timezone.rs,local_resolution_preserves_non_hour_transition_facts,pair,time/transitions-test.telos,tzdb facts and cache
+src/timezone.rs,historical_transition_facts_retain_second_precision,pair,time/transitions-test.telos,tzdb facts and cache
+src/timezone.rs,transition_facts_copy_owned_offsets,keep,,native or storage invariant
+tests/core/audit_probes/algebraic_literals.rs,native_imaginary_literals_and_basis_products_are_runtime_values,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,class_side_trait_default_runs_at_runtime,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,contextual_realization_preserves_side_effect_order,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,scalar_basis_operand_orders_have_the_same_exact_value,pair,numeric/algebra-test.telos,literal and specialization evidence
+tests/core/audit_probes/algebraic_literals.rs,generic_assumed_receiver_projects_realization_prerequisite_slots,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,generic_assumed_receiver_realizes_exact_complex_types,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,generic_assumed_receiver_realizes_exact_complex_types_from_source_bootstrap,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,open_world_real_embedding_keeps_exact_user_target_type,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,contextual_realization_survives_collection_pressure,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,basis_values_preserve_nominal_axis_identity_through_aliases,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,quaternion_constructor_arithmetic_is_exact_and_order_sensitive,pair,numeric/algebra-test.telos,literal and specialization evidence
+tests/core/audit_probes/algebraic_literals.rs,quaternion_unavailable_capabilities_do_not_create_dispatch_evidence,pair,numeric/algebra-test.telos,literal and specialization evidence
+tests/core/audit_probes/algebraic_literals.rs,quaternion_complex_part_preserves_exact_applied_identity,pair,numeric/algebra-test.telos,literal and specialization evidence
+tests/core/audit_probes/algebraic_literals.rs,covering_impl_generic_product_preserves_exact_applied_identity,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,covering_impl_nested_generic_call_preserves_exact_applied_identity,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,covering_impl_forwarded_type_arguments_reify_in_both_coordinates,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,independent_covering_impl_binders_do_not_collide,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,covering_impl_semantic_specialization_stays_declaration_canonical,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,covering_impl_keeps_method_local_conformance_slots_distinct_from_owner_slots,keep,,compiler or runtime probe
+tests/core/audit_probes/algebraic_literals.rs,ordinary_float_horner_package_executes_all_coefficients,keep,,compiler or runtime probe
+tests/core/audit_probes/complex.rs,complex_int_arithmetic_preserves_exact_components_and_generic_identity,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_third_party_components_use_selected_operation_capabilities,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_float_equality_keeps_nan_and_signed_zero_semantics,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_unsupported_operations_have_no_proven_capability_and_fail_at_runtime,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_float_division_scales_large_subnormal_and_unbalanced_operands,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_float_magnitude_phase_polar_and_explicit_conversion_preserve_signs,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_elementary_families_match_independent_finite_references,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_elementary_scaled_and_branch_edge_discriminators,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_scaled_elementary_functions_match_high_precision_references,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_elementary_finite_matrix_matches_independent_cut_and_small_references,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_nonfinite_and_signed_cut_cases_follow_the_backend_contract,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/complex.rs,complex_integer_and_principal_powers_preserve_exactness_and_zero_endpoints,pair,numeric/complex-test.telos,independent reference or type evidence
+tests/core/audit_probes/fiber_inspection.rs,fiber_state_inspection_during_yield,keep,,compiler or runtime probe
+tests/core/audit_probes/math.rs,every_float_family_matches_backend_across_ieee_and_accuracy_tiers,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,integer_math_deterministic_property_matrix,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,math_constants_have_the_documented_binary64_bits,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,every_float_family_matches_its_declared_host_operation,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,float_families_preserve_ieee_edges_and_function_domains,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,float_module_function_descriptors_are_pure,keep,,inference or descriptors or limits
+tests/core/audit_probes/math.rs,integer_math_satisfies_gcd_lcm_and_isqrt_laws_for_large_values,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,integer_math_covers_isqrt_boundaries_and_large_perfect_squares,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,isqrt_rejects_negative_exact_inputs_with_argument_error,split,math/integer-test.telos,structured error provenance
+tests/core/audit_probes/math.rs,integer_math_respects_numeric_limits_in_intermediate_results,keep,,inference or descriptors or limits
+tests/core/audit_probes/math.rs,integer_math_keeps_existing_limits_and_divides_before_multiplying,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,log_sum_exp_preserves_extreme_values_and_small_corrections,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,exact_combinatorics_handles_boundaries_and_arbitrary_precision,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,exact_combinatorics_rejects_invalid_domains_and_honors_resource_limits,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,special_functions_match_independent_high_precision_references,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,probability_helpers_normalize_extremes_without_replaying_or_mutating_inputs,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,probability_helpers_preserve_distinct_error_categories,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,special_functions_reject_invalid_domains_and_unrepresentable_log_results,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,special_function_families_public_facade_and_imports,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,float_representation_methods_and_stable_reductions_cover_boundaries,pair,math/reference-test.telos,independent arithmetic or configured limits
+tests/core/audit_probes/math.rs,rational_negative_inverse_uses_the_normalized_constructor,port,numeric/rational-test.telos,
+tests/core/audit_probes/math.rs,generic_method_infers_shared_callback_result_for_option_and_plain_calls,keep,,inference or descriptors or limits
+tests/core/audit_probes/math.rs,generic_plain_method_infers_shared_callback_result,keep,,inference or descriptors or limits
+tests/core/audit_probes/math.rs,generic_iterable_specializes_typed_and_literal_inputs,keep,,inference or descriptors or limits
+tests/core/audit_probes/math.rs,public_statistics_family_applies_its_recipe_after_live_member_selection,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,numerics_modules_compile_and_run_as_one_public_client,external,,numerics package and independent oracle
+tests/core/audit_probes/math.rs,statistics_mean_preserves_empty_input_error,external,,numerics package and independent oracle
+tests/core/audit_probes/native_boundary.rs,public_native_arity_failure_is_controlled,keep,,compiler or runtime probe
+tests/core/audit_probes/native_boundary.rs,native_only_recursion_is_bounded_separately,keep,,compiler or runtime probe
+tests/core/audit_probes/native_lifecycle.rs,native_lifecycle_nested_dispatch_and_error_propagation,keep,,compiler or runtime probe
+tests/core/audit_probes/native_lifecycle.rs,native_error_provenance_follows_escaping_producer,keep,,compiler or runtime probe
+tests/core/audit_probes/numeric_contracts.rs,numeric_contracts_remainder_and_quotient,pair,numeric/division-test.telos,native kernel and exactness
+tests/core/audit_probes/numeric_contracts.rs,numeric_contracts_fixed_width_minimum_divided_by_negative_one_is_exact,pair,numeric/division-test.telos,native kernel and exactness
+tests/core/audit_probes/numeric_contracts.rs,numeric_contracts_float_remainder_special_values_and_signed_zero,pair,numeric/division-test.telos,native kernel and exactness
+tests/core/audit_probes/numeric_contracts.rs,numeric_contracts_mixed_floor_division_preserves_exact_float_value,pair,numeric/division-test.telos,native kernel and exactness
+tests/core/audit_probes/numeric_contracts.rs,numeric_contracts_mixed_relations_preserve_exact_integer_order,pair,numeric/division-test.telos,native kernel and exactness
+tests/core/audit_probes/runtime_invariants.rs,chunk_constant_pool_capacity,keep,,compiler or runtime probe
+tests/core/audit_probes/runtime_invariants.rs,gc_lexical_owner_survives_collection,keep,,compiler or runtime probe
+tests/core/audit_probes/runtime_invariants.rs,native_recursion_depth,keep,,compiler or runtime probe
+tests/core/audit_probes/runtime_invariants.rs,native_arity_mismatch_is_controlled,keep,,compiler or runtime probe
+tests/core/collections/array.rs,array_runtime_class_and_fixed_size,split,collections/array-test.telos,native sends or subscript lowering
+tests/core/collections/array.rs,array_element_read_and_subscript,split,collections/array-test.telos,native sends or subscript lowering
+tests/core/collections/array.rs,array_element_mutation_preserves_size,port,collections/array-test.telos,
+tests/core/collections/array.rs,array_has_no_resize_selectors,split,collections/array-test.telos,native sends or subscript lowering
+tests/core/collections/array.rs,array_structural_equality,split,collections/array-test.telos,native sends or subscript lowering
+tests/core/collections/array.rs,bare_array_literal_preserves_source_order_of_element_effects,keep,,literal or bytecode or GC
+tests/core/collections/array.rs,array_iterator_and_live_view,port,collections/array-test.telos,
+tests/core/collections/array.rs,array_rejected_as_map_and_set_key,split,collections/array-test.telos,native sends or subscript lowering
+tests/core/collections/array.rs,array_spread_runtime_construction,keep,,literal or bytecode or GC
+tests/core/collections/array.rs,array_disassembly_has_direct_instructions,keep,,literal or bytecode or GC
+tests/core/collections/array.rs,array_gc_traces_contained_elements,keep,,literal or bytecode or GC
+tests/core/collections/array.rs,array_and_bytes_direct_access_rejects_misses_without_mutation,port,collections/array-test.telos,
+tests/core/collections/bag.rs,bag_construction_and_immutability,port,collections/bag-test.telos,
+tests/core/collections/bag.rs,bag_removals_and_argument_errors,port,collections/bag-test.telos,
+tests/core/collections/bag.rs,bag_multiset_algebra,port,collections/bag-test.telos,
+tests/core/collections/bag.rs,bag_equality_and_hash,port,collections/bag-test.telos,
+tests/core/collections/bag.rs,bag_lazy_iteration,port,collections/bag-test.telos,
+tests/core/collections/bijection.rs,bijection_construction_and_lookup,port,collections/bijection-test.telos,
+tests/core/collections/bijection.rs,bijection_conflict_detection_and_idempotence,port,collections/bijection-test.telos,
+tests/core/collections/bijection.rs,bijection_inverse_symmetry,port,collections/bijection-test.telos,
+tests/core/collections/bijection.rs,bijection_removals,port,collections/bijection-test.telos,
+tests/core/collections/bijection.rs,bijection_equality_and_hash,port,collections/bijection-test.telos,
+tests/core/collections/bijection.rs,bijection_iteration,port,collections/bijection-test.telos,
+tests/core/collections/buffer.rs,buffer_is_bounded_typed_mutable_and_gc_traced,split,collections/buffer-test.telos,storage and GC
+tests/core/collections/contract.rs,list_satisfies_sequence_contract,split,collections/contracts-test.telos,direct VM contracts
+tests/core/collections/contract.rs,mut_set_exposes_no_positional_at,split,collections/contracts-test.telos,direct VM contracts
+tests/core/collections/contract.rs,map_key_overwrite_and_remove_idempotence,split,collections/contracts-test.telos,direct VM contracts
+tests/core/collections/contract.rs,set_add_and_remove_idempotence,split,collections/contracts-test.telos,direct VM contracts
+tests/core/collections/contract.rs,shared_hash_engine_preserves_collisions_and_reentry,port,collections/key-admission-test.telos,
+tests/core/collections/contract.rs,p6_mutable_hash_families_preserve_callback_snapshot_and_gc_contracts,split,collections/key-callbacks-test.telos,GC and reentry
+tests/core/collections/contract.rs,p6_mutable_key_admission_matrix,port,collections/key-admission-test.telos,
+tests/core/collections/contract.rs,tuple_satisfies_sequence_contract,split,products/observers-test.telos,product identity and host sends
+tests/core/collections/contract.rs,record_get_returns_option_values,split,products/observers-test.telos,product identity and host sends
+tests/core/collections/contract.rs,empty_tuple_construction_normalizes_to_unit,keep,,canonical product identity
+tests/core/collections/contract.rs,tuple_value_hash_and_immutability,split,products/observers-test.telos,product identity and host sends
+tests/core/collections/contract.rs,tuple_is_a_valid_map_key,split,products/observers-test.telos,product identity and host sends
+tests/core/collections/contract.rs,range_literals_drive_collection_slices,split,collections/range-test.telos,literal lowering
+tests/core/collections/contract.rs,canonical_range_result_lowering_keeps_variant_identity,keep,,canonical product identity
+tests/core/collections/contract.rs,mutable_collection_key_is_rejected,split,collections/contracts-test.telos,direct VM contracts
+tests/core/collections/contract.rs,p7_numeric_same_value_zero_observed_behavior,pair,collections/numeric-keys-test.telos,host SameValueZero and payload bits
+tests/core/collections/contract.rs,p7_numeric_same_value_zero_hash_law_strict_ideal,hold,,ignored R-P7-NUMERIC-HASH-LAW
+tests/core/collections/contract.rs,persistent_map_exact_bit_replacement_reuses_receiver_and_preserves_order,split,collections/snapshots-test.telos,exact receiver and storage
+tests/core/collections/contract.rs,persistent_bulk_freeze_preserves_order_and_snapshots,split,collections/snapshots-test.telos,exact receiver and storage
+tests/core/collections/indexed_dict.rs,indexed_dict_duplicate_result_preserves_state,port,collections/indexed-dict-test.telos,
+tests/core/collections/indexed_dict.rs,indexed_dict_invalid_index_result_preserves_state,port,collections/indexed-dict-test.telos,
+tests/core/collections/indexed_dict.rs,indexed_dict_collision_mutation_preserves_indexes,port,collections/indexed-dict-test.telos,
+tests/core/collections/indexed_dict.rs,indexed_dict_key_lookup_is_not_positional_lookup,port,collections/indexed-dict-test.telos,
+tests/core/collections/indexed_dict.rs,indexed_dict_reentrant_overwrite_obeys_commit_order,port,collections/indexed-dict-test.telos,
+tests/core/collections/interval.rs,probe_t0_p1_generic_comparison,keep,,comparison or language probe
+tests/core/collections/interval.rs,probe_t0_p3_reflected_compare,keep,,comparison or language probe
+tests/core/collections/interval.rs,probe_t0_p4_unordered_and_throw,keep,,comparison or language probe
+tests/core/collections/interval.rs,probe_t0_p5_ordinary_sum_and_product_data,keep,,comparison or language probe
+tests/core/collections/interval.rs,probe_t0_p6_recursive_generic_node,keep,,comparison or language probe
+tests/core/collections/interval.rs,probe_t0_p7_source_collection_wrapper,keep,,comparison or language probe
+tests/core/collections/interval.rs,test_cv01_bound_construction_and_accessors,port,collections/interval-test.telos,
+tests/core/collections/iteration_constructors.rs,base_final_next_owns_exhaustion,port,iteration/base-test.telos,
+tests/core/collections/iteration_constructors.rs,base_stateful_commits_replacement_state,port,iteration/base-test.telos,
+tests/core/collections/iteration_constructors.rs,construction_pull_is_lazy_and_sticky,port,iteration/constructors-test.telos,
+tests/core/collections/iteration_constructors.rs,construction_once_preserves_nested_option,port,iteration/constructors-test.telos,
+tests/core/collections/iteration_constructors.rs,construction_empty_and_repeat,port,iteration/constructors-test.telos,
+tests/core/collections/iteration_constructors.rs,construction_generate_is_lazy_and_preserves_absent_items,port,iteration/constructors-test.telos,
+tests/core/collections/iteration_constructors.rs,construction_unfold_advances_explicit_state,port,iteration/constructors-test.telos,
+tests/core/collections/iteration_constructors.rs,construction_unfold_infers_generic_arguments_without_explicit_type_args,split,iteration/unfold-test.telos,inference without type arguments
+tests/core/collections/iteration_constructors.rs,construction_indexed_source_stops_at_first_hole,port,iteration/constructors-test.telos,
+tests/core/collections/iteration_constructors.rs,error_pull_exception_does_not_exhaust,port,iteration/errors-test.telos,
+tests/core/collections/iteration_constructors.rs,error_unfold_exception_does_not_replace_stored_state,port,iteration/errors-test.telos,
+tests/core/collections/iteration_constructors.rs,iterable_source_factory_creates_independent_cursors,port,iteration/sources-test.telos,
+tests/core/collections/iteration_constructors.rs,iterable_source_iter_on_cursor_shares_progress,port,iteration/sources-test.telos,
+tests/core/collections/iteration_constructors.rs,iterable_source_for_consumes_factory_once,split,iteration/sources-test.telos,for evaluation count
+tests/core/collections/iteration_constructors.rs,sequential_cursor_observes_live_source_until_end,port,iteration/sources-test.telos,
+tests/core/collections/iteration_constructors.rs,sequential_preserves_optional_items,port,iteration/sources-test.telos,
+tests/core/collections/iteration_constructors.rs,labeled_adapter_constructors_transform_and_filter,port,iteration/adapters-test.telos,
+tests/core/collections/iteration_constructors.rs,labeled_adapter_constructors_window_and_combine,port,iteration/adapters-test.telos,
+tests/core/collections/iteration_constructors.rs,labeled_cursor_and_source_constructors_direct,port,iteration/adapters-test.telos,
+tests/core/collections/iteration_constructors.rs,versioned_checked_before_reading_and_not_after_exhaustion,port,iteration/versioned-test.telos,
+tests/core/collections/iteration_constructors.rs,versioned_active_mismatch_prevents_read,port,iteration/versioned-test.telos,
+tests/core/collections/list_capacity.rs,list_with_capacity_reserves_and_rejects_invalid_requests,split,collections/list-test.telos,heap and configured allocation ceiling
+tests/core/collections/list_capacity.rs,list_direct_indexing_is_strict_and_optional_lookup_normalizes,port,collections/list-test.telos,
+tests/core/collections/list_capacity.rs,growable_collection_cursors_never_revive_after_observed_exhaustion,port,iteration/exhaustion-test.telos,
+tests/core/collections/mutable_bag.rs,mutable_bag_counts_remain_exact,port,collections/mutable-bag-test.telos,
+tests/core/collections/mutable_bag.rs,mutable_bag_collision_and_reentry,port,collections/mutable-bag-test.telos,
+tests/core/collections/mutable_bag.rs,mutable_bag_lazy_iteration_retains_owner,port,collections/mutable-bag-test.telos,
+tests/core/collections/ordered_set.rs,ordered_set_distinct_hash_collisions_remain_distinct,port,collections/ordered-set-test.telos,
+tests/core/collections/ordered_set.rs,ordered_set_collision_reindex_after_mutations,port,collections/ordered-set-test.telos,
+tests/core/collections/ordered_set.rs,ordered_set_duplicate_replace_is_atomic,port,collections/ordered-set-test.telos,
+tests/core/collections/ordered_set.rs,ordered_set_numeric_key_equivalence,port,collections/ordered-set-test.telos,
+tests/core/collections/ordered_set.rs,ordered_set_snapshot_equality_survives_mutation,port,collections/ordered-set-test.telos,
+tests/core/collections/outgoing_packs.rs,positional_spread_captures_pack_for_tuple_unit_and_iterable_lanes,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,generic_spread_accepts_range_user_iterable_and_bounded_pipeline,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,complete_and_labeled_expansion_derive_concrete_selectors,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,complete_expansion_allows_multiple_contributions_before_labeled_phase,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,tuple_lane_observers_preserve_exact_structural_types_and_values,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,dynamic_tuple_preserves_lanes_and_normalizes_empty_expansion,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,dynamic_super_callable_and_dnu_sends_keep_their_dispatch_family,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,dynamic_subscripts_respect_put_and_assignment_result,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,computed_labels_and_iterator_failures_stay_structured,keep,,expansion and lowering
+tests/core/collections/outgoing_packs.rs,dynamic_pack_errors_remain_specific_and_stop_dispatch,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,receiver_runs_first_spread_operand_runs_once_and_generic_spread_finishes_before_later_item,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,duplicate_from_earlier_expansion_prevents_later_explicit_value,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,computed_label_validation_precedes_its_value_expression,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,put_is_an_ordinary_subscript_label_and_rhs_stays_separate,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,positional_spread_reuses_e3_at_the_actual_pack_site,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,non_iterable_star_operand_is_a_pack_specific_runtime_error,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,labeled_and_complete_expansion_edge_errors_are_structured,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,unit_expansions_are_empty_in_labeled_and_complete_lanes,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,label_encounter_order_selects_the_concrete_dynamic_selector,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,labeled_dynamic_send_does_not_fall_back_to_positional_rest,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,dynamic_super_miss_forwards_the_concrete_selector_to_dnu,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,dynamic_method_arity_accepts_255_and_rejects_256_before_dispatch,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,dynamic_subscript_set_arity_counts_the_rhs_value,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,dynamic_tuple_is_not_subject_to_the_send_arity_limit,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,ordinary_source_cannot_mint_compiler_internal_pack_authority,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,static_calls_and_static_tuple_emit_no_pack_machinery,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,dynamic_send_and_dynamic_tuple_emit_the_pack_lane,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,static_list_keeps_direct_build_fast_path,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,dynamic_list_uses_rooted_incremental_builder_and_shared_spread_lane,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_fixed_pack_construction_executes,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_pack_construction_bytecode_boundaries,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_expanded_pack_and_empty_pack_execute,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_analyzed_pack_construction_uses_canonical_static_product,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_shadowed_pack_name_remains_an_ordinary_call,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_analyzed_expanded_pack_uses_one_builder,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_language_rest_capture_converges_on_pack,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_pack_spreading_preserves_lanes_and_fuses_builders,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_duplicate_from_earlier_pack_spread_prevents_later_value,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,pack_integer_subscript_uses_the_positional_lane_and_checks_bounds,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_pack_source_views_decompose_one_step_over_shared_roots,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,p3_pack_source_equality_hash_and_rendering_use_visible_lanes,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,tuple_duplicate_computed_reservation_precedes_payload_effect,keep,,expansion and lowering
+tests/core/collections/outgoing_packs_completion.rs,tuple_rejected_inference_downgrades_computed_key_reservation_and_validation,keep,,expansion and lowering
+tests/core/collections/persistent_hash.rs,persistent_hash_cv01_empty_trie,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_cv02_one_leaf_immutability,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_prepare_commit_and_traversals,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_cv03_04_09_10_divergent_branches_and_depths,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_cv05_06_07_full_hash_collisions,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_cv08_11_12_13_structural_sharing_and_allocation_shape,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_cv14_15_callback_error_recovery,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_cv16_17_reentrant_read_and_forced_gc,keep,,storage and retained authority
+tests/core/collections/persistent_hash.rs,persistent_hash_randomized_model_conformance,keep,,storage and retained authority
+tests/core/collections/range_map.rs,range_map_construction_and_lookup,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_strict_insertion_and_overlap_rejection,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_unbounded_point_lookup,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_coverage_removal,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_overlay_and_range_splicing,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_boundary_splices_and_overlay_matrix,pair,collections/range-map-model-test.telos,independent host matrix
+tests/core/collections/range_map.rs,range_map_avl_rotations_and_structural_sharing,keep,,tree shape and scaling or GC
+tests/core/collections/range_map.rs,range_map_normalization_and_coalescing,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_equality_and_hash,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_iteration,port,collections/range-map-test.telos,
+tests/core/collections/range_map.rs,range_map_gc_retains_live_versions_endpoints_values_and_iterators,keep,,tree shape and scaling or GC
+tests/core/collections/range_map.rs,range_map_comparison_callbacks_reenter_allocate_and_fail_atomically,split,collections/range-map-test.telos,callback reentry and forced GC
+tests/core/collections/range_map.rs,range_map_value_equality_callback_failure_is_atomic,split,collections/range-map-test.telos,callback reentry and forced GC
+tests/core/collections/range_map.rs,range_map_randomized_model_conformance_multiple_seeds,pair,collections/range-map-model-test.telos,independent host matrix
+tests/core/collections/range_map.rs,range_map_complexity_scales_with_tree_height_and_affected_region,keep,,tree shape and scaling or GC
+tests/core/collections/record_field_keys.rs,construction_fixed_and_dynamic_keys_preserve_content_and_presentation_order,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,construction_empty_record_remains_immediate,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,lookup_surface_accepts_each_field_key_kind_and_returns_none_for_missing_key,split,products/record-test.telos,canonical shape and key representation
+tests/core/collections/record_field_keys.rs,lookup_key_at_observes_each_field_key_kind,split,products/record-test.telos,canonical shape and key representation
+tests/core/collections/record_field_keys.rs,construction_computed_duplicate_key_fails,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,evaluation_order_rejects_invalid_key_before_field_value,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,evaluation_order_rejects_duplicate_dynamic_key_before_field_value,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,construction_lowering_carries_exact_semantic_field_keys,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,lookup_large_mixed_shape_uses_canonical_binary_search_coordinates,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,construction_rejects_duplicate_keys_by_canonical_comparison,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,construction_rejects_malformed_shape_permutation,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,typing_overlay_reflection_preserves_heterogeneous_field_keys,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,equality_hash_uses_canonical_tagged_keys_and_ignores_presentation_order,split,products/record-test.telos,canonical shape and key representation
+tests/core/collections/record_field_keys.rs,equality_hash_handles_large_reordered_record_linearly,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,spread_record_preserves_heterogeneous_keys_and_presentation_order,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,spread_tuple_and_pack_labeled_lanes_become_symbol_field_keys,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,spread_all_symbol_record_into_call_preserves_ordered_labels,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,spread_known_non_symbol_record_into_ordered_lanes_is_rejected_semantically,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,spread_dynamic_non_symbol_record_into_call_fails_at_runtime_without_coercion,keep,,record shape and lowering
+tests/core/collections/record_field_keys.rs,spread_duplicate_prevents_later_record_field_value,keep,,record shape and lowering
+tests/core/collections/retained_order.rs,ordered_lineages_retain_their_bilateral_world_through_publication_and_gc,keep,,storage and retained authority
+tests/core/collections/slice.rs,slice_buffer_cross_family_views_mutation_gc_and_representation_invariants,split,collections/slice-test.telos,storage and GC
+tests/core/collections/symbol_selector.rs,selector_pattern_class_identity_is_preserved,keep,,identity and allocation
+tests/core/collections/symbol_selector.rs,exact_symbol_values_use_canonical_selector_spelling,keep,,identity and allocation
+tests/core/collections/symbol_selector.rs,zero_allocation_symbol_pattern_literal,keep,,identity and allocation
+tests/core/collections/symbol_selector.rs,selector_materialization_and_introspection,split,reflection/selectors-test.telos,selector identity and admission
+tests/core/collections/symbol_selector.rs,selector_pattern_materialization_and_matching,split,reflection/selectors-test.telos,selector identity and admission
+tests/core/collections/symbol_selector.rs,selector_pattern_from_coerces_exact_selector,split,reflection/selectors-test.telos,selector identity and admission
+tests/core/collections/symbol_selector.rs,selector_materialization_type_error_guards,split,reflection/selectors-test.telos,selector identity and admission
+tests/core/collections/vector.rs,vector_fixed_and_exact_spread_construction_preserve_native_identity_and_order,keep,,literal and exact extent lowering
+tests/core/collections/vector.rs,explicit_vector_evaluates_elements_once_in_source_order_and_supports_zero_extent,keep,,literal and exact extent lowering
+tests/core/collections/vector.rs,context_free_bracket_compilation_requires_checked_lowering,keep,,literal and exact extent lowering
+tests/core/collections/vector.rs,vector_read_iteration_equality_hash_and_conversion_surfaces_work,port,collections/vector-test.telos,
+tests/core/collections/vector.rs,vector_lowering_uses_checked_extent_and_direct_family_bytecodes,keep,,literal and exact extent lowering
+tests/core/collections/vector.rs,vector_is_immutable_and_nested_storage_survives_gc,split,collections/vector-test.telos,storage and GC
+tests/core/collections/vector.rs,vector_structural_keys_preserve_map_and_set_laws,port,collections/vector-test.telos,
+tests/core/collections/vector.rs,vector_symbolic_identity_spread_copies_native_storage,keep,,literal and exact extent lowering
+tests/core/collections/vector.rs,vector_rejects_inconsistent_exact_spread_and_final_extent,keep,,literal and exact extent lowering
+tests/core/language/chars.rs,unicode_version_guard,keep,,Unicode version or pattern semantics
+tests/core/language/chars.rs,char_from_code_point,port,text/characters-test.telos,
+tests/core/language/chars.rs,char_pattern_matching_execution,keep,,Unicode version or pattern semantics
+tests/core/language/chars.rs,char_pattern_compilation_uses_same_not_equals_send,keep,,Unicode version or pattern semantics
+tests/core/language/chars.rs,string_raw_byte_at_and_raw_slice_contracts,port,text/characters-test.telos,
+tests/core/language/chars.rs,string_is_char_boundary_and_decode_char_at,port,text/characters-test.telos,
+tests/core/language/chars.rs,string_chars_iteration_and_codepoint_sequence,port,text/characters-test.telos,
+tests/core/language/chars.rs,string_hygiene_methods,port,text/characters-test.telos,
+tests/core/language/chars.rs,string_slice_boundary_errors,port,text/characters-test.telos,
+tests/core/language/iteration.rs,range_iterator_take_infers_and_publishes_specialized_constructor_result,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,natural_range_iter_and_take_stages_are_known,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,list_get_publishes_option_element_type_for_match_coverage,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,tuple_iterator_preserves_specialized_element_type_through_both_protocols,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,take_while_to_list_keeps_guarded_iterable_dispatch_evidence,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,known_list_iterator_source_receiver_gets_guarded_iterable_to_list_evidence,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,known_non_iterator_source_receiver_does_not_get_derived_iterable_dispatch,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,iterator_take_publishes_known_constructor_result_with_untyped_count_formal,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,tuple_and_record_raw_observers_keep_exact_types_and_public_options,split,products/observers-test.telos,exact checked tuple and record lookup types
+tests/core/language/iteration.rs,runtime_shaped_tuple_slice_and_zip_stay_behind_dynamic_boundary,split,products/observers-test.telos,dynamic slice and zip compilation boundary
+tests/core/language/iteration.rs,list_for_uses_fresh_stateful_canonical_iterator,split,iteration/views-test.telos,for lowering
+tests/core/language/iteration.rs,canonical_list_for_preserves_break_and_continue_control,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,inline_while_reuses_body_locals_across_continue_and_break,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,canonical_parallel_lanes_advance_in_lockstep,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,canonical_parallel_lanes_raise_on_length_mismatch,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,canonical_single_lane_preserves_pattern_and_ordinal_bindings,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,iterable_to_map_preserves_all_distinct_entries,port,iteration/views-test.telos,
+tests/core/language/iteration.rs,applied_set_and_map_constructors_execute_as_ordinary_class_object_sends,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,applied_box_constructor_executes_as_its_nominal_class_object,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,canonical_set_iterator_is_fresh_sticky_and_ordered,port,iteration/views-test.telos,
+tests/core/language/iteration.rs,canonical_bytes_and_string_views_iterate_their_stateful_surfaces,port,iteration/views-test.telos,
+tests/core/language/iteration.rs,canonical_range_for_publishes_semantic_iteration_lane,keep,,proof or syntax or control flow
+tests/core/language/iteration.rs,canonical_map_iterator_and_views_yield_labeled_entries,port,iteration/views-test.telos,
+tests/core/language/iteration.rs,canonical_range_iterator_is_stateful_and_respects_bounds,port,iteration/views-test.telos,
+tests/core/language/iteration.rs,canonical_set_iterator_direct_path_is_fresh_sticky_and_ordered,keep,,direct VM iteration
+tests/core/language/iteration.rs,canonical_map_iterator_direct_path_exposes_entries_and_views,keep,,direct VM iteration
+tests/core/language/maps.rs,map_literal_expansion_preserves_values_and_rejects_duplicate_keys,keep,,literal expansion
+tests/core/language/maps.rs,value_subclass_init_self_and_range_map_construct_cleanly,split,collections/range-map-test.telos,Value subclass initialization
+tests/core/language/numeric_values.rs,integer_exactness_is_independent_of_heap_representation_without_float_coercion,keep,,numeric representation and promotion
+tests/core/language/numeric_values.rs,number_classes_and_abstract_instantiation,split,numeric/conversions-test.telos,execution paths and class identity
+tests/core/language/numeric_values.rs,large_integer_normalization_preserves_rooted_heap_value,keep,,numeric representation and promotion
+tests/core/language/numeric_values.rs,negating_minimum_integer_promotes_to_large_integer,keep,,numeric representation and promotion
+tests/core/language/numeric_values.rs,unary_operators_and_getters_agree_across_execution_paths,split,numeric/conversions-test.telos,execution paths and class identity
+tests/core/language/option.rs,constructors_return_same_immediate_representation,keep,,variant identity and representation
+tests/core/language/option.rs,immediate_option_reflection_and_dispatch_are_ordinary,split,option/nesting-test.telos,immediate representation and sends
+tests/core/language/option.rs,canonical_option_none_is_immediate_and_registered_as_singleton_variant,keep,,variant identity and representation
+tests/core/language/option.rs,option_none_has_variant_identity_without_independent_class_identity,keep,,variant identity and representation
+tests/core/language/option.rs,wrapping_never_allocates_and_deep_nesting_supported,split,option/nesting-test.telos,immediate representation and sends
+tests/core/language/option.rs,some_new_has_no_constructor_alias,split,option/nesting-test.telos,immediate representation and sends
+tests/core/language/range_last_option.rs,range_last_stays_scalar_while_generic_iterable_last_option_is_optional,port,iteration/last-test.telos,
+tests/core/language/strings_text_model.rs,substring_slicing,port,text/model-test.telos,
+tests/core/language/strings_text_model.rs,text_pattern_matching,port,text/model-test.telos,
+tests/core/language/strings_text_model.rs,search_trim_strip,port,text/model-test.telos,
+tests/core/language/strings_text_model.rs,lazy_splitting_and_lines,port,text/split-test.telos,
+tests/core/language/strings_text_model.rs,string_builder_and_writer,port,text/model-test.telos,
+tests/core/language/strings_text_model.rs,text_cursor_and_line_map,port,text/model-test.telos,
+tests/core/language/strings_text_model.rs,parsing_and_formatting,port,text/model-test.telos,
+tests/core/language/traits.rs,random_facade_client_has_complete_source_trait_evidence,pair,random/generator-test.telos,evidence or configured limits
+tests/core/language/traits.rs,initializer_local_conformances_survive_multiple_nested_closures,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,generic_disposable_erasure_runs_nested_closure,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,generic_witness_keeps_subclass_override_dispatch,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,random_secure_runtime_contract_is_not_a_generator,port,random/secure-test.telos,
+tests/core/language/traits.rs,random_rejects_secure_conformance_hidden_children_and_wrong_output_types,split,random/admission-test.telos,module authority and diagnostic identity
+tests/core/language/traits.rs,random_sampling_preserves_numeric_policy_without_candidate_overshoot,pair,random/generator-test.telos,evidence or configured limits
+tests/core/language/traits.rs,random_secure_bytes_reject_unrepresentable_allocation_before_host_fill,pair,random/generator-test.telos,evidence or configured limits
+tests/core/language/traits.rs,random_secure_bytes_respect_general_byte_buffer_limit,pair,random/generator-test.telos,evidence or configured limits
+tests/core/language/traits.rs,generic_trait_witness_transports_method_binders_exact_and_forwarded_evidence,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_declaration_is_compile_time_only_and_surrounding_code_executes,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_default_is_not_injected_into_an_unrelated_runtime_class,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_evidenced_default_and_witness_execute_without_target_installation,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,ordinary_trait_lowering_preserves_exact_and_derived_dispatch_evidence,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_evidenced_bound_reference_executes_detached_default,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_evidenced_bound_reference_executes_conformance_witness,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,nested_trait_defaults_preserve_conformance_environment,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,generic_trait_default_dispatches_nested_abstract_method_calls,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,specialized_generic_targets_keep_distinct_trait_execution,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_default_uses_proven_conditional_inherent_witness,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,recursive_trait_default_reuses_conformance_environment,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_default_conformance_environment_survives_forced_gc,keep,,trait resolution and witnesses
+tests/core/language/traits.rs,trait_default_executes_abstract_getter_satisfied_by_data_component,keep,,trait resolution and witnesses
+tests/core/modules/universe.rs,invoice_attributes_bound_discounts_cache_totals_and_repeat_calls,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dependency_free_minimal_project_compiles_in_process,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,runtime_attributes_construct_imported_data_and_class_marker_types,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,attribute_registration_catalog_only_exposes_successfully_initialized_modules,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,implementation_attributes_resume_the_same_next_wrapper_and_exact_body,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dynamic_attribute_mediators_repeat_proceed_forward_and_mutate_hidden_slots,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,bilateral_dynamic_attribute_preserves_declared_caller_surface,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,bilateral_dynamic_attribute_consumes_constrained_generic_witness,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,runtime_attributes_require_canonical_marker_conformance,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,implementation_attributes_execute_chains_replacements_and_providers,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,implementation_attributes_preserve_generic_host_and_method_environments,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,class_wide_attribute_mediates_inherited_members_without_affecting_base_or_sibling,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,class_wide_attribute_mediates_effective_override_exactly_once,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,class_wide_inherited_forward_preserves_reordered_generic_evidence,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dynamic_attribute_mediates_stateless_class_method,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,implementation_attribute_transforms_stateless_class_getter,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,class_side_attribute_rejects_hidden_instance_state_before_execution,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dynamic_rest_repeated_proceed_accepts_observed_arguments,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dynamic_attribute_mediates_positional_rest_with_empty_remainder,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dynamic_rest_repeated_proceed_preserves_labeled_open_pack,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dynamic_generic_rest_grounds_receiver_specialized_argument_pack,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,implementation_attributes_support_rest_lane_methods_and_replacements,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,project_hierarchy_preserves_class_relationships_and_root_bindings,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_package_has_no_project_binding,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_module_has_no_package_or_project_binding,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,builtin_client_resolves_prelude_and_standard_library,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,universe_package_intrinsics_match_provider_neutral_package_rules,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,slice_and_buffer_are_canonical_collection_classes,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,slice_and_buffer_generic_arguments_have_distinct_canonical_types,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,boot_01_bootstrap_measurement_separates_catalog_closure_and_execution,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,universe_source_analyzes_without_error_diagnostics,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,canonical_root_imports_are_materialized_as_runtime_linked_reads,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_context_rejects_user_project_dependencies,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_universe_transitive_import_closure,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_universe_seeded_bytes_import_closure,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_universe_time_package_import_closure,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,standalone_universe_time_package_exports_utc_offset,pair,time/imports-test.telos,builtin import closure
+tests/core/modules/universe.rs,standalone_universe_calendar_package_exports_civil_types,pair,time/imports-test.telos,builtin import closure
+tests/core/modules/universe.rs,standalone_period_identity_is_canonical,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,legacy_core_import_is_rejected,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,curated_prelude_exposes_public_names_and_hides_internal_classes,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,project_manifest_validation_rejects_invalid_and_accepts_valid_namespace,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,dunder_policy_restricts_internal_names_and_allows_authorized_hooks,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,unit_metadata_attaches_to_packages_and_modules,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,module_metadata_materializes_typed_attributes_and_literals,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,semantic_scc_project_realizes_successfully,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,package_entry_requires_package_ph,keep,,bootstrap and module graph
+tests/core/modules/universe.rs,main_ph_does_not_create_package_identity,keep,,bootstrap and module graph
+tests/core/native/contracts.rs,system_gc_runtime_returns_unit,keep,,native binding and ABI
+tests/core/native/contracts.rs,system_native_metadata_matches_language_contracts,keep,,native binding and ABI
+tests/core/native/contracts.rs,invariant_exit_native_contract_and_runtime_are_unit,keep,,native binding and ABI
+tests/core/native/contracts.rs,unit_alias_is_not_a_runtime_class_catalog_entry,keep,,native binding and ABI
+tests/core/native/contracts.rs,string_raw_byte_at_publishes_bare_int_or_none_contract,keep,,native binding and ABI
+tests/core/native/contracts.rs,string_raw_byte_at_runtime_returns_int_or_none,pair,text/utf8-test.telos,native return representation
+tests/core/native/contracts.rs,public_string_byte_operations_preserve_utf8_bytes_and_bounds,split,text/utf8-test.telos,native byte boundary
+tests/core/native/contracts.rs,time_monotonic_native_metadata_is_owned_by_system_clock,keep,,native binding and ABI
+tests/core/native/contracts.rs,time_monotonic_native_runtime_returns_int,keep,,native binding and ABI
+tests/core/native/contracts.rs,time_wall_native_metadata_is_owned_by_system_wall_clock,keep,,native binding and ABI
+tests/core/native/contracts.rs,time_wall_native_runtime_returns_int,keep,,native binding and ABI
+tests/core/object_model/invariants.rs,surface_nil_is_unreachable_from_user_code,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,sentinel_surfaces_to_none_at_read_boundaries,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,expression_result_absence_surfaces_to_none,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,tail_let_and_const_blocks_return_unit_not_initializer_value,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,inlined_tail_let_produces_unit_for_consumers,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,some_construction_never_wraps_the_sentinel,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,some_can_wrap_none,split,option/nesting-test.telos,direct VM and sentinel checks
+tests/core/object_model/invariants.rs,verify_invariants_holds_after_bootstrap,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,native_rest_primitives_share_the_method_dictionary_and_rest_index,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,metaclass_superclass_parallels_instance_superclass,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,user_subclass_metaclass_parallels_superclass,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,behavior_class_exists_in_tower,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,metaclass_responds_to_superclass_via_behavior,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,metaclass_is_instance_of_metaclass_class_closing_the_loop,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,class_is_instance_of_class_class_not_metaclass_directly,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,object_class_class_is_metaclass,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,any_has_no_superclass_and_b2_root_topology,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,core_classes_have_correct_metaclass_and_superclass,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,user_class_metaclass_superclass_parallels_instance_superclass,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,walking_metaclass_superclass_chain_terminates,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,subclass_field_offset_stability,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,subclass_static_field_offset_stability,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,resource_bootstrap_keeps_hidden_slot_without_source_field,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,floor_census_matches_installed_bindings,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,parallel_rule_holds_for_all_ordinary_rows,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,isa_is_reflexive_and_superclass_closed,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,hash_is_consistent_with_equality,pair,foundation/values-test.telos,native census and object model
+tests/core/object_model/invariants.rs,hash_is_stable_across_repeated_calls,pair,foundation/values-test.telos,native census and object model
+tests/core/object_model/invariants.rs,method_is_a_reified_object_outside_function_hierarchy,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,callable_surface_is_vm_owned_and_sealed,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,reflection_is_side_effect_free,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,callable_tower_and_reflection_protocol,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,invoke_on_preserves_local_return_for_escaping_closures,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,cross_fiber_escaped_closure_local_return_succeeds,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,escaping_closure_early_return_none_does_not_unwind_caller,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,invoke_on_and_bind_call_are_equivalent,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,invoke_on_and_bind_call_reject_arity_mismatch,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,bind_allows_foreign_receiver_for_representation_independent_method,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,value_tostring_message_agrees_with_print_path,pair,foundation/values-test.telos,native census and object model
+tests/core/object_model/invariants.rs,value_object_default_tostring_is_angle_bracket_class_name,pair,foundation/values-test.telos,native census and object model
+tests/core/object_model/invariants.rs,option_tostring_matches_none_and_wraps_some,split,option/nesting-test.telos,direct VM and sentinel checks
+tests/core/object_model/invariants.rs,value_tostring_is_total_and_never_leaks_nil,pair,foundation/values-test.telos,native census and object model
+tests/core/object_model/invariants.rs,genuine_miss_raises_surface_message_not_understood,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,only_error_subclasses_respond_to_raise,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,error_raise_unwinds_through_the_shared_raise_payload,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,error_constructors_leave_optional_metadata_absent_until_written,split,diagnostics/metadata-test.telos,native slots
+tests/core/object_model/invariants.rs,overriding_does_not_understand_still_intercepts_before_the_default_raise,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,on_isa_match_walks_the_superclass_chain,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,on_matching_ignores_user_is_override,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,obj_ref_opaque_round_trip,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,presentation_metaclass_edges_equal_the_runtime_metaclass_chain,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_same_has_no_dispatch_target,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_same_cannot_be_overridden,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_same_cannot_be_declared_in_impl,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_kernel_values_reparenting_and_universal_surface,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_variant_metaclass_parallel_rule,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_bool_immediate_is_registered_variant,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_bool_variant_classes_obey_parallel_meta,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_bool_construct_does_not_allocate,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_option_none_retains_int_specialization,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_option_none_int_differs_from_string_specialization,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_some_retains_exact_application,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_generic_result_retains_exact_application,keep,,VM object model and execution
+tests/core/object_model/invariants.rs,b2_generic_sum_direct_and_family_construction_agree,keep,,VM object model and execution
+tests/core/reflection/census.rs,canonical_surface_census_is_unique_and_actionable,keep,,identity and publication
+tests/core/reflection/census.rs,canonical_bootstrap_relations_have_one_row_per_class,keep,,identity and publication
+tests/core/reflection/census.rs,runtime_bootstrap_matches_canonical_relations,keep,,identity and publication
+tests/core/reflection/census.rs,canonical_source_census_matches_descriptors_and_relations,keep,,identity and publication
+tests/core/reflection/census.rs,secure_random_native_owner_effects_and_source_declaration_are_canonical,keep,,identity and publication
+tests/core/reflection/census.rs,physical_universe_corpus_matches_catalog,keep,,identity and publication
+tests/core/reflection/census.rs,package_catalog_children_match_physical_membership_and_exposures_stay_within_them,keep,,identity and publication
+tests/core/reflection/conformance.rs,bound_family_runtime_type_retains_nominal_protocol_argument_for_reflection,keep,,identity and publication
+tests/core/reflection/conformance.rs,exact_variant_descriptor_is_distinct_from_its_sum,keep,,identity and publication
+tests/core/reflection/conformance.rs,static_value_type_arguments_reflect_as_distinct_singletons,keep,,identity and publication
+tests/core/reflection/conformance.rs,native_method_reflection_reports_native_metadata,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,source_method_reflection_reports_source_metadata,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,foreign_declaration_fails_at_explicit_binding_boundary,keep,,identity and publication
+tests/core/reflection/conformance.rs,method_for_returns_only_unique_observational_descriptors,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,method_for_does_not_publish_executable_method,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,method_table_selects_instantiated_descriptors_and_checks_single_arm,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,method_table_infers_fixed_label_and_admits_exact_rest_lane,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,method_table_acquisition_checks_current_behavior_and_exact_scope,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,acquired_rest_method_rejects_other_accepted_selector,keep,,identity and publication
+tests/core/reflection/conformance.rs,effective_method_table_resolves_inherited_multi_arm_routes,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/conformance.rs,declared_rest_surface_reflection_preserves_layout_and_specializes_all_arms,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/reflection.rs,metadata_loader_preserves_parameter_mode_and_kind_independently,keep,,identity and publication
+tests/core/reflection/reflection.rs,exact_static_integer_metadata_reflection_preserves_signed_values_and_identity,keep,,identity and publication
+tests/core/reflection/reflection.rs,spec03_bootstraps_typing_surface_and_context_capabilities,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/reflection.rs,spec03_reifies_applied_type_forms_and_returns_bounded_results,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/reflection.rs,applied_record_row_metadata_display_preserves_field_types_and_tail,keep,,identity and publication
+tests/core/reflection/reflection.rs,spec03_reflects_generic_signatures_parameters_and_specialized_member_lookup,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/reflection.rs,spec03_reflects_direct_conformance_constraint_without_fabricated_right_type,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/reflection.rs,spec03_record_reflection_and_runtime_validation,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/reflection.rs,spec03_reflection_relations_and_kinds,pair,reflection/descriptors-test.telos,authority and metadata
+tests/core/reflection/type_metadata.rs,reified_nominal_types_preserve_canonical_identity,keep,,identity and publication
+tests/core/reflection/type_metadata.rs,synthetic_type_descriptors_use_weak_cache_entries,keep,,identity and publication
+tests/language_corpus/output.rs,buffered_vm_captures_exact_print_bytes,keep,,VM sinks or product modes
+tests/language_corpus/output.rs,display_override_stays_on_fixture_sink,keep,,VM sinks or product modes
+tests/language_corpus/output.rs,separate_vms_have_independent_output_buffers,keep,,VM sinks or product modes
+tests/language_corpus/output.rs,prelude_print_and_eprint_route_independently_without_system_global,keep,,VM sinks or product modes
+tests/language_corpus/tuples.rs,tuple_cases_in_both_product_modes,keep,,VM sinks or product modes
+tests/language_corpus/tuples.rs,mixed_expansion_preserves_checked_source_in_both_modes,keep,,VM sinks or product modes
+tests/language_corpus/tuples.rs,tuple_independent_oracles_are_present,keep,,VM sinks or product modes
+tests/language_corpus/tuples.rs,product_mode_controls_tuple_materialization_decision,keep,,VM sinks or product modes

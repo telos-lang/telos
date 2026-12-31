@@ -1,0 +1,77 @@
+//! Phantom-tagged generational node identities (`REACT-I01`).
+
+from slotmap.slot_map import SlotKey
+from universe.traits import Eq, Hash
+
+/// Zero-sized phantom tags separating reactive graph arenas statically.
+const data SignalTag()
+const data ComputedTag()
+const data EffectTag()
+const data ScopeTag()
+const data ProxyNodeTag()
+
+type SignalId    = SlotKey<SignalTag>
+type ComputedId  = SlotKey<ComputedTag>
+type EffectId    = SlotKey<EffectTag>
+type ScopeId     = SlotKey<ScopeTag>
+type ProxyNodeId = SlotKey<ProxyNodeTag>
+
+/// Any node that can be read as an upstream dependency source.
+data SourceId {
+  SourceSignal(_ id: SignalId)
+  SourceComputed(_ id: ComputedId)
+}
+
+/// Any node that subscribes to upstream invalidations.
+data SubscriberId {
+  SubComputed(_ id: ComputedId)
+  SubEffect(_ id: EffectId)
+}
+
+impl Hash for SourceId {}
+
+impl SourceId {
+  hash -> Int {
+    match self {
+      SourceId::SourceSignal(id) => (id.index * 31 + id.generation) * 2
+      SourceId::SourceComputed(id) => (id.index * 31 + id.generation) * 2 + 1
+    }
+  }
+}
+
+impl Eq for SourceId {
+  ==(_ other: Any) -> Bool {
+    if not (other is SourceId) { return false }
+    match (self, other) {
+      (SourceId::SourceSignal(a), SourceId::SourceSignal(b)) => a == b
+      (SourceId::SourceComputed(a), SourceId::SourceComputed(b)) => a == b
+      _ => false
+    }
+  }
+}
+
+impl Hash for SubscriberId {}
+
+impl SubscriberId {
+  hash -> Int {
+    match self {
+      SubscriberId::SubComputed(id) => (id.index * 31 + id.generation) * 2
+      SubscriberId::SubEffect(id) => (id.index * 31 + id.generation) * 2 + 1
+    }
+  }
+}
+
+impl Eq for SubscriberId {
+  ==(_ other: Any) -> Bool {
+    if not (other is SubscriberId) { return false }
+    match (self, other) {
+      (SubscriberId::SubComputed(a), SubscriberId::SubComputed(b)) => a == b
+      (SubscriberId::SubEffect(a), SubscriberId::SubEffect(b)) => a == b
+      _ => false
+    }
+  }
+}
+
+export SignalTag, ComputedTag, EffectTag, ScopeTag, ProxyNodeTag
+export SignalId, ComputedId, EffectId, ScopeId, ProxyNodeId
+export SourceId, SubscriberId

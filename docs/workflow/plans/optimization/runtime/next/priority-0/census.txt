@@ -1,0 +1,6 @@
+positive in at least one window 36 of 80
+newly wired positives 11
+genericDispatchControl saved dispatches 1.0 fraction 4.358874887214112e-06 GC 0.0 0.0 site checks 0.0
+signedFiscalRoundingBatch saved dispatches 150770.0 fraction 0.12903043601795147 GC 0.0 0.0 site checks 0.0
+pricingEnterpriseBatch saved dispatches 80003.0 fraction 0.08421004988205773 GC 3.2 3.2 site checks 0.0
+pricingStressBatch saved dispatches 800003.0 fraction 0.08421047867056573 GC 32.6 32.6 site checks 0.0

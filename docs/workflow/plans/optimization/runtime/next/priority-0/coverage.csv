@@ -1,0 +1,31 @@
+field,timing_matrix_positive_windows,control_hits_per_iteration,assertion,positive
+send.dnu,0,forwarding=1.0,,True
+send.type_env_materialize,0,dispatch_pricing=19.0 commercial_units=107.0 fiber=4.0 forwarding=3.0 exhaustion=2.0 singleton=2.0,,True
+send.conformance_env_materialize,0,commercial_units=29.0,,True
+callable.exact_live_family_activation,4,dispatch_pricing=4.0,,True
+callable.pattern_family_activation,0,dispatch_pricing=2.0,,True
+callable.bound_method_activation,0,,,False
+callable.method_family_activation,0,,bound_method_family_matches_labeled_setter_without_counting_rhs_as_index,True
+callable.unbound_family_bind,0,dispatch_pricing=1.0,,True
+callable.exact_family_selector_decode,4,dispatch_pricing=4.0,,True
+callable.exact_family_method_lookup,4,dispatch_pricing=9.0,,True
+callable.symbolic_proxy_rest_specialize,0,,,False
+frame.source_frame_pushes,8,dispatch_pricing=64.0 commercial_units=476.0 fiber=8.0 forwarding=8.0 exhaustion=7.0 singleton=4.0,,True
+frame.source_returns,8,dispatch_pricing=64.0 commercial_units=476.0 fiber=8.0 forwarding=8.0 exhaustion=6.0 singleton=4.0,,True
+frame.native_reentry,0,,,False
+frame.exception_unwinds,0,exhaustion=1.0,any_raise_clears_an_armed_probe,True
+frame.non_local_returns,0,,,False
+frame.fiber_switches,0,fiber=4.0,,True
+product.construct_data,6,dispatch_pricing=29.0 commercial_units=74.0 fiber=2.0 forwarding=1.0 exhaustion=1.0 singleton=1.0,,True
+product.load_singleton,0,singleton=2.0,,True
+product.data_object_alloc,6,dispatch_pricing=29.0 commercial_units=74.0 fiber=2.0 forwarding=3.0 exhaustion=2.0 singleton=1.0,,True
+heap.gc_collections,4,,,True
+heap.gc_marked_objects,4,,,True
+heap.gc_swept_objects,4,,,True
+heap.gc_total_ns,4,,,True
+route.route_slot_sorts,0,,route_miss_reports_the_first_empty_viable_frontier,True
+route.route_predicate_linear_scans,0,,route_miss_reports_the_first_empty_viable_frontier,True
+bilateral.outcome_direct,0,commercial_units=27.0 forwarding=1.0,,True
+bilateral.outcome_reflected,0,commercial_units=3.0,,True
+bilateral.outcome_fallback,0,commercial_units=3.0 exhaustion=2.0,matching_probe_consumes_decline_and_resumes_at_its_decline_ip,True
+bilateral.outcome_exhausted,0,exhaustion=1.0,,True

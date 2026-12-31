@@ -1,0 +1,10 @@
+//! Shared benchmark entry points for the CLI and standalone targets.
+expose .harness
+expose .graph_bench
+expose .proxy_bench
+expose .attr_bench
+
+export Harness from .harness
+export (diamondChain(_), wideFanout(_), earlyCutoff(_)) from .graph_bench
+export (hotRead(_), subscriptMap(_)) from .proxy_bench
+export attrVsProxy(_) from .attr_bench

@@ -1,0 +1,3 @@
+from reactive.core import ReadSignal
+
+export type ReadValue<T> = any ReadSignal<T>

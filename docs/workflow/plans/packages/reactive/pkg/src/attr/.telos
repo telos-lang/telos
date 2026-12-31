@@ -1,0 +1,10 @@
+//! Nominal declarations that share ReactiveRuntime.current with explicit signals.
+expose .reactive_prop
+expose .computed_getter
+expose .action_method
+expose .untracked_member
+
+export reactive from .reactive_prop
+export computed from .computed_getter
+export action from .action_method
+export untracked from .untracked_member

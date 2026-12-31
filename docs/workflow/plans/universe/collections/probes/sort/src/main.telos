@@ -1,0 +1,6 @@
+//! Run the order engine with a counted comparison callback.
+from universe.collection.ordering_checks import OrderingChecks
+
+OrderingChecks.run()
+let passed = true
+export passed

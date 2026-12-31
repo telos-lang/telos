@@ -1,0 +1,28 @@
+//! Typed numeric operations. A numeric domain limit is independent of host budgets.
+from universe.diagnostic.attributes import error
+from universe.diagnostic.error import Error
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+export trait NumericFailure where Self |= Error {}
+
+export data ArithmeticError {
+  @error("division by zero") DivisionByZero(operation: Selector)
+  @error("arithmetic overflow") Overflow(operation: Selector, target: TypeDescriptor)
+  @error("numeric conversion failed") Conversion(operation: Selector, source: TypeDescriptor, target: TypeDescriptor)
+  @error("non-finite result") NonFinite(operation: Selector)
+  @error("invalid shift count \(count)") InvalidShift(count: Int)
+  @error("invalid bit index \(index)") InvalidBitIndex(index: Int)
+  @error("operation is undefined for these operands") Undefined(operation: Selector)
+  @error("numeric limit exceeded") Limit(operation: Selector, limit: Int)
+}
+impl NumericFailure for ArithmeticError {}
+
+export data NumericalError {
+  @error("numeric result outside the supported range", code: "E_NUMERIC_RANGE")
+  OutOfRange(operation: Selector)
+  @error("did not converge after \(iterations) iterations", code: "E_CONVERGENCE")
+  DidNotConverge(operation: Selector, iterations: Int)
+  @error("numerical evaluation failed") Evaluation(operation: Selector, reason: String)
+}
+impl NumericFailure for NumericalError {}

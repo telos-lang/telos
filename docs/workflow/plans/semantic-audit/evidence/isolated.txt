@@ -1,0 +1,19 @@
+refuted
+solved
+true
+true
+false
+failed
+failed
+true
+blocked
+true
+true
+false
+true
+blocked
+1
+no match
+1
+1
+ambiguous

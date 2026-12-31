@@ -1,0 +1,56 @@
+//! Iteration protocols, reusable cursor bases, factories, and lazy adapters.
+//!
+//! Provides the core [`Iter`] and [`Iterate`] traits, the opt-in template-method
+//! bases ([`Cursor`], [`IndexedCursor`], [`StatefulCursor`]), concrete reusable
+//! cursors ([`PullIter`], [`UnfoldIter`], [`IndexedSourceIter`],
+//! [`SequentialIter`], [`VersionedIter`]), source abstractions
+//! ([`SequentialSource`], [`IterableSource`]), module-owned cursor constructors, and composable lazy
+//! adapters ([`MappedIter`], [`MapWhileIter`], [`FilterIter`],
+//! [`FilterMapIter`], [`FlatMapIter`], [`FlattenIter`], [`ChainIter`],
+//! [`SkipIter`], [`SkipWhileIter`], [`TakeIter`], [`TakeWhileIter`],
+//! [`StrictZipIter`], [`IndexedIter`], [`InspectIter`]).
+
+export Iter from .iter
+export Iterate from .iterate
+export (Cursor, IndexedCursor, StatefulCursor) from .base
+
+export (
+  PullIter,
+  UnfoldIter,
+  IndexedSourceIter,
+  SequentialIter,
+  VersionedIter,
+  SequentialSource,
+) from .cursors
+
+export (
+  fromNext(_),
+  fromIndex(_),
+  fromIndex(_, _),
+  unfold(_, _),
+  once(_),
+  empty(),
+  repeat(_),
+  generate(_),
+) from .cursors
+export (IterableSource, iterable(_)) from .factory
+
+export (
+  MappedIter,
+  MapWhileIter,
+  FilterIter,
+  FilterMapIter,
+  FlatMapIter,
+  FlattenIter,
+  ChainIter,
+  SkipIter,
+  SkipWhileIter,
+  TakeIter,
+  TakeWhileIter,
+  StrictZipIter,
+  IndexedIter,
+  InspectIter,
+) from .adapters
+
+export (ChunksIter, WindowsIter, PeekableIter, IntersperseIter, ScanIter) from .adapters
+export ZipLongestIter from .adapters

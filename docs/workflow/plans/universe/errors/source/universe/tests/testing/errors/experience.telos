@@ -1,0 +1,229 @@
+//! Integration contracts for the promoted Universe and VM.
+from universe.testing import test
+from universe.testing.assertions import (expect..., expectEqual..., expectRaises...)
+from universe.diagnostic.error import (AnyError, Error, MessageError, Raised, UnwrapError)
+from universe.diagnostic.attributes import error
+from universe.diagnostic.report import (Context, Report, Fallible, check...)
+from universe.diagnostic.render import (ErrorFormatOptions, formatError..., writeError...)
+from universe.diagnostic.argument import IndexingError
+from universe.diagnostic.type_error import (TypeError, TypeCheckSite)
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.text.builder import StringBuilder
+from universe.text.errors import Utf8Error
+from universe.collection.bytes import Bytes
+from universe.concurrency import Future
+
+fn invalidText() -> Bytes {
+  let bytes = Bytes(3)
+  bytes.set(0, 0xc3).set(1, 0xa9).set(2, 0xff)
+  bytes
+}
+
+fn manifest(_ input: Bytes) -> Fallible<String> {
+  String.fromUtf8(input)
+    .withContext(|| { "reading deploy.toml" })
+    .withHelp("save deploy.toml as UTF-8 and retry")
+}
+
+@test
+fn strictOptionAndLossyDecodingAgreeOnTheSameInput() -> Unit {
+  let bytes = invalidText()
+  let result = String.fromUtf8(bytes)
+  expect(bytes.utf8.isNone)
+  expectEqual(bytes.utf8Lossy, "é�")
+  bytes.set(2, 65)
+  expectEqual(result.unwrapErr.validUpTo, 2)
+  expectEqual(result.unwrapErr.errorLength.unwrap, 1)
+  expectEqual(bytes.utf8.unwrap, "éA")
+  let partial = Bytes(2)
+  partial.set(0, 0xe2).set(1, 0x82)
+  expect(String.fromUtf8(partial).unwrapErr.errorLength.isNone)
+}
+
+@test
+fn writerReceivesOneDiagnosticAndOneTerminalNewline() -> Unit {
+  let report = manifest(invalidText()).unwrapErr
+  expectEqual(report.find<Utf8Error>().unwrap.validUpTo, 2)
+  let expected = "error[E_TEXT_UTF8]: reading deploy.toml\n" +
+    "  caused by: invalid UTF-8 sequence at byte 2\n" +
+    "  help: save deploy.toml as UTF-8 and retry"
+  expectEqual(formatError(report), expected)
+  let sink = StringBuilder()
+  writeError(report, to: sink)
+  expectEqual(sink.toString, expected + "\n")
+  expectEqual(formatError(report, options: ErrorFormatOptions.inline),
+    "[E_TEXT_UTF8] reading deploy.toml: invalid UTF-8 sequence at byte 2")
+}
+
+@test
+fn extractionAndPropagationAreDifferentOperations() -> Unit {
+  let result = String.fromUtf8(invalidText())
+  let actual = expectRaises(|| { result.get() }, message: "get should raise the decoder failure")
+  expect(actual is Utf8Error)
+  let asserted = expectRaises(|| { result.unwrap }, message: "unwrap should identify misuse")
+  expect(asserted is UnwrapError)
+  expect(Report.of(asserted).has<Utf8Error>())
+  let domain: Result<Int, String> = Result::Error("absent")
+  expectEqual(domain.unwrapErr, "absent")
+  let nested = || { domain }
+  expect(nested.attempt().unwrap.isErr)
+}
+
+@test
+fn contextAndCheckAreLazy() -> Unit {
+  let mut calls = 0
+  let result: Result<Int, MessageError> = Result::Ok(3)
+  let contextual = result.withContext(|| { calls = calls + 1; "unused" })
+  let checked = check(true, || { calls = calls + 1; "unused" })
+  expectEqual(contextual.unwrap, 3)
+  expect(checked.isOk)
+  expectEqual(calls, 0)
+}
+
+@error("body failed")
+data BodyError(_ index: Int)
+
+@error("cleanup failed")
+data CloseError(_ count: Int)
+
+@test
+fn aNewRaiseCanReachTheNextHandlerAndCleanupRunsOnce() -> Unit {
+  let mut finished = 0
+  let body = || { throw BodyError(1) }
+  let first = || {
+    body.on(BodyError) |error, raised| {
+      expectEqual(error.index, 1)
+      expect(raised.error is BodyError)
+      CloseError(2).raise()
+    }
+  }
+  let second = || { first.on(CloseError) |failure| { failure.count } }
+  let result = second.ensure || { finished = finished + 1; () }
+  expectEqual(result, 2)
+  expectEqual(finished, 1)
+}
+
+@test
+fn cleanupDisplacesWithoutChangingTheCauseChain() -> Unit {
+  let body = || { throw BodyError(3) }
+  let operation = || { body.ensure || { throw CloseError(1) } }
+  let occurrence = operation.attemptRaised().unwrapErr
+  expect(occurrence.error is CloseError)
+  expect(occurrence.displaced.unwrap.error is BodyError)
+  let report = Report.fromRaised(occurrence)
+  expect(report.has<CloseError>())
+  expect(not report.has<BodyError>())
+}
+
+@test
+fn repeatedAwaitsRetainOneOriginalFailure() -> Unit {
+  let future = Future<Int>.error(BodyError(9))
+  let mut observations = 0
+  let forwarding = future.inspectFailure |failure| {
+    observations = observations + 1
+    expect(failure is BodyError)
+  }
+  let awaiter = || { forwarding.await }
+  let first = awaiter.attemptRaised().unwrapErr
+  let second = awaiter.attemptRaised().unwrapErr
+  expect(first.error is BodyError)
+  expect(second.error is BodyError)
+  expectEqual(observations, 1)
+  expect(forwarding.outcome.unwrap.unwrapErr is BodyError)
+}
+
+@test
+fn collectionFailureRetainsTheRequestedIndex() -> Unit {
+  let error = expectRaises(|| { Bytes(2).at(3) }, message: "index 3 is invalid")
+  if error is IndexingError {
+    match error {
+      IndexingError::Index(index: i, count: count) => {
+        expectEqual(i, 3)
+        expectEqual(count, 2)
+      }
+      _ => expect(false)
+    }
+  } else {
+    expect(false)
+  }
+}
+
+@test
+fn typeErrorsUseTheSameEvidenceThroughThrowRaiseAndCapture() -> Unit {
+  let expected = TypeDescriptor.reflect<Int>()
+  let actual = TypeDescriptor.reflect<String>()
+  let failure = TypeError(expected: expected, actual: actual, site: TypeCheckSite::Boundary)
+  let erased: AnyError = failure
+  let direct = || { throw failure }
+  let send = || { erased.raise() }
+  let mut cleaned = 0
+  let miss = || { direct.on(CloseError) |unexpected| { unexpected.raise() } }
+  let guarded = || { miss.ensure || { cleaned = cleaned + 1; () } }
+  let recovered = guarded.on(TypeError) |value, occurrence| {
+    expect(value.expected == expected)
+    expect(value.actual == actual)
+    expect(occurrence.error is TypeError)
+    value.message
+  }
+  expectEqual(cleaned, 1)
+  expectEqual(recovered, "expected Int, got String at dynamic boundary")
+  let occurrence = send.attemptRaised().unwrapErr
+  let relay = || { occurrence.rethrow() }
+  let again = relay.attemptRaised().unwrapErr
+  expect(again.error is TypeError)
+  expectEqual(again.error.message, recovered)
+  expect(Report.fromRaised(again).has<TypeError>())
+}
+
+@test
+fn asynchronousGuestRaisesRetainTheirOriginAfterForwarding() -> Unit {
+  let future = Future.async<Int>(|| { throw BodyError(12) })
+  let mapped = future.map<Int>(|n| { n + 1 })
+  let awaiter = || { mapped.await }
+  let first = awaiter.attemptRaised().unwrapErr
+  let second = awaiter.attemptRaised().unwrapErr
+  match first.origin {
+    RaiseOrigin::Source(moduleName: m, file: _, start: a, end: b, line: _, column: _) => {
+      match second.origin {
+        RaiseOrigin::Source(moduleName: n, file: _, start: c, end: d, line: _, column: _) => {
+          expectEqual(m, n)
+          expectEqual(a, c)
+          expectEqual(b, d)
+        }
+        _ => expect(false)
+      }
+    }
+    _ => expect(false)
+  }
+}
+
+// Mirror the existing native-decline route miss with a broad outer handler.
+class RouteLeft {}
+class RouteRight {}
+class WrongArgument() {}
+class Receiver() {
+  read(_ value: RouteLeft) -> Int { 1 }
+  read(_ value: RouteRight) -> Int { 2 }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+@test
+fn aDynamicRouteMissSurvivesTheRootCatch() -> Unit {
+  let work = || { Receiver().read(Opaque.pass(WrongArgument())) }
+  let missed = || { work.on(CloseError) |other| { other.raise() } }
+  let captured = missed.attemptRaised().unwrapErr
+  let value = captured.error
+  if value is TypeError {
+    expect(value.expected == TypeDescriptor.reflect<RouteLeft | RouteRight>())
+    expect(value.actual == TypeDescriptor.reflect<WrongArgument>())
+    match value.site {
+      TypeCheckSite::Argument(selector, index) => {
+        expectEqual(selector.toString, "read(_)")
+        expectEqual(index, 0)
+      }
+      _ => expect(false)
+    }
+  } else {
+    expect(false)
+  }
+}

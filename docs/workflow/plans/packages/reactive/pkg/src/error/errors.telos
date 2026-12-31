@@ -1,0 +1,38 @@
+//! Error hierarchy for the `reactive` package.
+
+/// Base runtime error for all reactive graph contract violations.
+base class ReactiveError is Error {
+  init Self() {
+    super()
+  }
+
+  init Self(_ msg: String) {
+    super(msg)
+  }
+}
+
+/// Direct or indirect cyclic Computed evaluation was detected.
+class CycleDetectedError is ReactiveError {}
+
+/// An operation targeted a Signal, Computed, or Effect whose SlotMap slot was disposed.
+class DisposedNodeError is ReactiveError {}
+
+/// An operation attempted to attach a child or resource to an already-disposed ReactiveScope.
+class DisposedScopeError is ReactiveError {}
+
+/// A Signal or reactive proxy setter was mutated while evaluating a pure Computed.
+class WriteInsideComputedError is ReactiveError {}
+
+/// Effect flushing exceeded the configured maximum wave iteration bound.
+class EffectLoopLimitError is ReactiveError {}
+
+/// Attempted to record a dependency across two distinct ReactiveRuntime instances.
+class CrossRuntimeEdgeError is ReactiveError {}
+
+/// Proxy selector could not be mapped to a canonical dependency key.
+class InvalidSelectorMappingError is ReactiveError {}
+
+export ReactiveError
+export CycleDetectedError, DisposedNodeError, DisposedScopeError
+export WriteInsideComputedError, EffectLoopLimitError
+export CrossRuntimeEdgeError, InvalidSelectorMappingError

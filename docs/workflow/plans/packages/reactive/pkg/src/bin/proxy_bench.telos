@@ -1,0 +1,88 @@
+from universe.collection import MutMap
+from ..core import EqPolicy
+from ..graph import ReactiveRuntime, Signal, Computed, EffectHandle
+from ..proxy import reactive(of: _, in: _)
+from .harness import Harness
+
+protocol Table {
+  value -> Int
+  [_ key: Int] -> Int
+  [_ key: Int]=(_ v: Int) -> Unit
+  ...
+}
+
+class Prices {
+  _values: MutMap<Int, Int>
+  init Self() { _values = MutMap<Int, Int>() }
+  value -> Int = 42
+  [_ key: Int] -> Int = _values.get(key).unwrapOr(0)
+  [_ key: Int]=(_ v: Int) -> Unit { let _ = _values.insert(v, for: key) }
+}
+
+fn sumReads(_ table: Table, _ count: Int) -> Int {
+  let mut total = 0
+  let mut i = 0
+  while i < count {
+    total = total + table.value
+    i = i + 1
+  }
+  total
+}
+
+export fn hotRead(_ h: Harness) -> Unit {
+  let rt = ReactiveRuntime()
+  let raw = Prices()
+  let (table, handle) = reactive<Table, Prices>(of: raw, in: rt)
+  let count = h.size(100000, smoke: 10)
+  let expected = count * raw.value
+  let mut total = 0
+  h.measure("proxy_untracked", operations: count, run: || {
+    total = sumReads(table, count)
+    ()
+  }, verify: || { total == expected and handle.trackedKeyCount == 0 })
+  let tick = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::AlwaysNotify)
+  let tracked = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    let _ = tick.get()
+    sumReads(table, count)
+  })
+  h.measure("proxy_tracked", operations: count, run: || {
+    tick.set(0)
+    total = tracked.get()
+    ()
+  }, verify: || { total == expected and handle.trackedKeyCount == 1 })
+  tracked.dispose()
+  tick.dispose()
+  handle.dispose()
+}
+
+fn observeKey(_ rt: ReactiveRuntime, _ table: Table, _ index: Int, _ seen: List<Int>) -> EffectHandle {
+  EffectHandle.inRuntime(rt, run: || {
+    let _ = table[index]
+    seen.append(index)
+  })
+}
+
+export fn subscriptMap(_ h: Harness) -> Unit {
+  let rt = ReactiveRuntime()
+  let raw = Prices()
+  let keys = h.size(5000, smoke: 16)
+  let observers = h.size(1000, smoke: 8)
+  let mut i = 0
+  while i < keys {
+    raw[i] = i
+    i = i + 1
+  }
+  let (table, handle) = reactive<Table, Prices>(of: raw, in: rt)
+  let seen = List<Int>()
+  let effects = List<EffectHandle>()
+  while effects.size < observers { effects.append(observeKey(rt, table, effects.size, seen)) }
+  if seen.size != observers { throw Error("observer setup failed") }
+  let changed = observers ~/ 2
+  h.measure("subscript_map", operations: 1, run: || {
+    seen.clear
+    table[changed] = raw[changed] + 1
+    ()
+  }, verify: || { seen.size == 1 and seen.at(0) == changed })
+  for effect in effects { effect.dispose() }
+  handle.dispose()
+}

@@ -1,0 +1,14 @@
+policy,group,in_window,hits,samples,fraction
+supervised,other_invoke,True,436,821,0.5310596833130329
+supervised,conformance_resolution,True,177,821,0.21559074299634592
+supervised,other_dispatch,True,175,821,0.21315468940316687
+supervised,metadata_predicate,True,25,821,0.030450669914738125
+supervised,heap_collect,True,5,821,0.0060901339829476245
+supervised,return_boundary,True,2,821,0.00243605359317905
+supervised,heap_insert,True,1,821,0.001218026796589525
+unrestricted,other_invoke,True,412,813,0.5067650676506765
+unrestricted,conformance_resolution,True,184,813,0.22632226322263221
+unrestricted,other_dispatch,True,182,813,0.22386223862238622
+unrestricted,metadata_predicate,True,28,813,0.03444034440344403
+unrestricted,heap_collect,True,5,813,0.006150061500615006
+unrestricted,other,True,2,813,0.0024600246002460025

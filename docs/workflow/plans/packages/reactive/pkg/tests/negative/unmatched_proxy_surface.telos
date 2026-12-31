@@ -1,0 +1,10 @@
+from reactive.proxy import reactive(of: _)
+
+protocol CartSurface {
+  items -> Int
+  ...
+}
+class Account {
+  balance -> Int = 42
+}
+let attempted = reactive<CartSurface, Account>(of: Account())

@@ -1,0 +1,32 @@
+//! Structured errors raised by the reserved `unsupported()` intrinsic.
+
+from universe.diagnostic.attributes import error
+
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+/// Describes a member or bilateral operator that does not support its operands.
+export data Unsupported {
+  /// A member explicitly rejected its current receiver and selector.
+  @error("\(receiver) does not support \(selector)", code: "E_UNSUPPORTED_MEMBER")
+  Member(
+    /// The runtime type descriptor of the member's lexical receiver.
+    receiver: TypeDescriptor,
+
+    /// The exact selector of the member that declined.
+    selector: Selector,
+  )
+
+  /// Every candidate orientation of a bilateral operator was absent or declined.
+  @error("unsupported operands for \(operator): \(left) and \(right)", code: "E_UNSUPPORTED_OPERANDS")
+  Operands(
+    /// The canonical direct selector for the operator.
+    operator: Selector,
+
+    /// The runtime type descriptor of the original left operand.
+    left: TypeDescriptor,
+
+    /// The runtime type descriptor of the original right operand.
+    right: TypeDescriptor,
+  )
+}

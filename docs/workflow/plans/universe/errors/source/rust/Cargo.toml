@@ -1,0 +1,11 @@
+[package]
+name = "telos-error-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+telos-ast = { path = "../../../../../../../telos-ast" }
+telos-common = { path = "../../../../../../../telos-common" }

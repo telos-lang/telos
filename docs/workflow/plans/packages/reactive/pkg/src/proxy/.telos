@@ -1,0 +1,14 @@
+//! Shallow typed proxies with per-key tracking and batched write notifications.
+expose .factory
+expose .options
+expose .handle
+expose .controls
+expose .dep_key
+
+from .controls import ObservableSurface, Observable
+from .factory import reactive(of: _), reactive(of: _, in: _), reactive(of: _, options: _), reactive(of: _, in: _, options: _)
+from .options import ProxyOptions
+from .handle import ReactiveHandle
+
+export ProxyOptions, ReactiveHandle, ObservableSurface, Observable
+export reactive(of: _), reactive(of: _, in: _), reactive(of: _, options: _), reactive(of: _, in: _, options: _)

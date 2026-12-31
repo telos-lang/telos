@@ -1,0 +1,35 @@
+from universe.selector import SelectorPattern
+from universe.selector import Selector
+from state.resources import Disposable
+from state.observation import Subscription
+from ..core import ProxyNodeId
+from .interceptor import ProxyNode
+
+/// Controls stay off S, even when S already declares version, watch or batch.
+class ReactiveHandle<S> {
+  _node: ProxyNode
+
+  package init Self(_ node: ProxyNode) {
+    _node = node
+  }
+
+  id -> ProxyNodeId = _node.id
+  isDisposed -> Bool = _node.isDisposed
+  version -> Int = _node.version
+  trackedKeyCount -> Int = _node.trackedKeyCount
+
+  watch(_ pattern: SelectorPattern, _ onEvent: (Selector, Any) -> Unit) -> Subscription {
+    _node.watch(pattern, onEvent)
+  }
+
+  batch<R>(_ body: () -> R) -> R {
+    _node.checkLive()
+    _node.runtime.batch(body)
+  }
+
+  dispose() -> Unit { _node.dispose() }
+}
+
+impl<S> Disposable for ReactiveHandle<S> {}
+
+export ReactiveHandle

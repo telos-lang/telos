@@ -1,0 +1,401 @@
+//! Push-pull graph propagation, glitch-freedom, cutoff, pruning, batch, and error tests
+//! (`REACT-I05`..`REACT-I10`, `REACT-I26`, `REACT-I27`).
+
+from universe.testing import test
+from universe.testing.assertions import expect(_, message), expectEqual(_, _), expectRaises(_, message)
+from reactive.core import EqPolicy
+from reactive.error import (
+  CycleDetectedError,
+  WriteInsideComputedError,
+  EffectLoopLimitError,
+)
+from reactive.graph import ReactiveRuntime, Signal, Computed, EffectHandle
+
+@test fn diamondGlitchFreedom() -> Unit {
+  let rt = ReactiveRuntime()
+  let a = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural, label: "a")
+  let b = Computed<Int>.inRuntime(rt, label: "b", policy: EqPolicy::Structural, compute: || { a.get() * 2 })
+  let c = Computed<Int>.inRuntime(rt, label: "c", policy: EqPolicy::Structural, compute: || { a.get() * 3 })
+
+  let mut dEvals = 0
+  let d = Computed<Int>.inRuntime(rt, label: "d", policy: EqPolicy::Structural, compute: || {
+    dEvals = dEvals + 1
+    b.get() + c.get()
+  })
+
+  let observed = List<Int>()
+  let eff = EffectHandle.inRuntime(rt, label: "diamondEff", run: || {
+    observed.append(d.get())
+  })
+
+  expectEqual(observed.size, 1)
+  expectEqual(observed.at(0), 5)
+  expectEqual(dEvals, 1)
+
+  a.set(2)
+  expectEqual(observed.size, 2)
+  expectEqual(observed.at(1), 10)
+  expectEqual(dEvals, 2)
+
+  a.set(10)
+  expectEqual(observed.size, 3)
+  expectEqual(observed.at(2), 50)
+  expectEqual(dEvals, 3)
+
+  eff.dispose()
+}
+
+@test fn earlyCutoffSkipsDownstreamRecomputation() -> Unit {
+  let rt = ReactiveRuntime()
+  let n = Signal<Int>.inRuntime(rt, 2, policy: EqPolicy::Structural, label: "n")
+
+  let mut parityEvals = 0
+  let isEven = Computed<Bool>.inRuntime(rt, label: "isEven", policy: EqPolicy::Structural, compute: || {
+    parityEvals = parityEvals + 1
+    (n.get() % 2) == 0
+  })
+
+  let mut labelEvals = 0
+  let label = Computed<String>.inRuntime(rt, label: "label", policy: EqPolicy::Structural, compute: || {
+    labelEvals = labelEvals + 1
+    if isEven.get() then "even" else "odd"
+  })
+
+  let mut effectRuns = 0
+  let eff = EffectHandle.inRuntime(rt, label: "cutoffEff", run: || {
+    let _ = label.get()
+    effectRuns = effectRuns + 1
+  })
+
+  expectEqual(parityEvals, 1)
+  expectEqual(labelEvals, 1)
+  expectEqual(effectRuns, 1)
+
+  // 2 -> 4: isEven recomputes (still true), label & effect MUST NOT re-run.
+  n.set(4)
+  expectEqual(parityEvals, 2)
+  expectEqual(labelEvals, 1)
+  expectEqual(effectRuns, 1)
+  expectEqual(label.get(), "even")
+  expectEqual(labelEvals, 1)
+
+  // 4 -> 5: parity flips, label & effect re-run once.
+  n.set(5)
+  expectEqual(parityEvals, 3)
+  expectEqual(labelEvals, 2)
+  expectEqual(effectRuns, 2)
+  expectEqual(label.get(), "odd")
+
+  eff.dispose()
+}
+
+@test fn dynamicBranchPruningDetachesUnusedDependencies() -> Unit {
+  let rt = ReactiveRuntime()
+  let useLeft = Signal<Bool>.inRuntime(rt, true, policy: EqPolicy::Structural, label: "useLeft")
+  let left = Signal<Int>.inRuntime(rt, 10, policy: EqPolicy::Structural, label: "left")
+  let right = Signal<Int>.inRuntime(rt, 100, policy: EqPolicy::Structural, label: "right")
+
+  let mut branchEvals = 0
+  let selected = Computed<Int>.inRuntime(rt, label: "selected", policy: EqPolicy::Structural, compute: || {
+    branchEvals = branchEvals + 1
+    if useLeft.get() { left.get() } else { right.get() }
+  })
+
+  let mut effectRuns = 0
+  let eff = EffectHandle.inRuntime(rt, label: "branchEff", run: || {
+    let _ = selected.get()
+    effectRuns = effectRuns + 1
+  })
+
+  expectEqual(selected.peek(), 10)
+  expectEqual(branchEvals, 1)
+  expectEqual(effectRuns, 1)
+
+  // Right is inactive: updating right must not re-run selected or eff.
+  right.set(200)
+  expectEqual(branchEvals, 1)
+  expectEqual(effectRuns, 1)
+
+  // Switch branch to right.
+  useLeft.set(false)
+  expectEqual(selected.peek(), 200)
+  expectEqual(branchEvals, 2)
+  expectEqual(effectRuns, 2)
+
+  // Left is now pruned: updating left must NOT re-run selected or eff.
+  left.set(99)
+  expectEqual(branchEvals, 2)
+  expectEqual(effectRuns, 2)
+
+  // Right is active: updating right triggers recomputation.
+  right.set(300)
+  expectEqual(selected.peek(), 300)
+  expectEqual(branchEvals, 3)
+  expectEqual(effectRuns, 3)
+
+  eff.dispose()
+}
+
+@test fn writeInsideComputedThrowsWriteInsideComputedError() -> Unit {
+  let rt = ReactiveRuntime()
+  let counter = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural, label: "counter")
+  let impure = Computed<Int>.inRuntime(rt, label: "impure", policy: EqPolicy::Structural, compute: || {
+    counter.set(1)
+    counter.get()
+  })
+
+  let mut caught = false
+  try {
+    let _ = impure.get()
+  } catch err {
+    let e: Any = err
+    if e is WriteInsideComputedError {
+      caught = true
+    }
+  }
+  expect(caught, message: "mutating a Signal inside Computed must throw WriteInsideComputedError")
+  expectEqual(rt.isTracking, false)
+  expectEqual(counter.peek(), 0)
+}
+
+@test fn cycleDetectionThrowsCycleDetectedError() -> Unit {
+  let rt = ReactiveRuntime()
+  let mut holder: Option<Computed<Int>> = Option::None
+  let c = Computed<Int>.inRuntime(rt, label: "selfCycle", policy: EqPolicy::Structural, compute: || {
+    match holder {
+      Option::Some(target) => target.get() + 1
+      Option::None => 0
+    }
+  })
+  holder = Option::Some(c)
+
+  let mut caught = false
+  try {
+    let _ = c.get()
+  } catch err {
+    let e: Any = err
+    if e is CycleDetectedError {
+      caught = true
+    }
+  }
+  expect(caught, message: "cyclic Computed evaluation must throw CycleDetectedError")
+  expectEqual(rt.isTracking, false)
+}
+
+@test fn batchCoalescesNestedWritesAndUnwindsCleanlyOnError() -> Unit {
+  let rt = ReactiveRuntime()
+  let first = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural, label: "first")
+  let second = Signal<Int>.inRuntime(rt, 2, policy: EqPolicy::Structural, label: "second")
+  let sum = Computed<Int>.inRuntime(rt, label: "sum", policy: EqPolicy::Structural, compute: || {
+    first.get() + second.get()
+  })
+
+  let seen = List<Int>()
+  let eff = EffectHandle.inRuntime(rt, label: "batchEff", run: || {
+    seen.append(sum.get())
+  })
+  expectEqual(seen.size, 1)
+  expectEqual(seen.at(0), 3)
+
+  // Nested batch coalesces 3 writes into 1 effect flush.
+  let out = rt.batch(|| {
+    first.set(10)
+    rt.batch(|| {
+      second.set(20)
+      first.set(30)
+    })
+    expectEqual(seen.size, 1)
+    sum.peek()
+  })
+  expectEqual(out, 50)
+  expectEqual(rt.batchDepth, 0)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 50)
+
+  // Abnormal throw inside batch unwinds batchDepth to 0 and does not mask error.
+  let mut caughtBoom = false
+  try {
+    rt.batch(|| {
+      first.set(100)
+      throw Error("boom")
+    })
+  } catch err {
+    caughtBoom = true
+  }
+  expect(caughtBoom, message: "original error from batch must propagate")
+  expectEqual(rt.batchDepth, 0)
+  expectEqual(seen.size, 2)
+
+  eff.dispose()
+}
+
+@test fn untrackedSuppressesDependencyRecording() -> Unit {
+  let rt = ReactiveRuntime()
+  let tracked = Signal<Int>.inRuntime(rt, 1, policy: EqPolicy::Structural, label: "tracked")
+  let ignored = Signal<Int>.inRuntime(rt, 100, policy: EqPolicy::Structural, label: "ignored")
+
+  let mut runs = 0
+  let mut lastSum = 0
+  let eff = EffectHandle.inRuntime(rt, label: "untrackedEff", run: || {
+    runs = runs + 1
+    let a = tracked.get()
+    let b = rt.untracked(|| { ignored.get() })
+    lastSum = a + b
+  })
+
+  expectEqual(runs, 1)
+  expectEqual(lastSum, 101)
+
+  ignored.set(200)
+  expectEqual(runs, 1)
+
+  tracked.set(2)
+  expectEqual(runs, 2)
+  expectEqual(lastSum, 202)
+
+  eff.dispose()
+}
+
+@test fn effectLoopLimitThrowsEffectLoopLimitError() -> Unit {
+  let rt = ReactiveRuntime.withMaxFlushIterations(5)
+  let count = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural, label: "loopCount")
+
+  let mut caught = false
+  try {
+    let _ = EffectHandle.inRuntime(rt, label: "infiniteLoop", run: || {
+      let cur = count.get()
+      count.set(cur + 1)
+    })
+  } catch err {
+    let e: Any = err
+    if e is EffectLoopLimitError {
+      caught = true
+    }
+  }
+  expect(caught, message: "unbounded effect loop must throw EffectLoopLimitError")
+  expectEqual(rt.isFlushing, false)
+}
+
+@test fn untrackedPreservesPurityAndRestoresNestedTracking() -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 2, policy: EqPolicy::Structural)
+  let inner = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { input.get() * 2 })
+  let outer = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    rt.untracked(|| {
+      input.set(100)
+      input.get()
+    })
+  })
+  let err = expectRaises(|| { outer.get() }, message: "untracked cannot write in a computed")
+  expect(err is WriteInsideComputedError, message: "the purity guard stays active")
+  expectEqual(input.peek(), 2)
+  expectEqual(rt.isTracking, false)
+  expectEqual(rt.untracked(|| { inner.get() }), 4)
+  input.set(3)
+  expectEqual(inner.get(), 6)
+}
+
+@test fn thrownEffectReleasesUndeliveredWaveAndFailedBatchCanRecover() -> Unit {
+  let rt = ReactiveRuntime()
+  let source = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+  let bad = EffectHandle.inRuntime(rt, run: || {
+    if source.get() == 1 { throw Error("observer") }
+  })
+  let derived = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { source.get() * 2 })
+  let seen = List<Int>()
+  let good = EffectHandle.inRuntime(rt, run: || { seen.append(derived.get()) })
+  let err = expectRaises(|| { source.set(1) }, message: "observer failure")
+  expectEqual(err.message, "observer")
+  expectEqual(rt.isFlushing, false)
+  expectEqual(rt.isTracking, false)
+  expectEqual(seen.size, 1)
+  source.set(2)
+  expectEqual(seen.at(1), 4)
+  let failure = expectRaises(|| {
+    rt.batch(|| {
+      source.set(3)
+      throw Error("abort")
+    })
+  }, message: "aborted batch")
+  expectEqual(failure.message, "abort")
+  expectEqual(seen.size, 2)
+  source.set(4)
+  expectEqual(seen.at(2), 8)
+  bad.dispose()
+  good.dispose()
+}
+
+@test fn indirectCycleReportsChainAndCanRetry() -> Unit {
+  let rt = ReactiveRuntime()
+  let mut link: Option<Computed<Int>> = Option::None
+  let a = Computed<Int>.inRuntime(rt, label: "left", policy: EqPolicy::Structural, compute: || {
+    match link {
+      Option::Some(b) => b.get()
+      Option::None => 3
+    }
+  })
+  let b = Computed<Int>.inRuntime(rt, label: "right", policy: EqPolicy::Structural, compute: || { a.get() })
+  link = Option::Some(b)
+  let err = expectRaises(|| { a.get() }, message: "indirect cycle")
+  expect(err is CycleDetectedError, message: "cycle error")
+  expectEqual(err.message, "reactive cycle detected: left -> right -> left")
+  link = Option::None
+  expectEqual(b.get(), 3)
+  expectEqual(rt.isTracking, false)
+}
+
+@test fn eagerEffectDefersReentryUntilCallbackReturns() -> Unit {
+  let rt = ReactiveRuntime()
+  let n = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+  let mut active = false
+  let log = List<Int>()
+  let effect = EffectHandle.inRuntime(rt, run: || {
+    expect(not active, message: "an effect cannot re-enter itself")
+    active = true
+    let x = n.get()
+    log.append(x)
+    if x < 2 { n.set(x + 1) }
+    active = false
+  })
+  expectEqual(log.size, 3)
+  expectEqual(log.at(2), 2)
+  effect.dispose()
+}
+
+@test fn pushRunsNoUserCodeAndEpochCountsCommittedChanges() -> Unit {
+  let rt = ReactiveRuntime()
+  let s = Signal<Int>.inRuntime(rt, 5, policy: EqPolicy::Structural)
+  let mut calls = 0
+  let c = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || {
+    calls = calls + 1
+    s.get() + s.get()
+  })
+  expectEqual(c.get(), 10)
+  s.set(5)
+  expectEqual(rt.epoch.raw, 0)
+  s.set(7)
+  expectEqual(rt.epoch.raw, 1)
+  expectEqual(calls, 1)
+  expectEqual(c.get(), 14)
+  expectEqual(calls, 2)
+  expectEqual(rt.epoch.raw, 1)
+}
+
+@test fn caughtBatchErrorInsideEffectCannotEraseItsSiblings() -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 0, policy: EqPolicy::Structural)
+  let seen = List<Int>()
+  let first = EffectHandle.inRuntime(rt, run: || {
+    if input.get() == 1 {
+      let _ = expectRaises(|| {
+        rt.batch(|| { throw Error("nested") })
+      }, message: "nested batch")
+    }
+  })
+  let second = EffectHandle.inRuntime(rt, run: || { seen.append(input.get()) })
+  input.set(1)
+  expectEqual(seen.size, 2)
+  expectEqual(seen.at(1), 1)
+  first.dispose()
+  second.dispose()
+}

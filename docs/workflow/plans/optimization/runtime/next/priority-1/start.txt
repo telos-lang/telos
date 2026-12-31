@@ -1,0 +1,31 @@
+Tue Dec 29 20:04:16 UTC 2026
+/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate
+/tmp/telos-priority1.lU4ZNoWp
+201284b75064508405a0c8715d63218a615f0d39
+candidate/foundational-consolidation-20261216
+    1255
+159188136aef4bcdea6f66b6a35f3411929a5c1c26daf3ddd0ec0ee256b25899  -
+4612df1d7f39ad16a113d7c3d587dc5e8383ab634d05c0c67137a70d02e2de0c  telos-core/src/typing/runtime_conformance.rs
+766721e592ee14e937b2096d622a3eb7614f02500f4a8b59f85f556942d1d02c  Cargo.lock
+1c7bd6be60f31ad0c0c97a3a30762059b016b2ad1b78c4843e5421237aad071b  artifacts/universe.telosc
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+binary: rustc
+commit-hash: af3d95584dbddcae597890340995509a7fb47a50
+commit-date: 2026-07-09
+host: aarch64-apple-darwin
+release: 1.99.0-nightly
+LLVM version: 22.1.8
+cargo 1.99.0-nightly (59800466c 2026-07-07)
+ProductName:		macOS
+ProductVersion:		26.5
+BuildVersion:		25F71
+hw.memsize: 17179869184
+hw.ncpu: 8
+machdep.cpu.brand_string: Apple M1 Pro
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=23265379)	100%; charged; 0:00 remaining present: true
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   427Gi   6.1Gi    99%    3.8M   64M    6%   /System/Volumes/Data

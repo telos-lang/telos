@@ -1,0 +1,95 @@
+//! A represented field in a subclass must keep its base's representation active.
+//! No reactive import. The failing cases vary by run, so eight subclasses share a test.
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
+from universe.attribute import (
+  Attribute, LayoutContext, LayoutDerive, StorageCell, StorageRepresentation, StorageTarget,
+)
+
+class Log { mut Self.writes: Int = 0 }
+
+const data counted()
+impl Attribute for counted {}
+
+impl StorageRepresentation<Int> for counted {
+  type Physical = Int
+  initialize(_ logical: Int) -> Int = logical
+  read(_ cell: StorageCell<Int>) -> Int = cell.load
+  write(_ cell: StorageCell<Int>, _ value: Int) -> Unit {
+    Log.writes = Log.writes + 1
+    cell.store(value)
+  }
+}
+
+impl<R> LayoutDerive<R, StorageTarget<R, Int>> for counted {
+  deriveLayout(_ target: StorageTarget<R, Int>, _ context: LayoutContext<R, StorageTarget<R, Int>>) -> Unit {
+    let backing = context.represent(target, using: self)
+  }
+}
+
+base class Base {
+  @counted
+  mut item: Int = 0
+  init Self() {}
+}
+
+class Leaf1 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf2 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf3 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf4 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf5 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf6 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf7 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+class Leaf8 is Base {
+  @counted
+  mut extra: Int = 0
+  init Self() { super() }
+}
+
+@test fn inheritedStorageStaysMediated() -> Unit {
+  let before = Log.writes
+  Leaf1().item = 1
+  Leaf2().item = 1
+  Leaf3().item = 1
+  Leaf4().item = 1
+  Leaf5().item = 1
+  Leaf6().item = 1
+  Leaf7().item = 1
+  Leaf8().item = 1
+  expectEqual(Log.writes - before, 8)
+}

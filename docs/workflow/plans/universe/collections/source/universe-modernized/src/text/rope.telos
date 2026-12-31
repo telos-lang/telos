@@ -4,12 +4,10 @@
 //! concatenations and edits can share unaffected text instead of repeatedly
 //! flattening whole Strings. The implementation is ordinary Telos source.
 //!
-//! This architectural draft deliberately does not implement the current
-//! `Text` trait: that trait requires `asSubstring -> Substring`, while a Rope
-//! is not backed by one contiguous String. See the Rope implementation spec
-//! for the proposed `Text` / `ContiguousText` capability split.
+//! A rope can span many leaves. Use chunks for streaming and toString
+//! when a single contiguous String is required.
 
-from universe.text.builder import StringBuilder
+from universe.iteration import Iter
 from universe.diagnostic.argument import IndexError, SliceError
 
 /// Immutable internal rope tree.
@@ -220,7 +218,7 @@ impl RopeNode {
       RopeNode::Leaf(text, _, _) => {
         // Copy partial leaves into a right-sized String. This avoids retaining
         // a huge source String through a tiny Substring view.
-        let fragment = text.slice(start, end).toString
+        let fragment = text.rawSlice(start, end)
         if fragment.rawByteCount == 0 { return Option::None }
         return Option::Some(RopeNode.leaf(fragment))
       }
@@ -274,7 +272,6 @@ export class Rope is Value {
 
   /// Constructs the canonical empty rope.
   init Self() {
-    super()
     _root = Option::None
   }
 
@@ -285,7 +282,6 @@ export class Rope is Value {
   ///
   /// @param text — UTF-8 text to retain as the first leaf.
   init Self(_ text: String) {
-    super()
     _root = if text.rawByteCount == 0 {
       Option::None
     } else {
@@ -295,7 +291,6 @@ export class Rope is Value {
 
   /// Internal constructor used after persistent tree transformations.
   private init Self.root(_ root: Option<RopeNode>) {
-    super()
     _root = root
   }
 
@@ -325,6 +320,8 @@ export class Rope is Value {
   /// @param other — Text that logically follows this rope.
   /// @returns A balanced persistent rope.
   concatenating(_ other: Rope) -> Rope {
+    if other.isEmpty { return self }
+    if self.isEmpty { return other }
     return Rope.root(RopeNode.joinOptional(_root, other.rootNode))
   }
 
@@ -366,6 +363,7 @@ export class Rope is Value {
   /// @raises SliceError — If bounds are invalid or split a UTF-8 scalar.
   sliceBytes(_ start: Int, _ end: Int) -> Rope {
     validateByteRange(start, end)
+    if start == 0 and end == byteCount { return self }
     if start == end { return Rope() }
 
     match _root {
@@ -438,12 +436,40 @@ export class Rope is Value {
   /// This is the explicit O(n) materialization boundary.
   toString -> String {
     if _root.isNone { return "" }
-    let builder = StringBuilder(byteCount)
-    let cursor = chunks
-    while let Option::Some(chunk) = cursor.next {
-      builder.append(chunk)
+    let cursor = self.chunks
+    let first = cursor.next.unwrap
+    let mut chunk = cursor.next
+    if chunk.isNone { return first }
+    let parts = List<Dynamic>()
+    parts.append(first)
+    while chunk.isSome {
+      parts.append(chunk.unwrap)
+      chunk = cursor.next
     }
-    return builder.toString
+    return String.rawJoin(parts)
+  }
+
+  /// Validates the complete internal Rope representation.
+  ///
+  /// Empty Rope has no root. Non-empty Rope must have exact root metrics and
+  /// every branch must satisfy the AVL height invariant.
+  internal validateInvariants -> Unit {
+    match _root {
+      Option::None => {
+        if self.byteCount != 0 {
+          throw Error("Rope invariant violated: empty root has bytes")
+        }
+      }
+      Option::Some(node) => {
+        let summary = RopeNode.validate(node)
+        if summary.byteCount != byteCount {
+          throw Error("Rope invariant violated: root byte count mismatch")
+        }
+        if summary.charCount != charCount {
+          throw Error("Rope invariant violated: root char count mismatch")
+        }
+      }
+    }
   }
 
   /// Internal immutable root access for iterators and validators.
@@ -454,7 +480,7 @@ export class Rope is Value {
 ///
 /// The cursor expands branch nodes lazily and yields each leaf exactly once.
 export class RopeChunkIter {
-  mut _pending: List<RopeNode>
+  _pending: List<RopeNode>
 
   /// Creates a chunk iterator positioned before the first leaf.
   init Self(_ source: Rope) {
@@ -482,87 +508,72 @@ export class RopeChunkIter {
   }
 }
 
-/// Mutable one-shot builder that accumulates Rope parts without flattening.
-///
-/// The first implementation keeps a list of parts and performs balanced joins
-/// at finalization. A binary-carry level array is the preferred C05
-/// optimization for very large part counts.
+impl Iter for RopeChunkIter {
+  type Item = String
+}
+
+/// Accumulates nonempty parts in binary carry order. Occupied slot i
+/// contains an immutable segment of 2^i consecutive appends.
 export class RopeBuilder is Object {
-  mut _parts: List<Rope>
+  _parts: List<Rope>
   mut _byteCount: Int
 
-  /// Constructs an empty Rope builder.
+  /// Constructs an empty builder.
   init Self() {
     _parts = List<Rope>()
     _byteCount = 0
   }
 
-  /// Total bytes appended so far.
+  /// Total UTF-8 bytes across the pending segments.
   byteCount -> Int = _byteCount
 
-  /// Whether no non-empty text has been appended.
+  /// Whether the builder has no pending text.
   isEmpty -> Bool = _byteCount == 0
 
-  /// Appends one String part.
-  ///
-  /// Empty Strings are ignored.
+  /// Appends a String as one part. Empty strings are ignored.
   append(_ text: String) -> RopeBuilder {
     if text.rawByteCount == 0 { return self }
-    _parts.append(Rope(text))
-    _byteCount = _byteCount + text.rawByteCount
-    return self
+    self.append(rope: Rope(text))
   }
 
-  /// Appends one existing Rope without flattening it.
-  append(_ rope: Rope) -> RopeBuilder {
-    if rope.isEmpty { return self }
-    _parts.append(rope)
-    _byteCount = _byteCount + rope.byteCount
-    return self
+  /// Appends an existing rope without flattening it.
+  append(rope value: Rope) -> RopeBuilder {
+    if value.isEmpty { return self }
+    let total = _byteCount + value.byteCount
+    let mut part = value
+    let mut slot = 0
+    while slot < _parts.size and not _parts.at(slot).isEmpty {
+      part = _parts.at(slot).concatenating(part)
+      slot = slot + 1
+    }
+    // Finish all joins before publishing the carry and clearing older roots.
+    let empty = Rope()
+    if slot == _parts.size { _parts.append(part) }
+    else { _parts.at(slot, put: part) }
+    while slot > 0 {
+      slot = slot - 1
+      _parts.at(slot, put: empty)
+    }
+    _byteCount = total
+    self
   }
 
-  /// Removes all accumulated parts while retaining this builder identity.
+  /// Discards pending segments. Earlier results stay valid.
   clear -> Unit {
     _parts.clear
     _byteCount = 0
   }
 
-  /// Finalizes accumulated parts into one balanced persistent Rope.
-  ///
-  /// Pairwise reduction avoids the degenerate tree produced by naively
-  /// left-folding thousands of small parts.
+  /// Takes a reusable snapshot with at most one join per occupied slot.
   build -> Rope {
-    if _parts.size == 0 { return Rope() }
-
-    // Runtime cardinality is an allocation hint, not permission to introduce
-    // List.withCapacity's explicit reservation failure boundary.
-    let current = List<Rope>()
+    let mut result = Rope()
     let mut i = 0
     while i < _parts.size {
-      current.append(_parts[i])
+      let part = _parts.at(i)
+      if not part.isEmpty { result = part.concatenating(result) }
       i = i + 1
     }
-
-    while current.size > 1 {
-      let next = List<Rope>()
-      i = 0
-      while i < current.size {
-        if i + 1 < current.size {
-          next.append(current[i].concatenating(current[i + 1]))
-        } else {
-          next.append(current[i])
-        }
-        i = i + 2
-      }
-      current.clear
-      i = 0
-      while i < next.size {
-        current.append(next[i])
-        i = i + 1
-      }
-    }
-
-    return current[0]
+    result
   }
 }
 
@@ -629,39 +640,6 @@ impl RopeNode {
           height: height
         )
       }
-    }
-  }
-}
-
-impl Rope {
-  /// Validates the complete internal Rope representation.
-  ///
-  /// Empty Rope has no root. Non-empty Rope must have exact root metrics and
-  /// every branch must satisfy the AVL height invariant.
-  internal validateInvariants -> Unit {
-    match _root {
-      Option::None => {
-        if validationByteCount != 0 {
-          throw Error("Rope invariant violated: empty root has bytes")
-        }
-      }
-      Option::Some(node) => {
-        let summary = RopeNode.validate(node)
-        if summary.byteCount != byteCount {
-          throw Error("Rope invariant violated: root byte count mismatch")
-        }
-        if summary.charCount != charCount {
-          throw Error("Rope invariant violated: root char count mismatch")
-        }
-      }
-    }
-  }
-
-  /// Internal helper keeping the empty-case check explicit for validation.
-  private validationByteCount -> Int {
-    match _root {
-      Option::None => return 0
-      Option::Some(node) => return RopeNode.bytes(node)
     }
   }
 }

@@ -1,0 +1,14 @@
+//! A merged receiver reuses the same node and dispatch as its companion handle.
+from universe.selector import Selector, SelectorPattern
+from state.observation import Subscription
+
+protocol ObservableSurface {
+  version -> Int
+  watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription
+  batch(_ body: () -> Unit) -> Unit
+  ...
+}
+
+type Observable<S> = S::Merge<ObservableSurface>
+
+export ObservableSurface, Observable

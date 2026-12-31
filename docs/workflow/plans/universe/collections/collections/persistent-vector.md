@@ -1,209 +1,62 @@
-# Persistent runtime-sized vector
+# PersistentVector and MutPersistentVector
 
-## Confirmed core collection
+[Source](../source/universe/collection/persistent_vector.telos) implements
+a runtime-sized sequence with shared historical versions. Use `Vector<T,N>`
+when the extent belongs to the type. Use List for a contiguous mutable
+sequence. None of their literal rules change.
 
-The existing `Vector<T,N>` is an immutable sequence whose exact static extent is part of the type. That is valuable and should remain unchanged.
+## API
 
-A runtime-sized persistent indexed sequence therefore needs a distinct name.
+Both types support an empty constructor, `collect(source)`, `size`,
+`isEmpty`, `first`, `last`, `get(index)`, `at(index)` and `iter`. First
+and last return None when empty. Optional get normalizes a negative index
+once and returns None on a miss. Direct at raises IndexError on every
+negative or out-of-range index. The persistent subscript follows at.
 
-The user explicitly confirmed `PersistentVector<T>` as a core Universe
-collection, even where its functionality overlaps Array or Vector. Its defining
-contract is persistent structural editing of runtime-sized sequences, not
-immutability alone. Representation and production integration remain proposals.
+| Operation | PersistentVector | MutPersistentVector |
+| --- | --- | --- |
+| Append | `appending(x)` returns the new vector | `append(x)` changes the owner |
+| Replace | `setting(x, at: i)` accepts an end-relative offset | `set(x, at: i)` requires a canonical index |
+| Remove the last item | `removingLast` returns a vector | `popLast` returns Option |
+| Start editing | `thaw` creates a new owner | `clear` preserves the existing owner |
+| Retain a version | Keep the current value | `freeze` returns the current persistent vector |
 
-## Role
+A failed replacement leaves the owner unchanged. The mutable cursor fails
+after a successful edit until it has returned None. Empty pop, empty clear
+and replacement by an identical value preserve it. The first None is final.
+Snapshots preserve order and element references. A change to an element
+object can still be visible through a saved version.
 
-A persistent runtime-sized sequence with:
+## Layout and cost
 
-- indexed lookup/update in O(log₃₂ n), constant for tail access;
-- O(1) bounded tail append; O(log₃₂ n) worst-case promotion (do not promise asymptotic amortized O(1) for fixed fanout without a stronger proof);
-- structural sharing;
-- efficient iteration;
-- mutable/transient builder for bulk construction.
+A vector owns a size, height, optional root and frozen tail. Each leaf
+contains 32 elements. A branch has at most 32 children. Every child before
+the rightmost child is full. The root has no redundant single-child level.
+Nonempty vectors keep one to 32 elements in the tail.
 
-## Why this is a real gap
+Reads and replacements in the tail cost O(1) for fixed fanout. Elsewhere
+a read descends one path. Replacement copies one node per level. An append
+to a full tail promotes that leaf along the right spine and may grow the
+root. A pop that exhausts the tail retrieves the last leaf and removes
+redundant root levels. Worst-case update cost is O(log₃₂ n). A cursor visits
+leaves in order, then the tail, with O(height) pending groups of children.
 
-Current families:
+Both collectors fill one bounded chunk at a time. A full chunk becomes
+the next frozen tail when another item arrives. The previous full tail
+then enters the trie through the same path as individual append. Each
+input slot is frozen once in its chunk. The builder never pre-scans a
+cursor. A five-bit shift per level gives the initial child span.
 
-- `List<T>` — runtime-sized mutable identity;
-- `Array<T>` — fixed runtime extent; ordinary runtime materialization permits element replacement, static materialization is frozen;
-- `Vector<T,N>` — immutable exact static extent;
-- `Slice<T>` — read-only contiguous view;
-- no runtime-sized persistent indexed sequence.
+Freeze and thaw cost O(1) because the writable peer holds a persistent root.
+Subsequent writes still pay for copied paths. Reuse requires proof of
+exclusive ownership. Trie shape never determines equality or hashing.
 
-## Proposed public surface
+## Acceptance
 
-```telos
-export class PersistentVector<T> is Value {
-  Self() -> PersistentVector<T>
-  size -> Int
-  isEmpty -> Bool
-  get(_ index:Int) -> Option<T>
-  [_ index:Int] -> T
-  appending(_ value:T) -> PersistentVector<T>
-  setting(_ value:T, at index:Int) -> PersistentVector<T>
-  removingLast -> PersistentVector<T>
-  last -> Option<T>
-  iter -> PersistentVectorIter<T>
-  thaw -> MutPersistentVector<T>
-}
-```
-
-Mutable peer:
-
-```telos
-MutPersistentVector<T>
-  append
-  set
-  popLast
-  freeze
-```
-
-## Semantic contract (proposed)
-
-- Persistence is shallow: old vectors retain element references/values and order;
-  mutable payloads are not recursively frozen.
-- `get` normalizes negative indexes once; direct `[]` rejects negative indexes.
-  The functional `setting` draft currently normalizes negatives as an explicit
-  proposal; mutable `set` requires canonical indexes under D031.
-- No key representatives or retained Hash/Ord witnesses are needed for ordinary
-  indexing. Do not infer semantic Eq/Hash conformance from the trie layout.
-  Any equality/egal conformance must compare logical elements, not tree shape;
-  conditional Hash is deferred pending the evidence and Value identity design.
-- Immutable iterators retain the original vector; exhaustion is sticky. Mutable
-  peer fail-fast policy remains subject to R003. Identical replacement, empty
-  pop and empty clear are no-ops; invalid set fails without changing version.
-- Freeze/thaw isolate sequence edits, not payload identity. Correctness-first
-  wrapper freeze and thaw are O(1); later transient freeze may copy.
-- Static evaluation is a later capability: runtime size is not a static type
-  parameter; only admitted static values and portable frozen storage may be
-  materialized. Mutable identity is not embedded as frozen persistent state.
-
-## Representation
-
-Classic wide persistent vector with branch factor 32:
-
-```text
-PersistentVector
-  size
-  shift
-  root
-  tail
-
-internal nodes
-  FrozenStorage<NodeOrValue> length <= 32
-
-tail
-  FrozenStorage<T> length <= 32
-```
-
-Using 5-bit chunks of index for branch selection is attractive if Int bit operations are already efficient.
-
-## Why 32-way
-
-- shallow trees;
-- aligns with BTree candidate storage capacities;
-- good reuse of FrozenStorage;
-- widely understood persistent-vector design.
-
-Branch factor remains internal tuning, not public type identity.
-
-## Append
-
-Append into tail while tail has room.
-
-When tail reaches 32:
-
-1. promote full tail into tree;
-2. path-copy rightmost branch;
-3. increase root height when capacity overflows;
-4. start one-element new tail.
-
-## Indexed update
-
-Tail index updates copy tail only.
-
-Tree updates copy one node per level.
-
-## Pop
-
-Remove from tail while >1.
-
-When tail becomes empty:
-
-- pull new tail from rightmost tree leaf;
-- path-copy removal spine;
-- reduce root height if only one top child remains.
-
-## Iteration
-
-Do not call `get(i)` for every element if that repeats tree descent.
-
-Iterator should traverse leaf chunks in order, then tail, using O(height) stack/cursor state.
-
-## Mutable/transient peer
-
-Correctness-first peer may wrap persistent value, matching MutBTreeMap strategy.
-
-Optimized peer can use exclusive mutable nodes plus a mutable tail.
-
-Do not introduce owner tokens/epoch mutation tricks until Telos alias semantics can express them safely.
-
-## Storage assistance
-
-Reuses C02:
-
-- FrozenStorage;
-- BoundedStorage for transient nodes/tail;
-- copy-freeze baseline;
-- possible consuming seal later.
-
-No native PersistentVector algorithm.
-
-## Compiler assistance
-
-- bounds-check elimination for index decomposition;
-- final getter projection;
-- scalar replacement for path helper products;
-- tail fast-path inlining;
-- primitive Int bit extraction specialization;
-- leaf-chunk iterator devirtualization.
-
-## Static evaluation
-
-A source-defined persistent vector is a strong static-evaluator target for compiler tables and parser data.
-
-Do not confuse runtime length with static `Vector<T,N>` extent.
-
-## Interoperability
-
-Conversions:
-
-```text
-List<T>.freezePersistent?     // naming deferred
-PersistentVector<T>.toList
-PersistentVector<T>.thaw
-Vector<T,N> -> PersistentVector<T>
-```
-
-Do not make ordinary `Vector<T,N>` construction silently erase N.
-
-## Tests
-
-- every size around 0/1/31/32/33/1023/1024/1025;
-- append/update/pop historical versions;
-- negative optional lookup, strict direct subscript and mutable set, and proposed functional setting normalization;
-- iteration equals List model;
-- GC with object values;
-- freeze/thaw isolation;
-- structural invariant validation.
-
-## Performance probes
-
-- append throughput;
-- random lookup;
-- random persistent update;
-- version-chain retained memory;
-- full scan;
-- bulk mutable build + freeze;
-- compare against List for mutable workloads and host persistent vector only as reference.
+[The public consumer](../probes/contracts/src/main.telos) checks the
+empty builder and promotion at 1,057 elements. It replaces an element
+after the root collapses and checks the old version.
+[Structural fixtures](../source/tests/persistent_vector_test.telos) cover
+boundary sizes, growth and collapse. For promotion also check type retention,
+component privacy, object payload tracing and retained memory across version
+chains. See the [implementation contract](../architecture/implementation/persistent-vector.md).

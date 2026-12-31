@@ -1,0 +1,118 @@
+// Appended by isolate.py --engine. All lookups use the same store.
+print("products")
+for presence in [RecordFieldPresence::Required, RecordFieldPresence::Optional] {
+  match store.recordRow([
+    RecordField(SemanticFieldKey::Symbol("x"), atom, RecordFieldPresence::Required),
+    RecordField(SemanticFieldKey::Symbol("y"), store.never, presence),
+  ], RecordRowTail::Closed) {
+    RecordRowFormation::Formed(row) => {
+      let product = store.record(row)
+      print(describe(session.subtypeInEnvironment(env, product, store.never)))
+      print(describe(session.subtypeInEnvironment(env, store.never, product)))
+    }
+    _ => throw Error("invalid record")
+  }
+}
+print(store.same(store.tuple([atom, store.never]), store.never))
+
+print("assumptions")
+let withBound = ConstraintEnvironment(
+  ConstraintEnvironmentId(2), DeclarationId(2), None,
+  [ConstraintAssumption(DeclarationId(2), 0, SemanticConstraint::Subtype(param, atom))],
+  EnvironmentCompleteness::Complete,
+)
+for context in [withBound, env, withBound, env] {
+  print(describe(session.subtypeInEnvironment(context, param, atom)))
+}
+
+print("shared premise")
+let proofs = RelationProofStore()
+let pair = store.tuple([atom, atom])
+let wide = store.tuple([store.any, store.any])
+let authority = RelationAuthority([])
+match deriveSubtypeInEnvironment(store, authority, env, proofs, pair, wide, 512) {
+  RelationDerivation::Proven(id) => {
+    let edges = proofs.get(id).premises
+    print(proofs.size)
+    print(edges.size)
+    print(edges.at(0).proof.raw == edges.at(1).proof.raw)
+  }
+  _ => throw Error("expected a tuple proof")
+}
+
+print("sufficient alternatives")
+for target in [atom, bare, store.union(atom, bare)] {
+  print(describe(isSubtype(store, pair, target, 512)))
+}
+print("necessary premises")
+let mixed = store.union(param, pair)
+match store.get(mixed) {
+  SemanticType::Union(members) => print(store.same(members.at(0), param))
+  _ => throw Error("expected a union")
+}
+for source in [param, pair, mixed] {
+  print(describe(isSubtype(store, source, bare, 512)))
+}
+
+print("retained dependency list")
+let cache = QueryRuntime<Int>()
+let dependencies = List<ModuleId>()
+dependencies.append(ModuleId(3))
+cache.insert("snapshot", 1, dependencies: dependencies)
+cache.insert("control", 2, dependencies: [ModuleId(3)])
+let _ = dependencies.remove(at: 0)
+cache.beginNextGeneration([ModuleId(3)])
+print(cache.get("snapshot").isSome)
+print(cache.get("control").isSome)
+
+print("proof after read")
+match deriveSubtype(store, proofs, pair, wide, 512) {
+  RelationDerivation::Proven(id) => {
+    let exposed = proofs.get(id).premises
+    print(exposed.size)
+    let _ = exposed.remove(at: 0)
+    print(proofs.get(id).premises.size)
+  }
+  _ => throw Error("expected a tuple proof")
+}
+
+print("lexical snapshot")
+let facts = List<ConstraintAssumption>()
+facts.append(ConstraintAssumption(DeclarationId(3), 0, SemanticConstraint::Subtype(param, atom)))
+let scope = ConstraintEnvironment(
+  ConstraintEnvironmentId(3), DeclarationId(3), None, facts, EnvironmentCompleteness::Complete,
+)
+print(describe(session.subtypeInEnvironment(scope, param, atom)))
+let _ = facts.remove(at: 0)
+print(scope.assumptions.size)
+print(describe(session.subtypeInEnvironment(scope, param, atom)))
+print(describe(isSubtypeInEnvironment(store, authority, scope, param, atom, 512)))
+print(describe(SemanticSession(store).subtypeInEnvironment(scope, param, atom)))
+match deriveSubtypeInEnvironment(store, authority, scope, proofs, param, atom, 512) {
+  RelationDerivation::Proven(_) => print("proven")
+  RelationDerivation::Blocked(_) => print("blocked")
+  RelationDerivation::Refuted => print("refuted")
+}
+
+print("boundaries")
+for ty in [store.dynamic, store.error, atom] {
+  print(describe(isSubtype(store, ty, ty, 512)))
+  print(describe(equivalent(store, ty, ty, 512)))
+  match deriveSubtype(store, proofs, ty, ty, 512) {
+    RelationDerivation::Proven(id) => {
+      match proofs.get(id).rule {
+        RelationProofRule::Reflexive => print("reflexive")
+        _ => print("other")
+      }
+    }
+    _ => print("no proof")
+  }
+}
+print("decision budget")
+let decisionProofs = RelationProofStore()
+for limit in [0, 512] {
+  print(describe(isSubtypeDecisionWithStore(
+    store, authority, Some(env), decisionProofs, pair, wide, limit,
+  )))
+  print(decisionProofs.size)
+}

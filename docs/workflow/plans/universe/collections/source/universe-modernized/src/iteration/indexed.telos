@@ -1,3 +1,5 @@
+//! Pair each item with its zero-based position.
+
 from .iter import Iter
 
 class IndexedIter<I> {

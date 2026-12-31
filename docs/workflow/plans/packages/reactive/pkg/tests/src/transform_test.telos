@@ -1,0 +1,160 @@
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _), expectRaises(_, message)
+from universe.proxy import Proxy
+from reactive.transform import Same, TransformOptions, ComputedResults, signalize(of: _), signalize(of: _, in: _), signalize(of: _, options: _), signalize(of: _, in: _, options: _)
+from reactive.core import EqPolicy, ReadSignal
+from reactive.proxy import reactive(of: _, in: _)
+from reactive.graph import ReactiveRuntime, Signal, Computed
+from reactive.scope import ReactiveScope
+from reactive.error import CrossRuntimeEdgeError, DisposedNodeError
+
+@test fn lazyDerivedResultOwnsTrackingAndLifetime() -> Unit {
+  let rt = ReactiveRuntime()
+  let input = Signal<Int>.inRuntime(rt, 10, policy: EqPolicy::Structural)
+  let mut calls = 0
+  let (scope, result) = rt.createRoot(|s: ReactiveScope| {
+    let node = TransformOptions.default.with(useStructuralEq: true).derive<Int>(
+      in: rt, label: "tax", compute: || {
+        calls = calls + 1
+        input.get() * 2
+      })
+    (s, node)
+  })
+  expectEqual(calls, 0)
+  input.set(20)
+  expectEqual(result.get(), 40)
+  expectEqual(result.get(), 40)
+  expectEqual(calls, 1)
+  input.set(21)
+  expectEqual(result.get(), 42)
+  expectEqual(calls, 2)
+  scope.dispose()
+  expect(result.isDisposed)
+  let err = expectRaises(|| { result.get() }, message: "lifted result must not survive its owner")
+  expect(err is DisposedNodeError)
+}
+
+@test fn explicitScopeMustBelongToRuntime() -> Unit {
+  let rt = ReactiveRuntime()
+  let scope = rt.createRoot(|s: ReactiveScope| { s })
+  let options = TransformOptions.default.with(scope: scope)
+  let err = expectRaises(|| {
+    options.derive<Int>(in: ReactiveRuntime(), label: "foreign", compute: || { 1 })
+  }, message: "cross-runtime scope")
+  expect(err is CrossRuntimeEdgeError)
+  let result = options.derive<Int>(in: rt, label: "owned", compute: || { 2 })
+  expectEqual(result.get(), 2)
+  scope.dispose()
+  expect(result.isDisposed)
+}
+
+class Service {
+  _factor: Signal<Int>
+  mut evaluations: Int = 0
+
+  init Self(_ factor: Signal<Int>) { _factor = factor }
+
+  price(_ units: Int, extra: Int) -> Int {
+    _evaluations = _evaluations + 1
+    _factor.get() * units + extra
+  }
+}
+
+@test fn transformedCallPreservesLabelsAndRepeatsInsideComputed() -> Unit {
+  let rt = ReactiveRuntime()
+  let owner = rt.createRoot(|s: ReactiveScope| { s })
+  let factor = Signal<Int>.inRuntime(rt, 4, policy: EqPolicy::Structural)
+  let service = Service(factor)
+  let transformed = Proxy.transforming<Service::Surface, Service, Same, Computed, ComputedResults>(
+    of: service, via: ComputedResults(rt, TransformOptions.default.with(scope: owner)))
+  let quote = transformed.price(3, extra: 2)
+  expectEqual(service.evaluations, 0)
+  factor.set(5)
+  expectEqual(quote.get(), 17)
+  expectEqual(quote.get(), 17)
+  expectEqual(service.evaluations, 1)
+  factor.set(6)
+  expectEqual(quote.get(), 20)
+  expectEqual(service.evaluations, 2)
+  owner.dispose()
+  expect(quote.isDisposed)
+}
+
+protocol Quotes {
+  base -> Int
+  price(_ units: Int, extra: Int) -> Int
+  ...
+}
+
+class Desk {
+  mut base: Int = 2
+  mut calls: Int = 0
+
+  init Self() {}
+
+  price(_ units: Int, extra: Int) -> Int {
+    _calls = _calls + 1
+    _base * units + extra
+  }
+}
+
+fn readTwice<R>(_ value: R) -> Int where R |= ReadSignal<Int> { value.get() + value.peek() }
+
+@test fn signalizedLiftsEveryValidProtocol() -> Unit {
+  let rt = ReactiveRuntime()
+  let desk = Desk()
+  let (scope, quote, base) = rt.createRoot(|s: ReactiveScope| {
+    let view = signalize<Quotes, Desk>(of: desk, in: rt)
+    (s, view.price(4, extra: 1), view.base)
+  })
+  expectEqual(desk.calls, 0)
+  expectEqual(quote.get(), 9)
+  expectEqual(readTwice(quote), 18)
+  expectEqual(base.get(), 2)
+  expectEqual(desk.calls, 1)
+  scope.dispose()
+  let err = expectRaises(|| { quote.get() }, message: "owner released the signalized result")
+  expect(err is DisposedNodeError)
+}
+
+@test fn signalizedResultCarriesReadAuthorityOnly() -> Unit {
+  let owner = ReactiveRuntime.current.createRoot(|s: ReactiveScope| { s })
+  let view = signalize<Quotes, Desk>(of: Desk(), options: TransformOptions.default.with(scope: owner))
+  let result = view.base
+  let erased: Dynamic = result
+  let _ = expectRaises(|| { let _: Any = erased.dispose() }, message: "lifetime stays with the owner")
+  let _ = expectRaises(|| { let _: Any = erased.set(1) }, message: "no write selector")
+  expectEqual(result.get(), 2)
+  owner.dispose()
+}
+
+@test fn stackedSignalizeTracksProxyMembers() -> Unit {
+  let rt = ReactiveRuntime()
+  let (desk, handle) = reactive<Desk::Surface, Desk>(of: Desk(), in: rt)
+  let owner = rt.createRoot(|s: ReactiveScope| { s })
+  let view = signalize<Quotes, Desk::Surface>(of: desk, in: rt, options: TransformOptions.default.with(scope: owner))
+  let base = view.base
+  expectEqual(handle.trackedKeyCount, 0)
+  let twice = Computed<Int>.inRuntime(rt, policy: EqPolicy::Structural, compute: || { base.get() * 2 })
+  expectEqual(twice.get(), 4)
+  desk.base = 5
+  expectEqual(twice.get(), 10)
+  twice.dispose()
+  owner.dispose()
+  handle.dispose()
+}
+
+@test fn computedViewCannotEndItsSource() -> Unit {
+  let source = Signal<Int>.of(3)
+  let doubled = Computed<Int>.of(|| { source.get() * 2 })
+  let view = doubled.asReadOnly
+  expectEqual(view.get(), 6)
+  source.set(4)
+  expectEqual(view.peek(), 8)
+  let erased: Dynamic = view
+  let _ = expectRaises(|| { let _: Any = erased.dispose() }, message: "no dispose selector")
+  doubled.dispose()
+  let err = expectRaises(|| { view.get() }, message: "disposed source")
+  expect(err is DisposedNodeError)
+  source.dispose()
+}

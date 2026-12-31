@@ -1,0 +1,14 @@
+Tue Dec 29 22:16:58 UTC 2026
+candidate/foundational-consolidation-20261216
+201284b75064508405a0c8715d63218a615f0d39
+    1379
+ M docs/workflow/logs/opt/README.md
+ M telos-core/src/typing/runtime_conformance.rs
+?? docs/workflow/logs/opt/2026-12-29-runtime-callable-identity-reuse.md
+?? docs/workflow/logs/opt/2026-12-29-runtime-counter-writers-and-coverage.md
+?? docs/workflow/logs/opt/2026-12-29-runtime-ecom-policy-benchmarks.md
+?? docs/workflow/logs/opt/2026-12-29-runtime-opcode-histogram-labels.md
+?? docs/workflow/logs/opt/2026-12-29-runtime-package-execution-probes.md
+?? docs/workflow/plans/optimization/runtime/next/
+22a70afcede126fa2a2b83f6a56e48ae9a4d0300e64312a5596229c270021e43  telos-core/src/typing/runtime_conformance.rs
+Priority 1 timed stages and direct analysis finished. Optional waiter stopped before third run. Planning only.
