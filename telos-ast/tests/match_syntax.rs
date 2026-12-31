@@ -29,11 +29,13 @@ fn match_expression_ast_shape() {
                                 name: "x".into(),
                                 range: dummy_range,
                             },
+                            punned: false,
                             range: dummy_range,
                         }],
                     },
                     range: dummy_range,
                 }),
+                guard: None,
                 branch: MatchArmBody::Expression(Box::new(Expr::Var {
                     value: "x".into(),
                     range: dummy_range,
@@ -43,6 +45,7 @@ fn match_expression_ast_shape() {
             },
             MatchArm {
                 pattern: Pattern::Wildcard { range: dummy_range },
+                guard: None,
                 branch: MatchArmBody::Expression(Box::new(Expr::Int {
                     digits: "0".into(),
                     radix: 10,
@@ -73,16 +76,18 @@ fn parse_positive_type_pattern_with_canonical_type_target() {
         panic!("expected match expression");
     };
     let Pattern::TypeTest {
-        name,
+        inner,
+        implicit_wildcard,
         target,
-        name_range,
         op_range,
         range,
     } = &m.arms[0].pattern
     else {
         panic!("expected type-test pattern: {:#?}", m.arms[0].pattern);
     };
-    assert_eq!(name, "item");
+    assert!(!implicit_wildcard);
+    assert!(matches!(inner.as_ref(), Pattern::Name { name, .. } if name == "item"));
+    let name_range = inner.range();
     assert!(name_range.start < op_range.start);
     assert_eq!(range.start, name_range.start);
     assert!(range.end >= target.range.end);
@@ -100,8 +105,14 @@ fn type_pattern_binds_tighter_than_or_pattern() {
         panic!("expected or-pattern");
     };
     assert_eq!(alternatives.len(), 2);
-    assert!(matches!(&alternatives[0], Pattern::TypeTest { name, .. } if name == "n"));
-    assert!(matches!(&alternatives[1], Pattern::TypeTest { name, .. } if name == "s"));
+    assert!(matches!(
+        &alternatives[0],
+        Pattern::TypeTest { inner, .. } if matches!(inner.as_ref(), Pattern::Name { name, .. } if name == "n")
+    ));
+    assert!(matches!(
+        &alternatives[1],
+        Pattern::TypeTest { inner, .. } if matches!(inner.as_ref(), Pattern::Name { name, .. } if name == "s")
+    ));
 }
 
 #[test]
@@ -128,7 +139,7 @@ fn parse_basic_match_expression() {
     let Pattern::Variant(var0) = &arm0.pattern else {
         panic!("expected variant pattern");
     };
-    assert_eq!(var0.owner.as_ref().unwrap().root, "Result");
+    assert_eq!(var0.owner.as_ref().unwrap().origin_symbol_ref().unwrap().root, "Result");
     assert_eq!(var0.base, "Ok");
     let VariantPatternMode::ExactCall { arguments: args0 } = &var0.mode else {
         panic!("expected ExactCall");
@@ -142,7 +153,7 @@ fn parse_basic_match_expression() {
     let Pattern::Variant(var1) = &arm1.pattern else {
         panic!("expected variant pattern");
     };
-    assert_eq!(var1.owner.as_ref().unwrap().root, "Result");
+    assert_eq!(var1.owner.as_ref().unwrap().origin_symbol_ref().unwrap().root, "Result");
     assert_eq!(var1.base, "Error");
     let VariantPatternMode::ExactCall { arguments: args1 } = &var1.mode else {
         panic!("expected ExactCall");
@@ -423,12 +434,12 @@ let value = match subject {
     };
     assert!(matches!(&target.expr, TypeAnnotationExpr::Application { arguments, .. } if arguments.len() == 1));
     assert_eq!(target.origin_symbol_ref().unwrap().members[0].name, "Pair");
-    assert!(matches!(shape.as_ref(), Pattern::Tuple { entries, .. } if entries.len() == 2));
+    assert!(matches!(shape.as_ref(), Pattern::Tuple { positionals, .. } if positionals.len() == 2));
     assert!(matches!(&expr.arms[1].pattern, Pattern::QualifiedProduct { shape, .. }
         if matches!(shape.as_ref(), Pattern::Record { entries, .. } if entries.len() == 1)));
     assert!(matches!(&expr.arms[2].pattern, Pattern::QualifiedProduct { shape, .. }
         if matches!(shape.as_ref(), Pattern::Record { entries, .. } if entries.is_empty())));
     assert!(matches!(&expr.arms[3].pattern, Pattern::QualifiedProduct { shape, .. }
-        if matches!(shape.as_ref(), Pattern::Tuple { entries, .. } if entries.is_empty())));
+        if matches!(shape.as_ref(), Pattern::Tuple { positionals, labeled, .. } if positionals.is_empty() && labeled.is_empty())));
     assert!(matches!(&expr.arms[4].pattern, Pattern::Variant(_)));
 }

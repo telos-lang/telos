@@ -1,4 +1,4 @@
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+use telos_common::selector::{Selector, SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 
 fn method(name: &str, slots: Vec<SelectorSlot>) -> Selector {
     Selector::method(name, slots.into_boxed_slice()).unwrap()
@@ -67,19 +67,20 @@ fn any_named_pattern_covers_getter_setter_and_methods_but_not_subscripts() {
 }
 
 #[test]
-fn setter_pattern_matches_only_the_named_setter() {
-    let pattern = SelectorPattern::named("value", SelectorKindPattern::Exact(SelectorKind::Setter), empty_slots(), empty_slots(), true).unwrap();
+fn wildcard_setter_pattern_matches_only_setters() {
+    let pattern = SelectorPattern::wildcard_named(SelectorKindPattern::Exact(SelectorKind::Setter), empty_slots(), empty_slots(), false).unwrap();
 
     assert!(pattern.matches(&Selector::setter("value").unwrap()));
     assert!(!pattern.matches(&Selector::getter("value").unwrap()));
     assert!(!pattern.matches(&Selector::method("value", empty_slots()).unwrap()));
-    assert!(!pattern.matches(&Selector::setter("other").unwrap()));
+    assert!(pattern.matches(&Selector::setter("other").unwrap()));
+    assert!(SelectorPattern::named("value", SelectorKindPattern::Exact(SelectorKind::Setter), empty_slots(), empty_slots(), true).is_err());
 }
 
 #[test]
 fn subscript_patterns_distinguish_read_and_write_kinds() {
     let get = SelectorPattern::new(
-        SelectorBase::Subscript,
+        SelectorBasePattern::Subscript,
         SelectorKindPattern::Exact(SelectorKind::SubscriptGet),
         vec![SelectorSlot::Positional].into_boxed_slice(),
         Vec::<SelectorSlot>::new().into_boxed_slice(),
@@ -87,7 +88,7 @@ fn subscript_patterns_distinguish_read_and_write_kinds() {
     )
     .unwrap();
     let set = SelectorPattern::new(
-        SelectorBase::Subscript,
+        SelectorBasePattern::Subscript,
         SelectorKindPattern::Exact(SelectorKind::SubscriptSet),
         vec![SelectorSlot::Positional].into_boxed_slice(),
         Vec::<SelectorSlot>::new().into_boxed_slice(),
@@ -137,5 +138,14 @@ fn impossible_pattern_lane_orderings_are_rejected() {
         )
         .is_err()
     );
-    assert!(SelectorPattern::new(SelectorBase::Subscript, SelectorKindPattern::AnyNamed, empty_slots(), empty_slots(), true,).is_err());
+    assert!(
+        SelectorPattern::new(
+            SelectorBasePattern::Subscript,
+            SelectorKindPattern::AnyNamed,
+            empty_slots(),
+            empty_slots(),
+            true,
+        )
+        .is_err()
+    );
 }

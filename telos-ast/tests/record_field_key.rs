@@ -170,7 +170,11 @@ fn parse_record_patterns() {
     assert!(matches!(&entries[3].pattern, Pattern::Name { name, .. } if name == "enabled"));
 
     // Rest pattern
-    assert!(matches!(rest.as_ref(), Pattern::Name { name, .. } if name == "rest"));
+    assert!(matches!(
+        rest,
+        telos_ast::ast::RecordPatternRest::Capture { pattern, .. }
+            if matches!(pattern.as_ref(), Pattern::Name { name, .. } if name == "rest")
+    ));
 }
 
 #[test]

@@ -7,7 +7,7 @@
 
 use crate::ast::*;
 use std::hash::Hasher;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+use telos_common::selector::{Selector, SelectorBase, SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 
 /// Hashes ordered syntax structure, excluding all source ranges.
 ///
@@ -345,7 +345,98 @@ impl StructuralHash for MetadataLiteral {
     }
 }
 
-structure!(ClassDef { name, export_range, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive, is_abstract, is_base, is_sealed ; deriving_range, implementation_range, abstract_range, base_range, sealed_range, range, name_range });
+structure!(ClassPrimaryHeaderSyntax { constructor_visibility, entries ; constructor_visibility_range, range });
+#[allow(deprecated)]
+impl StructuralHash for ClassHeaderEntrySyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "ClassHeaderEntrySyntax".hash_structure(state);
+        match self {
+            Self::StoredProperty {
+                visibility,
+                is_mut,
+                is_positional,
+                name,
+                via_backing,
+                ty,
+                default,
+                attributes,
+                ..
+            } => {
+                0u16.hash_structure(state);
+                visibility.hash_structure(state);
+                is_mut.hash_structure(state);
+                is_positional.hash_structure(state);
+                name.hash_structure(state);
+                via_backing.as_ref().map(|(s, _)| s).hash_structure(state);
+                ty.hash_structure(state);
+                default.hash_structure(state);
+                attributes.hash_structure(state);
+            }
+            Self::RawField {
+                is_mut,
+                is_positional,
+                name,
+                ty,
+                default,
+                attributes,
+                ..
+            } => {
+                1u16.hash_structure(state);
+                is_mut.hash_structure(state);
+                is_positional.hash_structure(state);
+                name.hash_structure(state);
+                ty.hash_structure(state);
+                default.hash_structure(state);
+                attributes.hash_structure(state);
+            }
+            Self::LetParam {
+                is_positional,
+                name,
+                ty,
+                default,
+                attributes,
+                ..
+            } => {
+                2u16.hash_structure(state);
+                is_positional.hash_structure(state);
+                name.hash_structure(state);
+                ty.hash_structure(state);
+                default.hash_structure(state);
+                attributes.hash_structure(state);
+            }
+            Self::ShapeExpansion { mode, source, .. } => {
+                3u16.hash_structure(state);
+                mode.hash_structure(state);
+                source.hash_structure(state);
+            }
+            Self::SuperForward { mode, .. } => {
+                4u16.hash_structure(state);
+                mode.hash_structure(state);
+            }
+        }
+    }
+}
+structure!(SuperclassDelegationSyntax { named_initializer, arguments ; range });
+#[allow(deprecated)]
+impl StructuralHash for SuperclassDelegationArg {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "SuperclassDelegationArg".hash_structure(state);
+        match self {
+            Self::Argument(arg) => {
+                0u16.hash_structure(state);
+                arg.hash_structure(state);
+            }
+            Self::ExplicitDefault(_) => {
+                1u16.hash_structure(state);
+            }
+            Self::SuperForward { mode, .. } => {
+                2u16.hash_structure(state);
+                mode.hash_structure(state);
+            }
+        }
+    }
+}
+structure!(ClassDef { name, export_range, generic_parameters, superclass, primary_header, superclass_delegation, has_body, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive, is_abstract, is_base, is_sealed ; deriving_range, implementation_range, abstract_range, base_range, sealed_range, range, name_range });
 #[allow(deprecated)]
 impl StructuralHash for AlgebraicShapeSyntax {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -1528,14 +1619,31 @@ impl StructuralHash for Pattern {
                 2u16.hash_structure(state);
                 name.hash_structure(state);
             }
-            Self::TypeTest { name, target, .. } => {
+            Self::TypeTest {
+                inner,
+                implicit_wildcard,
+                target,
+                ..
+            } => {
                 10u16.hash_structure(state);
-                name.hash_structure(state);
+                inner.hash_structure(state);
+                implicit_wildcard.hash_structure(state);
                 target.hash_structure(state);
             }
-            Self::Tuple { entries, range: _ } => {
+            Self::Tuple {
+                positionals,
+                positional_rest,
+                labeled,
+                labeled_rest,
+                complete_rest,
+                range: _,
+            } => {
                 3u16.hash_structure(state);
-                entries.hash_structure(state);
+                positionals.hash_structure(state);
+                positional_rest.hash_structure(state);
+                labeled.hash_structure(state);
+                labeled_rest.hash_structure(state);
+                complete_rest.hash_structure(state);
             }
             Self::List { elements, rest, range: _ } => {
                 4u16.hash_structure(state);
@@ -1560,26 +1668,134 @@ impl StructuralHash for Pattern {
                 entries.hash_structure(state);
                 rest.hash_structure(state);
             }
-            Self::Map { entries, range: _ } => {
+            Self::Map { entries, rest_range, range: _ } => {
                 8u16.hash_structure(state);
                 entries.hash_structure(state);
+                rest_range.is_some().hash_structure(state);
+            }
+            Self::Bool { value, range: _ } => {
+                11u16.hash_structure(state);
+                value.hash_structure(state);
+            }
+            Self::Int {
+                digits,
+                radix,
+                negative,
+                range: _,
+            } => {
+                12u16.hash_structure(state);
+                digits.hash_structure(state);
+                radix.hash_structure(state);
+                negative.hash_structure(state);
+            }
+            Self::String { value, range: _ } => {
+                13u16.hash_structure(state);
+                value.hash_structure(state);
+            }
+            Self::Symbol { value, range: _ } => {
+                14u16.hash_structure(state);
+                value.hash_structure(state);
+            }
+            Self::Selector { spec, range: _ } => {
+                15u16.hash_structure(state);
+                spec.hash_structure(state);
+            }
+            Self::Range {
+                lower,
+                upper,
+                inclusive,
+                op_range: _,
+                range: _,
+            } => {
+                16u16.hash_structure(state);
+                lower.hash_structure(state);
+                upper.hash_structure(state);
+                inclusive.hash_structure(state);
             }
         }
     }
 }
 
 #[allow(deprecated)]
-impl StructuralHash for TuplePatternEntry {
+impl StructuralHash for PatternRangeEndpoint {
     fn hash_structure(&self, state: &mut impl Hasher) {
-        "TuplePatternEntry".hash_structure(state);
+        "PatternRangeEndpoint".hash_structure(state);
         match self {
-            Self::Positional { pattern, range: _ } => {
+            Self::Int {
+                digits,
+                radix,
+                negative,
+                range: _,
+            } => {
                 0u16.hash_structure(state);
+                digits.hash_structure(state);
+                radix.hash_structure(state);
+                negative.hash_structure(state);
+            }
+            Self::Char { value, range: _ } => {
+                1u16.hash_structure(state);
+                value.hash_structure(state);
+            }
+        }
+    }
+}
+
+structure!(TupleLabeledPatternEntry { label, pattern, punned ; label_range, range });
+
+#[allow(deprecated)]
+impl StructuralHash for TuplePatternRest {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "TuplePatternRest".hash_structure(state);
+        match self {
+            Self::Discard { range: _ } => {
+                0u16.hash_structure(state);
+            }
+            Self::Capture {
+                pattern,
+                op_range: _,
+                range: _,
+            } => {
+                1u16.hash_structure(state);
                 pattern.hash_structure(state);
             }
-            Self::Labeled { label, pattern, range: _ } => {
+        }
+    }
+}
+
+#[allow(deprecated)]
+impl StructuralHash for SequencePatternRest {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "SequencePatternRest".hash_structure(state);
+        match self {
+            Self::Discard { range: _ } => {
+                0u16.hash_structure(state);
+            }
+            Self::Capture {
+                pattern,
+                op_range: _,
+                range: _,
+            } => {
                 1u16.hash_structure(state);
-                label.hash_structure(state);
+                pattern.hash_structure(state);
+            }
+        }
+    }
+}
+
+#[allow(deprecated)]
+impl StructuralHash for RecordPatternRest {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "RecordPatternRest".hash_structure(state);
+        match self {
+            Self::Discard { range: _ } => {
+                0u16.hash_structure(state);
+            }
+            Self::Capture {
+                pattern,
+                op_range: _,
+                range: _,
+            } => {
+                1u16.hash_structure(state);
                 pattern.hash_structure(state);
             }
         }
@@ -1611,8 +1827,8 @@ impl StructuralHash for VariantPatternMode {
     }
 }
 
-structure!(VariantPatternArgument { label, pattern ; label_range, range });
-structure!(RecordPatternEntry { key, pattern ; range });
+structure!(VariantPatternArgument { label, pattern, punned ; label_range, range });
+structure!(RecordPatternEntry { key, pattern, shorthand ; range });
 structure!(MapPatternEntry { key, pattern ; range });
 #[allow(deprecated)]
 impl StructuralHash for MapPatternKey {
@@ -1627,10 +1843,15 @@ impl StructuralHash for MapPatternKey {
                 1u16.hash_structure(state);
                 value0.hash_structure(state);
             }
-            Self::Int { digits, radix } => {
+            Self::Int { digits, radix, negative } => {
                 2u16.hash_structure(state);
                 digits.hash_structure(state);
                 radix.hash_structure(state);
+                negative.hash_structure(state);
+            }
+            Self::Bool(value0) => {
+                3u16.hash_structure(state);
+                value0.hash_structure(state);
             }
         }
     }
@@ -1828,6 +2049,13 @@ impl StructuralHash for Expr {
                 41u16.hash_structure(state);
                 value0.hash_structure(state);
             }
+            Self::MatchTest(value0) => {
+                45u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
+            Self::CatchAllTarget { .. } => {
+                53u16.hash_structure(state);
+            }
             Self::CurrentModule { range: _ } => {
                 42u16.hash_structure(state);
             }
@@ -1845,7 +2073,9 @@ impl StructuralHash for Expr {
 
 structure!(LetExpr { pattern, annotation, initializer, body ; range });
 structure!(MatchExpr { value, arms ; range });
-structure!(MatchArm { pattern, branch ; arrow_range, range });
+structure!(MatchArm { pattern, guard, branch ; arrow_range, range });
+structure!(MatchGuard { condition ; if_range, range });
+structure!(MatchTestExpr { subject, negated, pattern ; op_range, range });
 #[allow(deprecated)]
 impl StructuralHash for MatchArmBody {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -1878,9 +2108,6 @@ impl StructuralHash for RelationOp {
             Self::Binary(value0) => {
                 0u16.hash_structure(state);
                 value0.hash_structure(state);
-            }
-            Self::Matches => {
-                1u16.hash_structure(state);
             }
             Self::Understands => {
                 2u16.hash_structure(state);
@@ -2094,7 +2321,35 @@ impl StructuralHash for SelectorSpecSyntax {
 }
 
 structure!(ExactSelectorSyntax { base, kind, slots, is_subscript ; base_range, range });
-structure!(SelectorPatternSyntax { base, kind, prefix, suffix, is_subscript ; gap_range, base_range, range });
+#[allow(deprecated)]
+impl StructuralHash for SelectorPatternBaseSyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "SelectorPatternBaseSyntax".hash_structure(state);
+        match self {
+            Self::Named(value0) => {
+                0u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
+            Self::Subscript => {
+                1u16.hash_structure(state);
+            }
+            Self::Wildcard => {
+                2u16.hash_structure(state);
+            }
+        }
+    }
+}
+#[allow(deprecated)]
+impl StructuralHash for SelectorPatternSyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "SelectorPatternSyntax".hash_structure(state);
+        self.base.hash_structure(state);
+        self.kind.hash_structure(state);
+        self.prefix.hash_structure(state);
+        self.suffix.hash_structure(state);
+        self.gap_range.is_some().hash_structure(state);
+    }
+}
 structure!(SelectorSlotSyntax { slot ; range });
 #[allow(deprecated)]
 impl StructuralHash for NormalizedSelectorSpec {
@@ -2540,6 +2795,24 @@ impl StructuralHash for SelectorSlot {
 
 structure!(Selector { base, kind, slots ;  });
 #[allow(deprecated)]
+impl StructuralHash for SelectorBasePattern {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "SelectorBasePattern".hash_structure(state);
+        match self {
+            Self::Named(value0) => {
+                0u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
+            Self::Subscript => {
+                1u16.hash_structure(state);
+            }
+            Self::Any => {
+                2u16.hash_structure(state);
+            }
+        }
+    }
+}
+#[allow(deprecated)]
 impl StructuralHash for SelectorKindPattern {
     fn hash_structure(&self, state: &mut impl Hasher) {
         "SelectorKindPattern".hash_structure(state);
@@ -2556,6 +2829,9 @@ impl StructuralHash for SelectorKindPattern {
             Self::Exact(value0) => {
                 3u16.hash_structure(state);
                 value0.hash_structure(state);
+            }
+            Self::Any => {
+                4u16.hash_structure(state);
             }
         }
     }

@@ -288,6 +288,38 @@ pub enum SyntaxErrorKind {
     #[error("type tests do not chain: `is` yields a `Bool`; parenthesize or combine tests with `and`/`or`")]
     ChainedTypeTest,
 
+    /// A floating-point literal or range endpoint in a pattern (`MC-LIT-06`).
+    #[error("float literals are not supported in patterns; bind a name and compare in an `if` guard")]
+    PatternFloatLiteralUnsupported,
+
+    /// An interpolated string literal in a pattern (`literals-and-ranges.md` §1).
+    #[error("interpolated strings are not supported in patterns; bind a name and compare in an `if` guard")]
+    PatternInterpolatedString,
+
+    /// A range pattern whose endpoints belong to incompatible discrete domains.
+    #[error("range pattern endpoints must share the same discrete domain (`Int` or `Char`)")]
+    PatternRangeDomainMismatch,
+
+    /// A chained type test inside a pattern (`x is A is B`; use `(x is A) is B`).
+    #[error("type-test patterns do not chain directly; parenthesize as `(P is A) is B`")]
+    PatternChainedTypeTest,
+
+    /// A negated type test inside a pattern (`is not T` / `P is not T`).
+    #[error("negated type tests (`is not T`) are not allowed in patterns; use `match` or `if x is not T`")]
+    PatternNegatedTypeTest,
+
+    /// An unparenthesized union type following a type-test pattern before `|`.
+    #[error("parenthesize union type targets in type-test patterns: write `is (A | B)` or `is A | is B`")]
+    PatternTypeUnionParens,
+
+    /// A chained `matches` / `not matches` expression.
+    #[error("`matches` does not chain with `matches`, `is`, or comparison operators; parenthesize or combine with `and`/`or`")]
+    MatchesChained,
+
+    /// `matches not P` instead of `not matches P`.
+    #[error("write `x not matches P` instead of `x matches not P`")]
+    MatchesNegationOrder,
+
     /// A derivation requested more than once in one `deriving` clause
     /// (ATTR-DERIVATION-SET: the clause is an unordered duplicate-free set).
     #[error("attr.deriving.duplicate: `{name}` is requested more than once in this `deriving` clause")]
@@ -384,6 +416,14 @@ impl SyntaxErrorKind {
             Self::RetiredTypeData { .. } => "data.retired-type-data",
             Self::LegacyStrictTypeTest => "type-test.legacy-is-bang",
             Self::ChainedTypeTest => "type-test.chained",
+            Self::PatternFloatLiteralUnsupported => "pattern.float-literal-unsupported",
+            Self::PatternInterpolatedString => "pattern.interpolated-string",
+            Self::PatternRangeDomainMismatch => "pattern.range-domain-mismatch",
+            Self::PatternChainedTypeTest => "pattern.chained-type-test",
+            Self::PatternNegatedTypeTest => "pattern.negated-type-test",
+            Self::PatternTypeUnionParens => "pattern.type-union-parens",
+            Self::MatchesChained => "matches.chained",
+            Self::MatchesNegationOrder => "matches.negation-order",
             Self::DuplicateDerivation { .. } => "attr.deriving.duplicate",
             Self::UnparenthesizedDerivationList => "attr.deriving.unparenthesized-list",
             Self::RepeatedDerivingClause => "attr.deriving.repeated-clause",

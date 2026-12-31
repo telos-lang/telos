@@ -1,9 +1,10 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 137
 expression: rendered
 ---
 [
-    "Expected one of identifier, \"(\", \"[\", \"_\" (at bytes 4..5)",
-    "Expected one of \";\", newline (at bytes 13..14)",
-    "Expected one of identifier, \"(\", \"[\", \"_\" (at bytes 19..20)",
+    "Expected one of identifier, literal, \"(\", \"[\", \"_\" (at bytes 4..5)",
+    "Expected one of \";\", newline (at bytes 15..16)",
+    "Expected one of identifier, literal, \"(\", \"[\", \"_\" (at bytes 21..22)",
 ]

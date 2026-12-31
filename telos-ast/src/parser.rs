@@ -516,6 +516,8 @@ struct Parser<'source> {
     /// Disabled while parsing a refutable-header scrutinee so its following
     /// body brace cannot be consumed as a trailing closure argument.
     trailing_closures_enabled: bool,
+    /// True while parsing a header expression that accepts `then` (`if`, `if let`, `while`, `while let`).
+    in_then_capable_header: bool,
     /// When true, any newline terminates expression parsing (used for expression-body
     /// trailing closures so that subsequent method calls on the next line belong to the outer call chain).
     newline_terminates_expr: bool,
@@ -621,6 +623,7 @@ impl<'source> Parser<'source> {
             in_class_body: false,
             parenthesized_ranges: Vec::new(),
             trailing_closures_enabled: true,
+            in_then_capable_header: false,
             newline_terminates_expr: false,
             errors,
         }
@@ -736,6 +739,11 @@ impl<'source> Parser<'source> {
     /// Returns the start byte offset of the current lookahead token.
     fn cur_start(&self) -> usize {
         self.tokens[self.pos].start
+    }
+
+    /// Returns the end byte offset of the current lookahead token.
+    fn cur_end(&self) -> usize {
+        self.tokens[self.pos].end
     }
 
     /// Returns the source text of the current lookahead token (empty for
@@ -944,7 +952,7 @@ impl<'source> Parser<'source> {
     /// Requires an adjacent `<`, a lowercase-initial selector, a balanced
     /// type-argument list, and `(` right after the closing `>`.
     fn method_type_arguments_follow(&self, name: &str) -> bool {
-        if !matches!(self.peek(), Token::Less) || self.cur_start() != self.prev_end {
+        if !matches!(self.peek(), Token::Less | Token::ShiftLeft) || self.cur_start() != self.prev_end {
             return false;
         }
         if !name.chars().next().is_some_and(|c| c.is_lowercase() || c == '_') {
@@ -992,13 +1000,13 @@ impl<'source> Parser<'source> {
 
     /// Checks if a balanced angle bracket list `<...>` is ahead.
     fn is_type_arguments_ahead(&self) -> bool {
-        let compact_type_lambda = matches!(self.peek(), Token::ShiftLeft);
+        let compact_opener = matches!(self.peek(), Token::ShiftLeft);
         if !matches!(self.peek(), Token::Less | Token::ShiftLeft) {
             return false;
         }
         let mut depth: i32 = 0;
         let mut record_depth: i32 = 0;
-        let mut saw_compact_type_lambda = false;
+        let mut saw_compact_inner = false;
         let mut i = self.pos;
         while i < self.tokens.len() {
             match &self.tokens[i].token {
@@ -1006,21 +1014,25 @@ impl<'source> Parser<'source> {
                 Token::ShiftLeft => depth += 2,
                 Token::Greater => {
                     depth -= 1;
-                    if compact_type_lambda && !saw_compact_type_lambda && depth == 1 {
+                    if compact_opener && !saw_compact_inner && depth == 1 {
                         let next = self.skip_newlines_at(i + 1);
-                        if !self.tokens.get(next).is_some_and(|lexeme| matches!(lexeme.token, Token::TypeLambdaArrow)) {
+                        if !self
+                            .tokens
+                            .get(next)
+                            .is_some_and(|lexeme| matches!(lexeme.token, Token::TypeLambdaArrow | Token::ColonColon))
+                        {
                             return false;
                         }
-                        saw_compact_type_lambda = true;
+                        saw_compact_inner = true;
                     }
                     if depth == 0 {
-                        return record_depth == 0 && (!compact_type_lambda || saw_compact_type_lambda);
+                        return record_depth == 0 && (!compact_opener || saw_compact_inner);
                     }
                 }
                 Token::ShiftRight => {
                     depth -= 2;
                     if depth <= 0 {
-                        return record_depth == 0 && (!compact_type_lambda || saw_compact_type_lambda);
+                        return record_depth == 0 && (!compact_opener || saw_compact_inner);
                     }
                 }
                 Token::LBrace => record_depth += 1,
@@ -1036,7 +1048,7 @@ impl<'source> Parser<'source> {
 
     /// Checks if a qualified projection `<... as ...>` is immediately ahead.
     fn is_qualified_projection_ahead(&self) -> bool {
-        if !matches!(self.peek(), Token::Less) {
+        if !matches!(self.peek(), Token::Less | Token::ShiftLeft) {
             return false;
         }
         let mut depth: i32 = 0;
@@ -2500,8 +2512,8 @@ impl<'source> Parser<'source> {
     /// left-associative chain (`{P}.on(A){}.on(B){}`) would send `on(B)` to the
     /// *value* `on(A)` returns rather than a block — each successive clause
     /// must instead wrap the accumulated expression in a fresh block literal.
-    /// `catch e { … }` desugars to `.on(Error) { e => … }` (catch-all, `Error`
-    /// is the raisable root). This mirrors `if`/`while`'s parser-level desugar
+    /// `catch e { … }` uses a dedicated catch-all target. A lexical binding
+    /// named `Error` cannot redirect it. This mirrors `if`/`while`'s parser-level desugar
     /// to sends (U5) rather than carrying its own `Statement` variant — the
     /// result is an ordinary [`Statement::Expr`].
     ///
@@ -2548,7 +2560,15 @@ impl<'source> Parser<'source> {
                 let param = ClosureParameter {
                     name: param,
                     range: (param_start..self.prev_end).into(),
-                    annotation: None,
+                    annotation: Some(TypeAnnotation {
+                        expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
+                            root: class_name.clone(),
+                            root_range: class_range,
+                            members: Vec::new(),
+                            range: class_range,
+                        }),
+                        range: class_range,
+                    }),
                 };
                 let handler = self.parse_named_param_block(param)?;
                 if needs_wrap {
@@ -2566,7 +2586,9 @@ impl<'source> Parser<'source> {
                 has_handler = true;
                 needs_wrap = true;
             } else if is_catch {
+                let start_of_catch = self.cur_start();
                 self.bump(); // 'catch'
+                let class_range = (start_of_catch..self.prev_end).into();
                 let param_start = self.cur_start();
                 let param = self.expect_identifier(&["handler parameter"])?;
                 let param_end = self.prev_end;
@@ -2576,19 +2598,13 @@ impl<'source> Parser<'source> {
                     annotation: None,
                 };
                 let handler = self.parse_named_param_block(param)?;
-                let class_range: SourceRange = (param_start..param_start).into();
                 if needs_wrap {
                     acc = Self::wrap_expr_as_block(acc);
                 }
-                acc = self.wrap_on(
-                    acc,
-                    Expr::Var {
-                        value: "Error".to_string(),
-                        range: class_range,
-                    },
-                    handler,
-                    start,
-                );
+                acc = self.wrap_on(acc, Expr::CatchAllTarget { range: class_range }, handler, start);
+                if matches!(self.peek(), Token::Identifier(kw) if kw == "catch" || kw == "on") {
+                    return Err(self.error_here(strs(&["ensure or end of try after catch (nest another try to handle the handler)"])));
+                }
                 has_handler = true;
                 needs_wrap = true;
             } else {
@@ -2757,9 +2773,9 @@ impl<'source> Parser<'source> {
     pub fn parse_union_type(&mut self) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
         let first = self.parse_callable_type()?;
-        if matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() && !self.pipe_starts_type_pattern_alternative() {
+        if matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() {
             let mut members = vec![first];
-            while matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() && !self.pipe_starts_type_pattern_alternative() {
+            while matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() {
                 self.bump();
                 members.push(self.parse_callable_type()?);
             }
@@ -2781,28 +2797,27 @@ impl<'source> Parser<'source> {
         matches!(self.tokens.get(next).map(|token| &token.token), Some(Token::LBrace))
     }
 
-    /// A `|` followed by `identifier is` cannot continue a type union and is
-    /// the unambiguous start of the next type-pattern alternative. Stopping
-    /// union parsing here gives `name is A | other is B` pattern precedence
-    /// without weakening ordinary union targets such as `name is A | B`.
-    fn pipe_starts_type_pattern_alternative(&self) -> bool {
-        if !matches!(self.peek(), Token::Pipe) {
-            return false;
-        }
-        let name = self.skip_newlines_at(self.pos + 1);
-        if !matches!(self.tokens.get(name).map(|token| &token.token), Some(Token::Identifier(_))) {
-            return false;
-        }
-        let is = self.skip_newlines_at(name + 1);
-        matches!(self.tokens.get(is).map(|token| &token.token), Some(Token::Is))
-    }
-
     /// Parses a callable type or postfix type (Spec 04 §5.6).
     pub fn parse_callable_type(&mut self) -> ParserResult<TypeAnnotation> {
+        self.parse_callable_type_impl(true)
+    }
+
+    /// Parses a callable type or postfix type whose top-level return type does
+    /// not consume `|` (used as `PatternTypeTarget` in `P is T | Q`).
+    pub fn parse_callable_type_no_union(&mut self) -> ParserResult<TypeAnnotation> {
+        self.parse_callable_type_impl(false)
+    }
+
+    fn parse_callable_type_impl(&mut self, allow_union_return: bool) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
-        let atom = self.parse_postfix_type()?;
+        let atom = self.parse_postfix_type_impl(allow_union_return)?;
         if self.eat(&Token::Arrow) {
-            let result = self.parse_type_after_arrow()?;
+            let result = if allow_union_return {
+                self.parse_type_after_arrow()?
+            } else {
+                self.skip_newlines();
+                self.parse_callable_type_no_union()?
+            };
             let range = (start..self.prev_end).into();
             let param = TypeCallableParameter {
                 label: None,
@@ -2824,14 +2839,18 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Parses parenthesized, unit, tuple, or callable domain types (Spec 04 §5.3, §5.6).
-    fn parse_paren_type(&mut self) -> ParserResult<TypeAnnotation> {
+    fn parse_paren_type_impl(&mut self, allow_union_return: bool) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
         self.expect(&Token::LParen, &["\"(\""])?;
         if self.eat(&Token::RParen) {
             let unit_range = (start..self.prev_end).into();
             if self.eat(&Token::Arrow) {
-                let result = self.parse_type_after_arrow()?;
+                let result = if allow_union_return {
+                    self.parse_type_after_arrow()?
+                } else {
+                    self.skip_newlines();
+                    self.parse_callable_type_no_union()?
+                };
                 let range = (start..self.prev_end).into();
                 return Ok(TypeAnnotation {
                     expr: TypeAnnotationExpr::Callable {
@@ -2989,7 +3008,12 @@ impl<'source> Parser<'source> {
         self.expect(&Token::RParen, &["\")\""])?;
 
         if self.eat(&Token::Arrow) {
-            let result = self.parse_type_after_arrow()?;
+            let result = if allow_union_return {
+                self.parse_type_after_arrow()?
+            } else {
+                self.skip_newlines();
+                self.parse_callable_type_no_union()?
+            };
             let range = (start..self.prev_end).into();
             for item in &items {
                 if matches!(item, TypeCallableItem::Remainder(_)) {
@@ -3286,9 +3310,8 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Parses a postfix type with angle-bracket application `<...>`, subscript `[...]`, or `::` member/case lookup (Spec 04 §5.4).
-    pub fn parse_postfix_type(&mut self) -> ParserResult<TypeAnnotation> {
-        let mut atom = self.parse_type_atom()?;
+    fn parse_postfix_type_impl(&mut self, allow_union_return: bool) -> ParserResult<TypeAnnotation> {
+        let mut atom = self.parse_type_atom_impl(allow_union_return)?;
         loop {
             if matches!(self.peek(), Token::Less | Token::ShiftLeft) {
                 let start = atom.range.start;
@@ -4196,6 +4219,10 @@ impl<'source> Parser<'source> {
 
     /// Parses an atomic type form (Spec 04 §5.1).
     pub fn parse_type_atom(&mut self) -> ParserResult<TypeAnnotation> {
+        self.parse_type_atom_impl(true)
+    }
+
+    fn parse_type_atom_impl(&mut self, allow_union_return: bool) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
         if self.is_qualified_projection_ahead() {
             return self.parse_qualified_projection();
@@ -4207,7 +4234,7 @@ impl<'source> Parser<'source> {
             return self.parse_protocol_type();
         }
         match self.peek() {
-            Token::LParen => self.parse_paren_type(),
+            Token::LParen => self.parse_paren_type_impl(allow_union_return),
             Token::LBrace => self.parse_record_type(),
             Token::Identifier(s) => {
                 let name = s.clone();
@@ -4292,7 +4319,9 @@ impl<'source> Parser<'source> {
     /// Parses a qualified associated-type projection: `<Subject as TraitRef>::Item` (LANG005.C6.P2 Task 2).
     pub fn parse_qualified_projection(&mut self) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
-        self.expect(&Token::Less, &["\"<\""])?;
+        if !self.eat_less() {
+            return Err(self.error_here(strs(&["\"<\""])));
+        }
         self.skip_newlines();
         let subject = self.parse_type_form()?;
         self.skip_newlines();
@@ -4679,12 +4708,22 @@ impl<'source> Parser<'source> {
     }
 
     fn parse_or_pattern(&mut self) -> ParserResult<Pattern> {
-        let first = self.parse_pattern_atom()?;
+        let first = self.parse_type_test_pattern()?;
         if matches!(self.peek(), Token::Pipe) {
             let mut alternatives = vec![first];
             while self.eat(&Token::Pipe) {
                 self.skip_newlines();
-                alternatives.push(self.parse_pattern_atom()?);
+                let prev_is_type_test = matches!(alternatives.last(), Some(Pattern::TypeTest { .. }));
+                if prev_is_type_test && self.at_unmistakable_type_only_after_or_pipe() {
+                    let err_start = self.cur_start();
+                    let _ = self.parse_callable_type_no_union();
+                    let err_end = self.prev_end.max(err_start);
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::PatternTypeUnionParens,
+                        range: err_start..err_end,
+                    });
+                }
+                alternatives.push(self.parse_type_test_pattern()?);
             }
             let start = alternatives.first().unwrap().range().start;
             let end = alternatives.last().unwrap().range().end;
@@ -4697,14 +4736,198 @@ impl<'source> Parser<'source> {
         }
     }
 
+    /// Detects syntactically unmistakable type-only forms immediately following
+    /// `TypeTest |` (e.g. `any Display`, `protocol { ... }`, `Self`,
+    /// `List<String>` without trailing `::`/`(`/`, or `(Int) -> String`).
+    /// Bare identifiers are left neutral for semantic analysis (`pattern.type-union-parens`).
+    fn at_unmistakable_type_only_after_or_pipe(&self) -> bool {
+        if self.is_existential_type_ahead() || self.is_protocol_type_ahead() {
+            return true;
+        }
+        let token_at = |idx: usize| self.tokens.get(idx).map(|t| &t.token);
+        match self.peek() {
+            Token::Identifier(s) if s == "Self" => {
+                let next = self.skip_newlines_at(self.pos + 1);
+                !matches!(token_at(next), Some(Token::ColonColon | Token::LParen | Token::LBrace))
+            }
+            Token::Identifier(_) => {
+                let mut idx = self.pos + 1;
+                while matches!(token_at(idx), Some(Token::Dot)) {
+                    idx += 1;
+                    if matches!(token_at(idx), Some(Token::Identifier(_))) {
+                        idx += 1;
+                    } else {
+                        return false;
+                    }
+                }
+                if !matches!(token_at(idx), Some(Token::Less)) {
+                    return false;
+                }
+                // Check if balanced `<...>` is followed by `::`, `(`, or `{` (which would be a pattern).
+                let mut depth = 0usize;
+                let mut j = idx;
+                while let Some(tok) = token_at(j) {
+                    match tok {
+                        Token::Less => depth += 1,
+                        Token::Greater => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                let after = self.skip_newlines_at(j + 1);
+                                return !matches!(token_at(after), Some(Token::ColonColon | Token::LParen | Token::LBrace));
+                            }
+                        }
+                        Token::ShiftRight => {
+                            depth = depth.saturating_sub(2);
+                            if depth == 0 {
+                                let after = self.skip_newlines_at(j + 1);
+                                return !matches!(token_at(after), Some(Token::ColonColon | Token::LParen | Token::LBrace));
+                            }
+                        }
+                        Token::LParen | Token::LBrace | Token::Semicolon | Token::Eof => return false,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                false
+            }
+            Token::LParen => {
+                let mut depth = 0usize;
+                let mut j = self.pos;
+                while let Some(tok) = token_at(j) {
+                    match tok {
+                        Token::LParen => depth += 1,
+                        Token::RParen => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                let after = self.skip_newlines_at(j + 1);
+                                return matches!(token_at(after), Some(Token::Arrow));
+                            }
+                        }
+                        Token::Eof => return false,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn parse_type_test_pattern(&mut self) -> ParserResult<Pattern> {
+        let start = self.cur_start();
+        if matches!(self.peek(), Token::Is) {
+            let op_start = self.cur_start();
+            self.bump(); // `is`
+            let op_range: SourceRange = (op_start..self.prev_end).into();
+            if matches!(self.peek(), Token::Not) {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::PatternNegatedTypeTest,
+                    range: op_start..self.cur_end(),
+                });
+            }
+            let target = self.parse_callable_type_no_union()?;
+            if matches!(self.peek(), Token::Is) {
+                let chained = self.cur_start();
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::PatternChainedTypeTest,
+                    range: chained..self.cur_end(),
+                });
+            }
+            let range = (start..self.prev_end).into();
+            return Ok(Pattern::TypeTest {
+                inner: Box::new(Pattern::Wildcard { range: op_range }),
+                implicit_wildcard: true,
+                target,
+                op_range,
+                range,
+            });
+        }
+
+        let atom = self.parse_pattern_atom()?;
+        if matches!(self.peek(), Token::Is) {
+            let op_start = self.cur_start();
+            self.bump(); // `is`
+            let op_range: SourceRange = (op_start..self.prev_end).into();
+            if matches!(self.peek(), Token::Not) {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::PatternNegatedTypeTest,
+                    range: op_start..self.cur_end(),
+                });
+            }
+            let target = self.parse_callable_type_no_union()?;
+            if matches!(self.peek(), Token::Is) {
+                let chained = self.cur_start();
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::PatternChainedTypeTest,
+                    range: chained..self.cur_end(),
+                });
+            }
+            let range = (start..self.prev_end).into();
+            return Ok(Pattern::TypeTest {
+                inner: Box::new(atom),
+                implicit_wildcard: false,
+                target,
+                op_range,
+                range,
+            });
+        }
+        Ok(atom)
+    }
+
     fn parse_pattern_atom(&mut self) -> ParserResult<Pattern> {
         match self.peek() {
-            Token::Char(value) => {
+            Token::DotDot | Token::DotDotEqual => self.parse_prefix_range_pattern(),
+            Token::Char(_) | Token::Int { .. } | Token::Minus | Token::Float(_) => self.parse_range_or_scalar_pattern(),
+            Token::True => {
                 let start = self.cur_start();
-                let value = *value;
                 self.bump();
+                Ok(Pattern::Bool {
+                    value: true,
+                    range: (start..self.prev_end).into(),
+                })
+            }
+            Token::False => {
+                let start = self.cur_start();
+                self.bump();
+                Ok(Pattern::Bool {
+                    value: false,
+                    range: (start..self.prev_end).into(),
+                })
+            }
+            Token::String(value) => {
+                let start = self.cur_start();
+                let value = value.clone();
+                self.bump();
+                Ok(Pattern::String {
+                    value,
+                    range: (start..self.prev_end).into(),
+                })
+            }
+            Token::StringInterp(_) => {
+                let start = self.cur_start();
+                let end = self.cur_end();
+                self.bump();
+                Err(SyntaxError {
+                    kind: SyntaxErrorKind::PatternInterpolatedString,
+                    range: start..end,
+                })
+            }
+            Token::QuotedSymbol(value) => {
+                let start = self.cur_start();
+                let value = value.clone();
+                self.bump();
+                Ok(Pattern::Symbol {
+                    value,
+                    range: (start..self.prev_end).into(),
+                })
+            }
+            Token::Hash => {
+                let start = self.cur_start();
+                self.bump(); // `#`
+                let spec = self.parse_selector_spec_body()?;
                 let range = (start..self.prev_end).into();
-                Ok(Pattern::Char { value, range })
+                Ok(Pattern::Selector { spec, range })
             }
             Token::Underscore => {
                 let start = self.cur_start();
@@ -4718,11 +4941,137 @@ impl<'source> Parser<'source> {
             Token::Identifier(_) => self.parse_identifier_or_variant_pattern(),
             _ => {
                 let start = self.cur_start();
-                let name = self.expect_identifier(&["identifier", "\"(\"", "\"[\"", "\"_\""])?;
+                let name = self.expect_identifier(&["identifier", "literal", "\"(\"", "\"[\"", "\"_\""])?;
                 let range = (start..self.prev_end).into();
                 Ok(Pattern::Name { name, range })
             }
         }
+    }
+
+    fn parse_pattern_range_endpoint(&mut self) -> ParserResult<PatternRangeEndpoint> {
+        let start = self.cur_start();
+        match self.peek().clone() {
+            Token::Char(value) => {
+                self.bump();
+                Ok(PatternRangeEndpoint::Char {
+                    value,
+                    range: (start..self.prev_end).into(),
+                })
+            }
+            Token::Int { digits, radix } => {
+                self.bump();
+                Ok(PatternRangeEndpoint::Int {
+                    digits,
+                    radix,
+                    negative: false,
+                    range: (start..self.prev_end).into(),
+                })
+            }
+            Token::Minus => {
+                self.bump();
+                match self.peek().clone() {
+                    Token::Int { digits, radix } => {
+                        self.bump();
+                        Ok(PatternRangeEndpoint::Int {
+                            digits,
+                            radix,
+                            negative: true,
+                            range: (start..self.prev_end).into(),
+                        })
+                    }
+                    Token::Float(_) => {
+                        let end = self.cur_end();
+                        self.bump();
+                        Err(SyntaxError {
+                            kind: SyntaxErrorKind::PatternFloatLiteralUnsupported,
+                            range: start..end,
+                        })
+                    }
+                    _ => Err(self.error_here(strs(&["integer literal after `-` in pattern"]))),
+                }
+            }
+            Token::Float(_) => {
+                let end = self.cur_end();
+                self.bump();
+                Err(SyntaxError {
+                    kind: SyntaxErrorKind::PatternFloatLiteralUnsupported,
+                    range: start..end,
+                })
+            }
+            _ => Err(self.error_here(strs(&["discrete `Int` or `Char` range endpoint"]))),
+        }
+    }
+
+    fn parse_prefix_range_pattern(&mut self) -> ParserResult<Pattern> {
+        let start = self.cur_start();
+        let inclusive = matches!(self.peek(), Token::DotDotEqual);
+        self.bump(); // `..` or `..=`
+        let op_range: SourceRange = (start..self.prev_end).into();
+        let upper = self.parse_pattern_range_endpoint()?;
+        let range = (start..self.prev_end).into();
+        Ok(Pattern::Range {
+            lower: None,
+            upper: Some(upper),
+            inclusive,
+            op_range,
+            range,
+        })
+    }
+
+    fn parse_range_or_scalar_pattern(&mut self) -> ParserResult<Pattern> {
+        let start = self.cur_start();
+        let lower = self.parse_pattern_range_endpoint()?;
+        if matches!(self.peek(), Token::DotDot | Token::DotDotEqual) {
+            let op_start = self.cur_start();
+            let inclusive = matches!(self.peek(), Token::DotDotEqual);
+            self.bump();
+            let op_range: SourceRange = (op_start..self.prev_end).into();
+            let upper = match self.peek() {
+                Token::Char(_) | Token::Int { .. } | Token::Minus | Token::Float(_) => {
+                    let ep = self.parse_pattern_range_endpoint()?;
+                    let same_domain = matches!(
+                        (&lower, &ep),
+                        (PatternRangeEndpoint::Int { .. }, PatternRangeEndpoint::Int { .. })
+                            | (PatternRangeEndpoint::Char { .. }, PatternRangeEndpoint::Char { .. })
+                    );
+                    if !same_domain {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::PatternRangeDomainMismatch,
+                            range: start..self.prev_end,
+                        });
+                    }
+                    Some(ep)
+                }
+                _ => {
+                    if inclusive {
+                        return Err(self.error_here(strs(&["upper bound after `..=` in pattern"])));
+                    }
+                    None
+                }
+            };
+            let range = (start..self.prev_end).into();
+            return Ok(Pattern::Range {
+                lower: Some(lower),
+                upper,
+                inclusive,
+                op_range,
+                range,
+            });
+        }
+        Ok(match lower {
+            PatternRangeEndpoint::Char { value, range } => Pattern::Char { value, range },
+            PatternRangeEndpoint::Int {
+                digits,
+                radix,
+                negative,
+                range,
+            } => Pattern::Int {
+                digits,
+                radix,
+                negative,
+                range,
+            },
+        })
     }
 
     fn parse_identifier_or_variant_pattern(&mut self) -> ParserResult<Pattern> {
@@ -4740,112 +5089,117 @@ impl<'source> Parser<'source> {
             });
         }
 
-        if members.is_empty() && matches!(self.peek(), Token::Is) {
-            let op_start = self.cur_start();
-            self.bump(); // consume `is`
-            let op_range: SourceRange = (op_start..self.prev_end).into();
-            if matches!(self.peek(), Token::Not) {
-                return Err(self.error_message_here("type patterns admit only positive `name is T`; `is not` is not allowed in pattern position"));
-            }
-            let target = self.parse_type_form()?;
-            if matches!(self.peek(), Token::Is) {
-                let chained = self.cur_start();
-                return Err(SyntaxError {
-                    kind: SyntaxErrorKind::ChainedTypeTest,
-                    range: chained..chained + 2,
-                });
-            }
-            return Ok(Pattern::TypeTest {
-                name,
-                name_range: root_range,
-                target,
-                op_range,
+        let path_range = (start..self.prev_end).into();
+        let mut target_type = TypeAnnotation {
+            expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
+                root: name.clone(),
+                root_range,
+                members: members.clone(),
+                range: path_range,
+            }),
+            range: path_range,
+        };
+        let mut has_type_args = false;
+        if matches!(self.peek(), Token::Less | Token::ShiftLeft) && self.is_type_arguments_ahead() {
+            let arguments = self.parse_method_type_arguments()?;
+            let range = (start..self.prev_end).into();
+            target_type = TypeAnnotation {
+                expr: TypeAnnotationExpr::Application {
+                    origin: Box::new(target_type),
+                    arguments,
+                    range,
+                },
+                range,
+            };
+            has_type_args = true;
+        }
+
+        if self.eat(&Token::ColonColon) {
+            let base_start = self.cur_start();
+            let base = self.expect_identifier(&["variant constructor"])?;
+            let base_range = (base_start..self.prev_end).into();
+            return self.parse_variant_pattern_suffix(start, Some(target_type), base, base_range);
+        }
+
+        if !has_type_args && members.is_empty() && name == "Map" && matches!(self.peek(), Token::LBrace) && self.brace_pattern_allowed_in_header() {
+            return self.parse_map_pattern(start);
+        }
+
+        if (matches!(self.peek(), Token::LBrace) && self.brace_pattern_allowed_in_header())
+            || (has_type_args && matches!(self.peek(), Token::LParen))
+            || (!members.is_empty() && matches!(self.peek(), Token::LParen))
+        {
+            let shape = if matches!(self.peek(), Token::LBrace) {
+                self.parse_record_pattern()?
+            } else if matches!(self.peek(), Token::LParen) {
+                self.parse_nominal_tuple_pattern()?
+            } else {
+                return Err(self.error_message_here("expected parenthesized or braced product pattern"));
+            };
+            return Ok(Pattern::QualifiedProduct {
+                target: target_type,
+                shape: Box::new(shape),
                 range: (start..self.prev_end).into(),
             });
         }
 
-        if self.eat(&Token::ColonColon) {
-            let owner_range = (start..self.prev_end).into();
-            let owner = Some(StaticSymbolRef {
-                root: name,
-                root_range,
-                members,
-                range: owner_range,
-            });
-            let base_start = self.cur_start();
-            let base = self.expect_identifier(&["variant constructor"])?;
-            let base_range = (base_start..self.prev_end).into();
-            self.parse_variant_pattern_suffix(start, owner, base, base_range)
-        } else if members.is_empty() && name == "Map" && matches!(self.peek(), Token::LBrace) {
-            self.parse_map_pattern(start)
-        } else if matches!(self.peek(), Token::Less | Token::LBrace) || (!members.is_empty() && matches!(self.peek(), Token::LParen)) {
-            let range = (start..self.prev_end).into();
-            let mut target = TypeAnnotation {
-                expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
-                    root: name,
-                    root_range,
-                    members,
-                    range,
-                }),
-                range,
-            };
-            if matches!(self.peek(), Token::Less) {
-                let arguments = self.parse_method_type_arguments()?;
-                let range = (start..self.prev_end).into();
-                target = TypeAnnotation {
-                    expr: TypeAnnotationExpr::Application {
-                        origin: Box::new(target),
-                        arguments,
-                        range,
-                    },
-                    range,
-                };
-            }
-            let shape = if matches!(self.peek(), Token::LBrace) {
-                self.parse_record_pattern()?
-            } else if matches!(self.peek(), Token::LParen) {
-                // Unlike a contextual parenthesized pattern, an explicitly
-                // named product retains zero and one positional coordinates.
-                let shape_start = self.cur_start();
-                self.bump();
-                self.skip_newlines();
-                let mut entries = Vec::new();
-                while !matches!(self.peek(), Token::RParen | Token::Eof) {
-                    entries.push(self.parse_tuple_pattern_entry()?);
-                    self.skip_newlines();
-                    if !self.eat(&Token::Comma) {
-                        break;
-                    }
-                    self.skip_newlines();
-                }
-                self.expect(&Token::RParen, &["\")\""])?;
-                Pattern::Tuple {
-                    entries,
-                    range: (shape_start..self.prev_end).into(),
-                }
-            } else {
-                return Err(self.error_message_here("expected parenthesized or braced product pattern"));
-            };
-            Ok(Pattern::QualifiedProduct {
-                target,
-                shape: Box::new(shape),
-                range: (start..self.prev_end).into(),
-            })
-        } else if !members.is_empty() {
+        if has_type_args {
+            return Err(self.error_message_here("expected `::`, `(`, or `{` after generic type in pattern"));
+        }
+
+        if !members.is_empty() {
             let range = (start..self.prev_end).into();
             self.errors.push(SyntaxError {
                 kind: SyntaxErrorKind::Message("unexpected qualified path in pattern without `::`".to_string()),
                 range: start..self.prev_end,
             });
-            Ok(Pattern::Name { name, range })
-        } else if matches!(self.peek(), Token::Asterisk | Token::LParen) {
-            self.parse_variant_pattern_suffix(start, None, name.clone(), root_range)
+            return Ok(Pattern::Name { name, range });
+        }
+
+        if matches!(self.peek(), Token::LParen) && self.paren_pattern_uses_tuple_rest() {
+            let shape = self.parse_nominal_tuple_pattern()?;
+            return Ok(Pattern::QualifiedProduct {
+                target: target_type,
+                shape: Box::new(shape),
+                range: (start..self.prev_end).into(),
+            });
+        }
+
+        if matches!(self.peek(), Token::Asterisk | Token::LParen) {
+            self.parse_variant_pattern_suffix(start, None, name, root_range)
         } else {
             Ok(Pattern::Name { name, range: root_range })
         }
     }
 
-    fn parse_variant_pattern_suffix(&mut self, start: usize, owner: Option<StaticSymbolRef>, base: String, base_range: SourceRange) -> ParserResult<Pattern> {
+    /// Lookahead: whether a `(...)` immediately after a bare `Name` contains
+    /// top-level `*`, `**`, or `***` rest syntax (which routes to
+    /// `Pattern::QualifiedProduct` rather than `Pattern::Variant`).
+    fn paren_pattern_uses_tuple_rest(&self) -> bool {
+        if !matches!(self.peek(), Token::LParen) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut i = self.pos;
+        while let Some(tok) = self.tokens.get(i).map(|t| &t.token) {
+            match tok {
+                Token::LParen | Token::LBracket | Token::LBrace => depth += 1,
+                Token::RParen | Token::RBracket | Token::RBrace => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return false;
+                    }
+                }
+                Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk if depth == 1 => return true,
+                Token::Eof => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+        false
+    }
+
+    fn parse_variant_pattern_suffix(&mut self, start: usize, owner: Option<TypeAnnotation>, base: String, base_range: SourceRange) -> ParserResult<Pattern> {
         if self.eat(&Token::Asterisk) {
             let star_range = (self.prev_end - 1..self.prev_end).into();
             let range = (start..self.prev_end).into();
@@ -4857,45 +5211,48 @@ impl<'source> Parser<'source> {
                 range,
             }))
         } else if self.eat(&Token::LParen) {
-            self.skip_newlines();
-            let mut prefix = Vec::new();
-            let mut suffix = Vec::new();
-            let mut gap_range: Option<SourceRange> = None;
+            let (prefix, suffix, gap_range) = self.with_delimited_pattern_context(|this| {
+                this.skip_newlines();
+                let mut prefix = Vec::new();
+                let mut suffix = Vec::new();
+                let mut gap_range: Option<SourceRange> = None;
 
-            if !matches!(self.peek(), Token::RParen) {
-                loop {
-                    self.skip_newlines();
-                    if self.peek() == &Token::DotDotDot {
-                        let dot_start = self.cur_start();
-                        self.bump();
-                        let d_range: SourceRange = (dot_start..self.prev_end).into();
-                        if let Some(_first_gap) = gap_range {
-                            self.errors.push(SyntaxError {
-                                kind: SyntaxErrorKind::Message("multiple `...` selector gaps in pattern".to_string()),
-                                range: dot_start..self.prev_end,
-                            });
+                if !matches!(this.peek(), Token::RParen) {
+                    loop {
+                        this.skip_newlines();
+                        if this.peek() == &Token::DotDotDot {
+                            let dot_start = this.cur_start();
+                            this.bump();
+                            let d_range: SourceRange = (dot_start..this.prev_end).into();
+                            if gap_range.is_some() {
+                                this.errors.push(SyntaxError {
+                                    kind: SyntaxErrorKind::Message("multiple `...` selector gaps in pattern".to_string()),
+                                    range: dot_start..this.prev_end,
+                                });
+                            } else {
+                                gap_range = Some(d_range);
+                            }
                         } else {
-                            gap_range = Some(d_range);
+                            let arg = this.parse_variant_pattern_argument()?;
+                            if gap_range.is_some() {
+                                suffix.push(arg);
+                            } else {
+                                prefix.push(arg);
+                            }
                         }
-                    } else {
-                        let arg = self.parse_variant_pattern_argument()?;
-                        if gap_range.is_some() {
-                            suffix.push(arg);
-                        } else {
-                            prefix.push(arg);
+                        this.skip_newlines();
+                        if !this.eat(&Token::Comma) {
+                            break;
                         }
-                    }
-                    self.skip_newlines();
-                    if !self.eat(&Token::Comma) {
-                        break;
-                    }
-                    self.skip_newlines();
-                    if matches!(self.peek(), Token::RParen) {
-                        break;
+                        this.skip_newlines();
+                        if matches!(this.peek(), Token::RParen) {
+                            break;
+                        }
                     }
                 }
-            }
-            self.expect(&Token::RParen, &["\")\""])?;
+                this.expect(&Token::RParen, &["\")\""])?;
+                Ok((prefix, suffix, gap_range))
+            })?;
             let range = (start..self.prev_end).into();
             let mode = if let Some(gap_range) = gap_range {
                 VariantPatternMode::CallablePattern { prefix, gap_range, suffix }
@@ -4923,11 +5280,28 @@ impl<'source> Parser<'source> {
 
     fn parse_variant_pattern_argument(&mut self) -> ParserResult<VariantPatternArgument> {
         let start = self.cur_start();
-        if Self::label_name(self.peek()).is_some() && matches!(self.peek_next(), Token::Colon) {
+        if matches!(self.peek(), Token::Underscore) && self.tuple_pattern_labeled_entry_ahead() {
+            self.bump(); // `_`
+            self.skip_newlines();
+            self.expect(&Token::Colon, &["\":\""])?;
+            self.skip_newlines();
+            let name_start = self.cur_start();
+            let name = self.expect_identifier(&["identifier after label punning marker"])?;
+            let name_range: SourceRange = (name_start..self.prev_end).into();
+            let range = (start..self.prev_end).into();
+            return Ok(VariantPatternArgument {
+                label: Some(name.clone()),
+                label_range: Some(name_range),
+                pattern: Pattern::Name { name, range: name_range },
+                punned: true,
+                range,
+            });
+        }
+        if self.tuple_pattern_labeled_entry_ahead() {
             let label_start = self.cur_start();
-            let label_str = Self::label_name(self.peek()).unwrap().to_string();
-            self.bump();
+            let label_str = self.parse_pattern_label()?;
             let label_range = (label_start..self.prev_end).into();
+            self.skip_newlines();
             self.expect(&Token::Colon, &["\":\""])?;
             self.skip_newlines();
             let pattern = self.parse_pattern()?;
@@ -4936,6 +5310,7 @@ impl<'source> Parser<'source> {
                 label: Some(label_str),
                 label_range: Some(label_range),
                 pattern,
+                punned: false,
                 range,
             })
         } else {
@@ -4945,6 +5320,7 @@ impl<'source> Parser<'source> {
                 label: None,
                 label_range: None,
                 pattern,
+                punned: false,
                 range,
             })
         }
@@ -4978,57 +5354,94 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Parses an open record pattern `{field: pattern, ..., **rest}`.
+    /// Parses a closed or open record pattern `{field: pattern, ..., ... | **rest}`.
     fn parse_record_pattern(&mut self) -> ParserResult<Pattern> {
         let start = self.cur_start();
         self.expect(&Token::LBrace, &["\"{\""])?;
-        let mut entries = Vec::new();
-        let mut rest = None;
-        self.skip_newlines();
-        if !matches!(self.peek(), Token::RBrace) {
-            loop {
-                self.skip_newlines();
-                if self.eat(&Token::DoubleAsterisk) {
-                    let rest_pat = self.parse_pattern()?;
-                    rest = Some(Box::new(rest_pat));
-                    self.skip_newlines();
-                    self.eat(&Token::Comma);
-                    break;
-                }
-                let entry_start = self.cur_start();
-                let key = self.parse_record_key_syntax()?;
-                self.skip_newlines();
-                let pattern = if self.eat(&Token::Colon) {
-                    self.skip_newlines();
-                    self.parse_pattern()?
-                } else {
-                    match &key {
-                        RecordKeySyntax::Symbol { name, .. } => Pattern::Name {
-                            name: name.clone(),
-                            range: (entry_start..self.prev_end).into(),
-                        },
-                        RecordKeySyntax::Computed { .. } => {
-                            return Err(self.error_message_here("computed record pattern key requires explicit `: pattern`"));
+        let (entries, rest) = self.with_delimited_pattern_context(|this| {
+            let mut entries = Vec::new();
+            let mut rest = None;
+            this.skip_newlines();
+            if !matches!(this.peek(), Token::RBrace) {
+                loop {
+                    this.skip_newlines();
+                    if this.eat(&Token::DotDotDot) {
+                        let dot_start = this.tokens[this.pos.saturating_sub(1)].start;
+                        if rest.is_some() {
+                            return Err(this.error_message_here("only one remainder (`...` or `**rest`) is allowed in a record pattern"));
                         }
+                        rest = Some(RecordPatternRest::Discard {
+                            range: (dot_start..this.prev_end).into(),
+                        });
+                        this.skip_newlines();
+                        this.eat(&Token::Comma);
+                        this.skip_newlines();
+                        if !matches!(this.peek(), Token::RBrace) {
+                            return Err(this.error_message_here("record pattern remainder `...` must be the last entry"));
+                        }
+                        break;
                     }
-                };
-                entries.push(RecordPatternEntry {
-                    key,
-                    pattern,
-                    range: (entry_start..self.prev_end).into(),
-                });
-                self.skip_newlines();
-                if !self.eat(&Token::Comma) {
-                    break;
-                }
-                self.skip_newlines();
-                if matches!(self.peek(), Token::RBrace) {
-                    break;
+                    if this.eat(&Token::DoubleAsterisk) {
+                        let op_start = this.tokens[this.pos.saturating_sub(1)].start;
+                        let op_range: SourceRange = (op_start..this.prev_end).into();
+                        if rest.is_some() {
+                            return Err(this.error_message_here("only one remainder (`...` or `**rest`) is allowed in a record pattern"));
+                        }
+                        let rest_pat = this.parse_pattern()?;
+                        let rest_end = rest_pat.range().end;
+                        rest = Some(RecordPatternRest::Capture {
+                            pattern: Box::new(rest_pat),
+                            op_range,
+                            range: (op_start..rest_end).into(),
+                        });
+                        this.skip_newlines();
+                        this.eat(&Token::Comma);
+                        this.skip_newlines();
+                        if !matches!(this.peek(), Token::RBrace) {
+                            return Err(this.error_message_here("record pattern remainder `**rest` must be the last entry"));
+                        }
+                        break;
+                    }
+                    let entry_start = this.cur_start();
+                    let key = this.parse_record_key_syntax()?;
+                    this.skip_newlines();
+                    let (pattern, shorthand) = if this.eat(&Token::Colon) {
+                        this.skip_newlines();
+                        (this.parse_pattern()?, false)
+                    } else {
+                        match &key {
+                            RecordKeySyntax::Symbol { name, .. } => (
+                                Pattern::Name {
+                                    name: name.clone(),
+                                    range: (entry_start..this.prev_end).into(),
+                                },
+                                true,
+                            ),
+                            RecordKeySyntax::Computed { .. } => {
+                                return Err(this.error_message_here("computed record pattern key requires explicit `: pattern`"));
+                            }
+                        }
+                    };
+                    entries.push(RecordPatternEntry {
+                        key,
+                        pattern,
+                        shorthand,
+                        range: (entry_start..this.prev_end).into(),
+                    });
+                    this.skip_newlines();
+                    if !this.eat(&Token::Comma) {
+                        break;
+                    }
+                    this.skip_newlines();
+                    if matches!(this.peek(), Token::RBrace) {
+                        break;
+                    }
                 }
             }
-        }
-        self.skip_newlines();
-        self.expect(&Token::RBrace, &["\"}\""])?;
+            this.skip_newlines();
+            this.expect(&Token::RBrace, &["\"}\""])?;
+            Ok((entries, rest))
+        })?;
         Ok(Pattern::Record {
             entries,
             rest,
@@ -5036,98 +5449,273 @@ impl<'source> Parser<'source> {
         })
     }
 
-    /// Parses an open map pattern `Map {key: pattern, ...}`. Keys are deliberately
-    /// literal/static in this first implementation.
+    /// Parses a `Map` pattern: `Map {}` (empty map), `Map { ... }` (any map), or
+    /// `Map { key: pattern, ..., ... }` (required-key subset).
     fn parse_map_pattern(&mut self, start: usize) -> ParserResult<Pattern> {
         self.bump(); // `{`
-        let mut entries = Vec::new();
-        if !matches!(self.peek(), Token::RBrace) {
-            loop {
-                let entry_start = self.cur_start();
-                let key = match self.peek().clone() {
-                    Token::Hash => MapPatternKey::Symbol(self.parse_pattern_label()?),
-                    Token::QuotedSymbol(name) => {
-                        self.bump();
-                        MapPatternKey::String(name)
+        let (entries, rest_range) = self.with_delimited_pattern_context(|this| {
+            let mut entries = Vec::new();
+            let mut rest_range: Option<SourceRange> = None;
+            this.skip_newlines();
+            if !matches!(this.peek(), Token::RBrace) {
+                loop {
+                    this.skip_newlines();
+                    if this.eat(&Token::DotDotDot) {
+                        let dot_start = this.tokens[this.pos.saturating_sub(1)].start;
+                        rest_range = Some((dot_start..this.prev_end).into());
+                        this.skip_newlines();
+                        this.eat(&Token::Comma);
+                        this.skip_newlines();
+                        if !matches!(this.peek(), Token::RBrace) {
+                            return Err(this.error_message_here("`...` in a `Map` pattern must be the last entry"));
+                        }
+                        break;
                     }
-                    Token::String(value) => {
-                        self.bump();
-                        MapPatternKey::String(value)
+                    let entry_start = this.cur_start();
+                    let key = match this.peek().clone() {
+                        Token::Hash => MapPatternKey::Symbol(this.parse_pattern_label()?),
+                        Token::QuotedSymbol(name) => {
+                            this.bump();
+                            MapPatternKey::Symbol(name)
+                        }
+                        Token::String(value) => {
+                            this.bump();
+                            MapPatternKey::String(value)
+                        }
+                        Token::StringInterp(_) => {
+                            let end = this.cur_end();
+                            this.bump();
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::PatternInterpolatedString,
+                                range: entry_start..end,
+                            });
+                        }
+                        Token::Int { digits, radix } => {
+                            this.bump();
+                            MapPatternKey::Int {
+                                digits,
+                                radix,
+                                negative: false,
+                            }
+                        }
+                        Token::Minus => {
+                            this.bump();
+                            match this.peek().clone() {
+                                Token::Int { digits, radix } => {
+                                    this.bump();
+                                    MapPatternKey::Int { digits, radix, negative: true }
+                                }
+                                Token::Float(_) => {
+                                    let end = this.cur_end();
+                                    this.bump();
+                                    return Err(SyntaxError {
+                                        kind: SyntaxErrorKind::PatternFloatLiteralUnsupported,
+                                        range: entry_start..end,
+                                    });
+                                }
+                                _ => return Err(this.error_here(strs(&["integer literal key after `-` in map pattern"]))),
+                            }
+                        }
+                        Token::Float(_) => {
+                            let end = this.cur_end();
+                            this.bump();
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::PatternFloatLiteralUnsupported,
+                                range: entry_start..end,
+                            });
+                        }
+                        Token::True => {
+                            this.bump();
+                            MapPatternKey::Bool(true)
+                        }
+                        Token::False => {
+                            this.bump();
+                            MapPatternKey::Bool(false)
+                        }
+                        _ => return Err(this.error_here(strs(&["a static map pattern key"]))),
+                    };
+                    this.skip_newlines();
+                    this.expect(&Token::Colon, &["\":\""])?;
+                    this.skip_newlines();
+                    let pattern = this.parse_pattern()?;
+                    entries.push(MapPatternEntry {
+                        key,
+                        pattern,
+                        range: (entry_start..this.prev_end).into(),
+                    });
+                    this.skip_newlines();
+                    if !this.eat(&Token::Comma) {
+                        break;
                     }
-                    Token::Int { digits, radix } => {
-                        self.bump();
-                        MapPatternKey::Int { digits, radix }
+                    this.skip_newlines();
+                    if matches!(this.peek(), Token::RBrace) {
+                        break;
                     }
-                    _ => return Err(self.error_here(strs(&["a static map pattern key"]))),
-                };
-                self.expect(&Token::Colon, &["\":\""])?;
-                let pattern = self.parse_pattern()?;
-                entries.push(MapPatternEntry {
-                    key,
-                    pattern,
-                    range: (entry_start..self.prev_end).into(),
-                });
-                if !self.eat(&Token::Comma) {
-                    break;
-                }
-                if matches!(self.peek(), Token::RBrace) {
-                    break;
                 }
             }
-        }
-        self.expect(&Token::RBrace, &["\"}\""])?;
+            this.skip_newlines();
+            this.expect(&Token::RBrace, &["\"}\""])?;
+            Ok((entries, rest_range))
+        })?;
         Ok(Pattern::Map {
             entries,
+            rest_range,
             range: (start..self.prev_end).into(),
         })
     }
 
-    /// Parses a parenthesized pattern `(p)` or a tuple pattern
-    /// `(p1, …, pn)` with n ≥ 2, mirroring [`Self::parse_paren_or_tuple`]'s
-    /// grouping-vs-tuple disambiguation (only a top-level comma promotes the
-    /// form to a tuple pattern — `(p)` is just `p`, never a one-element tuple
-    /// pattern).
-    ///
-    /// # Errors
-    ///
-    /// Propagates any [`SyntaxError`] from a sub-pattern, or from a missing
-    /// closing `)`.
     fn parse_tuple_pattern(&mut self) -> ParserResult<Pattern> {
+        self.parse_tuple_pattern_inner(true)
+    }
+
+    fn parse_nominal_tuple_pattern(&mut self) -> ParserResult<Pattern> {
+        self.parse_tuple_pattern_inner(false)
+    }
+
+    fn parse_tuple_pattern_inner(&mut self, allow_grouping_unwrap: bool) -> ParserResult<Pattern> {
         let start = self.cur_start();
         self.bump(); // '('
-        self.skip_newlines();
-        let first_is_labeled = self.tuple_pattern_labeled_entry_ahead();
-        let first = self.parse_tuple_pattern_entry()?;
-        self.skip_newlines();
-        if !matches!(self.peek(), Token::Comma) && !first_is_labeled {
-            self.expect(&Token::RParen, &["\")\""])?;
-            let crate::ast::TuplePatternEntry::Positional { pattern, .. } = first else {
-                unreachable!("non-labeled tuple-pattern head must be positional")
-            };
-            return Ok(pattern);
-        }
-        let mut entries = vec![first];
-        let has_comma = self.eat(&Token::Comma);
-        if has_comma {
-            self.skip_newlines();
-        }
-        if has_comma && !matches!(self.peek(), Token::RParen) {
+        self.with_delimited_pattern_context(|this| {
+            this.skip_newlines();
+            if this.eat(&Token::RParen) {
+                return Ok(Pattern::Tuple {
+                    positionals: Vec::new(),
+                    positional_rest: None,
+                    labeled: Vec::new(),
+                    labeled_rest: None,
+                    complete_rest: None,
+                    range: (start..this.prev_end).into(),
+                });
+            }
+
+            let mut positionals: Vec<Pattern> = Vec::new();
+            let mut positional_rest: Option<TuplePatternRest> = None;
+            let mut labeled: Vec<TupleLabeledPatternEntry> = Vec::new();
+            let mut labeled_rest: Option<TuplePatternRest> = None;
+            let mut complete_rest: Option<TuplePatternRest> = None;
+            let mut seen_labeled = false;
+            let mut had_trailing_comma = false;
+            let mut first_was_sole_ellipsis = false;
+            let mut entry_count = 0usize;
+
             loop {
-                entries.push(self.parse_tuple_pattern_entry()?);
-                self.skip_newlines();
-                if !self.eat(&Token::Comma) {
+                this.skip_newlines();
+                if matches!(this.peek(), Token::RParen | Token::Eof) {
                     break;
                 }
-                self.skip_newlines();
-                // Allow a trailing comma directly before ')'.
-                if matches!(self.peek(), Token::RParen) {
+                if complete_rest.is_some() {
+                    return Err(this.error_message_here("nothing may follow a complete tuple rest (`***rest` or `(...)`)"));
+                }
+                if labeled_rest.is_some() {
+                    return Err(this.error_message_here("nothing may follow a labeled tuple rest (`**rest` or `...`)"));
+                }
+                let item_start = this.cur_start();
+                entry_count += 1;
+
+                if this.eat(&Token::TripleAsterisk) {
+                    let op_range: SourceRange = (item_start..this.prev_end).into();
+                    if !positionals.is_empty() || !labeled.is_empty() || positional_rest.is_some() || labeled_rest.is_some() {
+                        return Err(this.error_message_here("complete tuple rest `***rest` cannot be combined with other entries or rests"));
+                    }
+                    let pattern = this.parse_pattern()?;
+                    let range = (item_start..pattern.range().end).into();
+                    complete_rest = Some(TuplePatternRest::Capture {
+                        pattern: Box::new(pattern),
+                        op_range,
+                        range,
+                    });
+                } else if this.eat(&Token::DoubleAsterisk) {
+                    let op_range: SourceRange = (item_start..this.prev_end).into();
+                    let pattern = this.parse_pattern()?;
+                    let range = (item_start..pattern.range().end).into();
+                    labeled_rest = Some(TuplePatternRest::Capture {
+                        pattern: Box::new(pattern),
+                        op_range,
+                        range,
+                    });
+                    seen_labeled = true;
+                } else if this.eat(&Token::Asterisk) {
+                    let op_range: SourceRange = (item_start..this.prev_end).into();
+                    if seen_labeled {
+                        return Err(this.error_message_here("positional tuple rest `*rest` must precede labeled entries"));
+                    }
+                    if positional_rest.is_some() {
+                        return Err(this.error_message_here("at most one positional tuple rest `*rest` is allowed"));
+                    }
+                    let pattern = this.parse_pattern()?;
+                    let range = (item_start..pattern.range().end).into();
+                    positional_rest = Some(TuplePatternRest::Capture {
+                        pattern: Box::new(pattern),
+                        op_range,
+                        range,
+                    });
+                } else if this.eat(&Token::DotDotDot) {
+                    let dot_range: SourceRange = (item_start..this.prev_end).into();
+                    if seen_labeled {
+                        labeled_rest = Some(TuplePatternRest::Discard { range: dot_range });
+                    } else if entry_count == 1 {
+                        first_was_sole_ellipsis = true;
+                        positional_rest = Some(TuplePatternRest::Discard { range: dot_range });
+                    } else {
+                        if positional_rest.is_some() {
+                            return Err(this.error_message_here("at most one positional tuple rest is allowed"));
+                        }
+                        positional_rest = Some(TuplePatternRest::Discard { range: dot_range });
+                    }
+                } else if this.tuple_pattern_labeled_entry_ahead() {
+                    let entry = this.parse_tuple_labeled_pattern_entry()?;
+                    labeled.push(entry);
+                    seen_labeled = true;
+                } else {
+                    if seen_labeled {
+                        return Err(this.error_message_here("positional tuple entries must precede labeled entries"));
+                    }
+                    if positional_rest.is_some() {
+                        return Err(this.error_message_here("positional tuple entries cannot follow a positional rest"));
+                    }
+                    positionals.push(this.parse_pattern()?);
+                }
+
+                this.skip_newlines();
+                if this.eat(&Token::Comma) {
+                    this.skip_newlines();
+                    if matches!(this.peek(), Token::RParen) {
+                        had_trailing_comma = true;
+                        break;
+                    }
+                } else {
                     break;
                 }
             }
-        }
-        self.expect(&Token::RParen, &["\")\""])?;
-        let range: SourceRange = (start..self.prev_end).into();
-        Ok(Pattern::Tuple { entries, range })
+
+            this.expect(&Token::RParen, &["\")\""])?;
+            let range: SourceRange = (start..this.prev_end).into();
+
+            // `(...)` (sole ellipsis with no labeled entries) is a complete discard rest.
+            if first_was_sole_ellipsis && entry_count == 1 && labeled.is_empty() && labeled_rest.is_none() {
+                complete_rest = positional_rest.take();
+            }
+
+            if allow_grouping_unwrap
+                && positionals.len() == 1
+                && !had_trailing_comma
+                && labeled.is_empty()
+                && positional_rest.is_none()
+                && labeled_rest.is_none()
+                && complete_rest.is_none()
+            {
+                return Ok(positionals.pop().unwrap());
+            }
+
+            Ok(Pattern::Tuple {
+                positionals,
+                positional_rest,
+                labeled,
+                labeled_rest,
+                complete_rest,
+                range,
+            })
+        })
     }
 
     fn tuple_pattern_labeled_entry_ahead(&self) -> bool {
@@ -5163,7 +5751,7 @@ impl<'source> Parser<'source> {
         matches!(self.tokens.get(index).map(|token| &token.token), Some(Token::Colon))
     }
 
-    fn parse_tuple_pattern_entry(&mut self) -> ParserResult<crate::ast::TuplePatternEntry> {
+    fn parse_tuple_labeled_pattern_entry(&mut self) -> ParserResult<TupleLabeledPatternEntry> {
         let start = self.cur_start();
         if matches!(self.peek(), Token::Underscore) && self.tuple_pattern_labeled_entry_ahead() {
             self.bump();
@@ -5177,71 +5765,78 @@ impl<'source> Parser<'source> {
                 name: name.clone(),
                 range: name_range,
             };
-            return Ok(crate::ast::TuplePatternEntry::Labeled {
+            return Ok(TupleLabeledPatternEntry {
                 label: name,
+                label_range: name_range,
                 pattern,
+                punned: true,
                 range: (start..self.prev_end).into(),
             });
         }
-        if self.tuple_pattern_labeled_entry_ahead() {
-            let label = self.parse_pattern_label()?;
-            self.skip_newlines();
-            self.expect(&Token::Colon, &["\":\""])?;
-            self.skip_newlines();
-            let pattern = self.parse_pattern()?;
-            return Ok(crate::ast::TuplePatternEntry::Labeled {
-                label,
-                pattern,
-                range: (start..self.prev_end).into(),
-            });
-        }
+        let label_start = self.cur_start();
+        let label = self.parse_pattern_label()?;
+        let label_range: SourceRange = (label_start..self.prev_end).into();
+        self.skip_newlines();
+        self.expect(&Token::Colon, &["\":\""])?;
+        self.skip_newlines();
         let pattern = self.parse_pattern()?;
-        Ok(crate::ast::TuplePatternEntry::Positional {
-            range: (start..self.prev_end).into(),
+        Ok(TupleLabeledPatternEntry {
+            label,
+            label_range,
             pattern,
+            punned: false,
+            range: (start..self.prev_end).into(),
         })
     }
 
-    /// Parses a list pattern `[p1, …, pn]`, or `[p1, …, pn, *rest]` with a
-    /// trailing rest sub-pattern.
-    ///
-    /// A rest sub-pattern must be the list pattern's **last** element. This
-    /// mirrors the declaration-parameter rule.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`SyntaxErrorKind::Message`] diagnostic if `*` appears
-    /// anywhere but the last element, propagates any [`SyntaxError`] from a
-    /// sub-pattern, or from a missing closing `]`.
+    /// Parses a sequence pattern `[p1, ..., pn]`, `[p1, ..., *rest]`, or `[p1, ..., ...]`.
     fn parse_list_pattern(&mut self) -> ParserResult<Pattern> {
         let start = self.cur_start();
         self.bump(); // '['
-        let mut elements: Vec<Pattern> = Vec::new();
-        let mut rest: Option<Box<Pattern>> = None;
-        if !matches!(self.peek(), Token::RBracket) {
-            loop {
-                let elem_start = self.cur_start();
-                if rest.is_some() {
-                    return Err(SyntaxError {
-                        kind: SyntaxErrorKind::Message("a rest pattern (\"*name\") must be the last element of a list pattern".to_string()),
-                        range: elem_start..elem_start,
-                    });
-                }
-                if self.eat(&Token::Asterisk) {
-                    rest = Some(Box::new(self.parse_pattern()?));
-                } else {
-                    elements.push(self.parse_pattern()?);
-                }
-                if !self.eat(&Token::Comma) {
-                    break;
-                }
-                // Allow a trailing comma directly before ']'.
-                if matches!(self.peek(), Token::RBracket) {
-                    break;
+        let (elements, rest) = self.with_delimited_pattern_context(|this| {
+            let mut elements: Vec<Pattern> = Vec::new();
+            let mut rest: Option<SequencePatternRest> = None;
+            this.skip_newlines();
+            if !matches!(this.peek(), Token::RBracket) {
+                loop {
+                    this.skip_newlines();
+                    let elem_start = this.cur_start();
+                    if rest.is_some() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::Message("a rest pattern (`*rest` or `...`) must be the last element of a sequence pattern".to_string()),
+                            range: elem_start..elem_start,
+                        });
+                    }
+                    if this.eat(&Token::DotDotDot) {
+                        rest = Some(SequencePatternRest::Discard {
+                            range: (elem_start..this.prev_end).into(),
+                        });
+                    } else if this.eat(&Token::Asterisk) {
+                        let op_range: SourceRange = (elem_start..this.prev_end).into();
+                        let pattern = this.parse_pattern()?;
+                        let rest_end = pattern.range().end;
+                        rest = Some(SequencePatternRest::Capture {
+                            pattern: Box::new(pattern),
+                            op_range,
+                            range: (elem_start..rest_end).into(),
+                        });
+                    } else {
+                        elements.push(this.parse_pattern()?);
+                    }
+                    this.skip_newlines();
+                    if !this.eat(&Token::Comma) {
+                        break;
+                    }
+                    this.skip_newlines();
+                    if matches!(this.peek(), Token::RBracket) {
+                        break;
+                    }
                 }
             }
-        }
-        self.expect(&Token::RBracket, &["\"]\""])?;
+            this.skip_newlines();
+            this.expect(&Token::RBracket, &["\"]\""])?;
+            Ok((elements, rest))
+        })?;
         let range: SourceRange = (start..self.prev_end).into();
         Ok(Pattern::List { elements, rest, range })
     }
@@ -6067,6 +6662,13 @@ impl<'source> Parser<'source> {
                 range: range.start..range.end,
             });
         }
+        if modifiers.is_abstract && !modifiers.is_base {
+            let range = modifiers.abstract_range.unwrap_or_else(|| (self.cur_start()..self.tokens[self.pos].end).into());
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("modifier.abstract_requires_base: 'abstract' is only valid with 'base'".to_string()),
+                range: range.start..range.end,
+            });
+        }
         while matches!(self.peek(), Token::At) {
             self.parse_attribute_into(&mut header_attrs)?;
             self.skip_newlines();
@@ -6089,41 +6691,108 @@ impl<'source> Parser<'source> {
         let name = self.expect_identifier(&["identifier"])?;
         let name_range = (name_start..self.prev_end).into();
 
-        // The class body is mandatory, so once the declaration name has been
-        // consumed, newlines before the next header component are formatting.
-        // This also permits a generic opener on its own line.
+        // The class body is mandatory unless a primary header is present, so
+        // once the declaration name has been consumed, newlines before the next
+        // header component are formatting.
         self.skip_newlines();
         let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::NominalDeclaration)?;
 
-        // Superclass clause: `is` is Token::Is keyword (PDR-0030).
-        // Grammar: `class` IDENT GENERIC_PARAMS? (`is` TYPE_FORM)? WHERE_CLAUSE? `{` … `}`.
         self.skip_newlines();
-        let superclass = if matches!(self.peek(), Token::Is) {
+        let primary_header = self.parse_optional_class_primary_header(&modifiers)?;
+
+        // Save position right after the primary header so a bodyless class
+        // does not swallow the statement-terminating newline before the next
+        // top-level declaration.
+        let after_header_pos = self.pos;
+        let after_header_prev_end = self.prev_end;
+
+        // Superclass clause: `is` is Token::Is keyword (PDR-0030).
+        // Grammar: `class` IDENT GENERIC_PARAMS? PRIMARY_HEADER? (`is` TYPE_FORM (`.` IDENT)? `(` ARGS `)`)? WHERE_CLAUSE? (`{` … `}`)?
+        self.skip_newlines();
+        let (superclass, superclass_delegation) = if matches!(self.peek(), Token::Is) {
             self.bump(); // 'is'
             self.skip_newlines();
-            Some(self.parse_type_annotation()?)
+            let ty = self.parse_type_annotation()?;
+            let delegation = if matches!(self.peek(), Token::Dot | Token::LParen) {
+                if primary_header.is_none() {
+                    let err_start = self.cur_start();
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::Message(
+                            "class.header_super_required: superclass constructor arguments `is Parent(...)` are only allowed on primary-header classes"
+                                .to_string(),
+                        ),
+                        range: err_start..self.tokens[self.pos].end,
+                    });
+                }
+                Some(self.parse_superclass_delegation()?)
+            } else {
+                None
+            };
+            (Some(ty), delegation)
         } else {
-            None
+            self.pos = after_header_pos;
+            self.prev_end = after_header_prev_end;
+            (None, None)
         };
 
+        let before_where_pos = self.pos;
+        let before_where_prev_end = self.prev_end;
         self.skip_newlines();
 
         let where_clause = if matches!(self.peek(), Token::Where) {
             Some(self.parse_where_clause()?)
         } else {
+            self.pos = before_where_pos;
+            self.prev_end = before_where_prev_end;
             None
         };
 
+        let before_body_pos = self.pos;
+        let before_body_prev_end = self.prev_end;
         self.skip_newlines();
 
-        self.expect(&Token::LBrace, &["\"{\""])?;
-        let previous_class_context = self.in_class_body;
-        self.in_class_body = true;
-        let body = self.parse_class_body();
-        self.in_class_body = previous_class_context;
-        let (members, body_attrs, invariants, associated_type_data) = body?;
-        self.expect(&Token::RBrace, &["\"}\""])?;
+        let (members, body_attrs, invariants, associated_type_data, has_body) = if primary_header.is_some() && !matches!(self.peek(), Token::LBrace) {
+            self.pos = before_body_pos;
+            self.prev_end = before_body_prev_end;
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), false)
+        } else {
+            self.expect(&Token::LBrace, &["\"{\""])?;
+            let previous_class_context = self.in_class_body;
+            self.in_class_body = true;
+            let body = self.parse_class_body();
+            self.in_class_body = previous_class_context;
+            let (members, body_attrs, invariants, associated_type_data) = body?;
+            self.expect(&Token::RBrace, &["\"}\""])?;
+            (members, body_attrs, invariants, associated_type_data, true)
+        };
         let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
+
+        if primary_header.is_some() {
+            if let Some(init_deriving) = derivations.iter().find(|d| d.target.leaf_name() == "Init") {
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message(
+                        "class.header_conflicts_with_init: 'deriving Init' cannot be combined with a primary class header".to_string(),
+                    ),
+                    range: init_deriving.range.start..init_deriving.range.end,
+                });
+            }
+            if let Some(conflict) = members.iter().find(|member| {
+                matches!(
+                    member,
+                    ClassMember::Initializer(init)
+                        if matches!(&init.factory, InitializerFactorySyntax::Primary { .. })
+                )
+            }) {
+                let r = conflict.range();
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message(
+                        "class.header_conflicts_with_init: explicit `init Self(...)` cannot be combined with a primary class header".to_string(),
+                    ),
+                    range: r.start..r.end,
+                });
+            }
+        }
+
         let range = (start..self.prev_end).into();
         // `body_attrs` is always empty today (`parse_class_body`'s own doc:
         // no body-position grammar produces a class-level attribute); header
@@ -6136,6 +6805,9 @@ impl<'source> Parser<'source> {
             export_range: modifiers.export_range,
             generic_parameters,
             superclass,
+            primary_header,
+            superclass_delegation,
+            has_body,
             derivations,
             deriving_range,
             where_clause,
@@ -6155,6 +6827,368 @@ impl<'source> Parser<'source> {
             range,
             name_range,
         }))
+    }
+
+    fn parse_optional_class_primary_header(&mut self, modifiers: &ParsedModifiers) -> ParserResult<Option<ClassPrimaryHeaderSyntax>> {
+        let vis_start = self.cur_start();
+        let (constructor_visibility, constructor_visibility_range) = match self.peek() {
+            Token::Private => {
+                self.bump();
+                (Visibility::Private, Some((vis_start..self.prev_end).into()))
+            }
+            Token::Protected => {
+                self.bump();
+                (Visibility::Protected, Some((vis_start..self.prev_end).into()))
+            }
+            Token::Module => {
+                self.bump();
+                (Visibility::Module, Some((vis_start..self.prev_end).into()))
+            }
+            Token::Package => {
+                self.bump();
+                (Visibility::Package, Some((vis_start..self.prev_end).into()))
+            }
+            Token::Internal => {
+                self.bump();
+                (Visibility::Internal, Some((vis_start..self.prev_end).into()))
+            }
+            Token::LParen => (Visibility::Public, None),
+            _ => return Ok(None),
+        };
+
+        self.skip_newlines();
+        if matches!(
+            self.peek(),
+            Token::Private | Token::Protected | Token::Module | Token::Package | Token::Internal
+        ) {
+            let dup_start = self.cur_start();
+            self.bump();
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "class.constructor_visibility.duplicate: multiple primary-constructor visibility modifiers are not allowed".to_string(),
+                ),
+                range: dup_start..self.prev_end,
+            });
+        }
+        if !matches!(self.peek(), Token::LParen) {
+            return Err(self.error_here(strs(&["\"(\""])));
+        }
+
+        if constructor_visibility == Visibility::Protected && !modifiers.is_base {
+            let r: SourceRange = constructor_visibility_range.unwrap_or_else(|| (vis_start..self.prev_end).into());
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "visibility.protected_requires_base: 'protected' primary constructor is only valid on 'base' classes".to_string(),
+                ),
+                range: r.start..r.end,
+            });
+        }
+        if modifiers.is_abstract && matches!(constructor_visibility, Visibility::Public | Visibility::Private) {
+            let r = constructor_visibility_range.unwrap_or_else(|| (self.cur_start()..self.tokens[self.pos].end).into());
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "class.abstract_constructor_visibility: primary constructor on 'abstract base' class must be 'protected', 'module', 'package', or 'internal'".to_string(),
+                ),
+                range: r.start..r.end,
+            });
+        }
+
+        let header_start = constructor_visibility_range.map_or_else(|| self.cur_start(), |r| r.start);
+        self.expect(&Token::LParen, &["\"(\""])?;
+        self.skip_newlines();
+        let mut entries = Vec::new();
+        if !self.eat(&Token::RParen) {
+            loop {
+                self.skip_newlines();
+                let mut attrs = Vec::new();
+                while matches!(self.peek(), Token::At) {
+                    self.parse_attribute_into(&mut attrs)?;
+                    self.skip_newlines();
+                }
+                let entry_start = self.cur_start();
+
+                if matches!(self.peek(), Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk) {
+                    if let Some(first) = attrs.first() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::AttributeOnExpansion,
+                            range: first.range.start..self.tokens[self.pos].end,
+                        });
+                    }
+                    let mode = if self.eat(&Token::TripleAsterisk) {
+                        ExpansionMode::Complete
+                    } else if self.eat(&Token::DoubleAsterisk) {
+                        ExpansionMode::Labeled
+                    } else {
+                        self.bump();
+                        ExpansionMode::Positional
+                    };
+                    self.skip_newlines();
+                    if matches!(self.peek(), Token::Super) {
+                        self.bump();
+                        let entry_range = (entry_start..self.prev_end).into();
+                        entries.push(ClassHeaderEntrySyntax::SuperForward { mode, range: entry_range });
+                    } else {
+                        let source = self.parse_type_annotation()?;
+                        let entry_range = (entry_start..self.prev_end).into();
+                        entries.push(ClassHeaderEntrySyntax::ShapeExpansion {
+                            mode,
+                            source,
+                            range: entry_range,
+                        });
+                    }
+                } else {
+                    // Optional visibility modifier
+                    let mut entry_vis: Option<(Visibility, SourceRange)> = None;
+                    let vs = self.cur_start();
+                    let v = match self.peek() {
+                        Token::Private => Some(Visibility::Private),
+                        Token::Protected => Some(Visibility::Protected),
+                        Token::Module => Some(Visibility::Module),
+                        Token::Package => Some(Visibility::Package),
+                        Token::Internal => Some(Visibility::Internal),
+                        _ => None,
+                    };
+                    if let Some(vis) = v {
+                        self.bump();
+                        entry_vis = Some((vis, (vs..self.prev_end).into()));
+                        self.skip_newlines();
+                    }
+
+                    // Optional `let` non-stored constructor parameter
+                    let is_let = self.eat(&Token::Let);
+                    if is_let {
+                        self.skip_newlines();
+                        if entry_vis.is_some() {
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::Message(
+                                    "class.header_let_modifier_invalid: 'let' header parameter cannot carry a visibility modifier".to_string(),
+                                ),
+                                range: entry_start..self.prev_end,
+                            });
+                        }
+                    }
+
+                    // Optional contextual `mut`
+                    let is_mut = if matches!(self.peek(), Token::Identifier(s) if s == "mut")
+                        && !matches!(self.peek_at(1), Token::Colon | Token::Comma | Token::RParen | Token::Equal)
+                    {
+                        self.bump();
+                        self.skip_newlines();
+                        if is_let {
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::Message("class.header_let_modifier_invalid: 'let' header parameter cannot be 'mut'".to_string()),
+                                range: entry_start..self.prev_end,
+                            });
+                        }
+                        true
+                    } else {
+                        false
+                    };
+
+                    // Optional positional marker `_`
+                    let is_positional = self.eat(&Token::Underscore);
+                    if is_positional {
+                        self.skip_newlines();
+                    }
+
+                    let name_start = self.cur_start();
+                    let name = match self.peek().clone() {
+                        Token::Identifier(n) | Token::FieldIdentifier(n) => {
+                            self.bump();
+                            n
+                        }
+                        _ => return Err(self.error_here(strs(&["parameter name"]))),
+                    };
+                    let name_range: SourceRange = (name_start..self.prev_end).into();
+                    self.skip_newlines();
+
+                    // Optional `via _backing`
+                    let via_backing = if matches!(self.peek(), Token::Identifier(s) if s == "via") {
+                        let via_start = self.cur_start();
+                        self.bump();
+                        self.skip_newlines();
+                        if is_let {
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::Message("class.header_let_modifier_invalid: 'let' header parameter cannot carry 'via'".to_string()),
+                                range: via_start..self.prev_end,
+                            });
+                        }
+                        let backing_start = self.cur_start();
+                        let backing = match self.peek().clone() {
+                            Token::Identifier(n) | Token::FieldIdentifier(n) => {
+                                self.bump();
+                                n
+                            }
+                            Token::Underscore => {
+                                self.bump();
+                                "_".to_string()
+                            }
+                            _ => return Err(self.error_here(strs(&["backing field name"]))),
+                        };
+                        let backing_range = (backing_start..self.prev_end).into();
+                        self.skip_newlines();
+                        Some((backing, backing_range))
+                    } else {
+                        None
+                    };
+
+                    self.expect(&Token::Colon, &["\":\""])?;
+                    self.skip_newlines();
+                    let ty = self.parse_type_annotation()?;
+                    self.skip_newlines();
+                    let default = if self.eat(&Token::Equal) {
+                        self.skip_newlines();
+                        Some(self.parse_expr()?)
+                    } else {
+                        None
+                    };
+                    let entry_range = (entry_start..self.prev_end).into();
+
+                    if is_let {
+                        entries.push(ClassHeaderEntrySyntax::LetParam {
+                            is_positional,
+                            name,
+                            name_range,
+                            ty,
+                            default,
+                            attributes: attrs,
+                            range: entry_range,
+                        });
+                    } else if name.starts_with('_') && name.len() > 1 && entry_vis.is_none() && via_backing.is_none() {
+                        entries.push(ClassHeaderEntrySyntax::RawField {
+                            is_mut,
+                            is_positional,
+                            name,
+                            name_range,
+                            ty,
+                            default,
+                            attributes: attrs,
+                            range: entry_range,
+                        });
+                    } else {
+                        let vis = entry_vis.map_or(Visibility::Public, |(v, _)| v);
+                        if vis == Visibility::Protected && !modifiers.is_base {
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::Message("visibility.protected_requires_base: 'protected' header property requires 'base'".to_string()),
+                                range: entry_range.start..entry_range.end,
+                            });
+                        }
+                        entries.push(ClassHeaderEntrySyntax::StoredProperty {
+                            visibility: vis,
+                            is_mut,
+                            is_positional,
+                            name,
+                            name_range,
+                            via_backing,
+                            ty,
+                            default,
+                            attributes: attrs,
+                            range: entry_range,
+                        });
+                    }
+                }
+
+                self.skip_newlines();
+                if self.eat(&Token::Comma) {
+                    self.skip_newlines();
+                    if self.eat(&Token::RParen) {
+                        break;
+                    }
+                    continue;
+                }
+                self.expect(&Token::RParen, &["\")\"", "\",\""])?;
+                break;
+            }
+        }
+
+        let range = (header_start..self.prev_end).into();
+        Ok(Some(ClassPrimaryHeaderSyntax {
+            constructor_visibility,
+            constructor_visibility_range,
+            entries,
+            range,
+        }))
+    }
+
+    fn parse_superclass_delegation(&mut self) -> ParserResult<SuperclassDelegationSyntax> {
+        let start = self.cur_start();
+        let named_initializer = if self.eat(&Token::Dot) {
+            self.skip_newlines();
+            let ns = self.cur_start();
+            let name = self.expect_identifier(&["initializer name"])?;
+            Some((name, (ns..self.prev_end).into()))
+        } else {
+            None
+        };
+        self.skip_newlines();
+        self.expect(&Token::LParen, &["\"(\""])?;
+        self.skip_newlines();
+        let mut arguments = Vec::new();
+        if !self.eat(&Token::RParen) {
+            loop {
+                self.skip_newlines();
+                let arg_start = self.cur_start();
+                if matches!(self.peek(), Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk) {
+                    let mode = if self.eat(&Token::TripleAsterisk) {
+                        ExpansionMode::Complete
+                    } else if self.eat(&Token::DoubleAsterisk) {
+                        ExpansionMode::Labeled
+                    } else {
+                        self.bump();
+                        ExpansionMode::Positional
+                    };
+                    self.skip_newlines();
+                    self.expect(&Token::Super, &["\"super\""])?;
+                    arguments.push(SuperclassDelegationArg::SuperForward {
+                        mode,
+                        range: (arg_start..self.prev_end).into(),
+                    });
+                } else if matches!(self.peek(), Token::Underscore) && matches!(self.peek_at(1), Token::Comma | Token::RParen | Token::Newline) {
+                    self.bump();
+                    arguments.push(SuperclassDelegationArg::ExplicitDefault((arg_start..self.prev_end).into()));
+                } else {
+                    let arg = if let Token::Identifier(label) = self.peek().clone()
+                        && matches!(self.peek_at(1), Token::Colon)
+                    {
+                        let label_start = self.cur_start();
+                        self.bump();
+                        let label_range: SourceRange = (label_start..self.prev_end).into();
+                        self.bump(); // ':'
+                        self.skip_newlines();
+                        let value = self.parse_expr()?;
+                        let range = (label_start..self.prev_end).into();
+                        PackItem::Labeled {
+                            label: PackLabel::Static {
+                                text: label,
+                                range: label_range,
+                            },
+                            value,
+                            range,
+                        }
+                    } else {
+                        let expr = self.parse_expr()?;
+                        let range = (arg_start..self.prev_end).into();
+                        PackItem::Positional { expr, range }
+                    };
+                    arguments.push(SuperclassDelegationArg::Argument(arg));
+                }
+                self.skip_newlines();
+                if self.eat(&Token::Comma) {
+                    self.skip_newlines();
+                    if self.eat(&Token::RParen) {
+                        break;
+                    }
+                    continue;
+                }
+                self.expect(&Token::RParen, &["\")\"", "\",\""])?;
+                break;
+            }
+        }
+        Ok(SuperclassDelegationSyntax {
+            named_initializer,
+            arguments,
+            range: (start..self.prev_end).into(),
+        })
     }
 
     /// Parses the members of a class body up to the closing `}`.
@@ -9905,10 +10939,102 @@ impl<'source> Parser<'source> {
     /// method call.
     fn parse_expr_without_trailing_closures(&mut self) -> ParserResult<Expr> {
         let previous = self.trailing_closures_enabled;
+        let prev_header = self.in_then_capable_header;
         self.trailing_closures_enabled = false;
+        self.in_then_capable_header = false;
         let result = self.parse_expr();
         self.trailing_closures_enabled = previous;
+        self.in_then_capable_header = prev_header;
         result
+    }
+
+    fn parse_expr_in_then_capable_header(&mut self) -> ParserResult<Expr> {
+        let previous = self.trailing_closures_enabled;
+        let prev_header = self.in_then_capable_header;
+        self.trailing_closures_enabled = false;
+        self.in_then_capable_header = true;
+        let result = self.parse_expr();
+        self.trailing_closures_enabled = previous;
+        self.in_then_capable_header = prev_header;
+        result
+    }
+
+    fn with_delimited_pattern_context<T>(&mut self, f: impl FnOnce(&mut Self) -> ParserResult<T>) -> ParserResult<T> {
+        let prev_tc = self.trailing_closures_enabled;
+        let prev_header = self.in_then_capable_header;
+        self.trailing_closures_enabled = true;
+        self.in_then_capable_header = false;
+        let result = f(self);
+        self.trailing_closures_enabled = prev_tc;
+        self.in_then_capable_header = prev_header;
+        result
+    }
+
+    /// Determines whether `{` after a type/variant path or `Map` inside a pattern
+    /// opens a record/map pattern rather than the body block of a control header.
+    fn brace_pattern_allowed_in_header(&self) -> bool {
+        if self.trailing_closures_enabled {
+            return true;
+        }
+        if !self.in_then_capable_header {
+            return false;
+        }
+        let token_at = |index: usize| self.tokens.get(index).map(|t| &t.token);
+        if !matches!(token_at(self.pos), Some(Token::LBrace)) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut index = self.pos;
+        while let Some(tok) = token_at(index) {
+            match tok {
+                Token::LBrace => depth += 1,
+                Token::RBrace => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        index += 1;
+                        break;
+                    }
+                }
+                Token::Eof => return false,
+                _ => {}
+            }
+            index += 1;
+        }
+        if depth != 0 {
+            return false;
+        }
+        let mut paren_depth = 0usize;
+        let mut bracket_depth = 0usize;
+        let mut brace_depth = 0usize;
+        while let Some(tok) = token_at(index) {
+            if paren_depth == 0 && bracket_depth == 0 && brace_depth == 0 {
+                match tok {
+                    Token::Then => return true,
+                    Token::Else | Token::Semicolon | Token::RBrace | Token::Eof => return false,
+                    Token::Newline => {
+                        let next = self.skip_newlines_at(index + 1);
+                        if matches!(token_at(next), Some(Token::Then | Token::Pipe | Token::And | Token::Or)) {
+                            index = next;
+                            continue;
+                        }
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+            match tok {
+                Token::LParen => paren_depth += 1,
+                Token::RParen => paren_depth = paren_depth.saturating_sub(1),
+                Token::LBracket => bracket_depth += 1,
+                Token::RBracket => bracket_depth = bracket_depth.saturating_sub(1),
+                Token::LBrace => brace_depth += 1,
+                Token::RBrace => brace_depth = brace_depth.saturating_sub(1),
+                Token::Eof => return false,
+                _ => {}
+            }
+            index += 1;
+        }
+        false
     }
 
     /// Parses an expression for an expression-body trailing closure.
@@ -10282,6 +11408,84 @@ impl<'source> Parser<'source> {
                 left = self.parse_in(left, start)?;
                 continue;
             }
+            if min_prec <= 3
+                && (matches!(self.peek(), Token::Identifier(s) if s == "matches")
+                    || (matches!(self.peek(), Token::Not) && matches!(self.peek_next(), Token::Identifier(s) if s == "matches")))
+            {
+                let negated = matches!(self.peek(), Token::Not);
+                let op_start = self.cur_start();
+                if chain_operands.is_some()
+                    || (!self.was_parenthesized(&left)
+                        && matches!(
+                            &left,
+                            Expr::TypeTest(_) | Expr::Membership(_) | Expr::IsMembership(_) | Expr::MatchTest(_) | Expr::ComparisonChain(_)
+                        ))
+                    || (!self.was_parenthesized(&left)
+                        && matches!(
+                            &left,
+                            Expr::Binary(b)
+                                if matches!(
+                                    b.op,
+                                    BinaryOp::Equal
+                                        | BinaryOp::Same
+                                        | BinaryOp::NotEqual
+                                        | BinaryOp::LessThan
+                                        | BinaryOp::LessThanOrEqual
+                                        | BinaryOp::GreaterThan
+                                        | BinaryOp::GreaterThanOrEqual
+                                        | BinaryOp::Compare
+                                )
+                        ))
+                {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::MatchesChained,
+                        range: op_start..self.cur_end(),
+                    });
+                }
+                if negated {
+                    self.bump(); // `not`
+                }
+                self.bump(); // `matches`
+                let op_range: SourceRange = (op_start..self.prev_end).into();
+                self.skip_newlines();
+                if matches!(self.peek(), Token::Not) {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::MatchesNegationOrder,
+                        range: self.cur_start()..self.cur_end(),
+                    });
+                }
+                let pattern = self.parse_pattern()?;
+                let range: SourceRange = (start..self.prev_end).into();
+                if matches!(self.peek(), Token::Identifier(s) if s == "matches" || s == "understands")
+                    || (matches!(self.peek(), Token::Not) && matches!(self.peek_next(), Token::Identifier(s) if s == "matches"))
+                    || matches!(
+                        self.peek(),
+                        Token::In
+                            | Token::EqualEqual
+                            | Token::TripleEqual
+                            | Token::BangEqual
+                            | Token::Less
+                            | Token::LessEqual
+                            | Token::Greater
+                            | Token::GreaterEqual
+                            | Token::Spaceship
+                    )
+                    || (matches!(self.peek(), Token::Not) && matches!(self.peek_next(), Token::In))
+                {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::MatchesChained,
+                        range: self.cur_start()..self.cur_end(),
+                    });
+                }
+                left = Expr::MatchTest(Box::new(MatchTestExpr {
+                    subject: left,
+                    negated,
+                    pattern,
+                    op_range,
+                    range,
+                }));
+                continue;
+            }
             let (prec, op) = if let Some((prec, op)) = binary_op(self.peek()) {
                 (prec, RelationOp::Binary(op))
             } else if min_prec <= 4 {
@@ -10322,7 +11526,7 @@ impl<'source> Parser<'source> {
                     chain_operands = Some(vec![left.clone(), right]);
                 }
                 chain_operators.push((RelationOp::Binary(binary), op_range));
-            } else if matches!(op, RelationOp::Matches | RelationOp::Understands) {
+            } else if matches!(op, RelationOp::Understands) {
                 if let Some(operands) = &mut chain_operands {
                     operands.push(right);
                 } else {
@@ -10808,7 +12012,7 @@ impl<'source> Parser<'source> {
                         range,
                     })),
                 };
-                trailing_target = TrailingTarget::None;
+                trailing_target = TrailingTarget::MemberSend;
             } else if self.eat(&Token::LBracket) {
                 // U-INDEX (ADR-0060): the bracket's contents are a full
                 // call-shaped argument list — positional + `label:`,
@@ -11019,14 +12223,20 @@ impl<'source> Parser<'source> {
                     let selector = self.parse_selector_spec_after_hash()?;
                     let member = match &selector {
                         SelectorSpecSyntax::Exact(exact) if exact.is_subscript => CallableReferenceMemberSyntax::Subscript(selector),
-                        SelectorSpecSyntax::Pattern(pattern) if pattern.is_subscript => CallableReferenceMemberSyntax::Subscript(selector),
+                        SelectorSpecSyntax::Pattern(pattern) if matches!(pattern.base, SelectorPatternBaseSyntax::Subscript) => {
+                            CallableReferenceMemberSyntax::Subscript(selector)
+                        }
                         SelectorSpecSyntax::Exact(exact) => CallableReferenceMemberSyntax::Named {
                             name: exact.base.clone(),
                             name_range: exact.base_range,
                             selector: selector.clone(),
                         },
                         SelectorSpecSyntax::Pattern(pattern) => CallableReferenceMemberSyntax::Named {
-                            name: pattern.base.clone(),
+                            name: match &pattern.base {
+                                SelectorPatternBaseSyntax::Named(name) => name.clone(),
+                                SelectorPatternBaseSyntax::Subscript => "[]".to_string(),
+                                SelectorPatternBaseSyntax::Wildcard => "_".to_string(),
+                            },
                             name_range: pattern.base_range,
                             selector: selector.clone(),
                         },
@@ -11360,12 +12570,11 @@ impl<'source> Parser<'source> {
             let range = (base_start..end).into();
             if let Some(gap_range) = gap_range {
                 SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                    base,
+                    base: SelectorPatternBaseSyntax::Named(base),
                     kind: telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Method),
                     prefix,
                     suffix,
-                    is_subscript: false,
-                    gap_range,
+                    gap_range: Some(gap_range),
                     base_range,
                     range,
                 })
@@ -11382,7 +12591,7 @@ impl<'source> Parser<'source> {
                 })
             }
         } else if self.eat(&Token::Equal) {
-            let marker_start = self.tokens[self.pos.saturating_sub(1)].start;
+            let _marker_start = self.tokens[self.pos.saturating_sub(1)].start;
             if self.eat(&Token::LParen) {
                 self.expect(&Token::Underscore, &["\"_\""])?;
                 self.expect(&Token::RParen, &["\")\""])?;
@@ -11396,15 +12605,13 @@ impl<'source> Parser<'source> {
                     range,
                 })
             } else {
-                let gap_range = (marker_start..self.prev_end).into();
                 let range = (base_start..self.prev_end).into();
                 SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                    base,
+                    base: SelectorPatternBaseSyntax::Named(base),
                     kind: telos_common::selector::SelectorKindPattern::NamedAccessors,
                     prefix: Vec::new(),
                     suffix: Vec::new(),
-                    is_subscript: false,
-                    gap_range,
+                    gap_range: None,
                     base_range,
                     range,
                 })
@@ -11413,12 +12620,11 @@ impl<'source> Parser<'source> {
             let gap_range = (self.tokens[self.pos.saturating_sub(1)].start..self.prev_end).into();
             let range = (base_start..self.prev_end).into();
             SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                base,
+                base: SelectorPatternBaseSyntax::Named(base),
                 kind: telos_common::selector::SelectorKindPattern::AnyNamed,
                 prefix: Vec::new(),
                 suffix: Vec::new(),
-                is_subscript: false,
-                gap_range,
+                gap_range: Some(gap_range),
                 base_range,
                 range,
             })
@@ -11466,7 +12672,7 @@ impl<'source> Parser<'source> {
         };
         if let Some(gap_range) = gap_range {
             return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                base: String::new(),
+                base: SelectorPatternBaseSyntax::Subscript,
                 kind: if matches!(setter, Some(false)) {
                     telos_common::selector::SelectorKindPattern::AnySubscript
                 } else {
@@ -11474,8 +12680,7 @@ impl<'source> Parser<'source> {
                 },
                 prefix,
                 suffix,
-                is_subscript: true,
-                gap_range,
+                gap_range: Some(gap_range),
                 base_range,
                 range,
             }));
@@ -11862,6 +13067,11 @@ impl<'source> Parser<'source> {
                 call.range.end = end;
                 Ok(Expr::MethodCall(call))
             }
+            Expr::UnqualifiedCall(mut call) => {
+                call.args.extend(args);
+                call.range.end = end;
+                Ok(Expr::UnqualifiedCall(call))
+            }
             _ => Err(SyntaxError {
                 kind: SyntaxErrorKind::Message("internal parser error: trailing closure target is not a member send".to_string()),
                 range: end..end,
@@ -12086,7 +13296,7 @@ impl<'source> Parser<'source> {
             let pattern = self.parse_pattern()?;
             let annotation = if self.eat(&Token::Colon) { Some(self.parse_type_annotation()?) } else { None };
             self.expect(&Token::Equal, &["\"=\""])?;
-            let value = self.parse_expr_without_trailing_closures()?;
+            let value = self.parse_expr_in_then_capable_header()?;
             let then_branch = self.parse_conditional_consequent()?;
             let else_branch = self.parse_conditional_alternative()?;
             let range = (start..self.prev_end).into();
@@ -12099,7 +13309,7 @@ impl<'source> Parser<'source> {
                 range,
             })));
         }
-        let condition = self.parse_expr_without_trailing_closures()?;
+        let condition = self.parse_expr_in_then_capable_header()?;
         let then_branch = self.parse_conditional_consequent()?;
         let else_branch = self.parse_conditional_alternative()?;
         let range = (start..self.prev_end).into();
@@ -12259,7 +13469,7 @@ impl<'source> Parser<'source> {
             let pattern = self.parse_pattern()?;
             let annotation = if self.eat(&Token::Colon) { Some(self.parse_type_annotation()?) } else { None };
             self.expect(&Token::Equal, &["\"=\""])?;
-            let value = self.parse_expr_without_trailing_closures()?;
+            let value = self.parse_expr_in_then_capable_header()?;
             let body = self.parse_loop_body()?;
             let range = (start..self.prev_end).into();
             return Ok(Expr::WhileLet(Box::new(WhileLetExpr {
@@ -12270,7 +13480,7 @@ impl<'source> Parser<'source> {
                 range,
             })));
         }
-        let condition = self.parse_expr_without_trailing_closures()?;
+        let condition = self.parse_expr_in_then_capable_header()?;
         let body = self.parse_loop_body()?;
         let range = (start..self.prev_end).into();
         Ok(Expr::While(Box::new(WhileExpr { condition, body, range })))
@@ -12287,6 +13497,21 @@ impl<'source> Parser<'source> {
         while !matches!(self.peek(), Token::RBrace | Token::Eof) {
             let arm_start = self.cur_start();
             let pattern = self.parse_pattern()?;
+            let guard = if self.eat_past_newlines(&Token::If) {
+                let if_start = self.tokens[self.pos.saturating_sub(1)].start;
+                let if_range: SourceRange = (if_start..self.prev_end).into();
+                self.skip_newlines();
+                let condition = Box::new(self.parse_expr()?);
+                let guard_range: SourceRange = (if_start..self.prev_end).into();
+                Some(MatchGuard {
+                    if_range,
+                    condition,
+                    range: guard_range,
+                })
+            } else {
+                None
+            };
+            self.skip_newlines_if_followed_by(&Token::FatArrow);
             let arrow_start = self.cur_start();
             self.expect(&Token::FatArrow, &["\"=>\""])?;
             let arrow_range = (arrow_start..self.prev_end).into();
@@ -12295,6 +13520,7 @@ impl<'source> Parser<'source> {
             let arm_range = (arm_start..self.prev_end).into();
             arms.push(MatchArm {
                 pattern,
+                guard,
                 branch,
                 arrow_range,
                 range: arm_range,
@@ -12341,6 +13567,7 @@ impl<'source> Parser<'source> {
             return true;
         }
         let mut depth = 0;
+        let mut has_colon = false;
         let mut i = self.pos + 1;
         while i < self.tokens.len() {
             match &self.tokens[i].token {
@@ -12353,12 +13580,36 @@ impl<'source> Parser<'source> {
                             next += 1;
                         }
                         if next < self.tokens.len() && self.tokens[next].token == Token::LBrace {
-                            return true;
+                            if !has_colon {
+                                return true;
+                            }
+                            // Distinguish labeled-tuple `match (1, k: 4) { p => ... }` from
+                            // a call with named arg + trailing closure `match(k: 4) { body }`.
+                            let mut brace_depth: usize = 0;
+                            let mut paren_depth: usize = 0;
+                            let mut j = next;
+                            while j < self.tokens.len() {
+                                match &self.tokens[j].token {
+                                    Token::LBrace => brace_depth += 1,
+                                    Token::RBrace => {
+                                        brace_depth -= 1;
+                                        if brace_depth == 0 {
+                                            return false;
+                                        }
+                                    }
+                                    Token::LParen => paren_depth += 1,
+                                    Token::RParen => paren_depth = paren_depth.saturating_sub(1),
+                                    Token::FatArrow if brace_depth == 1 && paren_depth == 0 => return true,
+                                    Token::Eof => return false,
+                                    _ => {}
+                                }
+                                j += 1;
+                            }
                         }
                         return false;
                     }
                 }
-                Token::Colon if depth == 1 => return false,
+                Token::Colon if depth == 1 => has_colon = true,
                 Token::Eof => return false,
                 _ => {}
             }
@@ -12836,34 +14087,51 @@ impl<'source> Parser<'source> {
         let base_start = self.cur_start();
 
         // Bracket selectors have no named base. Keep them structural all the
-        // way through normalization so `#[_]` and `#[...]` use the same common
-        // selector model as ordinary index sends.
+        // way through normalization so `#[_]`, `#[...]`, `#[...]=` use the same
+        // common selector model as ordinary index sends.
         if self.eat(&Token::LBracket) {
             let bracket_start = self.tokens[self.pos.saturating_sub(1)].start;
             let (prefix, suffix, gap_range, mut end) = self.parse_selector_spec_slots(Token::RBracket)?;
-            let setter = if self.eat(&Token::Equal) {
-                self.expect(&Token::LParen, &["\"(_)\""])?;
-                self.expect(&Token::Underscore, &["\"_\""])?;
-                self.expect(&Token::RParen, &["\")\""])?;
-                end = self.prev_end;
-                true
+            let kind_and_setter = if self.eat(&Token::Equal) {
+                if self.eat(&Token::LParen) {
+                    self.expect(&Token::Underscore, &["\"_\""])?;
+                    self.expect(&Token::RParen, &["\")\""])?;
+                    end = self.prev_end;
+                    (true, false) // SubscriptSet
+                } else {
+                    end = self.prev_end;
+                    (false, true) // AnySubscript: #[...]=
+                }
             } else {
-                false
+                (false, false) // SubscriptGet
             };
             let base_range = (bracket_start..bracket_start + 1).into();
             let range = (base_start..end).into();
+            if kind_and_setter.1 {
+                let Some(gap_range) = gap_range else {
+                    return Err(self.error_message_here("subscript accessor pattern `#[...]=` requires a `...` gap"));
+                };
+                return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                    base: SelectorPatternBaseSyntax::Subscript,
+                    kind: telos_common::selector::SelectorKindPattern::AnySubscript,
+                    prefix,
+                    suffix,
+                    gap_range: Some(gap_range),
+                    base_range,
+                    range,
+                }));
+            }
             if let Some(gap_range) = gap_range {
                 return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                    base: String::new(),
-                    kind: telos_common::selector::SelectorKindPattern::Exact(if setter {
+                    base: SelectorPatternBaseSyntax::Subscript,
+                    kind: telos_common::selector::SelectorKindPattern::Exact(if kind_and_setter.0 {
                         telos_common::selector::SelectorKind::SubscriptSet
                     } else {
                         telos_common::selector::SelectorKind::SubscriptGet
                     }),
                     prefix,
                     suffix,
-                    is_subscript: true,
-                    gap_range,
+                    gap_range: Some(gap_range),
                     base_range,
                     range,
                 }));
@@ -12872,7 +14140,7 @@ impl<'source> Parser<'source> {
             slots.extend(suffix);
             return Ok(SelectorSpecSyntax::Exact(ExactSelectorSyntax {
                 base: String::new(),
-                kind: if setter {
+                kind: if kind_and_setter.0 {
                     telos_common::selector::SelectorKind::SubscriptSet
                 } else {
                     telos_common::selector::SelectorKind::SubscriptGet
@@ -12881,6 +14149,86 @@ impl<'source> Parser<'source> {
                 is_subscript: true,
                 base_range,
                 range,
+            }));
+        }
+
+        // Universal selector pattern `#...` (checked before standalone punctuation).
+        if matches!(self.peek(), Token::DotDotDot) {
+            let dot_start = self.cur_start();
+            self.bump();
+            let dot_range: SourceRange = (dot_start..self.prev_end).into();
+            return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                base: SelectorPatternBaseSyntax::Wildcard,
+                kind: telos_common::selector::SelectorKindPattern::Any,
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                gap_range: Some(dot_range),
+                base_range: dot_range,
+                range: dot_range,
+            }));
+        }
+
+        // Wildcard-base selector patterns: `#_`, `#_=(_)`, `#_=`, `#_()`, `#_(_)`, `#_(...)`, `#_...`.
+        if matches!(self.peek(), Token::Underscore) {
+            let under_start = self.cur_start();
+            self.bump();
+            let base_range: SourceRange = (under_start..self.prev_end).into();
+            if self.eat(&Token::LParen) {
+                let (prefix, suffix, gap_range, end) = self.parse_selector_spec_slots(Token::RParen)?;
+                return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                    base: SelectorPatternBaseSyntax::Wildcard,
+                    kind: telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Method),
+                    prefix,
+                    suffix,
+                    gap_range,
+                    base_range,
+                    range: (under_start..end).into(),
+                }));
+            }
+            if self.prev_end == self.cur_start() && self.eat(&Token::Equal) {
+                if self.eat(&Token::LParen) {
+                    self.expect(&Token::Underscore, &["\"_\""])?;
+                    self.expect(&Token::RParen, &["\")\""])?;
+                    return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                        base: SelectorPatternBaseSyntax::Wildcard,
+                        kind: telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Setter),
+                        prefix: Vec::new(),
+                        suffix: Vec::new(),
+                        gap_range: None,
+                        base_range,
+                        range: (under_start..self.prev_end).into(),
+                    }));
+                }
+                return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                    base: SelectorPatternBaseSyntax::Wildcard,
+                    kind: telos_common::selector::SelectorKindPattern::NamedAccessors,
+                    prefix: Vec::new(),
+                    suffix: Vec::new(),
+                    gap_range: None,
+                    base_range,
+                    range: (under_start..self.prev_end).into(),
+                }));
+            }
+            if self.prev_end == self.cur_start() && self.eat(&Token::DotDotDot) {
+                let gap_range: SourceRange = (self.tokens[self.pos.saturating_sub(1)].start..self.prev_end).into();
+                return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                    base: SelectorPatternBaseSyntax::Wildcard,
+                    kind: telos_common::selector::SelectorKindPattern::AnyNamed,
+                    prefix: Vec::new(),
+                    suffix: Vec::new(),
+                    gap_range: Some(gap_range),
+                    base_range,
+                    range: (under_start..self.prev_end).into(),
+                }));
+            }
+            return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                base: SelectorPatternBaseSyntax::Wildcard,
+                kind: telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Getter),
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                gap_range: None,
+                base_range,
+                range: base_range,
             }));
         }
 
@@ -12908,12 +14256,11 @@ impl<'source> Parser<'source> {
             let range = (base_start..end).into();
             if let Some(gap_range) = gap_range {
                 return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                    base,
+                    base: SelectorPatternBaseSyntax::Named(base),
                     kind: telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Method),
                     prefix,
                     suffix,
-                    is_subscript: false,
-                    gap_range,
+                    gap_range: Some(gap_range),
                     base_range,
                     range,
                 }));
@@ -12930,31 +14277,32 @@ impl<'source> Parser<'source> {
             }));
         }
 
-        if self.eat(&Token::Equal) {
-            let marker_start = self.tokens[self.pos.saturating_sub(1)].start;
+        if self.prev_end == self.cur_start() && base.chars().any(|c| c.is_alphanumeric() || c == '_') && self.eat(&Token::Equal) {
             if self.eat(&Token::DotDotDot) {
-                let gap_range = (marker_start..self.prev_end).into();
+                return Err(
+                    self.error_message_here("retired setter pattern `#name=...`; use `#name=(_)` for the exact setter or `#name=` for getter/setter accessors")
+                );
+            }
+            if self.eat(&Token::LParen) {
+                self.expect(&Token::Underscore, &["\"_\""])?;
+                self.expect(&Token::RParen, &["\")\""])?;
                 let range = (base_start..self.prev_end).into();
-                return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                return Ok(SelectorSpecSyntax::Exact(ExactSelectorSyntax {
                     base,
-                    kind: telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Setter),
-                    prefix: Vec::new(),
-                    suffix: Vec::new(),
+                    kind: telos_common::selector::SelectorKind::Setter,
+                    slots: Vec::new(),
                     is_subscript: false,
-                    gap_range,
                     base_range,
                     range,
                 }));
             }
-            self.expect(&Token::LParen, &["\"(_)\""])?;
-            self.expect(&Token::Underscore, &["\"_\""])?;
-            self.expect(&Token::RParen, &["\")\""])?;
             let range = (base_start..self.prev_end).into();
-            return Ok(SelectorSpecSyntax::Exact(ExactSelectorSyntax {
-                base,
-                kind: telos_common::selector::SelectorKind::Setter,
-                slots: Vec::new(),
-                is_subscript: false,
+            return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
+                base: SelectorPatternBaseSyntax::Named(base),
+                kind: telos_common::selector::SelectorKindPattern::NamedAccessors,
+                prefix: Vec::new(),
+                suffix: Vec::new(),
+                gap_range: None,
                 base_range,
                 range,
             }));
@@ -12964,12 +14312,11 @@ impl<'source> Parser<'source> {
             let gap_range = (self.tokens[self.pos.saturating_sub(1)].start..self.prev_end).into();
             let range = (base_start..self.prev_end).into();
             return Ok(SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                base,
+                base: SelectorPatternBaseSyntax::Named(base),
                 kind: telos_common::selector::SelectorKindPattern::AnyNamed,
                 prefix: Vec::new(),
                 suffix: Vec::new(),
-                is_subscript: false,
-                gap_range,
+                gap_range: Some(gap_range),
                 base_range,
                 range,
             }));
@@ -13045,7 +14392,6 @@ impl<'source> Parser<'source> {
             Token::Question => "?",
             Token::QuestionDot => "?.",
             Token::CoalesceQuestion => "??",
-            Token::DotDotDot => "...",
             _ => return None,
         };
         self.bump();
@@ -13691,7 +15037,6 @@ fn binary_op(token: &Token) -> Option<(u8, BinaryOp)> {
 
 fn contextual_relation_op(token: &Token) -> Option<RelationOp> {
     match token {
-        Token::Identifier(name) if name == "matches" => Some(RelationOp::Matches),
         Token::Identifier(name) if name == "understands" => Some(RelationOp::Understands),
         _ => None,
     }
@@ -13765,6 +15110,144 @@ fn derivation_path_text(path: &crate::ast::StaticSymbolRef) -> String {
     text
 }
 
+/// Splits an interpolation hole body `expr[:format_spec]` at the first single
+/// `:` at delimiter depth 0, ignoring `::` path separators, strings, and chars.
+fn split_interpolation_format_spec(source: &str) -> (&str, Option<(&str, usize)>) {
+    let bytes = source.as_bytes();
+    let mut i = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut brace = 0usize;
+    let mut in_string = false;
+    let mut in_char = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_char {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'\'' {
+                in_char = false;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'\'' => in_char = true,
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b'{' => brace += 1,
+            b'}' => brace = brace.saturating_sub(1),
+            b':' if paren == 0 && bracket == 0 && brace == 0 => {
+                if bytes.get(i + 1) == Some(&b':') {
+                    i += 2;
+                    continue;
+                }
+                return (&source[..i], Some((&source[i + 1..], i + 1)));
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    (source, None)
+}
+
+/// Validates `[[fill]align][sign][#][0][width][.precision][type]` syntax.
+fn is_valid_interpolation_format_spec(spec: &str) -> bool {
+    if spec.is_empty() {
+        return true;
+    }
+    if spec.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let chars: Vec<char> = spec.chars().collect();
+    let mut i = 0usize;
+
+    // Optional [fill]align
+    if i + 1 < chars.len() && matches!(chars[i + 1], '<' | '^' | '>') {
+        if matches!(chars[i], ')' | '\n' | '\r') {
+            return false;
+        }
+        i += 2;
+    } else if i < chars.len() && matches!(chars[i], '<' | '^' | '>') {
+        i += 1;
+    }
+
+    // Optional sign
+    if i < chars.len() && matches!(chars[i], '+' | '-') {
+        i += 1;
+    }
+
+    // Optional alternate '#'
+    let mut alt = false;
+    if i < chars.len() && chars[i] == '#' {
+        alt = true;
+        i += 1;
+    }
+
+    // Optional zero-pad '0'
+    if i < chars.len() && chars[i] == '0' {
+        i += 1;
+    }
+
+    // Optional width ([1-9][0-9]*)
+    if i < chars.len() && ('1'..='9').contains(&chars[i]) {
+        i += 1;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+    }
+
+    // Optional .precision (.[0-9]+)
+    if i < chars.len() && chars[i] == '.' {
+        i += 1;
+        let start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == start {
+            return false;
+        }
+    }
+
+    // Optional fmt_type
+    let mut fmt_type = None;
+    if i < chars.len() {
+        let ch = chars[i];
+        if !matches!(ch, '?' | 'x' | 'X' | 'b' | 'o' | 'e' | 'E') {
+            return false;
+        }
+        fmt_type = Some(ch);
+        i += 1;
+    }
+
+    if i != chars.len() {
+        return false;
+    }
+
+    // '#' is only legal with '?', 'x', 'X', 'b', 'o'.
+    if alt && !matches!(fmt_type, Some('?' | 'x' | 'X' | 'b' | 'o')) {
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -13811,7 +15294,7 @@ mod tests {
         // in a token that *can* end a statement (a number here) so the
         // separating newline is preserved after a value; a line ending in an
         // operator is joined by the lexer/parser continuation rules.
-        let result = parse("let 9\nlet 9\n", 0);
+        let result = parse("let = 9\nlet = 9\n", 0);
         assert!(result.errors.len() >= 2, "expected at least two recovered errors, got {:?}", result.errors);
     }
 
@@ -13830,6 +15313,17 @@ mod tests {
     fn parse_error_exits_with_first_error() {
         let err = parse_source("let = )", 0).unwrap_err();
         assert_eq!(err.range, 4..5);
+    }
+
+    #[test]
+    fn try_handler_rejects_clauses_after_catch() {
+        for tail in ["on Problem problem {}", "catch other {}"] {
+            let prefix = "try {} catch failure {} ";
+            let error = parse_source(&format!("{prefix}{tail}"), 0).unwrap_err();
+            assert_eq!(error.range.start, prefix.len());
+            assert!(error.to_string().contains("nest another try"));
+        }
+        only_statement("try { try {} catch inner {} } on Problem outer {} ensure {}");
     }
 
     #[test]
@@ -13863,6 +15357,11 @@ mod tests {
             panic!("expected on handler block");
         };
         let on_parameter = &on_handler.params.fixed[0];
+        let Expr::CatchAllTarget { range } = positional_pack_expr(&catch_call.args[0]) else {
+            panic!("expected a hygienic catch-all target");
+        };
+        assert_eq!(&source[range.start..range.end], "catch");
+        assert_eq!(on_parameter.annotation.as_ref().unwrap().origin_symbol_ref().unwrap().root, "Problem");
 
         assert_ne!(on_parameter.range, catch_parameter.range);
         assert_eq!(&source[on_parameter.range.start..on_parameter.range.end], "e");
@@ -13933,14 +15432,14 @@ mod tests {
         let Statement::Expr {
             expr: Expr::ComparisonChain(chain),
             ..
-        } = only_statement("a < b <= c matches pattern")
+        } = only_statement("a < b <= c understands target")
         else {
             panic!("expected comparison chain");
         };
         assert_eq!(chain.operands.len(), 4);
         assert!(matches!(chain.operators[0], RelationOp::Binary(BinaryOp::LessThan)));
         assert!(matches!(chain.operators[1], RelationOp::Binary(BinaryOp::LessThanOrEqual)));
-        assert!(matches!(chain.operators[2], RelationOp::Matches));
+        assert!(matches!(chain.operators[2], RelationOp::Understands));
     }
 
     #[test]
@@ -14150,18 +15649,13 @@ mod tests {
         let Statement::Let(binding) = only_statement("let (a, b) = point") else {
             panic!("expected a let binding");
         };
-        let Pattern::Tuple { entries, .. } = &binding.pattern else {
+        let Pattern::Tuple { positionals, labeled, .. } = &binding.pattern else {
             panic!("expected a tuple pattern, got {:?}", binding.pattern);
         };
-        assert_eq!(entries.len(), 2);
-        assert!(matches!(
-            &entries[0],
-            TuplePatternEntry::Positional { pattern: Pattern::Name { name, .. }, .. } if name == "a"
-        ));
-        assert!(matches!(
-            &entries[1],
-            TuplePatternEntry::Positional { pattern: Pattern::Name { name, .. }, .. } if name == "b"
-        ));
+        assert_eq!(positionals.len(), 2);
+        assert!(labeled.is_empty());
+        assert!(matches!(&positionals[0], Pattern::Name { name, .. } if name == "a"));
+        assert!(matches!(&positionals[1], Pattern::Name { name, .. } if name == "b"));
     }
 
     #[test]
@@ -14184,8 +15678,10 @@ mod tests {
         };
         assert_eq!(elements.len(), 1);
         assert!(matches!(&elements[0], Pattern::Name { name, .. } if name == "first"));
-        let rest = rest.as_deref().expect("expected a rest sub-pattern");
-        assert!(matches!(rest, Pattern::Name { name, .. } if name == "rest"));
+        let Some(SequencePatternRest::Capture { pattern: rest, .. }) = rest.as_ref() else {
+            panic!("expected a capture rest sub-pattern, got {rest:?}");
+        };
+        assert!(matches!(rest.as_ref(), Pattern::Name { name, .. } if name == "rest"));
     }
 
     #[test]
@@ -14390,18 +15886,16 @@ mod tests {
         let Statement::Let(binding) = only_statement("let ((a, b), c) = pair") else {
             panic!("expected a let binding");
         };
-        let Pattern::Tuple { entries, .. } = &binding.pattern else {
+        let Pattern::Tuple { positionals, labeled, .. } = &binding.pattern else {
             panic!("expected a tuple pattern, got {:?}", binding.pattern);
         };
-        assert_eq!(entries.len(), 2);
+        assert_eq!(positionals.len(), 2);
+        assert!(labeled.is_empty());
         assert!(matches!(
-            &entries[0],
-            TuplePatternEntry::Positional { pattern: Pattern::Tuple { entries, .. }, .. } if entries.len() == 2
+            &positionals[0],
+            Pattern::Tuple { positionals: inner, .. } if inner.len() == 2
         ));
-        assert!(matches!(
-            &entries[1],
-            TuplePatternEntry::Positional { pattern: Pattern::Name { name, .. }, .. } if name == "c"
-        ));
+        assert!(matches!(&positionals[1], Pattern::Name { name, .. } if name == "c"));
     }
 
     #[test]
@@ -14735,6 +16229,68 @@ mod tests {
         };
         assert_eq!(call.method, "flags");
         assert_eq!(call.args.len(), 1);
+    }
+
+    #[test]
+    fn trailing_closures_attach_to_parenthesized_and_generic_calls() {
+        let Statement::Expr { expr, .. } = only_statement("UnfoldIter<Option<T>, T>(Option::Some(value)) |state| { state }") else {
+            panic!("expected expression statement");
+        };
+        let Expr::MethodCall(call) = expr else {
+            panic!("expected call expression");
+        };
+        assert_eq!(call.method, "call");
+        assert_eq!(call.args.len(), 2);
+        assert!(matches!(&call.args[1], PackItem::Positional { expr: Expr::Block(_), .. }));
+
+        let Statement::Expr { expr, .. } = only_statement("unfold(0) |state| { state }") else {
+            panic!("expected expression statement");
+        };
+        let Expr::UnqualifiedCall(call) = expr else {
+            panic!("expected unqualified call expression");
+        };
+        assert_eq!(call.name, "unfold");
+        assert_eq!(call.args.len(), 2);
+        assert!(matches!(&call.args[1], PackItem::Positional { expr: Expr::Block(_), .. }));
+
+        let Statement::Expr { expr, .. } = only_statement("make<Int>(1) { 2 }") else {
+            panic!("expected expression statement");
+        };
+        let Expr::UnqualifiedCall(call) = expr else {
+            panic!("expected generic unqualified call expression");
+        };
+        assert_eq!(call.name, "make");
+        assert_eq!(call.args.len(), 2);
+        assert!(matches!(&call.args[1], PackItem::Positional { expr: Expr::Block(_), .. }));
+
+        // Control-flow headers still disable trailing closures so `{ ... }` starts the branch body.
+        let parsed = parse("if ready(x) { 1 }", 0);
+        assert!(parsed.errors.is_empty(), "unexpected parse errors: {:?}", parsed.errors);
+    }
+
+    #[test]
+    fn compact_angle_brackets_parse_nested_qualified_projections_without_spaces() {
+        for source in [
+            "class A<I>() is Cursor<<I as Iter>::Item>() where I |= Iter { next -> Option<<I as Iter>::Item> { None } }",
+            "class B<I>() is Cursor<<<I as Iter>::Item as Iterate>::Item>() where I |= Iter, <I as Iter>::Item |= Iterate { next -> Option<<<I as Iter>::Item as Iterate>::Item> { None } }",
+            "impl<I> Iter for B<I> where I |= Iter, <I as Iter>::Item |= Iterate { type Item = <<I as Iter>::Item as Iterate>::Item }",
+            "fn f<I>() -> List<<I as Iterate>::Item> { List<<I as Iterate>::Item>() }",
+            "fn g<I>() -> List<<<I as Iter>::Item as Iterate>::Item> { List<<<I as Iter>::Item as Iterate>::Item>() }",
+            "fn h<I>(_ x: Int) -> Int { helper<<I as Iter>::Item>(x) }",
+        ] {
+            let parsed = parse(source, 0);
+            assert!(parsed.errors.is_empty(), "unexpected parse errors for `{source}`: {:?}", parsed.errors);
+        }
+
+        // Ordinary shift + comparison remains unaffected even without spaces.
+        let Statement::Expr { expr, .. } = only_statement("x<<y>z") else {
+            panic!("expected expression statement");
+        };
+        let Expr::Binary(outer) = expr else {
+            panic!("expected binary comparison");
+        };
+        assert!(matches!(outer.op, BinaryOp::GreaterThan));
+        assert!(matches!(outer.left, Expr::Binary(ref inner) if matches!(inner.op, BinaryOp::ShiftLeft)));
     }
 
     #[test]
@@ -15223,142 +16779,4 @@ native data NativeEnum {
             assert!(!is_valid_interpolation_format_spec(invalid), "expected invalid spec: {invalid:?}");
         }
     }
-}
-
-/// Splits an interpolation hole body `expr[:format_spec]` at the first single
-/// `:` at delimiter depth 0, ignoring `::` path separators, strings, and chars.
-fn split_interpolation_format_spec(source: &str) -> (&str, Option<(&str, usize)>) {
-    let bytes = source.as_bytes();
-    let mut i = 0usize;
-    let mut paren = 0usize;
-    let mut bracket = 0usize;
-    let mut brace = 0usize;
-    let mut in_string = false;
-    let mut in_char = false;
-
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_string {
-            if b == b'\\' {
-                i += 2;
-                continue;
-            }
-            if b == b'"' {
-                in_string = false;
-            }
-            i += 1;
-            continue;
-        }
-        if in_char {
-            if b == b'\\' {
-                i += 2;
-                continue;
-            }
-            if b == b'\'' {
-                in_char = false;
-            }
-            i += 1;
-            continue;
-        }
-        match b {
-            b'"' => in_string = true,
-            b'\'' => in_char = true,
-            b'(' => paren += 1,
-            b')' => paren = paren.saturating_sub(1),
-            b'[' => bracket += 1,
-            b']' => bracket = bracket.saturating_sub(1),
-            b'{' => brace += 1,
-            b'}' => brace = brace.saturating_sub(1),
-            b':' if paren == 0 && bracket == 0 && brace == 0 => {
-                if bytes.get(i + 1) == Some(&b':') {
-                    i += 2;
-                    continue;
-                }
-                return (&source[..i], Some((&source[i + 1..], i + 1)));
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    (source, None)
-}
-
-/// Validates `[[fill]align][sign][#][0][width][.precision][type]` syntax.
-fn is_valid_interpolation_format_spec(spec: &str) -> bool {
-    if spec.is_empty() {
-        return true;
-    }
-    if spec.chars().any(char::is_whitespace) {
-        return false;
-    }
-    let chars: Vec<char> = spec.chars().collect();
-    let mut i = 0usize;
-
-    // Optional [fill]align
-    if i + 1 < chars.len() && matches!(chars[i + 1], '<' | '^' | '>') {
-        if matches!(chars[i], ')' | '\n' | '\r') {
-            return false;
-        }
-        i += 2;
-    } else if i < chars.len() && matches!(chars[i], '<' | '^' | '>') {
-        i += 1;
-    }
-
-    // Optional sign
-    if i < chars.len() && matches!(chars[i], '+' | '-') {
-        i += 1;
-    }
-
-    // Optional alternate '#'
-    let mut alt = false;
-    if i < chars.len() && chars[i] == '#' {
-        alt = true;
-        i += 1;
-    }
-
-    // Optional zero-pad '0'
-    if i < chars.len() && chars[i] == '0' {
-        i += 1;
-    }
-
-    // Optional width ([1-9][0-9]*)
-    if i < chars.len() && ('1'..='9').contains(&chars[i]) {
-        i += 1;
-        while i < chars.len() && chars[i].is_ascii_digit() {
-            i += 1;
-        }
-    }
-
-    // Optional .precision (.[0-9]+)
-    if i < chars.len() && chars[i] == '.' {
-        i += 1;
-        let start = i;
-        while i < chars.len() && chars[i].is_ascii_digit() {
-            i += 1;
-        }
-        if i == start {
-            return false;
-        }
-    }
-
-    // Optional fmt_type
-    let mut fmt_type = None;
-    if i < chars.len() {
-        let ch = chars[i];
-        if !matches!(ch, '?' | 'x' | 'X' | 'b' | 'o' | 'e' | 'E') {
-            return false;
-        }
-        fmt_type = Some(ch);
-        i += 1;
-    }
-
-    if i != chars.len() {
-        return false;
-    }
-
-    // '#' is only legal with '?', 'x', 'X', 'b', 'o'.
-    if alt && !matches!(fmt_type, Some('?' | 'x' | 'X' | 'b' | 'o')) {
-        return false;
-    }
-    true
 }

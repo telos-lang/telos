@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 972
 expression: "parse(\"f(1, 2)\")"
 ---
 Program {
@@ -22,6 +23,7 @@ Program {
                             end: 1,
                         },
                     ),
+                    type_arguments: None,
                     args: [
                         Positional {
                             expr: Int {

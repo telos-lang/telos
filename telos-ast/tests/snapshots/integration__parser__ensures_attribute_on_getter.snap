@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 1040
 expression: "parse(\"class Point {\\n  @ensures(__result >= 0)\\n  magnitude -> Int {\\n    return 1\\n  }\\n}\\n\")"
 ---
 Program {
@@ -18,6 +19,9 @@ Program {
                 export_range: None,
                 generic_parameters: [],
                 superclass: None,
+                primary_header: None,
+                superclass_delegation: None,
+                has_body: true,
                 derivations: [],
                 deriving_range: None,
                 where_clause: None,

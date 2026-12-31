@@ -310,6 +310,14 @@ pub struct ClassDef {
     /// superclass type template and its span for compile-time resolution and
     /// diagnostics.
     pub superclass: Option<TypeAnnotation>,
+    /// Optional primary constructor header (`class C [vis](...)`, D10–D15).
+    pub primary_header: Option<ClassPrimaryHeaderSyntax>,
+    /// Optional superclass constructor delegation (`is Parent(...)` /
+    /// `is Parent.named(...)`, D12–D14) attached to a primary-header class.
+    pub superclass_delegation: Option<SuperclassDelegationSyntax>,
+    /// Whether an explicit `{ ... }` body was written. Always `true` when
+    /// `primary_header` is `None`.
+    pub has_body: bool,
     /// Compiler derivations requested by this declaration's trailing
     /// `deriving` clause, in source order (an unordered duplicate-free
     /// request set, ATTR-DERIVATION-SET; order carries no meaning).
@@ -376,6 +384,82 @@ impl ClassDef {
     pub fn superclass_ref(&self) -> Option<&StaticSymbolRef> {
         self.superclass.as_ref().and_then(|sc| sc.origin_symbol_ref())
     }
+}
+
+/// Primary constructor header syntax on a class declaration (`[ctor_vis](...)`).
+#[derive(Debug, Clone)]
+pub struct ClassPrimaryHeaderSyntax {
+    pub constructor_visibility: Visibility,
+    pub constructor_visibility_range: Option<SourceRange>,
+    pub entries: Vec<ClassHeaderEntrySyntax>,
+    pub range: SourceRange,
+}
+
+/// One entry inside a class primary constructor header.
+#[derive(Debug, Clone)]
+pub enum ClassHeaderEntrySyntax {
+    /// Stored property parameter (`[vis] [mut] [_] name [via _backing]: T [= default]`).
+    StoredProperty {
+        visibility: Visibility,
+        is_mut: bool,
+        is_positional: bool,
+        name: String,
+        name_range: SourceRange,
+        via_backing: Option<(String, SourceRange)>,
+        ty: TypeAnnotation,
+        default: Option<Expr>,
+        attributes: Vec<Attribute>,
+        range: SourceRange,
+    },
+    /// Raw field parameter (`[mut] [_] _field: T [= default]`).
+    RawField {
+        is_mut: bool,
+        is_positional: bool,
+        name: String,
+        name_range: SourceRange,
+        ty: TypeAnnotation,
+        default: Option<Expr>,
+        attributes: Vec<Attribute>,
+        range: SourceRange,
+    },
+    /// Non-stored constructor-only parameter (`let [_] name: T [= default]`).
+    LetParam {
+        is_positional: bool,
+        name: String,
+        name_range: SourceRange,
+        ty: TypeAnnotation,
+        default: Option<Expr>,
+        attributes: Vec<Attribute>,
+        range: SourceRange,
+    },
+    /// Product shape expansion (`*T`, `**T`, `***T`).
+    ShapeExpansion {
+        mode: ExpansionMode,
+        source: TypeAnnotation,
+        range: SourceRange,
+    },
+    /// Symmetric superclass primary-constructor forwarding (`*super`, `**super`, `***super`).
+    SuperForward { mode: ExpansionMode, range: SourceRange },
+}
+
+/// Superclass delegation arguments on a primary-header class (`is Parent(...)`
+/// or `is Parent.named(...)`).
+#[derive(Debug, Clone)]
+pub struct SuperclassDelegationSyntax {
+    pub named_initializer: Option<(String, SourceRange)>,
+    pub arguments: Vec<SuperclassDelegationArg>,
+    pub range: SourceRange,
+}
+
+/// One entry inside a superclass delegation argument list.
+#[derive(Debug, Clone)]
+pub enum SuperclassDelegationArg {
+    /// Ordinary call argument (positional or labeled).
+    Argument(PackItem),
+    /// Explicit default selection (`_`).
+    ExplicitDefault(SourceRange),
+    /// Symmetric superclass forwarding splice (`*super`, `**super`, `***super`).
+    SuperForward { mode: ExpansionMode, range: SourceRange },
 }
 
 /// The syntax shape of an algebraic declaration, or an intrinsic declaration
@@ -3017,53 +3101,73 @@ pub struct LetBinding {
 pub enum Pattern {
     /// A first-class recursive wildcard `_` matching any value and binding nothing.
     Wildcard { range: SourceRange },
+    /// Exact `Bool` literal (`true` / `false`).
+    Bool { value: bool, range: SourceRange },
     /// An exact Unicode scalar literal pattern.
     Char { value: char, range: SourceRange },
-    /// A single bound name — the non-destructuring case (`let x = …`).
+    /// Exact arbitrary-precision `Int` literal (`0`, `-7`, `0xFF`, `1_000`).
+    /// Canonical `BigInt` normalization (`-0 == 0 == 0x0`) occurs in semantic analysis.
+    Int {
+        digits: String,
+        radix: u32,
+        negative: bool,
+        range: SourceRange,
+    },
+    /// Exact non-interpolated UTF-8 `String` literal (escapes normalized by lexer).
+    String { value: String, range: SourceRange },
+    /// Quoted symbol literal `#"..."` — strictly a `Symbol` pattern (never a `Selector`).
+    Symbol { value: String, range: SourceRange },
+    /// `#`-prefixed exact selector, bare `#name` (disambiguated semantically between
+    /// `Symbol` and getter `Selector`), or selector pattern (`#render(...)`, `#_=(_)`, `#...`).
+    Selector { spec: SelectorSpecSyntax, range: SourceRange },
+    /// Discrete `Int` or `Char` range pattern (`a..b`, `a..=b`, `..b`, `..=b`, `a..`).
+    Range {
+        lower: Option<PatternRangeEndpoint>,
+        upper: Option<PatternRangeEndpoint>,
+        inclusive: bool,
+        op_range: SourceRange,
+        range: SourceRange,
+    },
+    /// A single bound name — or a contextual nullary variant.
     Name {
         /// The bound name.
         name: String,
         /// The source span of the name.
         range: SourceRange,
     },
-    /// A positive semantic type pattern `name is Target`.
+    /// A positive semantic type pattern `P is Target` or prefix shorthand `is Target` (`_ is Target`).
     ///
-    /// The target is the same canonical static type-form syntax used by
-    /// expression `is`; semantic analysis owns membership and refinement.
+    /// The target is parsed via `CallableTypeNoUnion`; semantic analysis owns
+    /// membership and refinement.
     TypeTest {
-        /// The name bound only when membership succeeds.
-        name: String,
-        /// Source span of the bound name.
-        name_range: SourceRange,
-        /// Static type form tested against.
+        /// The inner pattern matched after membership succeeds (`Wildcard` for `is T`).
+        inner: Box<Pattern>,
+        /// `true` for prefix shorthand `is T`, `false` for explicit `P is T` (including `_ is T`).
+        implicit_wildcard: bool,
+        /// Static type form tested against (or `TestOf<B>` carrier).
         target: TypeAnnotation,
         /// Source span of the `is` token.
         op_range: SourceRange,
         /// Source span of the complete pattern.
         range: SourceRange,
     },
-    /// A tuple pattern `(p1, …, pn)` — binds against a structurally compatible
-    /// `Tuple`; any mismatch is a runtime error (ADR-0046 §2).
+    /// Anonymous two-lane ordered `Tuple` pattern (also Unit `()` when empty/no rests,
+    /// and open `(...)` when `complete_rest = Some(Discard)`). Zero `Pack` (`TDR-0111`).
     Tuple {
-        /// The structural tuple contributions in source order. Positional
-        /// coordinates remain distinct from exact labeled coordinates.
-        entries: Vec<TuplePatternEntry>,
+        positionals: Vec<Pattern>,
+        positional_rest: Option<TuplePatternRest>,
+        labeled: Vec<TupleLabeledPatternEntry>,
+        labeled_rest: Option<TuplePatternRest>,
+        complete_rest: Option<TuplePatternRest>,
         /// The source span of the whole `(…)` pattern.
         range: SourceRange,
     },
-    /// A list pattern `[p1, …, pn]`, or `[p1, …, pn, *rest]` with a trailing
-    /// rest sub-pattern. A rest sub-pattern, if
-    /// present, **must be the pattern's last element**; the parser rejects an
-    /// interior `*` (mirrors [`ParameterDef::is_rest`]'s "last parameter"
-    /// rule).
+    /// Recognized sequence pattern (`List`/`Array`/`Vector`): `[p1, ..., pn]`, `[p1, *rest]`, `[p1, ...]`.
     List {
         /// The fixed leading sub-patterns, in order.
         elements: Vec<Pattern>,
-        /// The trailing `*rest` sub-pattern, or `None` if the list pattern has
-        /// no rest. When present, the scrutinee must have **at least**
-        /// `elements.len()` items; the rest sub-pattern binds a fresh `List`
-        /// holding everything from index `elements.len()` onward.
-        rest: Option<Box<Pattern>>,
+        /// Optional trailing `...` discard or `*rest` capture.
+        rest: Option<SequencePatternRest>,
         /// The source span of the whole `[…]` pattern.
         range: SourceRange,
     },
@@ -3079,53 +3183,160 @@ pub enum Pattern {
     },
     /// An or-pattern `p1 | p2 | ...` matching any alternative.
     Or { alternatives: Vec<Pattern>, range: SourceRange },
-    /// An open record pattern such as `{name: value, **rest}`.
+    /// An anonymous unordered `Record` pattern `{ a, b: p, [k]: p, ... | **rest }`.
     Record {
         /// Required field patterns.
         entries: Vec<RecordPatternEntry>,
-        /// Optional remainder pattern (`**rest`).
-        rest: Option<Box<Pattern>>,
+        /// Optional remainder (`...` discard or `**rest` capture).
+        rest: Option<RecordPatternRest>,
         /// Source span of the complete record pattern.
         range: SourceRange,
     },
-    /// An open map pattern such as `Map {#name: value}`.
+    /// Explicit `Map` pattern: `Map {}` (`rest_range == None && entries.is_empty()` -> empty map),
+    /// `Map { ... }` (`rest_range.is_some() && entries.is_empty()` -> any map), or required-key subset.
     Map {
         /// Required key/value patterns.
         entries: Vec<MapPatternEntry>,
+        /// Present when `...` is written inside `Map { ... }`.
+        rest_range: Option<SourceRange>,
         /// Source span of the complete map pattern.
         range: SourceRange,
     },
 }
 
-/// One structural coordinate in a tuple pattern.
-#[derive(Debug, Clone)]
-pub enum TuplePatternEntry {
-    Positional {
-        pattern: Pattern,
+/// Discrete endpoint of a [`Pattern::Range`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PatternRangeEndpoint {
+    Int {
+        digits: String,
+        radix: u32,
+        negative: bool,
         range: SourceRange,
     },
-    Labeled {
-        /// The exact static product label.
-        label: String,
-        pattern: Pattern,
+    Char {
+        value: char,
         range: SourceRange,
     },
 }
 
-impl TuplePatternEntry {
+impl PatternRangeEndpoint {
     pub fn range(&self) -> SourceRange {
         match self {
-            Self::Positional { range, .. } | Self::Labeled { range, .. } => *range,
+            Self::Int { range, .. } | Self::Char { range, .. } => *range,
+        }
+    }
+}
+
+/// One labeled entry in a two-lane [`Pattern::Tuple`].
+#[derive(Debug, Clone)]
+pub struct TupleLabeledPatternEntry {
+    pub label: String,
+    pub label_range: SourceRange,
+    pub pattern: Pattern,
+    /// `true` for restricted pun `_: ident` (always binds; never a contextual nullary variant).
+    pub punned: bool,
+    pub range: SourceRange,
+}
+
+#[derive(Debug, Clone)]
+pub enum TuplePatternRest {
+    Discard {
+        range: SourceRange,
+    },
+    Capture {
+        pattern: Box<Pattern>,
+        op_range: SourceRange,
+        range: SourceRange,
+    },
+}
+
+impl TuplePatternRest {
+    pub fn is_capture(&self) -> bool {
+        matches!(self, Self::Capture { .. })
+    }
+
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Discard { range } | Self::Capture { range, .. } => *range,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum SequencePatternRest {
+    Discard {
+        range: SourceRange,
+    },
+    Capture {
+        pattern: Box<Pattern>,
+        op_range: SourceRange,
+        range: SourceRange,
+    },
+}
+
+impl SequencePatternRest {
+    pub fn is_capture(&self) -> bool {
+        matches!(self, Self::Capture { .. })
+    }
+
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Discard { range } | Self::Capture { range, .. } => *range,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum RecordPatternRest {
+    Discard {
+        range: SourceRange,
+    },
+    Capture {
+        pattern: Box<Pattern>,
+        op_range: SourceRange,
+        range: SourceRange,
+    },
+}
+
+impl RecordPatternRest {
+    pub fn is_capture(&self) -> bool {
+        matches!(self, Self::Capture { .. })
+    }
+
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Discard { range } | Self::Capture { range, .. } => *range,
         }
     }
 }
 
 impl Pattern {
+    /// Returns `true` when this pattern is the empty unit tuple `()`.
+    pub fn is_unit_tuple(&self) -> bool {
+        matches!(
+            self,
+            Self::Tuple {
+                positionals,
+                positional_rest: None,
+                labeled,
+                labeled_rest: None,
+                complete_rest: None,
+                ..
+            } if positionals.is_empty() && labeled.is_empty()
+        )
+    }
+
     /// Returns this pattern's source span.
     pub fn range(&self) -> SourceRange {
         match self {
             Pattern::Wildcard { range }
+            | Pattern::Bool { range, .. }
             | Pattern::Char { range, .. }
+            | Pattern::Int { range, .. }
+            | Pattern::String { range, .. }
+            | Pattern::Symbol { range, .. }
+            | Pattern::Selector { range, .. }
+            | Pattern::Range { range, .. }
             | Pattern::Name { range, .. }
             | Pattern::TypeTest { range, .. }
             | Pattern::Tuple { range, .. }
@@ -3143,7 +3354,8 @@ impl Pattern {
 /// selector pattern with gap, or whole family.
 #[derive(Debug, Clone)]
 pub struct VariantPattern {
-    pub owner: Option<StaticSymbolRef>,
+    /// Supports both `Option::Some(x)` (`Reference`) and `Option<Int>::Some(x)` (`Application`).
+    pub owner: Option<TypeAnnotation>,
     pub base: String,
     pub base_range: SourceRange,
     pub mode: VariantPatternMode,
@@ -3171,6 +3383,8 @@ pub struct VariantPatternArgument {
     pub label: Option<String>,
     pub label_range: Option<SourceRange>,
     pub pattern: Pattern,
+    /// `true` for restricted pun `_: ident`.
+    pub punned: bool,
     pub range: SourceRange,
 }
 
@@ -3179,12 +3393,19 @@ pub struct VariantPatternArgument {
 pub struct RecordPatternEntry {
     pub key: RecordKeySyntax,
     pub pattern: Pattern,
+    /// `true` for `{ name }` shorthand (always binds; never a contextual nullary variant).
+    pub shorthand: bool,
     pub range: SourceRange,
 }
 
 impl RecordPatternEntry {
     pub fn new(key: RecordKeySyntax, pattern: Pattern, range: SourceRange) -> Self {
-        Self { key, pattern, range }
+        Self {
+            key,
+            pattern,
+            shorthand: false,
+            range,
+        }
     }
 
     pub fn symbol(name: impl Into<String>, pattern: Pattern, range: SourceRange) -> Self {
@@ -3192,6 +3413,7 @@ impl RecordPatternEntry {
         Self {
             key: RecordKeySyntax::Symbol { name, range },
             pattern,
+            shorthand: false,
             range,
         }
     }
@@ -3209,13 +3431,14 @@ pub struct MapPatternEntry {
     pub range: SourceRange,
 }
 
-/// Keys accepted by the first map-pattern implementation. Arbitrary key
-/// expressions remain deliberately outside pattern syntax.
+/// Keys accepted by map patterns. Arbitrary key expressions remain outside
+/// pattern syntax.
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 pub enum MapPatternKey {
     Symbol(String),
     String(String),
-    Int { digits: String, radix: u32 },
+    Int { digits: String, radix: u32, negative: bool },
+    Bool(bool),
 }
 
 #[derive(Debug, Clone)]
@@ -3315,6 +3538,10 @@ pub enum Expr {
     CurrentModule {
         range: SourceRange,
     },
+    /// The implicit target of a catch-all. It cannot be shadowed by a lexical binding.
+    CatchAllTarget {
+        range: SourceRange,
+    },
     SuperVar {
         range: SourceRange,
     },
@@ -3387,6 +3614,8 @@ pub enum Expr {
     /// A semantic type test `subject is T` / `subject is not T`
     /// (`docs/spec/lang/typing/type-tests.md`). Never an ordinary message send.
     TypeTest(Box<TypeTestExpr>),
+    /// Compiler-owned `subject matches P` / `subject not matches P` predicate.
+    MatchTest(Box<MatchTestExpr>),
     /// A value-space type form expression (e.g. `List<Int>` or `<T> =>> Result<T, Error>`) (Spec 04).
     TypeForm(Box<TypeAnnotation>),
     /// A pattern elimination match expression (Part 05.1).
@@ -3411,6 +3640,7 @@ impl Expr {
             | Expr::SelfVar { range }
             | Expr::SelfClass { range }
             | Expr::CurrentModule { range }
+            | Expr::CatchAllTarget { range }
             | Expr::SuperVar { range } => *range,
             Expr::Assignment(e) => e.range,
             Expr::Range(e) => e.range,
@@ -3444,6 +3674,7 @@ impl Expr {
             Expr::Membership(e) => e.range,
             Expr::IsMembership(e) => e.range,
             Expr::TypeTest(e) => e.range,
+            Expr::MatchTest(e) => e.range,
             Expr::TypeForm(t) => t.range,
             Expr::Match(m) => m.range,
         }
@@ -3476,12 +3707,31 @@ pub struct MatchExpr {
     pub range: SourceRange,
 }
 
-/// A single arm `pattern => branch` in a match expression.
+/// A single arm `pattern [if cond] => branch` in a match expression.
 #[derive(Debug, Clone)]
 pub struct MatchArm {
     pub pattern: Pattern,
+    pub guard: Option<MatchGuard>,
     pub branch: MatchArmBody,
     pub arrow_range: SourceRange,
+    pub range: SourceRange,
+}
+
+/// Optional boolean guard attached to a [`MatchArm`].
+#[derive(Debug, Clone)]
+pub struct MatchGuard {
+    pub if_range: SourceRange,
+    pub condition: Box<Expr>,
+    pub range: SourceRange,
+}
+
+/// Compiler-owned `subject matches P` / `subject not matches P` predicate.
+#[derive(Debug, Clone)]
+pub struct MatchTestExpr {
+    pub subject: Expr,
+    pub negated: bool,
+    pub pattern: Pattern,
+    pub op_range: SourceRange,
     pub range: SourceRange,
 }
 
@@ -3592,7 +3842,6 @@ pub struct ComparisonChainExpr {
 #[derive(Debug, Clone)]
 pub enum RelationOp {
     Binary(BinaryOp),
-    Matches,
     Understands,
 }
 
@@ -3972,15 +4221,20 @@ pub struct ExactSelectorSyntax {
     pub range: SourceRange,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SelectorPatternBaseSyntax {
+    Named(String),
+    Subscript,
+    Wildcard,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectorPatternSyntax {
-    pub base: String,
+    pub base: SelectorPatternBaseSyntax,
     pub kind: SelectorKindPattern,
     pub prefix: Vec<SelectorSlotSyntax>,
     pub suffix: Vec<SelectorSlotSyntax>,
-    /// `true` for bracket/index patterns such as `#[...]`.
-    pub is_subscript: bool,
-    pub gap_range: SourceRange,
+    pub gap_range: Option<SourceRange>,
     pub base_range: SourceRange,
     pub range: SourceRange,
 }
@@ -4023,13 +4277,14 @@ impl ExactSelectorSyntax {
 
 impl SelectorPatternSyntax {
     pub fn normalize(&self) -> Result<SelectorPattern, SelectorError> {
-        let has_gap = !matches!(self.kind, SelectorKindPattern::NamedAccessors);
+        let base = match &self.base {
+            SelectorPatternBaseSyntax::Named(name) => telos_common::selector::SelectorBasePattern::Named(name.clone()),
+            SelectorPatternBaseSyntax::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
+            SelectorPatternBaseSyntax::Wildcard => telos_common::selector::SelectorBasePattern::Any,
+        };
+        let has_gap = self.gap_range.is_some();
         SelectorPattern::new(
-            if self.is_subscript {
-                telos_common::selector::SelectorBase::Subscript
-            } else {
-                telos_common::selector::SelectorBase::Named(self.base.clone())
-            },
+            base,
             self.kind.clone(),
             self.prefix.iter().map(|slot| slot.slot.clone()).collect::<Vec<_>>().into_boxed_slice(),
             self.suffix.iter().map(|slot| slot.slot.clone()).collect::<Vec<_>>().into_boxed_slice(),
@@ -4039,6 +4294,12 @@ impl SelectorPatternSyntax {
 }
 
 impl SelectorSpecSyntax {
+    /// Returns `true` for bare `#name`, which semantic analysis disambiguates
+    /// between a `Symbol` value and a getter `Selector` pattern.
+    pub fn is_ambiguous_symbol_or_getter(&self) -> bool {
+        matches!(self, Self::Exact(e) if e.kind == SelectorKind::Getter && !e.is_subscript)
+    }
+
     pub fn range(&self) -> SourceRange {
         match self {
             Self::Exact(spec) => spec.range,
@@ -4049,7 +4310,11 @@ impl SelectorSpecSyntax {
     pub fn base(&self) -> &str {
         match self {
             Self::Exact(spec) => &spec.base,
-            Self::Pattern(spec) => &spec.base,
+            Self::Pattern(spec) => match &spec.base {
+                SelectorPatternBaseSyntax::Named(name) => name.as_str(),
+                SelectorPatternBaseSyntax::Subscript => "[]",
+                SelectorPatternBaseSyntax::Wildcard => "_",
+            },
         }
     }
 

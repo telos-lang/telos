@@ -140,6 +140,15 @@ impl PrimitiveKey {
     }
 }
 
+/// A native instance default belongs to the trait, independent of the
+/// implementing value's class. The path is relative to the Universe project.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct NativeTraitDefaultKey {
+    pub module_path: &'static str,
+    pub trait_name: &'static str,
+    pub selector: &'static str,
+}
+
 /// Stable identity of a native module function in the canonical Universe.
 ///
 /// `module_path` is relative to the canonical `universe` project (for example,

@@ -1175,6 +1175,7 @@ fn validate_scoped_binder_contexts(
                     }
                 }
             }
+            ScopedTypeNode::ExactCase { enum_type, .. } => child(*enum_type)?,
         }
     }
     Ok(())
@@ -1972,6 +1973,33 @@ pub fn validate_metadata_bundle_with_budget(
                         index: lambda.body.0,
                         total: bundle.scoped_types.len(),
                     });
+                }
+            }
+            TypeNode::Existential { trait_application, associated } => {
+                if bundle.header.schema_version < 31 {
+                    return Err(MetadataValidationError::Malformed("existential types require metadata schema 31+".into()));
+                }
+                if !matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::Type)
+                    || trait_application.declaration.path.is_empty()
+                    || trait_application.declaration.path.iter().any(|part| part.is_empty())
+                    || trait_application.declaration.module.path.iter().any(|part| part.is_empty())
+                {
+                    return Err(MetadataValidationError::Malformed("invalid existential type or trait identity".into()));
+                }
+                for child in trait_application.arguments.iter().copied().chain(associated.iter().map(|binding| binding.ty)) {
+                    if child.0 as usize >= i {
+                        return Err(MetadataValidationError::TopologicalOrderViolation {
+                            index: i as u32,
+                            target: child.0,
+                        });
+                    }
+                }
+                if associated.iter().any(|binding| binding.requirement.owner != trait_application.declaration)
+                    || associated.windows(2).any(|pair| pair[0].requirement >= pair[1].requirement)
+                {
+                    return Err(MetadataValidationError::Malformed(
+                        "invalid existential associated requirement owner or order".into(),
+                    ));
                 }
             }
             TypeNode::AssociatedProjection {
@@ -3044,6 +3072,17 @@ pub fn validate_metadata_bundle_with_budget(
                     return Err(MetadataValidationError::Malformed(
                         "Scoped PackFromPacks labeled must have kind LabeledTypePack".to_string(),
                     ));
+                }
+            }
+            ScopedTypeNode::ExactCase { enum_type, .. } => {
+                if !matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::Type) {
+                    return Err(MetadataValidationError::Malformed("scoped ExactCase node must have kind Type".to_string()));
+                }
+                if enum_type.0 as usize >= i {
+                    return Err(MetadataValidationError::TopologicalOrderViolation {
+                        index: i as u32,
+                        target: enum_type.0,
+                    });
                 }
             }
         }

@@ -67,7 +67,7 @@ fn rejects_invalid_structural_construction() {
     assert!(SelectorPattern::named_method("foo", empty.clone(), empty.clone(), false).is_err());
     assert!(
         SelectorPattern::new(
-            telos_common::selector::SelectorBase::Subscript,
+            telos_common::selector::SelectorBasePattern::Subscript,
             SelectorKindPattern::Exact(SelectorKind::Getter),
             empty.clone(),
             empty,

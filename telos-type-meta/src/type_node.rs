@@ -370,6 +370,12 @@ pub struct SurfaceRowRef {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct ExistentialBindingRef {
+    pub requirement: StableAssociatedTypeRequirementRef,
+    pub ty: TypeNodeId,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum TypeNode {
     Never,
     Unit,
@@ -450,6 +456,11 @@ pub enum TypeNode {
     ExactCase {
         variant: crate::identity::StableVariantRef,
         enum_type: TypeNodeId,
+    },
+    /// A proper type describing a trait requirement. No witness is implied.
+    Existential {
+        trait_application: StableTraitApplicationRef,
+        associated: Box<[ExistentialBindingRef]>,
     },
 }
 

@@ -9,6 +9,25 @@ use std::fmt;
 
 use thiserror::Error;
 
+/// The closed reserved root selector set (`surfaces.md`, "The implicit routed
+/// `Any` base"). Reserved operations act on the proxy itself and never
+/// receive a forwarding stub or appear in closed interception coverage.
+pub const RESERVED_ROOT_SELECTOR_ENCODINGS: [&str; 8] = [
+    "class",
+    "toString",
+    "==(_)",
+    "!=(_)",
+    "matches(_)",
+    "send(_,with)",
+    "doesNotUnderstand(_)",
+    "methodFor(_)",
+];
+
+/// Whether `selector` is one of the reserved root operations on `Any`.
+pub fn is_reserved_any_root_selector(selector: &Selector) -> bool {
+    RESERVED_ROOT_SELECTOR_ENCODINGS.contains(&selector.encode().as_str())
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SelectorKind {
     Getter,
@@ -22,6 +41,71 @@ pub enum SelectorKind {
 pub enum SelectorBase {
     Named(String),
     Subscript,
+}
+
+/// Structural base matcher for a [`SelectorPattern`].
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SelectorBasePattern {
+    Named(String),
+    Subscript,
+    Any,
+}
+
+impl From<SelectorBase> for SelectorBasePattern {
+    fn from(base: SelectorBase) -> Self {
+        match base {
+            SelectorBase::Named(name) => Self::Named(name),
+            SelectorBase::Subscript => Self::Subscript,
+        }
+    }
+}
+
+impl SelectorBasePattern {
+    pub fn as_exact(&self) -> Option<SelectorBase> {
+        match self {
+            Self::Named(name) => Some(SelectorBase::Named(name.clone())),
+            Self::Subscript => Some(SelectorBase::Subscript),
+            Self::Any => None,
+        }
+    }
+
+    pub fn as_named(&self) -> Option<&str> {
+        match self {
+            Self::Named(name) => Some(name.as_str()),
+            Self::Subscript | Self::Any => None,
+        }
+    }
+
+    pub fn is_any(&self) -> bool {
+        matches!(self, Self::Any)
+    }
+
+    pub fn matches(&self, base: &SelectorBase) -> bool {
+        match (self, base) {
+            (Self::Any, _) => true,
+            (Self::Named(a), SelectorBase::Named(b)) => a == b,
+            (Self::Subscript, SelectorBase::Subscript) => true,
+            _ => false,
+        }
+    }
+
+    pub fn is_subset_of(&self, container: &Self) -> bool {
+        match (self, container) {
+            (_, Self::Any) => true,
+            (Self::Named(a), Self::Named(b)) => a == b,
+            (Self::Subscript, Self::Subscript) => true,
+            _ => false,
+        }
+    }
+
+    pub fn intersect(&self, other: &Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Any, x) | (x, Self::Any) => Some(x.clone()),
+            (Self::Named(a), Self::Named(b)) if a == b => Some(Self::Named(a.clone())),
+            (Self::Subscript, Self::Subscript) => Some(Self::Subscript),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -238,8 +322,11 @@ impl SelectorDomain {
             return true;
         }
         if !(self.positional_rest || self.labeled_rest)
-            || self.fixed.base != pattern.base
-            || !matches!(pattern.kind, SelectorKindPattern::AnyNamed | SelectorKindPattern::Exact(SelectorKind::Method))
+            || !pattern.base.matches(&self.fixed.base)
+            || !matches!(
+                pattern.kind,
+                SelectorKindPattern::Any | SelectorKindPattern::AnyNamed | SelectorKindPattern::Exact(SelectorKind::Method)
+            )
         {
             return false;
         }
@@ -534,15 +621,20 @@ impl SelectorScope {
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SelectorKindPattern {
+    /// Universal `#...` matching all five [`SelectorKind`]s; requires [`SelectorBasePattern::Any`].
+    Any,
+    /// `#name...` or `#_...` (`Getter | Setter | Method`).
     AnyNamed,
+    /// `#name=` or `#_=` (`Getter | Setter`).
     NamedAccessors,
+    /// `#[...]=` (`SubscriptGet | SubscriptSet`).
     AnySubscript,
     Exact(SelectorKind),
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SelectorPattern {
-    pub base: SelectorBase,
+    pub base: SelectorBasePattern,
     pub kind: SelectorKindPattern,
     pub prefix: Box<[SelectorSlot]>,
     pub suffix: Box<[SelectorSlot]>,
@@ -573,13 +665,15 @@ pub enum SelectorError {
     #[error("selector kind {kind:?} is incompatible with base {base:?}")]
     IncompatibleKind { base: SelectorBase, kind: SelectorKind },
     #[error("selector pattern kind {kind:?} is incompatible with base {base:?}")]
-    IncompatiblePatternKind { base: SelectorBase, kind: SelectorKindPattern },
+    IncompatiblePatternKind { base: SelectorBasePattern, kind: SelectorKindPattern },
     #[error("selector pattern must contain exactly one gap")]
     MissingGap,
     #[error("selector pattern has an impossible slot ordering")]
     InvalidPatternSlots,
     #[error("subscript selectors and patterns cannot be aliased")]
     SubscriptAliasUnsupported,
+    #[error("wildcard-base selector patterns cannot be aliased")]
+    WildcardBaseAliasUnsupported,
     #[error("invalid selector syntax: {0}")]
     InvalidSyntax(String),
 }
@@ -709,7 +803,7 @@ impl Selector {
 }
 
 pub fn is_exact_selector_syntax(text: &str) -> bool {
-    !text.contains("...") && Selector::try_decode_exact(text).is_ok()
+    !is_selector_pattern_syntax(text) && !text.contains("...") && Selector::try_decode_exact(text).is_ok()
 }
 
 /// Zero-allocation verification that `text` is an exact canonical selector,
@@ -833,92 +927,286 @@ pub fn is_selector_pattern_syntax(text: &str) -> bool {
     SelectorPattern::try_decode_pattern(text).is_ok()
 }
 
-fn selector_kind_pattern_mask(kind: &SelectorKindPattern) -> u8 {
-    let exact = |kind| match kind {
-        SelectorKind::Getter => 1,
-        SelectorKind::Setter => 2,
-        SelectorKind::Method => 4,
-        SelectorKind::SubscriptGet => 8,
-        SelectorKind::SubscriptSet => 16,
-    };
+const KIND_GETTER_BIT: u8 = 1;
+const KIND_SETTER_BIT: u8 = 2;
+const KIND_METHOD_BIT: u8 = 4;
+const KIND_SUBSCRIPT_GET_BIT: u8 = 8;
+const KIND_SUBSCRIPT_SET_BIT: u8 = 16;
+
+const NAMED_KINDS_MASK: u8 = KIND_GETTER_BIT | KIND_SETTER_BIT | KIND_METHOD_BIT;
+const SUBSCRIPT_KINDS_MASK: u8 = KIND_SUBSCRIPT_GET_BIT | KIND_SUBSCRIPT_SET_BIT;
+const SLOTTED_KINDS_MASK: u8 = KIND_METHOD_BIT | SUBSCRIPT_KINDS_MASK;
+
+/// Bitmask covering all five [`SelectorKind`]s (`Getter`, `Setter`, `Method`,
+/// `SubscriptGet`, `SubscriptSet`).
+pub const UNIVERSAL_KIND_MASK: u8 = NAMED_KINDS_MASK | SUBSCRIPT_KINDS_MASK;
+
+fn exact_kind_bit(kind: SelectorKind) -> u8 {
     match kind {
-        SelectorKindPattern::Exact(kind) => exact(*kind),
-        SelectorKindPattern::AnyNamed => exact(SelectorKind::Getter) | exact(SelectorKind::Setter) | exact(SelectorKind::Method),
-        SelectorKindPattern::NamedAccessors => exact(SelectorKind::Getter) | exact(SelectorKind::Setter),
-        SelectorKindPattern::AnySubscript => exact(SelectorKind::SubscriptGet) | exact(SelectorKind::SubscriptSet),
+        SelectorKind::Getter => KIND_GETTER_BIT,
+        SelectorKind::Setter => KIND_SETTER_BIT,
+        SelectorKind::Method => KIND_METHOD_BIT,
+        SelectorKind::SubscriptGet => KIND_SUBSCRIPT_GET_BIT,
+        SelectorKind::SubscriptSet => KIND_SUBSCRIPT_SET_BIT,
     }
 }
 
-/// Sufficient and exact containment for the canonical one-gap cases that can
-/// be represented without splitting a domain. Crossing prefix/suffix
-/// constraints deliberately return false and are handled as an explicit
-/// unrepresentable intersection.
-fn selector_pattern_contains(container: &SelectorPattern, candidate: &SelectorPattern) -> bool {
-    if container.base != candidate.base || selector_kind_pattern_mask(&candidate.kind) & !selector_kind_pattern_mask(&container.kind) != 0 {
-        return false;
+fn selector_kind_pattern_mask(kind: &SelectorKindPattern) -> u8 {
+    match kind {
+        SelectorKindPattern::Any => UNIVERSAL_KIND_MASK,
+        SelectorKindPattern::Exact(kind) => exact_kind_bit(*kind),
+        SelectorKindPattern::AnyNamed => NAMED_KINDS_MASK,
+        SelectorKindPattern::NamedAccessors => KIND_GETTER_BIT | KIND_SETTER_BIT,
+        SelectorKindPattern::AnySubscript => SUBSCRIPT_KINDS_MASK,
     }
-    if !candidate.has_gap {
-        let SelectorKindPattern::Exact(kind) = candidate.kind else {
-            return false;
-        };
-        return Selector::new(candidate.base.clone(), kind, candidate.prefix.clone()).is_ok_and(|selector| container.matches(&selector));
+}
+
+fn selector_kind_pattern_from_mask(mask: u8) -> Option<SelectorKindPattern> {
+    match mask {
+        UNIVERSAL_KIND_MASK => Some(SelectorKindPattern::Any),
+        NAMED_KINDS_MASK => Some(SelectorKindPattern::AnyNamed),
+        m if m == (KIND_GETTER_BIT | KIND_SETTER_BIT) => Some(SelectorKindPattern::NamedAccessors),
+        SUBSCRIPT_KINDS_MASK => Some(SelectorKindPattern::AnySubscript),
+        KIND_GETTER_BIT => Some(SelectorKindPattern::Exact(SelectorKind::Getter)),
+        KIND_SETTER_BIT => Some(SelectorKindPattern::Exact(SelectorKind::Setter)),
+        KIND_METHOD_BIT => Some(SelectorKindPattern::Exact(SelectorKind::Method)),
+        KIND_SUBSCRIPT_GET_BIT => Some(SelectorKindPattern::Exact(SelectorKind::SubscriptGet)),
+        KIND_SUBSCRIPT_SET_BIT => Some(SelectorKindPattern::Exact(SelectorKind::SubscriptSet)),
+        _ => None,
     }
-    if !container.has_gap {
-        return false;
+}
+
+fn combined_slots(pattern: &SelectorPattern) -> Vec<SelectorSlot> {
+    let mut slots = Vec::with_capacity(pattern.prefix.len() + pattern.suffix.len());
+    slots.extend_from_slice(&pattern.prefix);
+    slots.extend_from_slice(&pattern.suffix);
+    slots
+}
+
+/// Checks whether a crossing overlay of two valid one-gap slot patterns admits
+/// any valid selector strictly shorter than `prefix.len() + suffix.len()`.
+fn has_shorter_crossing_selector(
+    left_prefix: &[SelectorSlot],
+    left_suffix: &[SelectorSlot],
+    right_prefix: &[SelectorSlot],
+    right_suffix: &[SelectorSlot],
+) -> bool {
+    let longer_prefix = if left_prefix.len() >= right_prefix.len() { left_prefix } else { right_prefix };
+    let longer_suffix = if left_suffix.len() >= right_suffix.len() { left_suffix } else { right_suffix };
+    let min_len = (left_prefix.len() + left_suffix.len()).max(right_prefix.len() + right_suffix.len());
+    let concat_len = longer_prefix.len() + longer_suffix.len();
+    let max_exclusive = concat_len.min(u8::MAX as usize + 1);
+    for len in min_len..max_exclusive {
+        let suffix_start = len - longer_suffix.len();
+        let mut compatible = true;
+        let mut candidate = Vec::with_capacity(len);
+        for index in 0..len {
+            let p = longer_prefix.get(index);
+            let s = index.checked_sub(suffix_start).and_then(|offset| longer_suffix.get(offset));
+            match (p, s) {
+                (Some(a), Some(b)) if a != b => {
+                    compatible = false;
+                    break;
+                }
+                (Some(a), _) => candidate.push(a.clone()),
+                (None, Some(b)) => candidate.push(b.clone()),
+                (None, None) => candidate.push(SelectorSlot::Positional),
+            }
+        }
+        if compatible && validate_slots(&candidate).is_ok() {
+            return true;
+        }
     }
-    candidate.prefix.starts_with(&container.prefix) && candidate.suffix.ends_with(&container.suffix)
+    false
+}
+
+/// Returns a canonical wildcard witness pattern for one single-kind bit in
+/// [`UNIVERSAL_KIND_MASK`] (`# _`, `#_=(_)`, `#_(...)`, `#[...]`, `#[...]=(_)`).
+pub fn witness_for_kind_bit(bit: u8) -> Option<SelectorPattern> {
+    match bit {
+        KIND_GETTER_BIT => Some(SelectorPattern {
+            base: SelectorBasePattern::Any,
+            kind: SelectorKindPattern::Exact(SelectorKind::Getter),
+            prefix: Box::default(),
+            suffix: Box::default(),
+            has_gap: false,
+        }),
+        KIND_SETTER_BIT => Some(SelectorPattern {
+            base: SelectorBasePattern::Any,
+            kind: SelectorKindPattern::Exact(SelectorKind::Setter),
+            prefix: Box::default(),
+            suffix: Box::default(),
+            has_gap: false,
+        }),
+        KIND_METHOD_BIT => Some(SelectorPattern {
+            base: SelectorBasePattern::Any,
+            kind: SelectorKindPattern::Exact(SelectorKind::Method),
+            prefix: Box::default(),
+            suffix: Box::default(),
+            has_gap: true,
+        }),
+        KIND_SUBSCRIPT_GET_BIT => Some(SelectorPattern {
+            base: SelectorBasePattern::Subscript,
+            kind: SelectorKindPattern::Exact(SelectorKind::SubscriptGet),
+            prefix: Box::default(),
+            suffix: Box::default(),
+            has_gap: true,
+        }),
+        KIND_SUBSCRIPT_SET_BIT => Some(SelectorPattern {
+            base: SelectorBasePattern::Subscript,
+            kind: SelectorKindPattern::Exact(SelectorKind::SubscriptSet),
+            prefix: Box::default(),
+            suffix: Box::default(),
+            has_gap: true,
+        }),
+        _ => None,
+    }
+}
+
+/// Whether `patterns` jointly cover the entire open selector universe across
+/// all five [`SelectorKind`] buckets.
+pub fn covers_all_selectors<'a>(patterns: impl IntoIterator<Item = &'a SelectorPattern>) -> bool {
+    let mut covered = 0u8;
+    for pattern in patterns {
+        covered |= pattern.universal_kind_mask();
+        if covered == UNIVERSAL_KIND_MASK {
+            return true;
+        }
+    }
+    covered == UNIVERSAL_KIND_MASK
 }
 
 impl SelectorPattern {
+    /// Universal selector pattern `#...` matching every selector of any kind.
+    pub fn everything() -> Self {
+        Self {
+            base: SelectorBasePattern::Any,
+            kind: SelectorKindPattern::Any,
+            prefix: Box::default(),
+            suffix: Box::default(),
+            has_gap: true,
+        }
+    }
+
+    /// Constructs a wildcard-base named selector pattern (`#_`, `#_=(_)`, `#_=`,
+    /// `#_()`, `#_(_)`, `#_(...)`, `#_...`).
+    pub fn wildcard_named(
+        kind: SelectorKindPattern,
+        prefix: impl Into<Box<[SelectorSlot]>>,
+        suffix: impl Into<Box<[SelectorSlot]>>,
+        has_gap: bool,
+    ) -> Result<Self, SelectorError> {
+        Self::new(SelectorBasePattern::Any, kind, prefix, suffix, has_gap)
+    }
+
+    /// Returns the exact [`Selector`] if this pattern denotes a single concrete
+    /// selector (`!has_gap`, `Exact(kind)`, exact base, empty suffix).
+    pub fn as_exact_selector(&self) -> Option<Selector> {
+        if self.has_gap || !self.suffix.is_empty() {
+            return None;
+        }
+        let SelectorKindPattern::Exact(kind) = self.kind else {
+            return None;
+        };
+        let base = self.base.as_exact()?;
+        Selector::new(base, kind, self.prefix.clone()).ok()
+    }
+
+    /// Bitmask of the 5 universal [`SelectorKind`] buckets completely covered
+    /// by this pattern. Returns `0` for narrower name- or slot-constrained patterns.
+    pub fn universal_kind_mask(&self) -> u8 {
+        match (&self.base, &self.kind) {
+            (SelectorBasePattern::Any, SelectorKindPattern::Any) if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap => UNIVERSAL_KIND_MASK,
+            (SelectorBasePattern::Any, SelectorKindPattern::AnyNamed) if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap => NAMED_KINDS_MASK,
+            (SelectorBasePattern::Any, SelectorKindPattern::NamedAccessors) if self.prefix.is_empty() && self.suffix.is_empty() && !self.has_gap => {
+                KIND_GETTER_BIT | KIND_SETTER_BIT
+            }
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Getter))
+                if self.prefix.is_empty() && self.suffix.is_empty() && !self.has_gap =>
+            {
+                KIND_GETTER_BIT
+            }
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Setter))
+                if self.prefix.is_empty() && self.suffix.is_empty() && !self.has_gap =>
+            {
+                KIND_SETTER_BIT
+            }
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Method))
+                if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap =>
+            {
+                KIND_METHOD_BIT
+            }
+            (SelectorBasePattern::Subscript, SelectorKindPattern::AnySubscript) if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap => {
+                SUBSCRIPT_KINDS_MASK
+            }
+            (SelectorBasePattern::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptGet))
+                if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap =>
+            {
+                KIND_SUBSCRIPT_GET_BIT
+            }
+            (SelectorBasePattern::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptSet))
+                if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap =>
+            {
+                KIND_SUBSCRIPT_SET_BIT
+            }
+            _ => 0,
+        }
+    }
+
+    /// Whether every selector matched by `self` is also matched by `container`.
+    pub fn is_subset_of(&self, container: &Self) -> bool {
+        if !self.base.is_subset_of(&container.base) {
+            return false;
+        }
+        let self_mask = selector_kind_pattern_mask(&self.kind);
+        let container_mask = selector_kind_pattern_mask(&container.kind);
+        if self_mask & !container_mask != 0 {
+            return false;
+        }
+        if self_mask & SLOTTED_KINDS_MASK == 0 {
+            return true;
+        }
+        if matches!(container.kind, SelectorKindPattern::Any | SelectorKindPattern::AnyNamed) {
+            return true;
+        }
+        match (self.has_gap, container.has_gap) {
+            (false, false) => combined_slots(self) == combined_slots(container),
+            (false, true) => {
+                let slots = combined_slots(self);
+                slots.len() >= container.prefix.len() + container.suffix.len() && slots.starts_with(&container.prefix) && slots.ends_with(&container.suffix)
+            }
+            (true, false) => self.prefix.len() + self.suffix.len() == u8::MAX as usize && combined_slots(self) == combined_slots(container),
+            (true, true) => self.prefix.starts_with(&container.prefix) && self.suffix.ends_with(&container.suffix),
+        }
+    }
+
     /// Returns canonical source-like selector-pattern text for diagnostics.
     pub fn encode(&self) -> String {
         let slots = encode_pattern_slots(&self.prefix, &self.suffix, self.has_gap);
         match (&self.base, &self.kind) {
-            (SelectorBase::Named(name), SelectorKindPattern::AnyNamed) => {
-                if self.prefix.is_empty() && self.suffix.is_empty() && self.has_gap {
-                    format!("{name}...")
-                } else {
-                    format!("{name}({slots})")
-                }
-            }
-            (SelectorBase::Named(name), SelectorKindPattern::Exact(SelectorKind::Getter)) => {
-                if self.has_gap {
-                    format!("{name}...")
-                } else {
-                    name.clone()
-                }
-            }
-            (SelectorBase::Named(name), SelectorKindPattern::Exact(SelectorKind::Setter)) => {
-                if self.has_gap {
-                    format!("{name}=...")
-                } else {
-                    format!("{name}=(_)")
-                }
-            }
-            (SelectorBase::Named(name), SelectorKindPattern::NamedAccessors) => format!("{name}="),
-            (SelectorBase::Named(name), SelectorKindPattern::Exact(SelectorKind::Method)) => format!("{name}({slots})"),
-            (SelectorBase::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptGet)) => format!("[{slots}]"),
-            (SelectorBase::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptSet)) => format!("[{slots}]=(_)"),
-            (SelectorBase::Subscript, SelectorKindPattern::AnySubscript) => format!("[{slots}]="),
-            (
-                SelectorBase::Named(name),
-                SelectorKindPattern::AnySubscript | SelectorKindPattern::Exact(SelectorKind::SubscriptGet | SelectorKind::SubscriptSet),
-            ) => {
-                format!("{name}({slots})")
-            }
-            (
-                SelectorBase::Subscript,
-                SelectorKindPattern::AnyNamed
-                | SelectorKindPattern::NamedAccessors
-                | SelectorKindPattern::Exact(SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method),
-            ) => {
-                format!("[{slots}]")
-            }
+            (SelectorBasePattern::Any, SelectorKindPattern::Any) => "...".to_string(),
+            (SelectorBasePattern::Any, SelectorKindPattern::AnyNamed) => "_...".to_string(),
+            (SelectorBasePattern::Any, SelectorKindPattern::NamedAccessors) => "_=".to_string(),
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Getter)) => "_".to_string(),
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Setter)) => "_=(_)".to_string(),
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Method)) => format!("_({slots})"),
+            (SelectorBasePattern::Named(name), SelectorKindPattern::AnyNamed) => format!("{name}..."),
+            (SelectorBasePattern::Named(name), SelectorKindPattern::NamedAccessors) => format!("{name}="),
+            (SelectorBasePattern::Named(name), SelectorKindPattern::Exact(SelectorKind::Getter)) => name.clone(),
+            (SelectorBasePattern::Named(name), SelectorKindPattern::Exact(SelectorKind::Setter)) => format!("{name}=(_)"),
+            (SelectorBasePattern::Named(name), SelectorKindPattern::Exact(SelectorKind::Method)) => format!("{name}({slots})"),
+            (SelectorBasePattern::Subscript, SelectorKindPattern::AnySubscript) => format!("[{slots}]="),
+            (SelectorBasePattern::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptGet)) => format!("[{slots}]"),
+            (SelectorBasePattern::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptSet)) => format!("[{slots}]=(_)"),
+            // Defensive total fallback for manually constructed invalid structs.
+            (SelectorBasePattern::Named(name), _) => format!("{name}({slots})"),
+            (SelectorBasePattern::Subscript, _) => format!("[{slots}]"),
+            (SelectorBasePattern::Any, _) => "...".to_string(),
         }
     }
 
     pub fn new(
-        base: SelectorBase,
+        base: SelectorBasePattern,
         kind: SelectorKindPattern,
         prefix: impl Into<Box<[SelectorSlot]>>,
         suffix: impl Into<Box<[SelectorSlot]>>,
@@ -926,34 +1214,49 @@ impl SelectorPattern {
     ) -> Result<Self, SelectorError> {
         let prefix = prefix.into();
         let suffix = suffix.into();
-        if !has_gap && !matches!(kind, SelectorKindPattern::NamedAccessors) {
-            return Err(SelectorError::MissingGap);
-        }
         validate_slots(&prefix)?;
         validate_slots(&suffix)?;
+        if prefix.len() + suffix.len() > u8::MAX as usize {
+            return Err(SelectorError::TooManySlots);
+        }
         if prefix.iter().any(|slot| matches!(slot, SelectorSlot::Label(_))) && suffix.iter().any(|slot| matches!(slot, SelectorSlot::Positional)) {
             return Err(SelectorError::InvalidPatternSlots);
         }
 
-        match (&base, &kind) {
-            (
-                SelectorBase::Named(name),
-                SelectorKindPattern::AnyNamed
-                | SelectorKindPattern::NamedAccessors
-                | SelectorKindPattern::Exact(SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method),
-            ) => {
+        let valid = match (&base, &kind) {
+            (SelectorBasePattern::Named(name), SelectorKindPattern::AnyNamed) => {
                 validate_named_base(name)?;
+                name != "_" && prefix.is_empty() && suffix.is_empty() && has_gap
             }
-            (SelectorBase::Subscript, SelectorKindPattern::AnySubscript) => {}
-            (SelectorBase::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)) => {}
+            (SelectorBasePattern::Named(name), SelectorKindPattern::NamedAccessors) => {
+                validate_named_base(name)?;
+                name != "_" && prefix.is_empty() && suffix.is_empty() && !has_gap
+            }
+            (SelectorBasePattern::Named(name), SelectorKindPattern::Exact(SelectorKind::Method)) => {
+                validate_named_base(name)?;
+                if !has_gap {
+                    return Err(SelectorError::MissingGap);
+                }
+                name != "_"
+            }
+            (
+                SelectorBasePattern::Subscript,
+                SelectorKindPattern::AnySubscript | SelectorKindPattern::Exact(SelectorKind::SubscriptGet | SelectorKind::SubscriptSet),
+            ) => {
+                if !has_gap {
+                    return Err(SelectorError::MissingGap);
+                }
+                true
+            }
+            (SelectorBasePattern::Any, SelectorKindPattern::Any | SelectorKindPattern::AnyNamed) => prefix.is_empty() && suffix.is_empty() && has_gap,
+            (SelectorBasePattern::Any, SelectorKindPattern::NamedAccessors | SelectorKindPattern::Exact(SelectorKind::Getter | SelectorKind::Setter)) => {
+                prefix.is_empty() && suffix.is_empty() && !has_gap
+            }
+            (SelectorBasePattern::Any, SelectorKindPattern::Exact(SelectorKind::Method)) => has_gap || suffix.is_empty(),
             _ => return Err(SelectorError::IncompatiblePatternKind { base, kind }),
-        }
+        };
 
-        if matches!(
-            kind,
-            SelectorKindPattern::Exact(SelectorKind::Getter | SelectorKind::Setter) | SelectorKindPattern::NamedAccessors
-        ) && (!prefix.is_empty() || !suffix.is_empty())
-        {
+        if !valid {
             return Err(SelectorError::InvalidPatternSlots);
         }
 
@@ -974,7 +1277,7 @@ impl SelectorPattern {
     /// through [`SelectorPattern::try_decode_pattern`].
     pub fn exact(selector: &Selector) -> Self {
         Self {
-            base: selector.base.clone(),
+            base: SelectorBasePattern::from(selector.base.clone()),
             kind: SelectorKindPattern::Exact(selector.kind),
             prefix: selector.slots.clone(),
             suffix: Box::default(),
@@ -989,7 +1292,7 @@ impl SelectorPattern {
         suffix: impl Into<Box<[SelectorSlot]>>,
         has_gap: bool,
     ) -> Result<Self, SelectorError> {
-        Self::new(SelectorBase::Named(name.into()), kind, prefix, suffix, has_gap)
+        Self::new(SelectorBasePattern::Named(name.into()), kind, prefix, suffix, has_gap)
     }
 
     pub fn named_method(
@@ -1002,27 +1305,27 @@ impl SelectorPattern {
     }
 
     pub fn matches(&self, selector: &Selector) -> bool {
-        if self.base != selector.base {
+        if !self.base.matches(&selector.base) {
             return false;
         }
-        match self.kind {
-            SelectorKindPattern::AnyNamed => {
-                if !matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method) {
-                    return false;
-                }
-            }
-            SelectorKindPattern::NamedAccessors => {
-                if !matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter) {
-                    return false;
-                }
-            }
-            SelectorKindPattern::AnySubscript => {
-                if !matches!(selector.kind, SelectorKind::SubscriptGet | SelectorKind::SubscriptSet) {
-                    return false;
-                }
-            }
-            SelectorKindPattern::Exact(kind) if kind != selector.kind => return false,
-            SelectorKindPattern::Exact(_) => {}
+        let self_mask = selector_kind_pattern_mask(&self.kind);
+        if self_mask & exact_kind_bit(selector.kind) == 0 {
+            return false;
+        }
+        if matches!(
+            self.kind,
+            SelectorKindPattern::AnyNamed
+                | SelectorKindPattern::NamedAccessors
+                | SelectorKindPattern::Exact(SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method)
+        ) && !matches!(selector.base, SelectorBase::Named(_))
+        {
+            return false;
+        }
+        if matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter) {
+            return selector.slots.is_empty();
+        }
+        if matches!(self.kind, SelectorKindPattern::Any | SelectorKindPattern::AnyNamed) {
+            return true;
         }
 
         let min_len = self.prefix.len() + self.suffix.len();
@@ -1037,49 +1340,139 @@ impl SelectorPattern {
 
     /// Intersects two selector-pattern domains without widening either input.
     ///
-    /// The current canonical pattern form has at most one unconstrained gap.
-    /// If one domain contains the other, the narrower pattern is the exact
-    /// intersection. Some crossing prefix/suffix overlaps require a union of
-    /// patterns (or additional exact cases); those remain explicitly
-    /// unrepresentable until the selector-domain algebra grows that form.
+    /// Returns [`SelectorPatternIntersection::Unrepresentable`] whenever a
+    /// non-empty overlap cannot be expressed as a single canonical pattern
+    /// (for example, crossing prefix/suffix constraints admitting a shorter
+    /// overlapping selector).
     pub fn intersection(&self, other: &Self) -> SelectorPatternIntersection {
-        if self.base != other.base || selector_kind_pattern_mask(&self.kind) & selector_kind_pattern_mask(&other.kind) == 0 {
+        let Some(mut base) = self.base.intersect(&other.base) else {
+            return SelectorPatternIntersection::Empty;
+        };
+        let mask = selector_kind_pattern_mask(&self.kind) & selector_kind_pattern_mask(&other.kind);
+        if mask == 0 {
             return SelectorPatternIntersection::Empty;
         }
-
-        if !self.has_gap {
-            let selector = Selector::new(
-                self.base.clone(),
-                match self.kind {
-                    SelectorKindPattern::Exact(kind) => kind,
-                    _ => return SelectorPatternIntersection::Unrepresentable,
-                },
-                self.prefix.clone(),
-            );
-            return match selector {
-                Ok(selector) if other.matches(&selector) => SelectorPatternIntersection::Pattern(self.clone()),
-                Ok(_) => SelectorPatternIntersection::Empty,
-                Err(_) => SelectorPatternIntersection::Unrepresentable,
-            };
-        }
-        if !other.has_gap {
-            return other.intersection(self);
+        let Some(kind) = selector_kind_pattern_from_mask(mask) else {
+            return SelectorPatternIntersection::Unrepresentable;
+        };
+        if mask & SUBSCRIPT_KINDS_MASK != 0 && mask & NAMED_KINDS_MASK == 0 {
+            base = SelectorBasePattern::Subscript;
         }
 
-        let prefix_conflicts = self.prefix.iter().zip(other.prefix.iter()).any(|(left, right)| left != right);
-        let suffix_conflicts = self.suffix.iter().rev().zip(other.suffix.iter().rev()).any(|(left, right)| left != right);
-        if prefix_conflicts || suffix_conflicts {
-            return SelectorPatternIntersection::Empty;
+        // Zero-slot kinds only (Getter / Setter / NamedAccessors).
+        if mask & SLOTTED_KINDS_MASK == 0 {
+            return SelectorPatternIntersection::Pattern(Self {
+                base,
+                kind,
+                prefix: Box::default(),
+                suffix: Box::default(),
+                has_gap: false,
+            });
         }
 
-        if selector_pattern_contains(self, other) {
-            return SelectorPatternIntersection::Pattern(other.clone());
-        }
-        if selector_pattern_contains(other, self) {
-            return SelectorPatternIntersection::Pattern(self.clone());
+        // Mixed zero-slot + slotted kinds (Any / AnyNamed) always have empty slots and gap.
+        if matches!(kind, SelectorKindPattern::Any | SelectorKindPattern::AnyNamed) {
+            return SelectorPatternIntersection::Pattern(Self {
+                base,
+                kind,
+                prefix: Box::default(),
+                suffix: Box::default(),
+                has_gap: true,
+            });
         }
 
-        SelectorPatternIntersection::Unrepresentable
+        // Pure slotted kinds (Method / SubscriptGet / SubscriptSet / AnySubscript).
+        match (self.has_gap, other.has_gap) {
+            (false, false) => {
+                let left = combined_slots(self);
+                if left == combined_slots(other) {
+                    SelectorPatternIntersection::Pattern(Self {
+                        base,
+                        kind,
+                        prefix: left.into_boxed_slice(),
+                        suffix: Box::default(),
+                        has_gap: false,
+                    })
+                } else {
+                    SelectorPatternIntersection::Empty
+                }
+            }
+            (false, true) => {
+                let fixed = combined_slots(self);
+                let min_len = other.prefix.len() + other.suffix.len();
+                if fixed.len() >= min_len && fixed.starts_with(&other.prefix) && fixed.ends_with(&other.suffix) {
+                    SelectorPatternIntersection::Pattern(Self {
+                        base,
+                        kind,
+                        prefix: fixed.into_boxed_slice(),
+                        suffix: Box::default(),
+                        has_gap: false,
+                    })
+                } else {
+                    SelectorPatternIntersection::Empty
+                }
+            }
+            (true, false) => other.intersection(self),
+            (true, true) => {
+                let prefix_conflicts = self.prefix.iter().zip(other.prefix.iter()).any(|(left, right)| left != right);
+                let suffix_conflicts = self.suffix.iter().rev().zip(other.suffix.iter().rev()).any(|(left, right)| left != right);
+                if prefix_conflicts || suffix_conflicts {
+                    return SelectorPatternIntersection::Empty;
+                }
+
+                let longer_prefix = if self.prefix.len() >= other.prefix.len() {
+                    &self.prefix
+                } else {
+                    &other.prefix
+                };
+                let longer_suffix = if self.suffix.len() >= other.suffix.len() {
+                    &self.suffix
+                } else {
+                    &other.suffix
+                };
+
+                if longer_prefix.iter().any(|slot| matches!(slot, SelectorSlot::Label(_)))
+                    && longer_suffix.iter().any(|slot| matches!(slot, SelectorSlot::Positional))
+                {
+                    return SelectorPatternIntersection::Empty;
+                }
+
+                if self.prefix.starts_with(&other.prefix) && self.suffix.ends_with(&other.suffix) {
+                    return SelectorPatternIntersection::Pattern(Self {
+                        base,
+                        kind,
+                        prefix: self.prefix.clone(),
+                        suffix: self.suffix.clone(),
+                        has_gap: true,
+                    });
+                }
+                if other.prefix.starts_with(&self.prefix) && other.suffix.ends_with(&self.suffix) {
+                    return SelectorPatternIntersection::Pattern(Self {
+                        base,
+                        kind,
+                        prefix: other.prefix.clone(),
+                        suffix: other.suffix.clone(),
+                        has_gap: true,
+                    });
+                }
+
+                if has_shorter_crossing_selector(&self.prefix, &self.suffix, &other.prefix, &other.suffix) {
+                    return SelectorPatternIntersection::Unrepresentable;
+                }
+
+                if longer_prefix.len() + longer_suffix.len() <= u8::MAX as usize {
+                    SelectorPatternIntersection::Pattern(Self {
+                        base,
+                        kind,
+                        prefix: longer_prefix.clone(),
+                        suffix: longer_suffix.clone(),
+                        has_gap: true,
+                    })
+                } else {
+                    SelectorPatternIntersection::Empty
+                }
+            }
+        }
     }
 
     /// Strictly decodes canonical selector-pattern text.
@@ -1088,11 +1481,66 @@ impl SelectorPattern {
             return Err(SelectorError::EmptyBase);
         }
 
+        // Wildcard universal and wildcard-base forms.
+        match text {
+            "..." => return Ok(Self::everything()),
+            "_..." => {
+                return Self::wildcard_named(SelectorKindPattern::AnyNamed, Vec::<SelectorSlot>::new(), Vec::<SelectorSlot>::new(), true);
+            }
+            "_" => {
+                return Self::wildcard_named(
+                    SelectorKindPattern::Exact(SelectorKind::Getter),
+                    Vec::<SelectorSlot>::new(),
+                    Vec::<SelectorSlot>::new(),
+                    false,
+                );
+            }
+            "_=(_)" => {
+                return Self::wildcard_named(
+                    SelectorKindPattern::Exact(SelectorKind::Setter),
+                    Vec::<SelectorSlot>::new(),
+                    Vec::<SelectorSlot>::new(),
+                    false,
+                );
+            }
+            "_=" => {
+                return Self::wildcard_named(
+                    SelectorKindPattern::NamedAccessors,
+                    Vec::<SelectorSlot>::new(),
+                    Vec::<SelectorSlot>::new(),
+                    false,
+                );
+            }
+            _ => {}
+        }
+
+        if let Some(rest) = text.strip_prefix("_(") {
+            let Some(inner) = rest.strip_suffix(')') else {
+                return Err(SelectorError::InvalidSyntax(text.to_string()));
+            };
+            if inner.contains("...") {
+                let (prefix, suffix) = parse_pattern_slots_strict(inner)?;
+                return Self::wildcard_named(
+                    SelectorKindPattern::Exact(SelectorKind::Method),
+                    prefix.into_boxed_slice(),
+                    suffix.into_boxed_slice(),
+                    true,
+                );
+            }
+            let slots = parse_slots_strict(inner)?;
+            return Self::wildcard_named(
+                SelectorKindPattern::Exact(SelectorKind::Method),
+                slots.into_boxed_slice(),
+                Vec::<SelectorSlot>::new(),
+                false,
+            );
+        }
+
         if let Some(rest) = text.strip_prefix('[') {
             if let Some(inner) = rest.strip_suffix("]=(_)") {
                 let (prefix, suffix) = parse_pattern_slots_strict(inner)?;
                 return Self::new(
-                    SelectorBase::Subscript,
+                    SelectorBasePattern::Subscript,
                     SelectorKindPattern::Exact(SelectorKind::SubscriptSet),
                     prefix.into_boxed_slice(),
                     suffix.into_boxed_slice(),
@@ -1102,7 +1550,7 @@ impl SelectorPattern {
             if let Some(inner) = rest.strip_suffix("]=") {
                 let (prefix, suffix) = parse_pattern_slots_strict(inner)?;
                 return Self::new(
-                    SelectorBase::Subscript,
+                    SelectorBasePattern::Subscript,
                     SelectorKindPattern::AnySubscript,
                     prefix.into_boxed_slice(),
                     suffix.into_boxed_slice(),
@@ -1112,7 +1560,7 @@ impl SelectorPattern {
             if let Some(inner) = rest.strip_suffix(']') {
                 let (prefix, suffix) = parse_pattern_slots_strict(inner)?;
                 return Self::new(
-                    SelectorBase::Subscript,
+                    SelectorBasePattern::Subscript,
                     SelectorKindPattern::Exact(SelectorKind::SubscriptGet),
                     prefix.into_boxed_slice(),
                     suffix.into_boxed_slice(),
@@ -1123,27 +1571,31 @@ impl SelectorPattern {
         }
 
         if let Some(base) = text.strip_suffix('=') {
-            validate_named_base(base)?;
-            return Self::new(
-                SelectorBase::Named(base.to_string()),
-                SelectorKindPattern::NamedAccessors,
-                Vec::<SelectorSlot>::new(),
-                Vec::<SelectorSlot>::new(),
-                false,
-            );
+            if looks_like_named_base(base) {
+                validate_named_base(base)?;
+                return Self::new(
+                    SelectorBasePattern::Named(base.to_string()),
+                    SelectorKindPattern::NamedAccessors,
+                    Vec::<SelectorSlot>::new(),
+                    Vec::<SelectorSlot>::new(),
+                    false,
+                );
+            }
+            return Err(SelectorError::InvalidSyntax(text.to_string()));
         }
 
         if let Some(base) = text.strip_suffix("...") {
-            if !base.is_empty() && !base.contains('(') && !base.contains(')') {
+            if !base.is_empty() && !base.ends_with('=') && !base.contains('(') && !base.contains(')') {
                 validate_named_base(base)?;
                 return Self::new(
-                    SelectorBase::Named(base.to_string()),
+                    SelectorBasePattern::Named(base.to_string()),
                     SelectorKindPattern::AnyNamed,
                     Vec::<SelectorSlot>::new(),
                     Vec::<SelectorSlot>::new(),
                     true,
                 );
             }
+            return Err(SelectorError::InvalidSyntax(text.to_string()));
         }
 
         let Some(open) = text.find('(') else {
@@ -1159,7 +1611,7 @@ impl SelectorPattern {
         validate_named_base(head)?;
         let (prefix, suffix) = parse_pattern_slots_strict(inner)?;
         Self::new(
-            SelectorBase::Named(head.to_string()),
+            SelectorBasePattern::Named(head.to_string()),
             SelectorKindPattern::Exact(SelectorKind::Method),
             prefix.into_boxed_slice(),
             suffix.into_boxed_slice(),
@@ -1170,7 +1622,7 @@ impl SelectorPattern {
     /// Total decode for selector-pattern values.
     pub fn decode(text: &str) -> Self {
         Self::try_decode_pattern(text).unwrap_or_else(|_| Self {
-            base: SelectorBase::Named(text.to_string()),
+            base: SelectorBasePattern::Named(text.to_string()),
             kind: SelectorKindPattern::AnyNamed,
             prefix: Box::new([]),
             suffix: Box::new([]),
@@ -1202,14 +1654,15 @@ pub fn rebase_selector(selector: &Selector, public_base: &str) -> Result<Selecto
 /// Subscript patterns return [`SelectorError::SubscriptAliasUnsupported`].
 pub fn rebase_selector_pattern(pattern: &SelectorPattern, public_base: &str) -> Result<SelectorPattern, SelectorError> {
     match &pattern.base {
-        SelectorBase::Named(_) => SelectorPattern::new(
-            SelectorBase::Named(public_base.to_string()),
+        SelectorBasePattern::Named(_) => SelectorPattern::new(
+            SelectorBasePattern::Named(public_base.to_string()),
             pattern.kind.clone(),
             pattern.prefix.clone(),
             pattern.suffix.clone(),
             pattern.has_gap,
         ),
-        SelectorBase::Subscript => Err(SelectorError::SubscriptAliasUnsupported),
+        SelectorBasePattern::Subscript => Err(SelectorError::SubscriptAliasUnsupported),
+        SelectorBasePattern::Any => Err(SelectorError::WildcardBaseAliasUnsupported),
     }
 }
 
@@ -1484,13 +1937,25 @@ mod tests {
     #[test]
     fn pattern_decode_round_trip() {
         let patterns = [
+            "...",
+            "_...",
+            "_",
+            "_=(_)",
+            "_=",
+            "_()",
+            "_(_)",
+            "_(_, debug)",
+            "_(...)",
+            "_(_, ...)",
+            "_(_, ..., debug)",
             "foo(...)",
             "foo(_, ..., duration)",
             "foo(..., duration)",
             "foo...",
-            "foo=...",
+            "foo=",
             "[...]",
             "[...]=(_)",
+            "[...]=",
             "[_, ...]",
             "[_, ...]=(_)",
             "+...",
@@ -1498,10 +1963,39 @@ mod tests {
         ];
         for text in patterns {
             let pat = SelectorPattern::try_decode_pattern(text).unwrap_or_else(|e| panic!("failed to decode {text}: {e}"));
-            assert!(is_selector_pattern_syntax(text));
-            assert!(!is_exact_selector_syntax(text));
-            assert_eq!(pat.encode(), text);
+            assert!(is_selector_pattern_syntax(text), "{text}");
+            assert!(!is_exact_selector_syntax(text), "{text}");
+            assert_eq!(pat.encode(), text, "{text}");
         }
+        // Retired #name=... and operator-like `==` must be rejected by try_decode_pattern.
+        assert!(SelectorPattern::try_decode_pattern("foo=...").is_err());
+        assert!(SelectorPattern::try_decode_pattern("==").is_err());
+        assert!(SelectorPattern::try_decode_pattern("!=").is_err());
+    }
+
+    #[test]
+    fn wildcard_base_five_way_partition_and_intersections() {
+        let pat = |t| SelectorPattern::try_decode_pattern(t).unwrap();
+        let all = [pat("_"), pat("_=(_)"), pat("_(...)"), pat("[...]"), pat("[...]=(_)")];
+        assert!(covers_all_selectors(&all));
+        assert!(covers_all_selectors(&[pat("...")]));
+        assert!(covers_all_selectors(&[pat("_..."), pat("[...]=")]));
+        assert!(covers_all_selectors(&[pat("_="), pat("_(...)"), pat("[...]=")]));
+        assert!(!covers_all_selectors(&[pat("_"), pat("_=(_)"), pat("_(...)"), pat("[...]")]));
+        assert_eq!(witness_for_kind_bit(KIND_SUBSCRIPT_SET_BIT).unwrap().encode(), "[...]=(_)");
+
+        // NamedAccessors intersection bug fix.
+        assert_eq!(pat("foo=").intersection(&pat("foo...")), SelectorPatternIntersection::Pattern(pat("foo=")));
+        assert_eq!(pat("_=").intersection(&pat("foo...")), SelectorPatternIntersection::Pattern(pat("foo=")));
+        assert_eq!(pat("foo=").intersection(&pat("foo=")), SelectorPatternIntersection::Pattern(pat("foo=")));
+        assert_eq!(pat("foo=").intersection(&pat("[...]")), SelectorPatternIntersection::Empty);
+
+        // Reserved root selectors helper.
+        assert!(is_reserved_any_root_selector(&Selector::getter("class").unwrap()));
+        assert!(is_reserved_any_root_selector(
+            &Selector::method("matches", vec![SelectorSlot::Positional]).unwrap()
+        ));
+        assert!(!is_reserved_any_root_selector(&Selector::getter("get").unwrap()));
     }
 
     #[test]
@@ -1518,7 +2012,7 @@ mod tests {
         assert_eq!(runtime.encode(), "init new(foo,_)");
 
         let pattern = SelectorPattern::try_decode_pattern("init new(...)").unwrap();
-        assert_eq!(pattern.base, SelectorBase::Named("init new".to_string()));
+        assert_eq!(pattern.base, SelectorBasePattern::Named("init new".to_string()));
         assert_eq!(pattern.encode(), "init new(...)");
     }
 

@@ -116,6 +116,15 @@ pub mod generated;
 pub use generated::NATIVE_MODULE_FUNCTIONS;
 pub use generated::NATIVE_SURFACES;
 
+/// Trait defaults use detached witness dispatch and have no class key.
+pub const ERROR_RAISE_DEFAULT: NativeTraitDefaultKey = NativeTraitDefaultKey {
+    module_path: "diagnostic.protocol",
+    trait_name: "Error",
+    selector: "raise()",
+};
+
+pub const NATIVE_TRAIT_DEFAULTS: &[NativeTraitDefaultKey] = &[ERROR_RAISE_DEFAULT];
+
 /// Finds a registered native function by its canonical Universe module path
 /// and exact selector.
 pub fn find_native_module_function(module_path: &str, selector: &str) -> Option<NativeModuleFunctionKey> {
@@ -277,6 +286,18 @@ pub fn catalog_fingerprint_for(records: &[NativeSurfaceRecord]) -> NativeCatalog
         )
         .expect("writing a fingerprint cannot fail");
         previous_key = Some(record.surface.key.sort_key());
+    }
+    for key in NATIVE_TRAIT_DEFAULTS {
+        let mut writer = FingerprintWriter {
+            left: &mut left,
+            right: &mut right,
+        };
+        write!(
+            writer,
+            "trait-default-v1|{}|{}|{}|instance|value|final|Never",
+            key.module_path, key.trait_name, key.selector
+        )
+        .expect("writing to a fingerprint cannot fail");
     }
     let mut bytes = [0_u8; 16];
     bytes[..8].copy_from_slice(&left.to_le_bytes());

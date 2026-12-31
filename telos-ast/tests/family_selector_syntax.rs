@@ -251,7 +251,7 @@ fn unbound_ampersand_references_preserve_receiver_and_selector_forms() {
         selector,
         telos_ast::ast::SelectorSpecSyntax::Pattern(pattern)
             if pattern.kind == SelectorKindPattern::Exact(SelectorKind::Method)
-                && pattern.base == "route"
+                && pattern.base == telos_ast::ast::SelectorPatternBaseSyntax::Named("route".to_string())
                 && pattern.prefix.is_empty()
                 && pattern.suffix.is_empty()
     ));
@@ -460,11 +460,18 @@ fn first_class_selector_specs_keep_hash_for_reflection() {
         "#name(_, ...)",
         "#name(..., foo)",
         "#name(_, ..., foo)",
-        "#name=...",
+        "#name=",
         "#name=(_)",
+        "#...",
+        "#_",
+        "#_=",
+        "#_=(_)",
+        "#_(...)",
+        "#_...",
     ] {
         assert!(parse_source(source, 0).is_ok(), "first-class selector spec should parse: {source:?}");
     }
+    assert!(parse_source("#name=...", 0).is_err(), "retired `#name=...` must be rejected");
 }
 
 #[test]

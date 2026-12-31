@@ -1057,6 +1057,14 @@ impl<'input> Lexer<'input> {
                             literal.push('\r');
                             self.pos += 2;
                         }
+                        Some(b'0') => {
+                            literal.push('\0');
+                            self.pos += 2;
+                        }
+                        Some(b'u') => {
+                            let scalar = self.scan_unicode_escape(esc_start, true)?;
+                            literal.push(scalar);
+                        }
                         Some(_) => {
                             let next_len = self.char_len_at(self.pos + 1);
                             let end = self.pos + 1 + next_len;
@@ -1176,6 +1184,14 @@ impl<'input> Lexer<'input> {
                             literal.push('\r');
                             self.pos += 2;
                         }
+                        Some(b'0') => {
+                            literal.push('\0');
+                            self.pos += 2;
+                        }
+                        Some(b'u') => {
+                            let scalar = self.scan_unicode_escape(esc_start, true)?;
+                            literal.push(scalar);
+                        }
                         Some(_) => {
                             let next_len = self.char_len_at(self.pos + 1);
                             let end = self.pos + 1 + next_len;
@@ -1270,35 +1286,14 @@ impl<'input> Lexer<'input> {
                 self.pos += 1;
                 Ok('\'')
             }
+            Some(b'0') => {
+                self.pos += 1;
+                Ok('\0')
+            }
             Some(b'u') => {
-                self.pos += 1;
-                if self.peek_at(0) != Some(b'{') {
-                    return Err(LexicalError::InvalidCharacterEscape(start..self.pos));
-                }
-                self.pos += 1;
-                let digits_start = self.pos;
-                while matches!(self.peek_at(0), Some(b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F')) {
-                    self.pos += 1;
-                }
-                let digit_count = self.pos - digits_start;
-                let digits = &self.input[digits_start..self.pos];
-                if !(1..=6).contains(&digit_count) || self.peek_at(0) != Some(b'}') {
-                    while let Some(byte) = self.peek_at(0) {
-                        if matches!(byte, b'}' | b'\'' | b'\n' | b'\r') {
-                            break;
-                        }
-                        self.pos += 1;
-                    }
-                    if self.peek_at(0) == Some(b'}') {
-                        self.pos += 1;
-                    }
-                    return Err(LexicalError::InvalidCharacterEscape(start..self.pos));
-                }
-                self.pos += 1;
-                u32::from_str_radix(digits, 16)
-                    .ok()
-                    .and_then(char::from_u32)
-                    .ok_or(LexicalError::InvalidCharacterEscape(start..self.pos))
+                // `scan_unicode_escape` expects `self.pos` to point at `\\`.
+                self.pos = start;
+                self.scan_unicode_escape(start, false)
             }
             Some(_) => {
                 let end = self.pos + self.char_len_at(self.pos);
@@ -1307,6 +1302,47 @@ impl<'input> Lexer<'input> {
             }
             None => Err(LexicalError::InvalidCharacterEscape(start..self.pos)),
         }
+    }
+
+    /// Decodes a `\u{HEX}` Unicode scalar escape starting at `start` (pointing at `\`).
+    fn scan_unicode_escape(&mut self, start: usize, for_string: bool) -> Result<char, LexicalError> {
+        let make_err = |range| {
+            if for_string {
+                LexicalError::InvalidEscape(range)
+            } else {
+                LexicalError::InvalidCharacterEscape(range)
+            }
+        };
+        let terminator = if for_string { b'"' } else { b'\'' };
+        // Advance past `\u`.
+        self.pos += 2;
+        if self.peek_at(0) != Some(b'{') {
+            return Err(make_err(start..self.pos));
+        }
+        self.pos += 1;
+        let digits_start = self.pos;
+        while matches!(self.peek_at(0), Some(b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F')) {
+            self.pos += 1;
+        }
+        let digit_count = self.pos - digits_start;
+        let digits = &self.input[digits_start..self.pos];
+        if !(1..=6).contains(&digit_count) || self.peek_at(0) != Some(b'}') {
+            while let Some(byte) = self.peek_at(0) {
+                if byte == terminator || matches!(byte, b'}' | b'\n' | b'\r') {
+                    break;
+                }
+                self.pos += 1;
+            }
+            if self.peek_at(0) == Some(b'}') {
+                self.pos += 1;
+            }
+            return Err(make_err(start..self.pos));
+        }
+        self.pos += 1;
+        u32::from_str_radix(digits, 16)
+            .ok()
+            .and_then(char::from_u32)
+            .ok_or_else(|| make_err(start..self.pos))
     }
 
     /// Scans a quoted symbol literal `#"..."`.
@@ -1358,6 +1394,14 @@ impl<'input> Lexer<'input> {
                         Some(b'r') => {
                             literal.push('\r');
                             self.pos += 2;
+                        }
+                        Some(b'0') => {
+                            literal.push('\0');
+                            self.pos += 2;
+                        }
+                        Some(b'u') => {
+                            let scalar = self.scan_unicode_escape(esc_start, true)?;
+                            literal.push(scalar);
                         }
                         Some(_) => {
                             let next_len = self.char_len_at(self.pos + 1);

@@ -314,6 +314,11 @@ pub enum ScopedTypeNode {
     StaticApplication(ScopedStaticTypeApplicationRef),
     /// Open type-member projection.
     TypeMemberProjection(ScopedTypeMemberProjectionRef),
+    /// Exact enum variant case type inside a type lambda body.
+    ExactCase {
+        variant: crate::identity::StableVariantRef,
+        enum_type: ScopedTypeNodeId,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

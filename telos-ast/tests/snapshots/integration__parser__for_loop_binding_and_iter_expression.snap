@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 984
 expression: "parse(\"for item in makeList(3) { total = total + item }\")"
 ---
 Program {
@@ -33,6 +34,7 @@ Program {
                                         end: 20,
                                     },
                                 ),
+                                type_arguments: None,
                                 args: [
                                     Positional {
                                         expr: Int {
