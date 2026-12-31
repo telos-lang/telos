@@ -75,6 +75,7 @@ fn module_bindings_with_knowledge(explanation: Option<ExplanationId>, knowledge:
         family_applications: Arc::new(Default::default()),
         match_resolutions: Arc::new(Default::default()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        match_test_resolutions: Arc::new(Default::default()),
         proof_predicates: Default::default(),
         static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),

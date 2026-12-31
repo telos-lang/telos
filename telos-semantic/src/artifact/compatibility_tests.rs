@@ -1414,6 +1414,7 @@ fn p7_constructor_initialization_reconstructs_as_snapshot_authority_without_read
         field_input_fingerprint: Fingerprint128::from_u128(0x689a_1121_1193_98a9_89de_4665_f4f8_0a65),
         default_fields: vec![],
         parameter_fields: vec![],
+        defaulted_parameters: vec![],
     });
 
     let bytes = encode_artifact(&image).expect("encode P7 constructor authority");
@@ -1935,6 +1936,7 @@ fn p7_callable_binding_state_reconstructs_without_claiming_full_callable_analysi
         .callable_analyses
         .push(CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
+                match_test_resolutions: Default::default(),
                 type_tests: Default::default(),
                 existential_coercions: Default::default(),
                 callable: callable.clone(),
@@ -2350,6 +2352,7 @@ fn p7_static_application_denotation_binds_to_imported_checked_application_identi
         .callable_analyses
         .push(CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
+                match_test_resolutions: Default::default(),
                 type_tests: Default::default(),
                 existential_coercions: Default::default(),
                 callable: callable.clone(),

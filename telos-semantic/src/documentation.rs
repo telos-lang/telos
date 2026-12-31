@@ -4,14 +4,14 @@
 //! attached to canonical semantic identities (`DocumentationOwnerId`), never
 //! textual names or raw strings.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use telos_ast::ast::{Attribute, ClassMember, Program, Statement};
 use telos_ast::declaration_documentation_anchor;
 use telos_common::range::SourceRange;
-use telos_doc::{DocCommentKind, DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity, DocDirectiveSyntax, form_doc_blocks, parse_documentation};
-pub use telos_doc::{DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
+use telos_doc::{DocCommentKind, DocDirectiveSyntax, form_doc_blocks, parse_documentation};
+pub use telos_doc::{DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity, DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
 use telos_modules::{DeclarationId, ModuleId, ProjectIdentity};
 
 use crate::CallableSignatureTable;
@@ -199,6 +199,59 @@ impl DocumentationIndex {
 }
 
 impl DocumentationIndex {
+    /// Removes all documentation records and diagnostics owned by `module`.
+    pub fn remove_module(&mut self, module: &ModuleId) {
+        if let Some(owners) = self.by_module.remove(module) {
+            for owner in owners {
+                self.by_owner.remove(&owner);
+            }
+        }
+        self.diagnostics.remove(module);
+    }
+
+    /// Rebuilds documentation only for `updated_modules` and drops `removed_modules`,
+    /// preserving all other modules' records and diagnostics from `self`.
+    pub fn update_from_sources<'a, U>(
+        &self,
+        sources: &BTreeMap<ModuleId, U>,
+        updated_modules: &BTreeSet<ModuleId>,
+        removed_modules: &BTreeSet<ModuleId>,
+        source_index: &crate::source_index::SourceSemanticIndex,
+        callable_signatures: &CallableSignatureTable,
+    ) -> Self
+    where
+        U: AsRef<telos_modules::source::ParsedModuleUnit> + 'a,
+    {
+        let mut index = self.clone();
+        for module_id in removed_modules {
+            index.remove_module(module_id);
+        }
+        for module_id in updated_modules {
+            index.remove_module(module_id);
+            let Some(unit) = sources.get(module_id) else {
+                continue;
+            };
+            let unit = unit.as_ref();
+            let Some(module_source) = source_index.module(module_id) else {
+                continue;
+            };
+            let (records, diagnostics) = build_module_documentation(
+                module_id.clone(),
+                &unit.text,
+                &module_source.structure,
+                callable_signatures,
+                Some(&unit.program),
+            );
+            for record in records {
+                index.insert(record);
+            }
+            for diagnostic in diagnostics {
+                index.insert_diagnostic(module_id.clone(), diagnostic);
+            }
+        }
+        index
+    }
+
     /// Builds the documentation index for every module in `sources`.
     ///
     /// Modules without a source-index shard are skipped. Diagnostics for each
@@ -261,12 +314,46 @@ pub fn build_module_documentation(
     };
 
     let doc_blocks = form_doc_blocks(source, &trivia);
-    if doc_blocks.is_empty() {
-        return (Vec::new(), Vec::new());
-    }
-
     let mut records = Vec::new();
     let mut diagnostics = Vec::new();
+
+    if let Some(program) = ast_program {
+        let mut attr_docs = Vec::new();
+        let mut attr_range = None;
+        for meta in &program.preamble.metadata {
+            if meta.name == "documentation" {
+                for arg in &meta.arguments {
+                    if let telos_ast::ast::MetadataLiteral::String(text) = arg {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() {
+                            attr_docs.push(trimmed.to_string());
+                            attr_range.get_or_insert(meta.range);
+                        }
+                    }
+                }
+            }
+        }
+        if !attr_docs.is_empty() && !doc_blocks.iter().any(|b| matches!(b.kind, DocCommentKind::Inner)) {
+            let body = attr_docs.join("\n\n");
+            let summary = body.split("\n\n").next().map(|s| s.to_string().into_boxed_str());
+            records.push(DocumentationRecord {
+                owner: DocumentationOwnerId::Module(module_id.clone()),
+                summary,
+                body_markdown: body.into_boxed_str(),
+                directives: Box::new([]),
+                references: Box::new([]),
+                examples: Box::new([]),
+                origin: DocumentationOrigin::Source {
+                    module: module_id.clone(),
+                    range: attr_range.unwrap_or_default(),
+                },
+            });
+        }
+    }
+
+    if doc_blocks.is_empty() {
+        return (records, diagnostics);
+    }
 
     // Map declaration and callable start positions to their anchors and owners
     let mut anchors = collect_documentable_anchors(scope_index, ast_program);
@@ -393,6 +480,20 @@ fn collect_documentable_anchors(scope_index: &SourceScopeIndex, ast_program: Opt
                 }
                 Statement::Data(d) => {
                     decl_attrs.insert(d.range.start, &d.attributes);
+                }
+                Statement::Function(f) => {
+                    if let Some(callable) = crate::module_functions::callable_id_for_function_in(scope_index.module.clone(), &prog.statements, f) {
+                        let attrs = match &f.behavior {
+                            telos_ast::ast::BehaviorMember::Method(m) => m.attributes.as_slice(),
+                            telos_ast::ast::BehaviorMember::Getter(g) => g.attributes.as_slice(),
+                            telos_ast::ast::BehaviorMember::Setter(s) => s.attributes.as_slice(),
+                            telos_ast::ast::BehaviorMember::Index(i) => i.attributes.as_slice(),
+                        };
+                        anchors.push(DocumentableAnchor {
+                            anchor_start: declaration_documentation_anchor(f.range().start, attrs),
+                            owner: DocumentationOwnerId::Callable(callable),
+                        });
+                    }
                 }
                 Statement::Trait(t) => {
                     decl_attrs.insert(t.range.start, &t.attributes);

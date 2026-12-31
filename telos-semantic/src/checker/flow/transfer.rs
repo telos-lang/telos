@@ -94,7 +94,8 @@ pub fn apply_predicate_with_control(
         | FlowPredicate::NotEqualLiteral { .. }
         | FlowPredicate::OrderedPredicate { .. }
         | FlowPredicate::Truthy { .. }
-        | FlowPredicate::Falsy { .. } => PredicateTransfer::Unchanged,
+        | FlowPredicate::Falsy { .. }
+        | FlowPredicate::Understands { .. } => PredicateTransfer::Unchanged,
     };
 
     if matches!(

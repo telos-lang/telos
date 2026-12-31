@@ -66,6 +66,7 @@ fn native_core_available(resolver: &dyn TypeResolver, declarations: &Declaration
         })
 }
 
+#[derive(Debug)]
 struct NativeDispatchSnapshot {
     dispatch: SurfaceDispatchResolver,
     // Replay native binder registrations in catalog order, preserving the
@@ -77,13 +78,30 @@ struct NativeDispatchSnapshot {
     parameters: usize,
 }
 
+/// Session-owned reusable native dispatch cache. Cleared whenever any
+/// Universe/native module changes or the session has no prior snapshot; each
+/// lookup still validates store ID, monotonic counts, and binder IDs.
+#[derive(Debug, Default)]
+pub(crate) struct NativeDispatchCache {
+    complete: Option<NativeDispatchSnapshot>,
+    incomplete: Option<NativeDispatchSnapshot>,
+}
+
+impl NativeDispatchCache {
+    pub(crate) fn clear(&mut self) {
+        self.complete = None;
+        self.incomplete = None;
+    }
+}
+
 /// One compatible semantic phase of a single candidate workspace update. The declaration
 /// table is borrowed immutably and only the caller's one append-only working
-/// store is used. Never retain across revisions or divergent store clones.
+/// store is used.
 pub(crate) struct NativeCheckingContextCache<'d> {
     declarations: &'d DeclarationTypeTable,
     complete: Option<NativeDispatchSnapshot>,
     incomplete: Option<NativeDispatchSnapshot>,
+    shared_dispatch: Option<&'d mut NativeDispatchCache>,
     // The exact linked name resolver is borrowed for this phase. Its static
     // definition table is the only mutable input of unqualified type-name
     // lookup; a changed immutable table invalidates every availability receipt.
@@ -101,6 +119,7 @@ impl<'d> NativeCheckingContextCache<'d> {
             declarations,
             complete: None,
             incomplete: None,
+            shared_dispatch: None,
             name_resolver: None,
             availability_definitions: None,
             availability: HashMap::new(),
@@ -108,6 +127,11 @@ impl<'d> NativeCheckingContextCache<'d> {
             #[cfg(feature = "perf-observability")]
             origin: "signature",
         }
+    }
+
+    pub(crate) fn with_shared_dispatch(mut self, shared: &'d mut NativeDispatchCache) -> Self {
+        self.shared_dispatch = Some(shared);
+        self
     }
 
     pub(crate) fn with_linked_resolver(declarations: &'d DeclarationTypeTable, resolver: &'d crate::resolver::LinkedTypeResolver) -> Self {
@@ -178,7 +202,13 @@ impl<'d> NativeCheckingContextCache<'d> {
             span.tag("hit", _availability_hit.to_string());
             span.finish(telos_observability::PerfOutcome::Success);
         }
-        let entry = if complete { &mut self.complete } else { &mut self.incomplete };
+        let entry = if let Some(shared) = self.shared_dispatch.as_deref_mut() {
+            if complete { &mut shared.complete } else { &mut shared.incomplete }
+        } else if complete {
+            &mut self.complete
+        } else {
+            &mut self.incomplete
+        };
         #[cfg(feature = "perf-observability")]
         let reuse = perf
             .collects_details()
@@ -1432,6 +1462,7 @@ pub struct TrackingTypeHierarchy<'a> {
 fn fresh_relation_generation() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
+    #[allow(deprecated)]
     NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| next.checked_add(1))
         .expect("relation authority generation exhausted")
 }
@@ -2035,6 +2066,10 @@ pub struct CheckingContext<'a> {
     pub internal_failure_policy: InternalFailurePolicy,
     pub control: CheckerControl,
     pub expected_return: Option<CallableReturnContract>,
+    /// Contextual return expectation inside a closure block (`EXEC-RETURN-LOCAL`).
+    /// Guides expression synthesis (e.g., `return None`) without emitting
+    /// inner `ReturnMismatch` diagnostics.
+    pub(crate) expected_closure_return: Option<crate::checker::ExpectedType>,
     /// Expected kind for a return from a kinded static definition. Ordinary
     /// callable and value-domain returns use `expected_return` above.
     pub expected_kinded_return: Option<crate::types::id::KindId>,
@@ -2070,6 +2105,13 @@ pub struct CheckingContext<'a> {
     pub type_tests: crate::checker::type_test::TypeTestAnalysisIndex,
     /// Checked conversions into `any Tr`, keyed by the converted value's range.
     pub existential_coercions: crate::checker::existential_coercion::ExistentialCoercionIndex,
+    /// Set while analyzing the send synthesized for a `throw`. The send takes it
+    /// before analyzing its operand, so nested throws never observe it.
+    pub(crate) opens_throw_operand: bool,
+    /// Ranges of handler parameters written as `catch name`. The caught value
+    /// reaches such a binder through the `Dynamic` handler that `Closure.on`
+    /// declares, so it is `Dynamic` rather than a binder without evidence.
+    pub(crate) catch_all_binders: Vec<SourceRange>,
     /// Statement ranges the checker analyzed in some pass.
     pub(crate) reached_statements: std::collections::BTreeSet<SourceRange>,
     /// Statement ranges the checker skipped because control flow cannot reach them.
@@ -2089,6 +2131,7 @@ pub struct CheckingContext<'a> {
     pub family_applications: crate::checker::associated::FamilyApplicationResolutionIndex,
     pub match_resolutions: crate::match_semantics::MatchResolutionIndex,
     pub pattern_site_resolutions: crate::match_semantics::PatternSiteResolutionIndex,
+    pub match_test_resolutions: crate::match_semantics::MatchTestResolutionIndex,
     pub proof_predicates: crate::checker::proof_predicate::ProofPredicateResolutionIndex,
     pub explanations: crate::explain::ExplanationArena,
     expression_owners: Vec<ExpressionId>,
@@ -2122,6 +2165,7 @@ pub struct CheckingContext<'a> {
     field_signatures: Option<&'a FieldSignatureTable>,
     field_lifecycle: Option<&'a crate::checker::field_lifecycle::FieldLifecycleTable>,
     pub(crate) constructor_initializations: Option<&'a crate::signature::ConstructorInitializationTable>,
+    pub(crate) class_instantiation: Option<&'a crate::class_instantiation::ClassInstantiationTable>,
     pub(crate) callable_signatures: Option<&'a crate::signature::CallableSignatureTable>,
     pub(crate) constructor_parent_owner: Option<DeclarationId>,
     pub(crate) constructor_super_required: bool,
@@ -2155,6 +2199,8 @@ pub struct CheckingContext<'a> {
     /// Active branch-local constraints used only while checking one branch.
     pub(crate) active_local_constraints: Vec<LocalConstraint>,
     pub(crate) active_case_witness: Option<super::expression::ActiveCaseWitness>,
+    /// Active selector/interception refinements scoped to the current match arm.
+    pub(crate) active_selector_refinements: Vec<crate::match_semantics::SelectorBranchRefinement>,
     /// Query-local type views for live bindings. Durable flow state remains
     /// canonical and cannot contain rigid variables.
     local_binding_types: BTreeMap<BindingId, LocalType>,
@@ -2378,6 +2424,7 @@ impl<'a> CheckingContext<'a> {
             internal_failure_policy: InternalFailurePolicy::Contain,
             control: CheckerControl::default(),
             expected_return: None,
+            expected_closure_return: None,
             expected_kinded_return: None,
             stable_record_row_lacks: HashSet::new(),
             scopes: vec![HashMap::new()],
@@ -2405,6 +2452,8 @@ impl<'a> CheckingContext<'a> {
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
             existential_coercions: Default::default(),
+            opens_throw_operand: false,
+            catch_all_binders: Vec::new(),
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
@@ -2418,6 +2467,7 @@ impl<'a> CheckingContext<'a> {
             family_applications: crate::checker::associated::FamilyApplicationResolutionIndex::new(),
             match_resolutions: crate::match_semantics::MatchResolutionIndex::new(),
             pattern_site_resolutions: crate::match_semantics::PatternSiteResolutionIndex::new(),
+            match_test_resolutions: crate::match_semantics::MatchTestResolutionIndex::new(),
             proof_predicates: BTreeMap::new(),
             explanations: crate::explain::ExplanationArena::new(),
             expression_owners: Vec::new(),
@@ -2439,6 +2489,7 @@ impl<'a> CheckingContext<'a> {
             field_signatures: None,
             field_lifecycle: None,
             constructor_initializations: None,
+            class_instantiation: None,
             callable_signatures: None,
             constructor_parent_owner: None,
             constructor_super_required: false,
@@ -2464,6 +2515,7 @@ impl<'a> CheckingContext<'a> {
             rigids: RigidArena::new(),
             active_local_constraints: Vec::new(),
             active_case_witness: None,
+            active_selector_refinements: Vec::new(),
             local_binding_types: BTreeMap::new(),
             checked_case_result_bindings: BTreeMap::new(),
             checked_pack_local_aliases: BTreeMap::new(),
@@ -2542,6 +2594,7 @@ impl<'a> CheckingContext<'a> {
             internal_failure_policy: InternalFailurePolicy::Contain,
             control,
             expected_return: None,
+            expected_closure_return: None,
             expected_kinded_return: None,
             stable_record_row_lacks: HashSet::new(),
             scopes: vec![HashMap::new()],
@@ -2569,6 +2622,8 @@ impl<'a> CheckingContext<'a> {
             known_invalid_positional_expansions: Default::default(),
             type_tests: Default::default(),
             existential_coercions: Default::default(),
+            opens_throw_operand: false,
+            catch_all_binders: Vec::new(),
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
@@ -2582,6 +2637,7 @@ impl<'a> CheckingContext<'a> {
             family_applications: crate::checker::associated::FamilyApplicationResolutionIndex::new(),
             match_resolutions: crate::match_semantics::MatchResolutionIndex::new(),
             pattern_site_resolutions: crate::match_semantics::PatternSiteResolutionIndex::new(),
+            match_test_resolutions: crate::match_semantics::MatchTestResolutionIndex::new(),
             proof_predicates: BTreeMap::new(),
             explanations: crate::explain::ExplanationArena::new(),
             expression_owners: Vec::new(),
@@ -2603,6 +2659,7 @@ impl<'a> CheckingContext<'a> {
             field_signatures: None,
             field_lifecycle: None,
             constructor_initializations: None,
+            class_instantiation: None,
             callable_signatures: None,
             constructor_parent_owner: None,
             constructor_super_required: false,
@@ -2628,6 +2685,7 @@ impl<'a> CheckingContext<'a> {
             rigids: RigidArena::new(),
             active_local_constraints: Vec::new(),
             active_case_witness: None,
+            active_selector_refinements: Vec::new(),
             local_binding_types: BTreeMap::new(),
             checked_case_result_bindings: BTreeMap::new(),
             checked_pack_local_aliases: BTreeMap::new(),
@@ -2686,6 +2744,7 @@ impl<'a> CheckingContext<'a> {
             internal_failure_policy: self.internal_failure_policy,
             control: self.control.clone(),
             expected_return: self.expected_return.clone(),
+            expected_closure_return: self.expected_closure_return.clone(),
             expected_kinded_return: self.expected_kinded_return,
             stable_record_row_lacks: self.stable_record_row_lacks.clone(),
             scopes: self.scopes.clone(),
@@ -2713,6 +2772,8 @@ impl<'a> CheckingContext<'a> {
             known_invalid_positional_expansions: self.known_invalid_positional_expansions.clone(),
             type_tests: self.type_tests.clone(),
             existential_coercions: self.existential_coercions.clone(),
+            opens_throw_operand: self.opens_throw_operand,
+            catch_all_binders: self.catch_all_binders.clone(),
             reached_statements: self.reached_statements.clone(),
             skipped_unreachable_statements: self.skipped_unreachable_statements.clone(),
             sequence_literals: self.sequence_literals.clone(),
@@ -2726,6 +2787,7 @@ impl<'a> CheckingContext<'a> {
             family_applications: self.family_applications.clone(),
             match_resolutions: self.match_resolutions.clone(),
             pattern_site_resolutions: self.pattern_site_resolutions.clone(),
+            match_test_resolutions: self.match_test_resolutions.clone(),
             proof_predicates: self.proof_predicates.clone(),
             explanations: self.explanations.clone(),
             expression_owners: self.expression_owners.clone(),
@@ -2747,6 +2809,7 @@ impl<'a> CheckingContext<'a> {
             field_signatures: self.field_signatures,
             field_lifecycle: self.field_lifecycle,
             constructor_initializations: self.constructor_initializations,
+            class_instantiation: self.class_instantiation,
             callable_signatures: self.callable_signatures,
             constructor_parent_owner: self.constructor_parent_owner.clone(),
             constructor_super_required: self.constructor_super_required,
@@ -2772,6 +2835,7 @@ impl<'a> CheckingContext<'a> {
             rigids: self.rigids.clone(),
             active_local_constraints: self.active_local_constraints.clone(),
             active_case_witness: self.active_case_witness.clone(),
+            active_selector_refinements: self.active_selector_refinements.clone(),
             local_binding_types: self.local_binding_types.clone(),
             checked_case_result_bindings: self.checked_case_result_bindings.clone(),
             checked_pack_local_aliases: self.checked_pack_local_aliases.clone(),
@@ -3022,6 +3086,25 @@ impl<'a> CheckingContext<'a> {
         self.declaration_member_is_accessible(&data_info.owner, data_info.constructor.visibility)
     }
 
+    /// Checks whether a nominal data component is observable to the current viewer:
+    /// slot-only components (`_name`) are never observable, and synthesized getters
+    /// respect their declared visibility on `owner`.
+    pub(crate) fn data_component_is_visible(&self, owner: &DeclarationId, component: &crate::data_semantics::DataComponentSemantic) -> bool {
+        if !component.is_projectable() {
+            return false;
+        }
+        let Ok(selector) = telos_common::selector::Selector::getter(component.local_name.as_ref()) else {
+            return false;
+        };
+        if let Some(surfaces) = self.hierarchy.member_surfaces()
+            && let Some(surface) = surfaces.get(owner)
+            && let Some(visibility) = surface.get_callable_visibility(DispatchSide::Instance, &selector)
+        {
+            return self.declaration_member_is_accessible(owner, visibility);
+        }
+        true
+    }
+
     fn dispatch_is_accessible(&self, resolved: &ResolvedDispatch) -> bool {
         let Some(owner) = resolved
             .trait_dispatch
@@ -3128,6 +3211,7 @@ impl<'a> CheckingContext<'a> {
         probe.rigids = self.rigids.clone();
         probe.active_local_constraints = self.active_local_constraints.clone();
         probe.active_case_witness = self.active_case_witness.clone();
+        probe.active_selector_refinements = self.active_selector_refinements.clone();
         probe.local_binding_types = self.local_binding_types.clone();
         probe.closure_capture_frames = self.closure_capture_frames.clone();
 
@@ -3338,6 +3422,7 @@ impl<'a> CheckingContext<'a> {
                     } else {
                         self.generic_evidence.clone()
                     };
+                    let mut norm_terminal: Option<crate::checker::inference::InferenceOutcome> = None;
                     let norm_progress = {
                         let mut budget = self.control.budget.borrow_mut();
                         let mut norm_context = crate::types::ProjectionNormalizationContext::new(
@@ -3354,10 +3439,37 @@ impl<'a> CheckingContext<'a> {
                             &self.control.cancellation,
                         )
                         .with_used_proof_goals(&mut used_goals);
-                        session.extract_and_normalize_projections(self.store, |store, ty| crate::types::normalize_type(store, ty, &mut norm_context).type_id())
+                        session.extract_and_normalize_projections(self.store, |store, ty| {
+                            if norm_terminal.is_some() {
+                                return None;
+                            }
+                            match crate::types::normalize_type(store, ty, &mut norm_context) {
+                                crate::types::projection::ProjectionNormalizationResult::Cancelled => {
+                                    norm_terminal = Some(crate::checker::inference::InferenceOutcome::Cancelled);
+                                    None
+                                }
+                                crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => {
+                                    norm_terminal = Some(crate::checker::inference::InferenceOutcome::BudgetExceeded(report));
+                                    None
+                                }
+                                other => other.type_id(),
+                            }
+                        })
                     };
                     for key in used_goals {
                         self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                    }
+                    if let Some(terminal) = norm_terminal {
+                        match &terminal {
+                            crate::checker::inference::InferenceOutcome::Cancelled => {
+                                self.record_terminal_status(AnalysisStatus::Cancelled);
+                            }
+                            crate::checker::inference::InferenceOutcome::BudgetExceeded(report) => {
+                                self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone()));
+                            }
+                            _ => {}
+                        }
+                        return Err(Box::new(terminal));
                     }
                     match norm_progress {
                         Ok(changed) => {
@@ -4114,7 +4226,9 @@ impl<'a> CheckingContext<'a> {
                         crate::explain::PredicateKind::NotEqualLiteral
                     }
                     crate::checker::flow::FlowPredicate::OrderedPredicate { .. } => crate::explain::PredicateKind::Ordered,
-                    crate::checker::flow::FlowPredicate::Truthy { .. } => crate::explain::PredicateKind::Truthy,
+                    crate::checker::flow::FlowPredicate::Truthy { .. } | crate::checker::flow::FlowPredicate::Understands { .. } => {
+                        crate::explain::PredicateKind::Truthy
+                    }
                     crate::checker::flow::FlowPredicate::Falsy { .. } => crate::explain::PredicateKind::Falsy,
                 };
                 let explanation = self.record_derivation(
@@ -4268,6 +4382,8 @@ impl<'a> CheckingContext<'a> {
         let mut diagnostics = Vec::new();
         let mut site = if let Some(owner) = self.current_class.clone() {
             TypeFormationSite::member(self.current_module.clone(), owner, self.current_side)
+        } else if let Some(surface) = self.trait_surface {
+            TypeFormationSite::member(self.current_module.clone(), surface.declaration.clone(), self.current_side)
         } else {
             TypeFormationSite::module(self.current_module.clone())
         };
@@ -4412,9 +4528,7 @@ impl<'a> CheckingContext<'a> {
         }) {
             return None;
         }
-        let Some(product) = self.resolver.resolve_static_definition(definition) else {
-            return None;
-        };
+        let product = self.resolver.resolve_static_definition(definition)?;
         let signature = &product.definition.signature;
         if signature.parameters.len() != arguments.len() {
             return None;
@@ -4426,9 +4540,7 @@ impl<'a> CheckingContext<'a> {
         if checked_body.is_none() && canonical_program.is_none() {
             return None;
         }
-        let Some(defs) = self.resolver.static_definitions_table() else {
-            return None;
-        };
+        let defs = self.resolver.static_definitions_table()?;
 
         let mut values = self.resolver.static_values_store().unwrap_or_default();
         let mut static_args = Vec::with_capacity(arguments.len());
@@ -5760,12 +5872,17 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn bind_untyped_block_parameter(&mut self, name: impl Into<String>, range: SourceRange) -> BindingDeclarationResult {
+        let current = if self.catch_all_binders.contains(&range) {
+            TypeKnowledge::Dynamic(crate::types::evidence::DynamicReason::ExplicitEscape)
+        } else {
+            TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence)
+        };
         self.declare_binding(BindingSeed {
             parameter: None,
             name: name.into(),
             range,
             contract: None,
-            current: TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
+            current,
             denotation: None,
             causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
             mutable: false,
@@ -6214,6 +6331,16 @@ impl<'a> CheckingContext<'a> {
 
     pub fn attach_constructor_initializations(&mut self, products: &'a crate::signature::ConstructorInitializationTable) {
         self.constructor_initializations = Some(products);
+    }
+
+    pub fn attach_class_instantiation(&mut self, table: &'a crate::class_instantiation::ClassInstantiationTable) {
+        self.class_instantiation = Some(table);
+    }
+
+    pub(crate) fn is_class_effectively_abstract(&self, owner: &DeclarationId) -> bool {
+        self.class_instantiation
+            .and_then(|table| table.get(owner))
+            .is_some_and(crate::class_instantiation::ClassInstantiationProduct::is_effectively_abstract)
     }
 
     pub fn attach_callable_signatures(&mut self, signatures: &'a crate::signature::CallableSignatureTable) {
@@ -7036,7 +7163,7 @@ impl<'a> CheckingContext<'a> {
         }
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
         let evidence = self.generic_evidence.clone();
-        let grounded = {
+        let normalized = {
             let mut budget = self.control.budget.borrow_mut();
             let mut context = crate::types::ProjectionNormalizationContext::new(
                 crate::types::ProjectionNormalizationMode::Generic {
@@ -7052,8 +7179,19 @@ impl<'a> CheckingContext<'a> {
                 &self.control.cancellation,
             )
             .with_inhabitance_resolver(&self.resolver);
-            crate::types::normalize_type(self.store, receiver, &mut context).type_id()
-        }?;
+            crate::types::normalize_type(self.store, receiver, &mut context)
+        };
+        let grounded = match normalized {
+            crate::types::projection::ProjectionNormalizationResult::Cancelled => {
+                self.record_terminal_status(AnalysisStatus::Cancelled);
+                return None;
+            }
+            crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => {
+                self.record_terminal_status(AnalysisStatus::BudgetExceeded(report));
+                return None;
+            }
+            other => other.type_id()?,
+        };
         matches!(self.store.get(grounded), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(grounded)
     }
 
@@ -7195,9 +7333,16 @@ impl<'a> CheckingContext<'a> {
         }
         let mut members = surface.members_for_selector(selector, DispatchSide::Instance);
         let Some(member) = members.next() else {
-            return Some(ResolvedDispatchResult::Missing {
-                visited_owners: Box::new([surface.declaration.clone()]),
-            });
+            // `where Self |= Other` promises `Other` without making it a
+            // supertrait, so its requirements are absent from this surface.
+            // They are reached through the header witness instead.
+            return self
+                .resolve_assumed_trait_target(receiver, selector, DispatchSide::Instance)
+                .or_else(|| {
+                    Some(ResolvedDispatchResult::Missing {
+                        visited_owners: Box::new([surface.declaration.clone()]),
+                    })
+                });
         };
         // Several requirements with one selector (from distinct supertraits),
         // or one requirement with several application contracts, cannot be
@@ -7260,14 +7405,7 @@ impl<'a> CheckingContext<'a> {
             _ => None,
         };
         for key in self.generic_evidence.conformances().keys().chain(existential_key.as_ref()) {
-            let subject_matches = match &key.subject {
-                crate::types::parameter::TypeTerm::Canonical(ty) => *ty == receiver,
-                crate::types::parameter::TypeTerm::SelfType(st) => {
-                    matches!(self.store.get(receiver), crate::types::store::TypeData::SelfType(term) if term == st)
-                }
-                crate::types::parameter::TypeTerm::Infer(_) => false,
-            };
-            if subject_matches {
+            if term_denotes(self.store, &key.subject, receiver) {
                 if let Some(view) = self.conformance_semantics {
                     if let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) {
                         push_assumed_trait_candidates(&mut assumed_candidates, key, surface, selector, side);
@@ -7282,16 +7420,28 @@ impl<'a> CheckingContext<'a> {
         }
 
         // Restricted first-level header dispatch: an exact associated
-        // projection of a directly assumed source. Other subject forms and
+        // projection of a directly assumed source, or `Self` in a default body
+        // of the trait whose header constrains it. Other subject forms and
         // equivalent/normalized paths need a separate completeness contract.
         // Slot numbering is not required for discovery: inspecting the complete
         // callable suffix here would demand unrelated, possibly unavailable surfaces.
-        if let crate::types::store::TypeData::AssociatedProjection(projection) = self.store.get(receiver)
+        let header_source = match self.store.get(receiver) {
+            TypeData::AssociatedProjection(projection) => Some(crate::generic_evidence::GenericConformanceKey::new(
+                crate::types::parameter::TypeTerm::Canonical(projection.subject),
+                projection.trait_ref.clone(),
+            )),
+            TypeData::SelfType(term) if side == DispatchSide::Instance => self
+                .generic_evidence
+                .conformances()
+                .keys()
+                .find(|key| key.trait_ref.declaration == term.owner && term_denotes(self.store, &key.subject, receiver))
+                .cloned(),
+            _ => None,
+        };
+        if let Some(source) = header_source
             && let Some(view) = self.conformance_semantics
         {
-            use crate::generic_evidence::{GenericConformanceKey, HeaderWitnessLayoutError as E};
-            use crate::types::parameter::TypeTerm;
-            let source = GenericConformanceKey::new(TypeTerm::Canonical(projection.subject), projection.trait_ref.clone());
+            use crate::generic_evidence::HeaderWitnessLayoutError as E;
             if self
                 .generic_evidence
                 .assumed_conformance(&source)
@@ -7330,7 +7480,7 @@ impl<'a> CheckingContext<'a> {
                     };
                     for header in headers {
                         let key = &header.instantiated;
-                        if key.subject != TypeTerm::Canonical(receiver) {
+                        if !term_denotes(self.store, &key.subject, receiver) {
                             continue;
                         }
                         self.record_semantic_dependency(SemanticDependency::TraitSurface(key.trait_ref.declaration.clone()));
@@ -7576,21 +7726,25 @@ impl<'a> CheckingContext<'a> {
         let view = self.conformance_semantics?;
         self.observe_trait_dispatch_candidates(receiver, selector, side);
         let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
-        let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
-            view.trait_dispatch,
-            view.conformance_index,
-            view.witness_plans,
-            view.trait_surfaces,
-            view.derived_conformance_rules,
-            Some(&self.generic_evidence),
-            self.declarations,
-            self.store,
-            &self.hierarchy,
-            receiver,
-            selector,
-            side,
-            self.observation_db.is_some().then_some(&mut proof_reads),
-        );
+        let control = self.control.clone();
+        let resolution = control.relation(|budget, cancellation| {
+            crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
+                view.trait_dispatch,
+                view.conformance_index,
+                view.witness_plans,
+                view.trait_surfaces,
+                view.derived_conformance_rules,
+                Some(&self.generic_evidence),
+                self.declarations,
+                self.store,
+                &self.hierarchy,
+                receiver,
+                selector,
+                side,
+                self.observation_db.is_some().then_some(&mut proof_reads),
+                Some((budget, cancellation)),
+            )
+        });
         self.record_contextual_dispatch_catalog_reads(&proof_reads);
         match resolution {
             crate::trait_dispatch::TraitDispatchResolution::Found(mut selection) => {
@@ -7675,11 +7829,15 @@ impl<'a> CheckingContext<'a> {
                 crate::trait_dispatch::TraitDispatchTerminal::Dynamic(obligation),
             )),
             crate::trait_dispatch::TraitDispatchResolution::Cancelled => {
+                self.record_terminal_status(AnalysisStatus::Cancelled);
                 Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Cancelled))
             }
-            crate::trait_dispatch::TraitDispatchResolution::BudgetExceeded(report) => Some(ResolvedDispatchResult::TraitTerminal(
-                crate::trait_dispatch::TraitDispatchTerminal::BudgetExceeded(report),
-            )),
+            crate::trait_dispatch::TraitDispatchResolution::BudgetExceeded(report) => {
+                self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone()));
+                Some(ResolvedDispatchResult::TraitTerminal(
+                    crate::trait_dispatch::TraitDispatchTerminal::BudgetExceeded(report),
+                ))
+            }
             crate::trait_dispatch::TraitDispatchResolution::InternalFailure(message) => Some(ResolvedDispatchResult::TraitTerminal(
                 crate::trait_dispatch::TraitDispatchTerminal::InternalFailure(message),
             )),
@@ -7703,7 +7861,20 @@ impl<'a> CheckingContext<'a> {
             // `T::Surface` has exactly `T`'s viewer-visible members, so a send
             // types against the subject (VIEW-SITES: the spelling module).
             if let Some(subject) = crate::types::projection::behavioral_surface_subject(self.store, dispatch_receiver) {
-                return self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
+                let result = self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
+                // The surface carries none of `T`'s conformances. A value of
+                // this type may be a proxy, and binding `T`'s witness to it
+                // would run the witness on the proxy without its interceptor.
+                if matches!(&result, ResolvedDispatchResult::Found(found) if found.trait_dispatch.is_some()) {
+                    if let Some(expression) = self.current_expression_id() {
+                        self.resolved_callables.remove(&expression);
+                        self.resolved_trait_dispatches.remove(&expression);
+                    }
+                    return ResolvedDispatchResult::Missing {
+                        visited_owners: Box::new([]),
+                    };
+                }
+                return result;
             }
             if let Some(result) = self.resolve_surface_row_target(dispatch_receiver, selector) {
                 return result;
@@ -7985,21 +8156,25 @@ impl<'a> CheckingContext<'a> {
                 if let Some(view) = self.conformance_semantics {
                     self.observe_trait_dispatch_candidates(conformance_receiver, selector, side);
                     let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
-                    let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
-                        view.trait_dispatch,
-                        view.conformance_index,
-                        view.witness_plans,
-                        view.trait_surfaces,
-                        view.derived_conformance_rules,
-                        Some(&self.generic_evidence),
-                        self.declarations,
-                        self.store,
-                        &self.hierarchy,
-                        conformance_receiver,
-                        selector,
-                        side,
-                        self.observation_db.is_some().then_some(&mut proof_reads),
-                    );
+                    let control = self.control.clone();
+                    let trait_resolution = control.relation(|budget, cancellation| {
+                        crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
+                            view.trait_dispatch,
+                            view.conformance_index,
+                            view.witness_plans,
+                            view.trait_surfaces,
+                            view.derived_conformance_rules,
+                            Some(&self.generic_evidence),
+                            self.declarations,
+                            self.store,
+                            &self.hierarchy,
+                            conformance_receiver,
+                            selector,
+                            side,
+                            self.observation_db.is_some().then_some(&mut proof_reads),
+                            Some((budget, cancellation)),
+                        )
+                    });
                     self.record_contextual_dispatch_catalog_reads(&proof_reads);
                     match trait_resolution {
                         crate::trait_dispatch::TraitDispatchResolution::Found(mut selection) => {
@@ -8081,9 +8256,11 @@ impl<'a> CheckingContext<'a> {
                             return ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Dynamic(obligation));
                         }
                         crate::trait_dispatch::TraitDispatchResolution::Cancelled => {
+                            self.record_terminal_status(AnalysisStatus::Cancelled);
                             return ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Cancelled);
                         }
                         crate::trait_dispatch::TraitDispatchResolution::BudgetExceeded(report) => {
+                            self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone()));
                             return ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::BudgetExceeded(report));
                         }
                         crate::trait_dispatch::TraitDispatchResolution::InternalFailure(message) => {
@@ -8412,6 +8589,26 @@ impl<'a> CheckingContext<'a> {
         self.resolver.resolve_type_parameter(name)
     }
 
+    /// Returns whether a declaration-owned generic parameter (`owner_decl`) is
+    /// lexically in scope at the current checking site.
+    ///
+    /// Used when inspecting underconstrained `ExactCase` values so that ONLY
+    /// unbound enum-declaration parameters (never lexically in-scope generic
+    /// parameters of an enclosing class, enum, impl, trait, or callable) may
+    /// be specialized or instantiated as inference variables.
+    pub(crate) fn is_declaration_type_parameter_in_scope(&self, param: crate::types::id::TypeParameterId, owner_decl: &DeclarationId) -> bool {
+        if self.current_class.as_ref() == Some(owner_decl) {
+            return true;
+        }
+        if self.current_callable.as_ref().and_then(|c| c.try_declaration_owner()) == Some(owner_decl) {
+            return true;
+        }
+        let name = self.store.type_parameter(param).name.clone();
+        self.resolver
+            .resolve_type_parameter(&name)
+            .is_some_and(|resolved_ty| matches!(self.store.get(resolved_ty), TypeData::Parameter(resolved) if *resolved == param))
+    }
+
     pub fn nominal_type_of(&mut self, decl: &DeclarationId) -> Option<TypeId> {
         record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, decl);
         self.declarations.form(decl)
@@ -8423,6 +8620,9 @@ impl<'a> CheckingContext<'a> {
     /// parameters are unsaturated. An instance expression such as `self` must
     /// carry that declaration's canonical parameter forms instead of exposing
     /// the constructor as a value type.
+    ///
+    /// Proper and constructor-kinded parameters both have such a form. A
+    /// declaration with row or pack parameters has no instance type here.
     pub fn instance_type_of(&mut self, decl: &DeclarationId) -> Option<TypeId> {
         record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, decl);
         let Some(info) = self.declarations.get(decl) else {
@@ -8435,7 +8635,12 @@ impl<'a> CheckingContext<'a> {
         let parameters = signature.parameters.to_vec();
         let arguments = parameters
             .iter()
-            .map(|&parameter| (self.store.type_parameter(parameter).kind == crate::types::id::KindId::TYPE).then(|| self.store.parameter_form(parameter)))
+            .map(|&parameter| {
+                let kind = self.store.type_parameter(parameter).kind;
+                let denotes_term =
+                    kind == crate::types::id::KindId::TYPE || matches!(self.store.get_kind(kind), crate::types::kind::KindData::Arrow { .. });
+                denotes_term.then(|| self.store.parameter_form(parameter))
+            })
             .collect::<Option<Vec<_>>>()?;
         self.store.apply_type_form(form, &arguments).ok()
     }
@@ -8542,8 +8747,13 @@ impl<'a> CheckingContext<'a> {
             self.finalize_unresolved_lexical_names(&required);
         }
         let mut return_validation = self.validate_return_contract(status, &normal_returns);
-        let frozen_proofs = match crate::types::proof::freeze_callable_proofs(&self.rigids, self.store, &self.match_resolutions, &self.pattern_site_resolutions)
-        {
+        let frozen_proofs = match crate::types::proof::freeze_callable_proofs(
+            &self.rigids,
+            self.store,
+            &self.match_resolutions,
+            &self.pattern_site_resolutions,
+            &self.match_test_resolutions,
+        ) {
             Ok(proofs) => proofs,
             Err(error) => {
                 let incident = self.publish_analysis_incident(format!("callable proof publication failed: {error:?}"));
@@ -8552,6 +8762,7 @@ impl<'a> CheckingContext<'a> {
                     graph: Default::default(),
                     matches: Default::default(),
                     sites: Default::default(),
+                    match_tests: Default::default(),
                 }
             }
         };
@@ -8644,6 +8855,7 @@ impl<'a> CheckingContext<'a> {
                 family_applications: std::sync::Arc::new(self.family_applications),
                 match_resolutions: std::sync::Arc::new(frozen_proofs.matches),
                 pattern_site_resolutions: std::sync::Arc::new(frozen_proofs.sites),
+                match_test_resolutions: std::sync::Arc::new(frozen_proofs.match_tests),
                 local_proof_graph: std::sync::Arc::new(frozen_proofs.graph),
                 flow_graph,
                 entry_flow,
@@ -8693,6 +8905,12 @@ impl<'a> CheckingContext<'a> {
         self.pattern_site_resolutions
             .insert_source(key, resolution)
             .expect("checking context pattern resolutions are source mutable");
+    }
+
+    pub fn record_match_test_resolution(&mut self, expr_id: ExpressionId, resolution: crate::match_semantics::MatchTestResolution) {
+        self.match_test_resolutions
+            .insert_source(expr_id, resolution)
+            .expect("checking context match test resolutions are source mutable");
     }
 
     pub(crate) fn record_type_test(&mut self, resolution: crate::checker::type_test::TypeTestAnalysis) {
@@ -8867,6 +9085,17 @@ impl<'a> CheckingContext<'a> {
         } else {
             crate::signature::ReturnContractValidation::Satisfied(accumulated_status)
         }
+    }
+}
+
+/// Whether an obligation subject names the receiver type. A trait's own
+/// obligations keep `Self` symbolic, while a receiver is always interned.
+fn term_denotes(store: &TypeStore, term: &crate::types::parameter::TypeTerm, receiver: TypeId) -> bool {
+    use crate::types::parameter::TypeTerm;
+    match term {
+        TypeTerm::Canonical(ty) => *ty == receiver,
+        TypeTerm::SelfType(term) => matches!(store.get(receiver), TypeData::SelfType(own) if own == term),
+        TypeTerm::Infer(_) => false,
     }
 }
 

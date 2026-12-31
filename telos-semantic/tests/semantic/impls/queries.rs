@@ -3147,3 +3147,58 @@ fn unchanged_effective_signature_revalidates_in_place_but_changed_return_evidenc
     assert!(!Arc::ptr_eq(&second, &third));
     assert_eq!(third.as_callable_signature(), Some(&changed));
 }
+
+#[test]
+fn existential_trait_parameter_produces_complete_conformance_witness_plan() {
+    let module = test_module();
+    let source = r#"
+trait TextWriter {
+  write(_ text: String) -> Unit
+}
+
+trait Display {
+  format(_ writer: any TextWriter) -> Unit
+}
+
+data Label(name: String)
+
+impl Display for Label {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write("label")
+  }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    let output = session
+        .update(single_module_input(module.clone(), source))
+        .expect("semantic test update should succeed");
+    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
+
+    let display_decl = DeclarationId::new(module.clone(), "Display".into());
+    let label_decl = DeclarationId::new(module, "Label".into());
+    let format_selector = Selector::method("format", [telos_common::selector::SelectorSlot::Positional]).expect("format(_) selector");
+
+    let plan = output
+        .snapshot
+        .conformance_witness_plans
+        .values()
+        .find(|plan| {
+            plan.trait_ref_template.declaration == display_decl && output.snapshot.store.nominal_origin_declaration(plan.target_template) == Some(&label_decl)
+        })
+        .expect("Display conformance witness plan for Label");
+
+    assert_eq!(
+        plan.completeness,
+        telos_semantic::impls::ConformanceCompleteness::Complete,
+        "Display conformance witness plan must be Complete, got {:?}",
+        plan.completeness
+    );
+    assert!(plan.diagnostics.is_empty(), "plan diagnostics: {:?}", plan.diagnostics);
+    assert!(
+        plan.requirements.iter().any(|(req, sel)| {
+            req.selector == format_selector && matches!(sel, telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { .. })
+        }),
+        "Display::format(_) must be present as ConformanceCallable in plan.requirements: {:?}",
+        plan.requirements
+    );
+}

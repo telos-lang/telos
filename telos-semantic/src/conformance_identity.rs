@@ -705,7 +705,7 @@ impl<'store> PortableIdentity<'store> {
                         };
                         entries.push(hashed(&(label, self.static_value(elem.value_id()))));
                     }
-                    sequence(entries.into_iter()).hash(&mut hasher);
+                    sequence(entries).hash(&mut hasher);
                 }
             }
             StaticValueData::Data(did) => match self.store.values().get_data(*did) {
@@ -1120,6 +1120,11 @@ impl<'store> PortableIdentity<'store> {
             ScopedTypeData::SurfaceSelf(binder) => {
                 24u8.hash(&mut hasher);
                 binder.hash(&mut hasher);
+            }
+            ScopedTypeData::ExactCase { variant, enum_type } => {
+                25u8.hash(&mut hasher);
+                self.variant(*variant).hash(&mut hasher);
+                self.scoped(*enum_type).hash(&mut hasher);
             }
             ScopedTypeData::Lambda(lambda) => {
                 19u8.hash(&mut hasher);
@@ -2314,6 +2319,7 @@ pub(crate) fn conformance_evidence_identity(
     )
 }
 
+#[allow(dead_code)]
 pub(crate) fn conformance_evidence_identity_uncached(
     source_plan: ProductFingerprint,
     target: TypeId,

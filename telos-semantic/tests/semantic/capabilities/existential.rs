@@ -652,3 +652,38 @@ type AnyIter = any Iter<Item = Int>;
             .all(|d| d.message.contains("associated-type bindings in `any` types are not supported yet"))
     );
 }
+
+#[test]
+fn undecided_type_test_opens_each_narrowed_read_of_an_opaque_value() {
+    use telos_semantic::checker::existential_coercion::ExistentialCoercionKind::Checked;
+    // Widening an argument happens at the read itself. It must not replace the
+    // opening there, because the stored value is still unpacked.
+    for body in [
+        "Self.child(_ value: Any) -> any Child { if value is any Child { return value }\n Self.child(value) }",
+        "Self.child(_ value: Dynamic) -> any Child { if value is any Child { return value }\n Self.child(value) }",
+        "Self.take(_ value: any Parent) -> Unit {}\n Self.widen(_ value: Any) -> Unit { if value is any Child { Self.take(value) } }",
+    ] {
+        assert_eq!(coercion_kinds(&format!("class Probe {{\n {body}\n}}\n")), [Checked], "{body}");
+    }
+}
+
+#[test]
+fn a_type_test_alone_opens_nothing() {
+    assert!(coercion_kinds("class Probe {\n Self.known(_ value: Any) -> Bool { value is any Child }\n}\n").is_empty());
+}
+
+#[test]
+fn applied_existential_type_tests_stay_unavailable() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    let fixture = Fixture::new(
+        r#"
+trait Holder<T> {
+    held -> T
+}
+class Probe {
+    Self.unknown(_ value: Any) -> Bool { value is any Holder<Int> }
+}
+"#,
+    );
+    assert_eq!(fixture.diagnostics(DiagnosticCode::TypeTestRuntimeTestUnavailable).len(), 1);
+}

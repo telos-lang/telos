@@ -1014,6 +1014,22 @@ impl FlowState {
     /// out. Instance fields lose any narrower write-derived fact, but a
     /// definitely initialized field whose contract has already been validated
     /// remains readable through that lifecycle contract.
+    /// Invalidates all facts and transient flow refinements for `binding`,
+    /// restoring its current knowledge to its declared contract (`MC-GRD-05`).
+    pub fn invalidate_binding_refinement(&mut self, binding: BindingId) {
+        self.facts.invalidate_binding(binding);
+        if let Some(state) = self.bindings.get_mut(&binding) {
+            let reconciliation = invalidate_binding_current_for_opaque_call(state.contract.as_ref());
+            if state.current != reconciliation.current || state.denotation.is_some() || state.consistency != reconciliation.consistency {
+                state.current = reconciliation.current;
+                state.denotation = None;
+                state.consistency = reconciliation.consistency;
+                state.version += 1;
+                state.explanation = None;
+            }
+        }
+    }
+
     pub fn invalidate_opaque_calls(&mut self) {
         self.facts.facts.retain(|predicate, _| {
             predicate

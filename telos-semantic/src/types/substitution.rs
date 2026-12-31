@@ -95,6 +95,7 @@ impl TypeSubstitution {
 
     /// Constructs an imported substitution directly from an allocation-budgeted,
     /// strictly ordered entry buffer.
+    #[allow(dead_code)]
     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self, AnalysisMapBuildError> {
         Ok(Self {
             bindings: AnalysisMap::from_budgeted_entries(entries, allocations)?,
@@ -2315,8 +2316,8 @@ mod analysis_map_tests {
             (0, 0)
         }
 
-        let (visited_4, hits_4) = build_and_measure(4);
-        let (visited_64, hits_64) = build_and_measure(64);
+        let (visited_4, _hits_4) = build_and_measure(4);
+        let (visited_64, _hits_64) = build_and_measure(64);
         assert_eq!(visited_4, visited_64, "closed/disjoint subtrees must not be traversed regardless of depth");
         #[cfg(feature = "perf-observability")]
         {

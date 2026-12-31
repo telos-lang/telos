@@ -682,11 +682,14 @@ pub fn resolve_trait_evidenced_candidates(
         selector,
         side,
         None,
+        None,
     )
 }
 
 /// Observes attempted contextual proof propositions, including rejected
 /// candidates. The caller owns the frontier; no global proof is published.
+/// When `control` is supplied, every candidate conformance proof shares the
+/// caller's query budget and cancellation token.
 pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
     index: &TraitDispatchIndex,
     conformance_index: &ConformanceIndex,
@@ -701,6 +704,7 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
     selector: &Selector,
     side: DispatchSide,
     mut reads: Option<&mut crate::generic_evidence::ContextualProofReads>,
+    mut control: Option<(&mut crate::types::outcome::QueryBudget, &crate::types::outcome::CancellationToken)>,
 ) -> TraitDispatchResolution {
     let target_family = target_family_for_receiver(store, receiver);
     let mut candidate_goals = std::collections::BTreeSet::new();
@@ -762,9 +766,10 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
     let mut proven = Vec::new();
     let mut terminal = None;
     for (trait_ref, requirement) in candidate_goals {
-        // Same proof evaluator and budget as the public pure query. Only
-        // observed checker callers opt into the contextual read inventory.
-        let proof = if let Some(reads) = reads.as_deref_mut() {
+        // Same proof evaluator as the public pure query; controlled checker
+        // callers additionally share their query budget, cancellation token,
+        // and contextual read inventory across all examined candidates.
+        let proof = if reads.is_some() || control.is_some() {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericConformanceProofQueries, 1);
             let mut context = crate::generic_evidence::ConformanceProofContext::new(
@@ -777,12 +782,22 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
                 Some(&mut *store),
             )
             .with_derived_rules(Some(derived_rules));
-            // Move the accumulated set through the proof context, rather than
-            // allocating a second set and merging for every candidate.
-            context.contextual_reads = Some(std::mem::take(reads));
+            if let Some((budget, cancel)) = control.as_ref() {
+                context = context.with_budget_and_cancellation(**budget, (*cancel).clone());
+            }
+            if let Some(reads) = reads.as_deref_mut() {
+                // Move the accumulated set through the proof context, rather than
+                // allocating a second set and merging for every candidate.
+                context.contextual_reads = Some(std::mem::take(reads));
+            }
             let key = GenericConformanceKey::new(crate::types::parameter::TypeTerm::Canonical(receiver), trait_ref.clone());
             let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut context);
-            *reads = context.contextual_reads.take().expect("contextual reads enabled");
+            if let Some((budget, _)) = control.as_mut() {
+                **budget = context.budget;
+            }
+            if let Some(reads) = reads.as_deref_mut() {
+                *reads = context.contextual_reads.take().expect("contextual reads enabled");
+            }
             proof
         } else {
             crate::generic_evidence::query_generic_conformance_proof(
@@ -818,9 +833,9 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
             GenericConformanceProof::Unknown(reason) => retain_terminal(&mut terminal, TraitDispatchResolution::Unknown(reason)),
             GenericConformanceProof::Blocked(reason) => retain_terminal(&mut terminal, TraitDispatchResolution::Blocked(reason)),
             GenericConformanceProof::Dynamic(obligation) => retain_terminal(&mut terminal, TraitDispatchResolution::Dynamic(obligation)),
-            GenericConformanceProof::Cancelled => retain_terminal(&mut terminal, TraitDispatchResolution::Cancelled),
-            GenericConformanceProof::BudgetExceeded(report) => retain_terminal(&mut terminal, TraitDispatchResolution::BudgetExceeded(report)),
-            GenericConformanceProof::InternalFailure(message) => retain_terminal(&mut terminal, TraitDispatchResolution::InternalFailure(message)),
+            GenericConformanceProof::Cancelled => return TraitDispatchResolution::Cancelled,
+            GenericConformanceProof::BudgetExceeded(report) => return TraitDispatchResolution::BudgetExceeded(report),
+            GenericConformanceProof::InternalFailure(message) => return TraitDispatchResolution::InternalFailure(message),
             GenericConformanceProof::Missing => {}
         }
     }
@@ -1457,5 +1472,179 @@ mod tests {
             populated.bucket_fingerprint(&key_other),
             "unrelated empty bucket fingerprint must remain unchanged"
         );
+    }
+
+    #[test]
+    fn trait_dispatch_candidate_proofs_honor_caller_budget_and_cancellation() {
+        use crate::declaration_type::DeclaredTypeFact;
+        use crate::derived_conformance::DerivedConformanceRuleIndex;
+        use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ImplLocalId};
+        use crate::impls::{ConformanceContribution, ConformanceIndex, ConformanceTarget, ConformanceWitnessPlans};
+        use crate::signature::{CallableSemanticSignature, ReturnContractValidation, StaticCallContract};
+        use crate::surface::MemberVisibility;
+        use crate::traits::{TraitRef, TraitRequirementId, TraitRequirementOrigin, TraitSurface, TraitSurfaceMember, TraitSurfaceTable};
+        use crate::types::outcome::{BudgetKind, CancellationToken, QueryBudget};
+        use crate::types::relation::MapTypeHierarchy;
+        use crate::types::store::TypeStore;
+        use telos_common::modifier::ImplementationKind;
+        use telos_common::selector::Selector;
+        use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+
+        let module = ModuleId::resolved(ResolvedProjectId::from_raw(91), ModulePath::root());
+        let trait_decl = DeclarationId::new(module.clone(), "Ping".into());
+        let target_decl = DeclarationId::new(module.clone(), "Boxed".into());
+        let sel = Selector::method("ping", []).unwrap();
+        let req_id = TraitRequirementId::new(trait_decl.clone(), sel.clone(), DispatchSide::Instance);
+        let span = crate::diagnostic::SemanticSourceSpan::new(module.clone(), telos_common::range::SourceRange::new(0, 0));
+
+        let mut store = TypeStore::new();
+        let target_ty = store.nominal(target_decl.clone());
+        let callable = CallableId::new(CallableOwnerId::Declaration(trait_decl.clone()), sel.clone(), DispatchSide::Instance);
+        let mut surfaces = TraitSurfaceTable::new();
+        let mut surface = TraitSurface::new(trait_decl.clone(), None);
+        surface.members.insert(
+            req_id.clone(),
+            TraitSurfaceMember {
+                requirement: req_id.clone(),
+                callable: callable.clone(),
+                signature: CallableSemanticSignature {
+                    callable,
+                    owner: trait_decl.clone(),
+                    side: DispatchSide::Instance,
+                    selector: sel.clone(),
+                    generics: None,
+                    parameters: Box::new([]),
+                    declared_return: DeclaredTypeFact::known(
+                        crate::types::parameter::TypeTerm::Canonical(target_ty),
+                        crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+                    ),
+                    return_validation: ReturnContractValidation::Unchecked,
+                    inferred_return: None,
+                    source: None,
+                    implementation: ImplementationKind::Telos,
+                    native_id: None,
+                    effects: EffectSpec::Unknown,
+                    raises: RaisesSpec::Unknown,
+                    flow: ReturnFlowSpec::Value,
+                    lifecycle: NativeLifecycleSpec::UNKNOWN,
+                    static_call_contract: StaticCallContract::RuntimeOrdinary,
+                    is_final: false,
+                    is_intrinsic: false,
+                },
+                visibility: MemberVisibility::Public,
+                source: span.clone(),
+                source_member_index: 0,
+                default_present: false,
+                default_source: None,
+                origin: TraitRequirementOrigin::Declared,
+            },
+        );
+        surfaces.insert(std::sync::Arc::new(surface));
+
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(0));
+        let head_id = crate::identity::ConformanceHeadId::new(impl_id.clone(), 0);
+        let mut conformance_index = ConformanceIndex::new();
+        conformance_index.insert(ConformanceContribution {
+            head_id: head_id.clone(),
+            impl_id: impl_id.clone(),
+            source_module: module.clone(),
+            trait_ref: TraitRef::new(trait_decl.clone(), Vec::new()),
+            target: ConformanceTarget::Declaration(target_decl.clone()),
+            target_head: target_ty,
+            generic_signature: None,
+            authorized: true,
+            eligible: true,
+            source: span,
+            diagnostics: Box::new([]),
+        });
+        let plans = ConformanceWitnessPlans::default();
+        let derived_rules = DerivedConformanceRuleIndex::default();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+
+        let bucket_key = super::TraitDispatchBucketKey {
+            target_family: super::TraitDispatchTargetFamily::Declaration(target_decl.clone()),
+            selector: sel.clone(),
+            side: DispatchSide::Instance,
+        };
+        let contrib = super::TraitDispatchContribution {
+            head_id,
+            trait_declaration: trait_decl,
+            target_family: super::TraitDispatchTargetFamily::Declaration(target_decl),
+            selector: sel.clone(),
+            side: DispatchSide::Instance,
+            requirement: req_id,
+        };
+        let mut ordered = crate::ordered_map::OrderedMap::default();
+        ordered.insert(bucket_key, vec![contrib].into_boxed_slice());
+        let index = super::TraitDispatchIndex {
+            buckets: ordered,
+            fingerprint: super::TraitDispatchIndex::default().fingerprint(),
+        };
+
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let mut budget = QueryBudget::default();
+        let res = super::resolve_trait_evidenced_candidates_with_reads(
+            &index,
+            &conformance_index,
+            &plans,
+            &surfaces,
+            &derived_rules,
+            None,
+            &declarations,
+            &mut store,
+            &hierarchy,
+            target_ty,
+            &sel,
+            DispatchSide::Instance,
+            None,
+            Some((&mut budget, &cancelled)),
+        );
+        assert_eq!(res, super::TraitDispatchResolution::Cancelled);
+        assert_eq!(budget.steps_taken, 0);
+
+        let mut zero_budget = QueryBudget::new(0);
+        let active = CancellationToken::new();
+        let res = super::resolve_trait_evidenced_candidates_with_reads(
+            &index,
+            &conformance_index,
+            &plans,
+            &surfaces,
+            &derived_rules,
+            None,
+            &declarations,
+            &mut store,
+            &hierarchy,
+            target_ty,
+            &sel,
+            DispatchSide::Instance,
+            None,
+            Some((&mut zero_budget, &active)),
+        );
+        assert!(
+            matches!(res, super::TraitDispatchResolution::BudgetExceeded(ref r) if r.kind() == BudgetKind::Steps && r.limit() == 0 && r.used() == 1),
+            "expected BudgetExceeded(Steps, limit=0, used=1), got {res:?}"
+        );
+        assert_eq!(zero_budget.steps_taken, 1);
+
+        let mut normal_budget = QueryBudget::default();
+        let _ = super::resolve_trait_evidenced_candidates_with_reads(
+            &index,
+            &conformance_index,
+            &plans,
+            &surfaces,
+            &derived_rules,
+            None,
+            &declarations,
+            &mut store,
+            &hierarchy,
+            target_ty,
+            &sel,
+            DispatchSide::Instance,
+            None,
+            Some((&mut normal_budget, &active)),
+        );
+        assert!(normal_budget.steps_taken > 0, "controlled trait dispatch must charge caller budget");
     }
 }

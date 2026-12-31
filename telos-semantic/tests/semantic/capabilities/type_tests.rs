@@ -282,6 +282,5 @@ class ProbeRedundant {
     )));
 
     assert_eq!(count_code(&snap, DiagnosticCode::MatchNonExhaustive), 1);
-    assert_eq!(count_code(&snap, DiagnosticCode::MatchPatternImpossible), 1);
-    assert_eq!(count_code(&snap, DiagnosticCode::MatchArmRedundant), 1);
+    assert_eq!(count_code(&snap, DiagnosticCode::MatchUnreachableArm), 2);
 }

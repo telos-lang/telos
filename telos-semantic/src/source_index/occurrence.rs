@@ -453,16 +453,67 @@ impl OccurrenceBuilder<'_> {
     fn statement(&mut self, statement: &Statement) {
         match statement {
             Statement::Function(function) => {
+                let name_range = function.behavior.name_range();
+                let target = self
+                    .context
+                    .and_then(|context| {
+                        context
+                            .targets
+                            .get(&(self.scopes.module.clone(), function.behavior.name().to_string()))
+                            .cloned()
+                    })
+                    .or_else(|| {
+                        self.scopes.sites.values().find_map(|site| {
+                            if site.range == name_range
+                                && let SourceSiteKind::Callable(callable) = &site.kind
+                            {
+                                Some(SemanticTargetId::Callable(callable.clone()))
+                            } else {
+                                None
+                            }
+                        })
+                    });
                 self.record_targeted(
-                    function.behavior.name_range(),
+                    name_range,
                     OccurrenceKind::Declaration,
                     OccurrenceRole::Declaration,
                     Some(OccurrenceHint::Name(function.behavior.name().to_string().into())),
-                    None,
+                    target,
                 );
                 self.member_body(function.behavior.body());
             }
             Statement::Class(class) => {
+                if let Some(primary_header) = &class.primary_header {
+                    for entry in &primary_header.entries {
+                        match entry {
+                            telos_ast::ast::ClassHeaderEntrySyntax::RawField { default, .. }
+                            | telos_ast::ast::ClassHeaderEntrySyntax::StoredProperty { default, .. }
+                            | telos_ast::ast::ClassHeaderEntrySyntax::LetParam { default, .. } => {
+                                if let Some(default) = default {
+                                    self.expr(default, OccurrenceRole::Read);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                if let Some(delegation) = &class.superclass_delegation {
+                    for arg in &delegation.arguments {
+                        if let telos_ast::ast::SuperclassDelegationArg::Argument(item) = arg {
+                            match item {
+                                telos_ast::ast::PackItem::Positional { expr, .. } | telos_ast::ast::PackItem::Expand { expr, .. } => {
+                                    self.expr(expr, OccurrenceRole::Read);
+                                }
+                                telos_ast::ast::PackItem::Labeled { label, value, .. } => {
+                                    if let telos_ast::ast::PackLabel::Computed { expr, .. } = label {
+                                        self.expr(expr, OccurrenceRole::Read);
+                                    }
+                                    self.expr(value, OccurrenceRole::Read);
+                                }
+                            }
+                        }
+                    }
+                }
                 for member in &class.members {
                     match member {
                         telos_ast::ast::ClassMember::Method(method) => {
@@ -486,11 +537,32 @@ impl OccurrenceBuilder<'_> {
                                 self.expr(default, OccurrenceRole::Read);
                             }
                         }
-                        telos_ast::ast::ClassMember::Delegation(_) | telos_ast::ast::ClassMember::TypeMember(_) => {}
+                        telos_ast::ast::ClassMember::Delegation(delegation) => {
+                            let target = self
+                                .scopes
+                                .field_sources
+                                .keys()
+                                .find(|field| {
+                                    field.owner.module == self.scopes.module
+                                        && field.owner.name.as_ref() == class.name
+                                        && field.name.as_ref() == delegation.target_field
+                                })
+                                .cloned()
+                                .map(SemanticTargetId::Field);
+                            self.record_targeted(
+                                delegation.target_range,
+                                OccurrenceKind::Field,
+                                OccurrenceRole::Read,
+                                Some(OccurrenceHint::Name(delegation.target_field.clone().into())),
+                                target,
+                            );
+                        }
+                        telos_ast::ast::ClassMember::TypeMember(_) => {}
                     }
                 }
             }
             Statement::Let(binding) => {
+                self.pattern(&binding.pattern);
                 if let Some(value) = &binding.value {
                     self.expr(value, OccurrenceRole::Read);
                 }
@@ -503,17 +575,24 @@ impl OccurrenceBuilder<'_> {
             Statement::Expr { expr, .. } | Statement::Throw { expr, .. } => self.expr(expr, OccurrenceRole::Read),
             Statement::For(for_statement) => {
                 for lane in &for_statement.lanes {
+                    self.pattern(&lane.pattern);
                     self.expr(&lane.iter, OccurrenceRole::Read);
                 }
                 self.expr(&for_statement.body, OccurrenceRole::Read);
             }
             Statement::Export(export) => self.export_items(export),
+            Statement::Trait(trait_def) => {
+                for member in &trait_def.members {
+                    if let Some(behavior) = member.behavior() {
+                        self.member_body(behavior.body());
+                    }
+                }
+            }
             Statement::Break { .. }
             | Statement::Continue { .. }
             | Statement::TypeAlias(_)
             | Statement::TypeDefinition(_)
             | Statement::Data(_)
-            | Statement::Trait(_)
             | Statement::Protocol(_) => {}
             Statement::Impl(impl_def) => {
                 for impl_member in &impl_def.members {
@@ -562,6 +641,9 @@ impl OccurrenceBuilder<'_> {
 
     fn expr(&mut self, mut expr: &Expr, mut role: OccurrenceRole) {
         while let Expr::Binary(binary) = expr {
+            if let Some(op_range) = binary.op_range {
+                self.record(op_range, OccurrenceKind::Operator, OccurrenceRole::Call, None, None);
+            }
             self.expr(&binary.left, OccurrenceRole::Read);
             expr = &binary.right;
             role = OccurrenceRole::Read;
@@ -592,6 +674,7 @@ impl OccurrenceBuilder<'_> {
                 let site = self.record(*range, OccurrenceKind::Binding, role, None, None);
                 self.scopes.register_receiver_kind(site, SourceReceiverKind::SelfClassObject);
             }
+            Expr::CatchAllTarget { .. } => {}
             Expr::CurrentModule { range } => {
                 self.record_targeted(
                     *range,
@@ -617,8 +700,16 @@ impl OccurrenceBuilder<'_> {
                     self.expr(upper, OccurrenceRole::Read);
                 }
             }
-            Expr::Unary(unary) => self.expr(&unary.expr, role),
+            Expr::Unary(unary) => {
+                if let Some(op_range) = unary.op_range {
+                    self.record(op_range, OccurrenceKind::Operator, OccurrenceRole::Call, None, None);
+                }
+                self.expr(&unary.expr, role);
+            }
             Expr::Binary(binary) => {
+                if let Some(op_range) = binary.op_range {
+                    self.record(op_range, OccurrenceKind::Operator, OccurrenceRole::Call, None, None);
+                }
                 self.expr(&binary.left, OccurrenceRole::Read);
                 self.expr(&binary.right, OccurrenceRole::Read);
             }
@@ -628,6 +719,7 @@ impl OccurrenceBuilder<'_> {
                 }
             }
             Expr::IfLet(if_let) => {
+                self.pattern(&if_let.pattern);
                 self.expr(&if_let.value, OccurrenceRole::Read);
                 self.expr(&if_let.then_branch, OccurrenceRole::Read);
                 if let Some(else_branch) = &if_let.else_branch {
@@ -646,11 +738,13 @@ impl OccurrenceBuilder<'_> {
                 self.expr(&while_expr.body, OccurrenceRole::Read);
             }
             Expr::WhileLet(while_let) => {
+                self.pattern(&while_let.pattern);
                 self.expr(&while_let.value, OccurrenceRole::Read);
                 self.expr(&while_let.body, OccurrenceRole::Read);
             }
             Expr::LexicalBlock(block) => self.statements(&block.body),
             Expr::Let(let_expr) => {
+                self.pattern(&let_expr.pattern);
                 self.expr(&let_expr.initializer, OccurrenceRole::Read);
                 self.expr(&let_expr.body, OccurrenceRole::Read);
             }
@@ -678,6 +772,9 @@ impl OccurrenceBuilder<'_> {
                         }
                     }
                 }
+                if let Some(type_arguments) = &call.type_arguments {
+                    self.generic_arguments(type_arguments);
+                }
                 self.pack(&call.args);
             }
             Expr::MethodCall(call) => {
@@ -692,6 +789,9 @@ impl OccurrenceBuilder<'_> {
                     );
                 }
                 self.expr(&call.object, OccurrenceRole::Read);
+                if let Some(type_arguments) = &call.type_arguments {
+                    self.generic_arguments(type_arguments);
+                }
                 self.pack(&call.args);
             }
             Expr::GetProperty(property) => {
@@ -723,10 +823,16 @@ impl OccurrenceBuilder<'_> {
                 self.expr(&property.value, OccurrenceRole::Read);
             }
             Expr::Index(index) => {
+                if let Some(range) = index.selector_range {
+                    self.record(range, OccurrenceKind::Operator, OccurrenceRole::Call, None, None);
+                }
                 self.expr(&index.object, OccurrenceRole::Read);
                 self.pack(&index.args);
             }
             Expr::SetIndex(index) => {
+                if let Some(range) = index.selector_range {
+                    self.record(range, OccurrenceKind::Operator, OccurrenceRole::Call, None, None);
+                }
                 self.expr(&index.object, OccurrenceRole::Read);
                 self.pack(&index.args);
                 self.expr(&index.value, OccurrenceRole::Read);
@@ -841,9 +947,14 @@ impl OccurrenceBuilder<'_> {
             }
             // The target is a static type form, not a value read.
             Expr::TypeTest(test) => self.expr(&test.subject, OccurrenceRole::Read),
+            Expr::MatchTest(test) => {
+                self.expr(&test.subject, OccurrenceRole::Read);
+                self.pattern(&test.pattern);
+            }
             Expr::Match(match_expr) => {
                 self.expr(&match_expr.value, OccurrenceRole::Read);
                 for arm in &match_expr.arms {
+                    self.pattern(&arm.pattern);
                     match &arm.branch {
                         telos_ast::ast::MatchArmBody::Expression(expr) => self.expr(expr, OccurrenceRole::Read),
                         telos_ast::ast::MatchArmBody::Block(block) => self.statements(&block.body),
@@ -855,6 +966,14 @@ impl OccurrenceBuilder<'_> {
                     self.record(
                         rc.target.root_range,
                         OccurrenceKind::Declaration,
+                        OccurrenceRole::Reference,
+                        Some(OccurrenceHint::Name(rc.target.root.clone().into())),
+                        Some(&rc.target.root),
+                    );
+                } else {
+                    self.record(
+                        rc.target.root_range,
+                        OccurrenceKind::Module,
                         OccurrenceRole::Reference,
                         Some(OccurrenceHint::Name(rc.target.root.clone().into())),
                         Some(&rc.target.root),
@@ -876,8 +995,111 @@ impl OccurrenceBuilder<'_> {
         }
     }
 
+    fn pattern(&mut self, pattern: &telos_ast::ast::Pattern) {
+        match pattern {
+            telos_ast::ast::Pattern::Wildcard { .. }
+            | telos_ast::ast::Pattern::Char { .. }
+            | telos_ast::ast::Pattern::Name { .. }
+            | telos_ast::ast::Pattern::TypeTest { .. } => {}
+            telos_ast::ast::Pattern::QualifiedProduct { shape, .. } => {
+                self.pattern(shape);
+            }
+            telos_ast::ast::Pattern::Variant(variant) => {
+                self.record_targeted(
+                    variant.base_range,
+                    OccurrenceKind::Member,
+                    OccurrenceRole::Reference,
+                    Some(OccurrenceHint::Name(variant.base.clone().into())),
+                    None,
+                );
+                match &variant.mode {
+                    telos_ast::ast::VariantPatternMode::Singleton | telos_ast::ast::VariantPatternMode::WholeFamily { .. } => {}
+                    telos_ast::ast::VariantPatternMode::ExactCall { arguments } => {
+                        for arg in arguments {
+                            self.pattern(&arg.pattern);
+                        }
+                    }
+                    telos_ast::ast::VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
+                        for arg in prefix.iter().chain(suffix.iter()) {
+                            self.pattern(&arg.pattern);
+                        }
+                    }
+                }
+            }
+            telos_ast::ast::Pattern::Tuple {
+                positionals,
+                positional_rest,
+                labeled,
+                labeled_rest,
+                complete_rest,
+                ..
+            } => {
+                for pattern in positionals {
+                    self.pattern(pattern);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                    self.pattern(pattern);
+                }
+                for entry in labeled {
+                    self.pattern(&entry.pattern);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                    self.pattern(pattern);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                    self.pattern(pattern);
+                }
+            }
+            telos_ast::ast::Pattern::List { elements, rest, .. } => {
+                for element in elements {
+                    self.pattern(element);
+                }
+                if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                    self.pattern(pattern);
+                }
+            }
+            telos_ast::ast::Pattern::Or { alternatives, .. } => {
+                for alternative in alternatives {
+                    self.pattern(alternative);
+                }
+            }
+            telos_ast::ast::Pattern::Record { entries, rest, .. } => {
+                for entry in entries {
+                    self.pattern(&entry.pattern);
+                }
+                if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern, .. }) = rest {
+                    self.pattern(pattern);
+                }
+            }
+            telos_ast::ast::Pattern::Map { entries, .. } => {
+                for entry in entries {
+                    self.pattern(&entry.pattern);
+                }
+            }
+            telos_ast::ast::Pattern::Bool { .. }
+            | telos_ast::ast::Pattern::Int { .. }
+            | telos_ast::ast::Pattern::String { .. }
+            | telos_ast::ast::Pattern::Symbol { .. }
+            | telos_ast::ast::Pattern::Selector { .. }
+            | telos_ast::ast::Pattern::Range { .. } => {}
+        }
+    }
+
     fn block(&mut self, block: &BlockExpr) {
         self.statements(&block.body);
+    }
+
+    fn generic_arguments(&mut self, arguments: &[telos_ast::ast::GenericArgumentSyntax]) {
+        for argument in arguments {
+            match argument {
+                telos_ast::ast::GenericArgumentSyntax::Value(expr) => self.expr(expr, OccurrenceRole::Read),
+                telos_ast::ast::GenericArgumentSyntax::Single(_)
+                | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }
+                | telos_ast::ast::GenericArgumentSyntax::Expansion(_)
+                | telos_ast::ast::GenericArgumentSyntax::Remainder(_)
+                | telos_ast::ast::GenericArgumentSyntax::InferenceHole { .. } => {}
+            }
+        }
     }
 
     fn pack(&mut self, items: &[PackItem]) {

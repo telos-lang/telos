@@ -516,11 +516,18 @@ pub(crate) fn merge_branch_proofs(store: &mut TypeStore, left: &BranchProofEnvir
         }
     }
 
+    let mut selector_refinements = left.selector_refinements.to_vec();
+    for refinement in right.selector_refinements.iter() {
+        if !selector_refinements.contains(refinement) {
+            selector_refinements.push(refinement.clone());
+        }
+    }
     ProofMerge::Compatible(BranchProofEnvironment {
         bindings,
         equalities: equalities.into_boxed_slice(),
         local_bindings,
         local_equalities: local_equalities.into_boxed_slice(),
+        selector_refinements: selector_refinements.into_boxed_slice(),
     })
 }
 
@@ -609,6 +616,7 @@ pub fn solve_gadt_branch_proof(
         equalities: equalities.into_boxed_slice(),
         local_bindings: Default::default(),
         local_equalities: Box::new([]),
+        selector_refinements: Box::new([]),
     };
     let specialized_scrutinee = apply_branch_proof(store, &proof, scrutinee_ty);
     let exact_case = store
@@ -623,14 +631,28 @@ pub fn solve_gadt_branch_proof(
 /// The substitution API deliberately performs one structural pass. Repeating to a
 /// fixpoint also resolves short parameter chains such as `T -> U`, `U -> Int`.
 pub(crate) fn apply_branch_proof(store: &mut TypeStore, proof: &BranchProofEnvironment, ty: TypeId) -> TypeId {
+    let mut current = ty;
+    if !proof.equalities.is_empty() && matches!(store.get(current), TypeData::AssociatedProjection(_)) {
+        for eq in proof.equalities.iter() {
+            if let TypeConstraint::Equal(lhs, rhs) = eq {
+                if *lhs == current {
+                    current = *rhs;
+                    break;
+                } else if *rhs == current {
+                    current = *lhs;
+                    break;
+                }
+            }
+        }
+    }
     if proof.bindings.is_empty() {
-        return ty;
+        return current;
     }
     let mut substitution = TypeSubstitution::new();
     for (&parameter, &replacement) in &proof.bindings {
         substitution.bind(parameter, replacement);
     }
-    apply_substitution_to_fixpoint(store, &substitution, ty)
+    apply_substitution_to_fixpoint(store, &substitution, current)
 }
 
 fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubstitution, ty: TypeId) -> TypeId {

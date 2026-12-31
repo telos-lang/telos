@@ -1037,7 +1037,7 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
         return Err(referential("static Tuple lane authority references absent Tuple root"));
     }
     let tuple_backings = allocations.boxed_slice(tuple_backings_buf).map_err(ArtifactError::Allocation)?;
-    tuple_visible_to_id_vec.sort_unstable_by(|a, b| a.cmp(b));
+    tuple_visible_to_id_vec.sort_unstable();
     for pair in tuple_visible_to_id_vec.windows(2) {
         if pair[0].0 == pair[1].0 {
             let left = &tuple_backings[pair[0].1.index()];
@@ -2047,6 +2047,30 @@ fn store_error(error: StaticValueStoreError) -> ArtifactError {
     ValidationError::ReferentialIntegrity(error.to_string()).into()
 }
 
+// Decode ordinary static Range rows using the same bounded integer relocation
+// as the existing scalar Int domain. Presence and representation are retained.
+pub(crate) fn decode_static_range(
+    lower: Option<&telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1>,
+    upper: Option<&telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1>,
+    inclusive: bool,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<telos_type_meta::range_value::StaticRange, ArtifactError> {
+    use telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1;
+    use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+    let mut bound = |bound: &StaticRangeBoundV1| -> Result<StaticRangeBound, ArtifactError> {
+        Ok(match bound {
+            StaticRangeBoundV1::Int { decimal } => {
+                StaticRangeBound::Int(crate::types::store::artifact::integer_in_with_allocation_budget(decimal, limits, allocations)?)
+            }
+            StaticRangeBoundV1::Float { bits } => StaticRangeBound::FloatBits(*bits),
+        })
+    };
+    let lower = lower.map(&mut bound).transpose()?;
+    let upper = upper.map(&mut bound).transpose()?;
+    StaticRange::try_new(lower, upper, inclusive).map_err(|e| referential(e.to_string()))
+}
+
 #[cfg(test)]
 mod shared_static_store_tests {
     use super::*;
@@ -2957,28 +2981,4 @@ const alias = first
         .unwrap_err();
         assert!(error.to_string().contains("static variant has no loaded contract"));
     }
-}
-
-// Decode ordinary static Range rows using the same bounded integer relocation
-// as the existing scalar Int domain. Presence and representation are retained.
-pub(crate) fn decode_static_range(
-    lower: Option<&telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1>,
-    upper: Option<&telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1>,
-    inclusive: bool,
-    limits: &ValidationLimits,
-    allocations: &mut AllocationBudget,
-) -> Result<telos_type_meta::range_value::StaticRange, ArtifactError> {
-    use telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1;
-    use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
-    let mut bound = |bound: &StaticRangeBoundV1| -> Result<StaticRangeBound, ArtifactError> {
-        Ok(match bound {
-            StaticRangeBoundV1::Int { decimal } => {
-                StaticRangeBound::Int(crate::types::store::artifact::integer_in_with_allocation_budget(decimal, limits, allocations)?)
-            }
-            StaticRangeBoundV1::Float { bits } => StaticRangeBound::FloatBits(*bits),
-        })
-    };
-    let lower = lower.map(&mut bound).transpose()?;
-    let upper = upper.map(&mut bound).transpose()?;
-    StaticRange::try_new(lower, upper, inclusive).map_err(|e| referential(e.to_string()))
 }

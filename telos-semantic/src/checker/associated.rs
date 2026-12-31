@@ -466,8 +466,13 @@ pub fn resolve_bound_behavioral_family(
         BehavioralFamilySpec::Pattern(pattern) => {
             let base = &pattern.base;
             let selector_kind_matches = |selector: &Selector| match base {
-                SelectorBase::Named(_) => matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method),
-                SelectorBase::Subscript => matches!(selector.kind, SelectorKind::SubscriptGet | SelectorKind::SubscriptSet),
+                telos_common::selector::SelectorBasePattern::Named(_) => {
+                    matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method)
+                }
+                telos_common::selector::SelectorBasePattern::Subscript => {
+                    matches!(selector.kind, SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)
+                }
+                telos_common::selector::SelectorBasePattern::Any => true,
             };
             let mut selectors = Vec::new();
             if let Some((lookup_owner, owner_side)) = owner.as_ref() {
@@ -482,7 +487,7 @@ pub fn resolve_bound_behavioral_family(
                             conditional
                                 .members
                                 .iter()
-                                .filter(|member| member.callable.side == owner_side && member.callable.selector.base == *base)
+                                .filter(|member| member.callable.side == owner_side && base.matches(&member.callable.selector.base))
                                 .map(|member| member.callable.selector.clone()),
                         );
                     }
@@ -494,7 +499,7 @@ pub fn resolve_bound_behavioral_family(
                                 .surface(owner.side)
                                 .callable_signatures
                                 .keys()
-                                .filter(|selector| selector.base == *base && selector_kind_matches(selector))
+                                .filter(|selector| base.matches(&selector.base) && selector_kind_matches(selector))
                                 .cloned(),
                         );
                     }
@@ -506,7 +511,7 @@ pub fn resolve_bound_behavioral_family(
                             conditional
                                 .members
                                 .iter()
-                                .filter(|member| member.callable.side == owner.side && member.callable.selector.base == *base)
+                                .filter(|member| member.callable.side == owner.side && base.matches(&member.callable.selector.base))
                                 .map(|member| member.callable.selector.clone()),
                         );
                     }
@@ -518,7 +523,7 @@ pub fn resolve_bound_behavioral_family(
                         view.trait_dispatch
                             .buckets()
                             .keys()
-                            .filter(|key| key.target_family == target_family && key.side == owner_side && key.selector.base == *base)
+                            .filter(|key| key.target_family == target_family && key.side == owner_side && base.matches(&key.selector.base))
                             .map(|key| key.selector.clone()),
                     );
                 }
@@ -549,7 +554,7 @@ pub fn resolve_bound_behavioral_family(
                                 .values()
                                 .filter(|member| {
                                     member.requirement.side == side
-                                        && member.requirement.selector.base == *base
+                                        && base.matches(&member.requirement.selector.base)
                                         && selector_kind_matches(&member.requirement.selector)
                                 })
                                 .map(|member| member.requirement.selector.clone()),
@@ -580,7 +585,7 @@ pub fn resolve_bound_behavioral_family(
                                         .surface(owner.side)
                                         .callable_signatures
                                         .keys()
-                                        .filter(|selector| selector.base == *base && selector_kind_matches(selector))
+                                        .filter(|selector| base.matches(&selector.base) && selector_kind_matches(selector))
                                         .cloned(),
                                 );
                             }
@@ -596,7 +601,7 @@ pub fn resolve_bound_behavioral_family(
                             .values()
                             .filter(|member| {
                                 member.requirement.side == DispatchSide::Instance
-                                    && member.requirement.selector.base == *base
+                                    && base.matches(&member.requirement.selector.base)
                                     && selector_kind_matches(&member.requirement.selector)
                             })
                             .map(|member| member.requirement.selector.clone()),
@@ -617,7 +622,7 @@ pub fn resolve_bound_behavioral_family(
                                 .values()
                                 .filter(|member| {
                                     member.requirement.side == DispatchSide::Instance
-                                        && member.requirement.selector.base == *base
+                                        && base.matches(&member.requirement.selector.base)
                                         && selector_kind_matches(&member.requirement.selector)
                                 })
                                 .map(|member| member.requirement.selector.clone()),
@@ -1417,6 +1422,7 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                     }
             }
             ScopedTypeData::SurfaceSelf(_) => false,
+            ScopedTypeData::ExactCase { enum_type, .. } => scoped_contains_any_type_parameter(store, projections, *enum_type),
             ScopedTypeData::Lambda(lambda_id) => {
                 let lambda = store.arena().get_lambda(*lambda_id);
                 scoped_contains_any_type_parameter(store, projections, lambda.body)
@@ -1647,10 +1653,30 @@ pub fn check_reification_underconstrained(
         }
     }
 
-    let exact_case_owner_matches_expected = expected
-        .ty()
-        .is_some_and(|expected_ty| matches!(ctx.store.get(resolved_type), TypeData::ExactCase { enum_type, .. } if *enum_type == expected_ty));
-    if !exact_case_owner_matches_expected && contains_any_type_parameter(ctx.store, resolved_type) {
+    let exact_case_owner_matches_expected = match (ctx.store.get(resolved_type), expected) {
+        (TypeData::ExactCase { enum_type, .. }, ExpectedType::Proper { ty: expected_ty, .. }) => {
+            *enum_type == *expected_ty || matches!(ctx.store.get(*expected_ty), TypeData::ExactCase { enum_type: exp_enum, .. } if *enum_type == *exp_enum)
+        }
+        (TypeData::ExactCase { enum_type, .. }, ExpectedType::Inference { term, .. }) => {
+            let exp_term = match term {
+                crate::checker::inference::InferenceTerm::ExactCase { enum_type: exp_enum, .. } => exp_enum.as_ref(),
+                other => other,
+            };
+            if let (TypeData::Applied { origin: val_origin, .. }, crate::checker::inference::InferenceTerm::Applied { origin: exp_origin, .. }) =
+                (ctx.store.get(*enum_type), exp_term)
+            {
+                matches!(
+                    exp_origin.as_ref(),
+                    crate::checker::inference::InferenceTerm::Canonical(exp_origin_ty) if exp_origin_ty == val_origin
+                )
+            } else {
+                false
+            }
+        }
+        _ => false,
+    };
+    let has_out_of_scope_param = type_contains_parameter_matching(ctx.store, resolved_type, &|param| !is_type_parameter_in_scope(ctx, param));
+    if !exact_case_owner_matches_expected && has_out_of_scope_param {
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::AssociatedGenericUnderconstrained,
@@ -1666,10 +1692,26 @@ pub fn check_reification_underconstrained(
     Ok(resolved_type)
 }
 
+fn is_type_parameter_in_scope(ctx: &CheckingContext<'_>, param: crate::types::id::TypeParameterId) -> bool {
+    let info = ctx.store.type_parameter(param);
+    match &info.owner {
+        TypeParameterOwner::Declaration(owner_decl) => ctx.is_declaration_type_parameter_in_scope(param, owner_decl),
+        _ => {
+            let name = info.name.clone();
+            ctx.resolve_type_parameter(&name)
+                .is_some_and(|resolved_ty| matches!(ctx.store.get(resolved_ty), TypeData::Parameter(resolved) if *resolved == param))
+        }
+    }
+}
+
 /// Specializes an unqualified exact enum case only when the expected type is
 /// the same canonical applied enum owner. The declaration's own parameters
 /// are inference variables; all other parameters remain rigid canonical terms.
 fn contextualize_exact_case_owner(ctx: &mut CheckingContext<'_>, value_type: TypeId, expected_type: TypeId) -> Option<TypeId> {
+    let expected_type = match ctx.store.get(expected_type) {
+        TypeData::ExactCase { enum_type, .. } => *enum_type,
+        _ => expected_type,
+    };
     let TypeData::ExactCase { enum_type, variant } = ctx.store.get(value_type).clone() else {
         return None;
     };
@@ -1695,6 +1737,51 @@ fn contextualize_exact_case_owner(ctx: &mut CheckingContext<'_>, value_type: Typ
     let owner_parameters = ctx.store.type_parameters_for_owner(&TypeParameterOwner::Declaration(owner));
     if owner_parameters.len() != actual_arguments.len() {
         return None;
+    }
+
+    // Directly bind bare declaration-owned owner parameters to expected
+    // arguments first so rigid `AssociatedProjection` arguments (e.g.
+    // `Option<<S as Iterate>::Cursor>`) specialize without waiting on
+    // `InferenceCoordinator::unify_terms`.
+    let mut direct_env = crate::types::environment::TypeEnvironment::new();
+    let mut all_directly_bound = true;
+    for (&parameter, (actual_arg, expected_arg)) in owner_parameters.iter().zip(actual_arguments.iter().zip(expected_arguments.iter())) {
+        match (actual_arg, expected_arg) {
+            (crate::types::store::StaticArgument::Term(actual_ty), crate::types::store::StaticArgument::Term(expected_ty)) if matches!(ctx.store.get(*actual_ty), TypeData::Parameter(p) if *p == parameter) =>
+            {
+                direct_env
+                    .bind_param(parameter, *expected_ty)
+                    .expect("associated owner environment is source mutable");
+            }
+            (crate::types::store::StaticArgument::RecordRow(actual_row), crate::types::store::StaticArgument::RecordRow(expected_row))
+                if ctx.store.type_parameter(parameter).kind == KindId::RECORD_ROW
+                    && ctx.store.record_row(*actual_row).fields.is_empty()
+                    && matches!(ctx.store.record_row(*actual_row).tail, crate::types::row::RecordRowTail::Parameter(p) if p == parameter) =>
+            {
+                direct_env
+                    .bind_row(parameter, *expected_row)
+                    .expect("associated owner environment is source mutable");
+            }
+            (crate::types::store::StaticArgument::Value(_), crate::types::store::StaticArgument::Value(expected_val)) if actual_arg != expected_arg => {
+                direct_env
+                    .bind_value(parameter, *expected_val)
+                    .expect("associated owner environment is source mutable");
+            }
+            (a, b) if a == b => {}
+            _ => {
+                all_directly_bound = false;
+                break;
+            }
+        }
+    }
+    if all_directly_bound {
+        let specialized = TypeView::new(value_type, direct_env).materialize(ctx.store);
+        if matches!(
+            ctx.store.get(specialized),
+            TypeData::ExactCase { enum_type, .. } if *enum_type == expected_type
+        ) {
+            return Some(specialized);
+        }
     }
 
     let mut inference = InferenceCoordinator::new();
@@ -1745,6 +1832,289 @@ fn contextualize_exact_case_owner(ctx: &mut CheckingContext<'_>, value_type: Typ
         TypeData::ExactCase { enum_type, .. } if *enum_type == expected_type
     )
     .then_some(specialized)
+}
+
+/// Returns whether `ty` contains any type parameter satisfying `predicate`.
+pub(crate) fn type_contains_parameter_matching(store: &TypeStore, ty: TypeId, predicate: &impl Fn(crate::types::id::TypeParameterId) -> bool) -> bool {
+    fn static_arg_matches(store: &TypeStore, arg: crate::types::store::StaticArgument, predicate: &impl Fn(crate::types::id::TypeParameterId) -> bool) -> bool {
+        match arg {
+            crate::types::store::StaticArgument::Term(inner) => type_contains_parameter_matching(store, inner, predicate),
+            crate::types::store::StaticArgument::RecordRow(row_id) => {
+                let row = store.record_row(row_id);
+                row.fields.iter().any(|field| type_contains_parameter_matching(store, field.ty, predicate))
+                    || match row.tail {
+                        crate::types::row::RecordRowTail::Closed => false,
+                        crate::types::row::RecordRowTail::Parameter(param) => predicate(param),
+                        crate::types::row::RecordRowTail::Projection(proj) => type_contains_parameter_matching(store, proj, predicate),
+                        crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type }) => {
+                            type_contains_parameter_matching(store, key_type, predicate)
+                        }
+                        crate::types::row::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+                            type_contains_parameter_matching(store, key_type, predicate) || type_contains_parameter_matching(store, value_type, predicate)
+                        }
+                    }
+            }
+            crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => false,
+        }
+    }
+
+    match store.get(ty) {
+        TypeData::Parameter(param) => predicate(*param),
+        TypeData::Applied { origin, arguments } => {
+            type_contains_parameter_matching(store, *origin, predicate) || arguments.iter().any(|&arg| static_arg_matches(store, arg, predicate))
+        }
+        TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&arg| static_arg_matches(store, arg, predicate)),
+        TypeData::StaticData(term) => term.arguments.iter().any(|&arg| static_arg_matches(store, arg, predicate)),
+        TypeData::ExactCase { enum_type, .. } => type_contains_parameter_matching(store, *enum_type, predicate),
+        TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&member| type_contains_parameter_matching(store, member, predicate)),
+        TypeData::Tuple(shape) => {
+            shape.elements.iter().any(|elem| type_contains_parameter_matching(store, elem.ty, predicate))
+                || matches!(
+                    shape.positional_remainder,
+                    crate::types::store::AnonymousTupleRemainder::Typed(inner) if type_contains_parameter_matching(store, inner, predicate)
+                )
+                || matches!(
+                    shape.labeled_remainder,
+                    crate::types::store::AnonymousTupleRemainder::Typed(inner) if type_contains_parameter_matching(store, inner, predicate)
+                )
+        }
+        TypeData::Callable(callable) => {
+            callable
+                .parameters
+                .iter()
+                .any(|param| type_contains_parameter_matching(store, param.ty, predicate))
+                || type_contains_parameter_matching(store, callable.return_type, predicate)
+        }
+        TypeData::Record(row_id) => static_arg_matches(store, crate::types::store::StaticArgument::RecordRow(*row_id), predicate),
+        TypeData::Family(family_id) => store
+            .get_family(*family_id)
+            .members
+            .iter()
+            .any(|member| type_contains_parameter_matching(store, member.ty, predicate)),
+        TypeData::AssociatedProjection(proj) => {
+            type_contains_parameter_matching(store, proj.subject, predicate)
+                || proj
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .any(|&arg| type_contains_parameter_matching(store, arg, predicate))
+        }
+        TypeData::TypePack(elems) | TypeData::TypePackConcat(elems) | TypeData::LabeledTypePackConcat(elems) => {
+            elems.iter().any(|&elem| type_contains_parameter_matching(store, elem, predicate))
+        }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            fixed.iter().any(|&elem| type_contains_parameter_matching(store, elem, predicate))
+                || matches!(
+                    remainder,
+                    crate::types::store::AnonymousTupleRemainder::Typed(inner) if type_contains_parameter_matching(store, *inner, predicate)
+                )
+        }
+        TypeData::LabeledTypePack(elems) => elems.iter().any(|elem| type_contains_parameter_matching(store, elem.element, predicate)),
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            fixed.iter().any(|elem| type_contains_parameter_matching(store, elem.element, predicate))
+                || matches!(
+                    remainder,
+                    crate::types::store::AnonymousTupleRemainder::Typed(inner) if type_contains_parameter_matching(store, *inner, predicate)
+                )
+        }
+        TypeData::CompleteTypePack { positionals, labeled }
+        | TypeData::TupleFromPacks { positionals, labeled }
+        | TypeData::PackFromPacks { positionals, labeled } => {
+            type_contains_parameter_matching(store, *positionals, predicate) || type_contains_parameter_matching(store, *labeled, predicate)
+        }
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => {
+            type_contains_parameter_matching(store, *positionals, predicate)
+                || type_contains_parameter_matching(store, *labeled, predicate)
+                || type_contains_parameter_matching(store, *return_type, predicate)
+        }
+        _ => false,
+    }
+}
+
+/// Specializes underconstrained `ExactCase` branch/exit values whose
+/// enum-owner declaration parameters are unbound (not lexically in scope)
+/// whenever sibling values of the same enum origin supply a unique non-unbound
+/// argument at that parameter position.
+///
+/// Soundness invariant: lexically in-scope generic parameters (from enclosing
+/// callables, classes, impls, traits, or the enum itself) are NEVER treated as
+/// unbound and are NEVER replaced.
+pub(crate) fn specialize_underconstrained_exact_cases(ctx: &mut CheckingContext<'_>, values: &mut [crate::types::evidence::TypeKnowledge]) {
+    use crate::types::store::StaticArgument;
+    if values.len() <= 1 {
+        return;
+    }
+
+    fn collect_enum_apps(store: &TypeStore, ty: TypeId, out: &mut Vec<(TypeId, DeclarationId, Box<[StaticArgument]>, bool)>) {
+        match store.get(ty).clone() {
+            TypeData::Union(members) => {
+                for &member in members.iter() {
+                    collect_enum_apps(store, member, out);
+                }
+            }
+            TypeData::ExactCase { variant, enum_type } => {
+                let enum_decl = store.variant_identity(variant).owner.clone();
+                if let TypeData::Applied { origin, arguments } = store.get(enum_type).clone() {
+                    out.push((origin, enum_decl, arguments, true));
+                }
+            }
+            TypeData::Applied { origin, arguments } => {
+                if let Some(enum_decl) = store.nominal_origin_declaration(origin).cloned() {
+                    out.push((origin, enum_decl, arguments, false));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut apps = Vec::new();
+    for k in values.iter() {
+        if let Some(ty) = k.ty() {
+            collect_enum_apps(ctx.store, ty, &mut apps);
+        }
+    }
+    if apps.is_empty() {
+        return;
+    }
+
+    // Group candidate sibling arguments per (origin, enum_decl).
+    let mut origins: Vec<(TypeId, DeclarationId)> = Vec::new();
+    for (origin, enum_decl, app_args, is_exact) in &apps {
+        let owner_params = ctx.store.type_parameters_for_owner(&TypeParameterOwner::Declaration(enum_decl.clone()));
+        let has_unbound_param = owner_params.iter().any(|&param| {
+            !ctx.is_declaration_type_parameter_in_scope(param, enum_decl)
+                && app_args.iter().any(|arg| match arg {
+                    StaticArgument::Term(t) => type_contains_parameter_matching(ctx.store, *t, &|p| p == param),
+                    _ => false,
+                })
+        });
+        if (*is_exact || has_unbound_param) && !origins.iter().any(|(o, _)| o == origin) {
+            origins.push((*origin, enum_decl.clone()));
+        }
+    }
+
+    for (origin, enum_decl) in origins {
+        let owner_params = ctx.store.type_parameters_for_owner(&TypeParameterOwner::Declaration(enum_decl.clone()));
+        if owner_params.is_empty() {
+            continue;
+        }
+        let unbound_owner_params: Vec<crate::types::id::TypeParameterId> = owner_params
+            .iter()
+            .copied()
+            .filter(|&param| !ctx.is_declaration_type_parameter_in_scope(param, &enum_decl))
+            .collect();
+        if unbound_owner_params.is_empty() {
+            continue;
+        }
+        let is_unbound = |param: crate::types::id::TypeParameterId| unbound_owner_params.contains(&param);
+        let arg_has_unbound = |store: &TypeStore, arg: StaticArgument| -> bool {
+            match arg {
+                StaticArgument::Term(t) => type_contains_parameter_matching(store, t, &is_unbound),
+                StaticArgument::RecordRow(row_id) => {
+                    let row = store.record_row(row_id);
+                    row.fields.iter().any(|f| type_contains_parameter_matching(store, f.ty, &is_unbound))
+                        || matches!(row.tail, crate::types::row::RecordRowTail::Parameter(p) if is_unbound(p))
+                }
+                StaticArgument::DynamicType | StaticArgument::Value(_) => false,
+            }
+        };
+
+        let mut unique_sibling_args: Vec<Option<StaticArgument>> = vec![None; owner_params.len()];
+        for (pos, &param) in owner_params.iter().enumerate() {
+            if !is_unbound(param) {
+                continue;
+            }
+            let mut candidate: Option<StaticArgument> = None;
+            let mut ambiguous = false;
+            for (app_origin, _, app_args, _) in &apps {
+                if *app_origin != origin || app_args.len() != owner_params.len() {
+                    continue;
+                }
+                let arg = app_args[pos];
+                if arg_has_unbound(ctx.store, arg) {
+                    continue;
+                }
+                match candidate {
+                    None => candidate = Some(arg),
+                    Some(prev) if prev == arg => {}
+                    Some(_) => {
+                        ambiguous = true;
+                        break;
+                    }
+                }
+            }
+            if !ambiguous {
+                unique_sibling_args[pos] = candidate;
+            }
+        }
+        if unique_sibling_args.iter().all(Option::is_none) {
+            continue;
+        }
+
+        for k in values.iter_mut() {
+            let Some(ty) = k.ty() else { continue };
+            let (variant_opt, enum_type) = match ctx.store.get(ty).clone() {
+                TypeData::ExactCase { variant, enum_type } => (Some(variant), enum_type),
+                TypeData::Applied { .. } => (None, ty),
+                _ => continue,
+            };
+            let TypeData::Applied {
+                origin: case_origin,
+                arguments,
+            } = ctx.store.get(enum_type).clone()
+            else {
+                continue;
+            };
+            if case_origin != origin || arguments.len() != owner_params.len() {
+                continue;
+            }
+            let mut new_args = arguments.to_vec();
+            let mut changed = false;
+            for (pos, arg) in new_args.iter_mut().enumerate() {
+                let param = owner_params[pos];
+                if !is_unbound(param) {
+                    continue;
+                }
+                let Some(sibling_arg) = unique_sibling_args[pos] else {
+                    continue;
+                };
+                let is_bare_unbound = match *arg {
+                    StaticArgument::Term(t) => matches!(ctx.store.get(t), TypeData::Parameter(p) if *p == param),
+                    StaticArgument::RecordRow(row_id) => {
+                        let row = ctx.store.record_row(row_id);
+                        row.fields.is_empty() && matches!(row.tail, crate::types::row::RecordRowTail::Parameter(p) if p == param)
+                    }
+                    StaticArgument::DynamicType | StaticArgument::Value(_) => false,
+                };
+                if is_bare_unbound {
+                    *arg = sibling_arg;
+                    changed = true;
+                }
+            }
+            if changed {
+                if let Ok(new_enum_type) = ctx.store.apply_static_form(origin, &new_args) {
+                    let specialized = match variant_opt {
+                        Some(variant) => {
+                            let variant_id = ctx.store.variant_identity(variant).clone();
+                            ctx.store.exact_case_type(&variant_id, new_enum_type).ok()
+                        }
+                        None => Some(new_enum_type),
+                    };
+                    if let Some(specialized) = specialized {
+                        let ev_origin = k.origin().unwrap_or(crate::types::evidence::EvidenceOrigin::Syntax);
+                        *k = match k.status() {
+                            Some(crate::types::evidence::EvidenceStatus::Assumed) => crate::types::evidence::TypeKnowledge::assumed(specialized, ev_origin),
+                            _ => crate::types::evidence::TypeKnowledge::established(specialized, ev_origin),
+                        };
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

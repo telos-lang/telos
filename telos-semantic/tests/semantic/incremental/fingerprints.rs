@@ -144,6 +144,7 @@ fn callable_analysis() -> CallableAnalysis {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        match_test_resolutions: Arc::new(Default::default()),
         proof_predicates: Default::default(),
         static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
@@ -1582,32 +1583,28 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         "removed deriving Init path must not survive as a stale product"
     );
     let default_only = CallableId::new(owner.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
-    assert_eq!(
-        third.snapshot.constructor_initializations.get(&default_only).map(|product| product.origin),
-        Some(telos_semantic::ConstructorOrigin::DefaultOnly)
+    assert!(
+        third.snapshot.constructor_initializations.get(&default_only).is_none(),
+        "default-only constructors are retired; removing deriving Init leaves no call() constructor"
     );
     let child_owner = DeclarationId::new(module.clone(), "Child".into());
     let child_default = CallableId::new(child_owner, Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert!(
         third.snapshot.constructor_initializations.get(&child_default).is_none(),
-        "a default-only child path cannot omit the parent's required initialization lifecycle"
+        "a child without an explicit constructor has no call() path"
     );
 
     let no_defaults = "base class Parent {}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let fourth = session
         .update(super::support::single_module_input(module.clone(), no_defaults, 4))
         .expect("semantic test update should succeed");
-    let empty_parent = fourth
-        .snapshot
-        .constructor_initializations
-        .get(&default_only)
-        .expect("empty class keeps a zero-argument path");
-    assert_eq!(empty_parent.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
-    assert!(empty_parent.default_fields.is_empty());
-    assert_eq!(
-        fourth.snapshot.constructor_initializations.get(&child_default).map(|product| product.origin),
-        Some(telos_semantic::ConstructorOrigin::DefaultOnly),
-        "an empty parent has no state to initialize, so the child can publish its own default-only path"
+    assert!(
+        fourth.snapshot.constructor_initializations.get(&default_only).is_none(),
+        "empty parent without explicit constructor has no call() path"
+    );
+    assert!(
+        fourth.snapshot.constructor_initializations.get(&child_default).is_none(),
+        "child without explicit constructor has no call() path"
     );
 
     let mut cold = SemanticWorkspaceSession::new();
@@ -2191,6 +2188,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
         ),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        match_test_resolutions: Arc::new(Default::default()),
         static_iteration_lanes: Arc::new(lanes),
         static_iteration_products: Arc::new(Default::default()),
         proof_predicates: Arc::new(predicates),

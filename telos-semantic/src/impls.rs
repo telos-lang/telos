@@ -1199,6 +1199,7 @@ fn normalize_source_signature_in_store(
     // item binding inside the generic body. Preserve clause order, binders
     // and source shapes; do not consult global conformance candidates.
     if let Some(generics) = &mut signature.generics {
+        let mut changed = false;
         for constraint in &mut generics.constraints {
             let mut budget = QueryBudget::default();
             let cancel = CancellationToken::new();
@@ -1213,8 +1214,19 @@ fn normalize_source_signature_in_store(
             );
             // Commit a whole clause or keep its original symbolic contract.
             if let Ok(normalized) = normalize_exact_trait_contract_constraint(store, constraint.clone(), &mut normalization) {
-                *constraint = normalized;
+                if *constraint != normalized {
+                    *constraint = normalized;
+                    changed = true;
+                }
             }
+        }
+        if changed && !generics.constraint_shapes.is_empty() {
+            generics.constraint_shapes = generics
+                .constraints
+                .iter()
+                .map(|constraint| crate::types::annotation::generic_constraint_shape(store, constraint))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
         }
     }
     if let Some(inferred_return) = &mut signature.inferred_return {
@@ -2511,6 +2523,7 @@ pub fn build_conformance_witness_plan(
     conformance_index: &ConformanceIndex,
     trait_surfaces: &TraitSurfaceTable,
     all_associated_type_plans: &BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan>,
+    existing_witness_plans: &ConformanceWitnessPlans,
 ) -> ConformanceWitnessPlan {
     let mut requirement_views = instantiate_conformance_requirements(
         store,
@@ -2752,47 +2765,61 @@ pub fn build_conformance_witness_plan(
                 })
                 .collect();
 
-            let witness_plans_map: ConformanceWitnessPlans = all_associated_type_plans
-                .iter()
-                .map(|(head_id, p)| {
-                    let impl_id = &head_id.source_impl;
-                    let (target_template, trait_ref_template, generic_signature) = if let Some(contrib) = conformance_index.get(head_id) {
-                        (contrib.target_head, contrib.trait_ref.clone(), contrib.generic_signature.clone())
-                    } else {
-                        (
-                            store.unit(),
-                            TraitRef::new(
-                                crate::identity::DeclarationId::new(impl_id.module.clone(), "dummy".into()),
-                                Box::<[TypeId]>::default(),
-                            ),
-                            None,
-                        )
-                    };
+            // Seed with already-published witness plans (including imported Universe and
+            // dependency artifacts) before overlaying staged source associated-type plans
+            // so trait-contract equality checks can normalize projections through
+            // imported generic conformances (e.g. `SequentialIter<S> |= Iter`).
+            let mut witness_plans_map: ConformanceWitnessPlans = existing_witness_plans.clone();
+            for (head_id, p) in all_associated_type_plans {
+                let impl_id = &head_id.source_impl;
+                let (target_template, trait_ref_template, generic_signature) = if let Some(contrib) = conformance_index.get(head_id) {
+                    (contrib.target_head, contrib.trait_ref.clone(), contrib.generic_signature.clone())
+                } else {
                     (
-                        head_id.clone(),
-                        std::sync::Arc::new(ConformanceWitnessPlan {
-                            head_id: head_id.clone(),
-                            impl_id: impl_id.clone(),
-                            source_module: impl_id.module.clone(),
-                            target_template,
-                            trait_ref_template,
-                            generic_signature,
-                            requirement_views: BTreeMap::new().into(),
-                            requirements: BTreeMap::new().into(),
-                            associated_type_plan: p.clone(),
-                            fingerprint: ProductFingerprint::default(),
-                            invalid_explicit_members: false,
-                            completeness: ConformanceCompleteness::Complete,
-                            diagnostics: Box::new([]),
-                        }),
+                        store.unit(),
+                        TraitRef::new(
+                            crate::identity::DeclarationId::new(impl_id.module.clone(), "dummy".into()),
+                            Box::<[TypeId]>::default(),
+                        ),
+                        None,
                     )
-                })
-                .collect();
+                };
+                witness_plans_map.insert(
+                    head_id.clone(),
+                    std::sync::Arc::new(ConformanceWitnessPlan {
+                        head_id: head_id.clone(),
+                        impl_id: impl_id.clone(),
+                        source_module: impl_id.module.clone(),
+                        target_template,
+                        trait_ref_template,
+                        generic_signature,
+                        requirement_views: BTreeMap::new().into(),
+                        requirements: BTreeMap::new().into(),
+                        associated_type_plan: p.clone(),
+                        fingerprint: ProductFingerprint::default(),
+                        invalid_explicit_members: false,
+                        completeness: ConformanceCompleteness::Complete,
+                        diagnostics: Box::new([]),
+                    }),
+                );
+            }
+            let impl_evidence = contribution.generic_signature.as_ref().and_then(|generics| {
+                crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces).ok()
+            });
             for constraint in contract_constraints {
                 let mut budget = QueryBudget::default();
                 let cancel = CancellationToken::new();
-                let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(
-                    crate::types::ProjectionNormalizationMode::Exact {
+                let norm_mode = match &impl_evidence {
+                    Some(evidence) => crate::types::ProjectionNormalizationMode::Generic {
+                        evidence,
+                        conformance_index: Some(conformance_index),
+                        witness_plans: Some(&witness_plans_map),
+                        trait_surfaces,
+                        derived_rules: None,
+                        declarations,
+                        hierarchy,
+                    },
+                    None => crate::types::ProjectionNormalizationMode::Exact {
                         conformance_index,
                         witness_plans: &witness_plans_map,
                         trait_surfaces,
@@ -2800,23 +2827,31 @@ pub fn build_conformance_witness_plan(
                         declarations,
                         hierarchy,
                     },
-                    &mut budget,
-                    &cancel,
-                )
-                .with_current_exact_evidence(contribution.target_head, &contribution.trait_ref, &staged_associated_types);
+                };
+                let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(norm_mode, &mut budget, &cancel).with_current_exact_evidence(
+                    contribution.target_head,
+                    &contribution.trait_ref,
+                    &staged_associated_types,
+                );
 
                 match constraint {
                     GenericConstraint::Conforms { subject, trait_ref } => {
                         let norm_subject = match subject {
                             TypeTerm::Canonical(ty) => match crate::types::normalize_type(store, ty, &mut norm_ctx) {
-                                crate::types::ProjectionNormalizationResult::Normalized(t) => TypeTerm::Canonical(t),
+                                crate::types::ProjectionNormalizationResult::Normalized(t) | crate::types::ProjectionNormalizationResult::Symbolic(t) => {
+                                    TypeTerm::Canonical(t)
+                                }
                                 other => other.type_id().map(TypeTerm::Canonical).unwrap_or(subject),
                             },
                             other => other,
                         };
                         if let TypeTerm::Canonical(target_ty) = norm_subject {
                             let matches = conformance_index.query_exact(store, target_ty, &trait_ref);
-                            if matches.is_empty() {
+                            let assumed = impl_evidence.as_ref().is_some_and(|evidence| {
+                                let key = crate::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(target_ty), trait_ref.clone());
+                                evidence.assumed_conformance(&key).is_some()
+                            });
+                            if matches.is_empty() && !assumed {
                                 failures.push(ConformanceFailure::AssociatedType(AssociatedTypeBindingFailure {
                                     kind: AssociatedTypeBindingFailureKind::Invalid,
                                     name: trait_ref.declaration.name.clone(),
@@ -2956,6 +2991,7 @@ pub(crate) fn conformance_evidence_fingerprint(
     )
 }
 
+#[allow(dead_code)]
 pub(crate) fn conformance_evidence_fingerprint_uncached(
     source_plan: ProductFingerprint,
     target: TypeId,
@@ -3019,10 +3055,16 @@ pub(crate) fn normalize_exact_trait_contract_constraint(
             subject: normalize_exact_contract_term(store, subject, normalization)?,
             trait_ref: normalize_exact_contract_trait_ref(store, trait_ref, normalization)?,
         }),
-        GenericConstraint::Equivalent { left, right } => Ok(GenericConstraint::Equivalent {
-            left: normalize_exact_contract_term(store, left, normalization)?,
-            right: normalize_exact_contract_term(store, right, normalization)?,
-        }),
+        GenericConstraint::Equivalent { left, right } => {
+            let left = normalize_exact_contract_term(store, left, normalization)?;
+            let right = normalize_exact_contract_term(store, right, normalization)?;
+            let (left, right) = if crate::types::annotation::portable_term_cmp(store, &left, &right).is_le() {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            Ok(GenericConstraint::Equivalent { left, right })
+        }
         GenericConstraint::Subtype { lower, upper } => Ok(GenericConstraint::Subtype {
             lower: normalize_exact_contract_term(store, lower, normalization)?,
             upper: normalize_exact_contract_term(store, upper, normalization)?,
@@ -3122,7 +3164,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
-    mut target: TypeId,
+    target: TypeId,
     trait_ref: &TraitRef,
 ) -> ConformanceResolution {
     let mut budget = QueryBudget::default();
@@ -3153,7 +3195,7 @@ pub(crate) fn resolve_conformance_evidence_with_control(
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
-    mut target: TypeId,
+    target: TypeId,
     trait_ref: &TraitRef,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
@@ -4055,10 +4097,8 @@ fn classify_conformance_query_targets(store: &TypeStore, target: TypeId) -> Opti
         _ => {
             if let Some(decl) = store.nominal_origin_declaration(target) {
                 Some(vec![ConformanceTarget::Declaration(decl.clone())])
-            } else if let Some(family) = structural_behavior_family(store, target) {
-                Some(vec![ConformanceTarget::Declaration(family.declaration())])
             } else {
-                None
+                structural_behavior_family(store, target).map(|family| vec![ConformanceTarget::Declaration(family.declaration())])
             }
         }
     }
@@ -4424,10 +4464,12 @@ impl ConformanceIndex {
     /// exact target, with every trait argument fully determined by that
     /// target. This is used when a derived conformance must inspect the
     /// concrete trait applications carried by source heads.
+    #[allow(dead_code)]
     pub(crate) fn query_target(&self, store: &mut TypeStore, target: TypeId) -> Vec<ConformanceHeadMatch> {
         self.query_target_observed(store, target, None).matches
     }
 
+    #[allow(dead_code)]
     pub(crate) fn query_target_observed(
         &self,
         store: &mut TypeStore,
@@ -4438,6 +4480,7 @@ impl ConformanceIndex {
             .expect("unbounded discovery cannot stop")
     }
 
+    #[allow(dead_code)]
     pub(crate) fn query_target_controlled(
         &self,
         store: &mut TypeStore,
@@ -4952,7 +4995,7 @@ fn match_conformance_head_controlled(
                 && left_args
                     .iter()
                     .zip(right_args.iter())
-                    .discovery_all(|(&left, &right)| Ok(match_conformance_argument(store, left, right, mode, bindings, control, depth + 1, peak)?))?
+                    .discovery_all(|(&left, &right)| match_conformance_argument(store, left, right, mode, bindings, control, depth + 1, peak))?
         }
         (
             TypeData::ExactCase {
@@ -4975,7 +5018,7 @@ fn match_conformance_head_controlled(
                 && left
                     .iter()
                     .zip(right.iter())
-                    .discovery_all(|(&left, &right)| Ok(match_conformance_head_controlled(store, left, right, mode, bindings, control, depth + 1, peak)?))?
+                    .discovery_all(|(&left, &right)| match_conformance_head_controlled(store, left, right, mode, bindings, control, depth + 1, peak))?
         }
         (TypeData::LabeledTypePack(left), TypeData::LabeledTypePack(right)) => {
             left.len() == right.len()
@@ -5138,7 +5181,7 @@ fn match_conformance_head_controlled(
                 && left
                     .iter()
                     .zip(right.iter())
-                    .discovery_all(|(&left, &right)| Ok(match_conformance_head_controlled(store, left, right, mode, bindings, control, depth + 1, peak)?))?
+                    .discovery_all(|(&left, &right)| match_conformance_head_controlled(store, left, right, mode, bindings, control, depth + 1, peak))?
         }
         (TypeData::Record(left), TypeData::Record(right)) => {
             let left = store.record_row(left).clone();
@@ -6858,8 +6901,10 @@ pub fn match_impl_domain_head(
     impl_id: &ImplId,
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
-    while let TypeData::ExactCase { enum_type, .. } = store.get(receiver_form) {
-        receiver_form = *enum_type;
+    if !matches!(store.get(domain_head), TypeData::ExactCase { .. }) {
+        while let TypeData::ExactCase { enum_type, .. } = store.get(receiver_form) {
+            receiver_form = *enum_type;
+        }
     }
     let mut candidate = bindings.clone();
     if match_conformance_head_with_mode(

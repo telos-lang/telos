@@ -253,7 +253,7 @@ fn removing_bodyless_intrinsic_type_retires_its_semantic_and_source_products() {
         "unaffected nominal declaration must remain"
     );
     let module_index = removed.snapshot.source_index.module(&module).expect("updated source module");
-    assert!(module_index.structure.declaration_sources.get(&form).is_none());
+    assert!(!module_index.structure.declaration_sources.contains_key(&form));
     assert!(!module_index.workspace_symbols().iter().any(|symbol| symbol.name.as_ref() == "Form"));
 }
 

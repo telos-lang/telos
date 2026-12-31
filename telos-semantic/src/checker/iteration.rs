@@ -97,6 +97,15 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
     for key in used_goals {
         ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
     }
+    match &res {
+        ProjectionNormalizationResult::Cancelled => {
+            ctx.record_terminal_status(super::analysis::AnalysisStatus::Cancelled);
+        }
+        ProjectionNormalizationResult::BudgetExceeded(report) => {
+            ctx.record_terminal_status(super::analysis::AnalysisStatus::BudgetExceeded(report.clone()));
+        }
+        _ => {}
+    }
     res
 }
 
@@ -105,18 +114,33 @@ fn prove(ctx: &mut CheckingContext<'_>, subject: TypeTerm, trait_ref: &TraitRef)
         return GenericConformanceProof::InternalFailure("conformance semantics are unavailable for canonical iteration".into());
     };
     let evidence = ctx.effective_generic_evidence().into_owned();
-    let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
-        Some(&evidence),
-        Some(view.conformance_index),
-        Some(view.witness_plans),
-        Some(view.trait_surfaces),
-        Some(ctx.declarations),
-        Some(ctx.hierarchy.inner()),
-        Some(&mut *ctx.store),
-    )
-    .with_derived_rules(Some(view.derived_conformance_rules));
     let key = GenericConformanceKey::new(subject, trait_ref.clone());
-    let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut proof_context);
+    let control = ctx.control.clone();
+    let proof = control.relation(|budget, cancellation| {
+        let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
+            Some(&evidence),
+            Some(view.conformance_index),
+            Some(view.witness_plans),
+            Some(view.trait_surfaces),
+            Some(ctx.declarations),
+            Some(ctx.hierarchy.inner()),
+            Some(&mut *ctx.store),
+        )
+        .with_derived_rules(Some(view.derived_conformance_rules))
+        .with_budget_and_cancellation(*budget, cancellation.clone());
+        let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut proof_context);
+        *budget = proof_context.budget;
+        proof
+    });
+    match &proof {
+        GenericConformanceProof::Cancelled => {
+            ctx.record_terminal_status(super::analysis::AnalysisStatus::Cancelled);
+        }
+        GenericConformanceProof::BudgetExceeded(report) => {
+            ctx.record_terminal_status(super::analysis::AnalysisStatus::BudgetExceeded(report.clone()));
+        }
+        _ => {}
+    }
     ctx.record_exact_conformance_query_dependency(&key, &proof);
     proof
 }
@@ -326,14 +350,38 @@ fn resolve_implicit_iteration(
 
     let item_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), item_requirement.clone());
     let iterator_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), cursor_requirement.clone());
-    let norm_item = normalize_projection(ctx, item_projection);
-    let norm_iter = normalize_projection(ctx, iterator_projection);
-    let Some(item_type) = norm_item.type_id() else {
-        return Err(UnresolvedApplicationReason::DispatchMissing.into());
+    let projection_type_or_failure = |res: ProjectionNormalizationResult| -> Result<TypeId, IterationFailure> {
+        match res {
+            ProjectionNormalizationResult::Normalized(ty) | ProjectionNormalizationResult::Symbolic(ty) => Ok(ty),
+            ProjectionNormalizationResult::Cancelled => {
+                Err(UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Cancelled).into())
+            }
+            ProjectionNormalizationResult::BudgetExceeded(report) => {
+                Err(UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::BudgetExceeded(report)).into())
+            }
+            ProjectionNormalizationResult::Blocked(reason) => {
+                Err(UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Blocked(reason)).into())
+            }
+            ProjectionNormalizationResult::InternalFailure(message) => {
+                Err(UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::InternalFailure(message)).into())
+            }
+            ProjectionNormalizationResult::Dynamic(obligation) => {
+                Err(UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Dynamic(obligation)).into())
+            }
+            ProjectionNormalizationResult::Unknown(reason) => {
+                Err(UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Unknown(reason)).into())
+            }
+            ProjectionNormalizationResult::Recursive => Err(
+                UnresolvedApplicationReason::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Blocked(
+                    crate::types::outcome::BlockReason::RecursiveFixpoint,
+                ))
+                .into(),
+            ),
+            ProjectionNormalizationResult::Ambiguous(_) | ProjectionNormalizationResult::Incomplete => Err(UnresolvedApplicationReason::DispatchMissing.into()),
+        }
     };
-    let Some(iterator_type) = norm_iter.type_id() else {
-        return Err(UnresolvedApplicationReason::DispatchMissing.into());
-    };
+    let item_type = projection_type_or_failure(normalize_projection(ctx, item_projection))?;
+    let iterator_type = projection_type_or_failure(normalize_projection(ctx, iterator_projection))?;
 
     let iterator_ref = TraitRef::new(iterator_decl.clone(), Vec::<TypeId>::new());
     let iterator_key = GenericConformanceKey::new(TypeTerm::Canonical(iterator_type), iterator_ref);

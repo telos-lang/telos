@@ -101,7 +101,21 @@ impl MissingCaseEditPlan {
                         });
                     }
                 }
-                CoverageWitness::Wildcard | CoverageWitness::Opaque(_) | CoverageWitness::Tuple(_) | CoverageWitness::List(_) => {
+                CoverageWitness::Wildcard
+                | CoverageWitness::Opaque(_)
+                | CoverageWitness::Bool(_)
+                | CoverageWitness::CharRange { .. }
+                | CoverageWitness::Int(_)
+                | CoverageWitness::IntRange { .. }
+                | CoverageWitness::Selector(_)
+                | CoverageWitness::SelectorPattern(_)
+                | CoverageWitness::Product { .. }
+                | CoverageWitness::Tuple { .. }
+                | CoverageWitness::Record { .. }
+                | CoverageWitness::Sequence { .. }
+                | CoverageWitness::MapEmpty
+                | CoverageWitness::MapNonEmpty
+                | CoverageWitness::TypeTest { .. } => {
                     fallback = true;
                 }
             }

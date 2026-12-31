@@ -235,11 +235,12 @@ pub(crate) fn clone_selector_pattern_with_allocation_budget(
     pattern: &telos_common::selector::SelectorPattern,
     allocations: &mut telos_type_meta::allocation::AllocationBudget,
 ) -> Result<telos_common::selector::SelectorPattern, telos_type_meta::allocation::AllocationError> {
-    use telos_common::selector::{SelectorBase, SelectorPattern, SelectorSlot};
+    use telos_common::selector::{SelectorBasePattern, SelectorPattern, SelectorSlot};
 
     let base = match &pattern.base {
-        SelectorBase::Named(name) => SelectorBase::Named(allocations.string(name)?),
-        SelectorBase::Subscript => SelectorBase::Subscript,
+        SelectorBasePattern::Named(name) => SelectorBasePattern::Named(allocations.string(name)?),
+        SelectorBasePattern::Subscript => SelectorBasePattern::Subscript,
+        SelectorBasePattern::Any => SelectorBasePattern::Any,
     };
     let mut prefix = allocations.vector(pattern.prefix.len())?;
     for slot in pattern.prefix.iter() {
@@ -1455,7 +1456,7 @@ pub(crate) fn elaborate_supertrait_closures(
     for decl in &trait_decls {
         let Some(surface) = trait_surfaces.get(decl).cloned() else { continue };
         fn find_cycle(current: &DeclarationId, trait_surfaces: &TraitSurfaceTable, path: &mut Vec<DeclarationId>) -> Option<Vec<DeclarationId>> {
-            let Some(surface) = trait_surfaces.get(current) else { return None };
+            let surface = trait_surfaces.get(current)?;
             for supertrait in surface.direct_supertraits.iter() {
                 if let Some(position) = path.iter().position(|item| item == &supertrait.declaration) {
                     let mut cycle = path[position..].to_vec();

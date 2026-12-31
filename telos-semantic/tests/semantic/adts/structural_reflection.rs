@@ -267,7 +267,7 @@ data Other(_ value: Int)
     assert_eq!(selected[0].component.as_ref(), Some(&ordered.components[1].id));
     assert_eq!(selected[1].component.as_ref(), Some(&ordered.components[0].id));
     assert_eq!(selected[1].ty, Some(int));
-    assert_eq!(projection.select(&[first.clone()], true), Err(SelectionError::Incomplete));
+    assert_eq!(projection.select(std::slice::from_ref(&first), true), Err(SelectionError::Incomplete));
     assert_eq!(projection.select(&[first.clone(), first.clone()], true), Err(SelectionError::Duplicate));
     assert_eq!(
         projection.select(&[Coordinate::Labeled("first".into())], false),

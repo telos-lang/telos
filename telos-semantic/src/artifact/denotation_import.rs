@@ -219,7 +219,10 @@ fn selector_pattern(pattern: &SelectorPatternSpecV1, allocations: &mut Allocatio
         suffix.push(selector_slot(slot, allocations)?);
     }
     SelectorPattern::new(
-        selector_base(&pattern.base, allocations)?,
+        match selector_base(&pattern.base, allocations)? {
+            SelectorBase::Named(name) => telos_common::selector::SelectorBasePattern::Named(name),
+            SelectorBase::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
+        },
         selector_kind_pattern(&pattern.kind),
         allocations.boxed_slice(prefix).map_err(ArtifactError::Allocation)?,
         allocations.boxed_slice(suffix).map_err(ArtifactError::Allocation)?,
@@ -259,6 +262,7 @@ fn selector_kind(kind: &SelectorKindV1) -> SelectorKind {
 
 fn selector_kind_pattern(kind: &SelectorKindPatternV1) -> SelectorKindPattern {
     match kind {
+        SelectorKindPatternV1::Any => SelectorKindPattern::Any,
         SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
         SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
         SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,

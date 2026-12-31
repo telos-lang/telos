@@ -224,7 +224,12 @@ fn check_inhabitation_impl(
         let domain = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, &current, control) {
             DomainDecomposition::Blocked(reason) => return Inhabitation::Blocked(reason),
             DomainDecomposition::Empty => DomainNode::default(),
-            DomainDecomposition::Open => DomainNode {
+            DomainDecomposition::Open
+            | DomainDecomposition::Int
+            | DomainDecomposition::String
+            | DomainDecomposition::Symbol
+            | DomainDecomposition::OpenSelector
+            | DomainDecomposition::ClosedSurface { .. } => DomainNode {
                 constructors: Vec::new(),
                 open: true,
                 ..Default::default()

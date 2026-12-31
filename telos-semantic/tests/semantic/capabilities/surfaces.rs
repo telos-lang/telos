@@ -883,3 +883,33 @@ class Child is Parent {
     // The new arm violates the result contract of both inherited arms.
     route.assert_diagnostic(DiagnosticCode::RouteNonMonotoneResult, 2);
 }
+
+/// PROT-NOT-CONFORMANCE, PROXY-NOT-TARGET-NOMINAL: a surface promises
+/// selectors. The conformances of the type it came from stay behind.
+#[test]
+fn a_surface_neither_packs_nor_dispatches_its_subjects_conformance() {
+    use telos_semantic::identity::DispatchSide;
+    let source = |parameter: &str| {
+        format!(
+            r#"
+trait Shown {{ shown() -> String }}
+class Label {{ init Self() {{}} own -> String {{ "own" }} }}
+impl Shown for Label {{ shown() -> String {{ "shown" }} }}
+class Probe {{
+    Self.packed(_ value: {parameter}) -> any Shown {{ value }}
+    Self.sent(_ value: {parameter}) -> String {{ value.shown() }}
+    Self.own(_ value: {parameter}) -> String {{ value.own }}
+}}
+"#
+        )
+    };
+    let nominal = Fixture::new(&source("Label"));
+    nominal.assert_no_error_diagnostics();
+    assert!(nominal.callable("Probe", "sent", DispatchSide::Class).expressions.values().any(|site| site.trait_dispatch.is_some()));
+
+    let surface = Fixture::new(&source("Label::Surface"));
+    assert_eq!(surface.diagnostics(DiagnosticCode::ReturnMismatch).len(), 1);
+    assert!(surface.callable("Probe", "sent", DispatchSide::Class).expressions.values().all(|site| site.trait_dispatch.is_none()));
+    let own = surface.callable("Probe", "own", DispatchSide::Class);
+    assert!(own.expressions.values().any(|site| site.callable.is_some()));
+}

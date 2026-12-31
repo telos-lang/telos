@@ -460,8 +460,8 @@ pub enum ConstructorOrigin {
     DerivedFields,
     /// The constructor generated for a data declaration.
     DataPrimary,
-    /// The zero-argument path synthesized for a class whose fields all have defaults.
-    DefaultOnly,
+    /// The unique primary constructor declared by a class primary header (`class C [vis](...)`).
+    PrimaryHeader,
 }
 
 /// A generated constructor parameter bound to the field it initializes.
@@ -495,6 +495,10 @@ pub struct ConstructorInitializationProduct {
     pub default_fields: Box<[FieldId]>,
     /// Generated parameter-to-field bindings, in constructor parameter order.
     pub parameter_fields: Box<[ConstructorParameterField]>,
+    /// Sorted unique factory parameter indices carrying a primary-header
+    /// default (`= expr`) or forwarding a defaulted parent primary-constructor
+    /// parameter.
+    pub defaulted_parameters: Box<[u32]>,
 }
 
 /// Source-level origin of a stored property's canonical backing field.

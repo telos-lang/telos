@@ -1144,6 +1144,48 @@ impl TypeStore {
         }
     }
 
+    /// Creates a lightweight query overlay sharing all persistent arena/map
+    /// handles with `self` while starting with an empty `free_type_deps_cache`
+    /// so read-only snapshot queries avoid cloning the entire dependency cache.
+    pub(crate) fn fork_query_overlay(&self) -> Self {
+        Self {
+            id: self.id,
+            frozen: self.frozen.clone(),
+            types: self.types.clone(),
+            type_to_id: self.type_to_id.clone(),
+            kinds: self.kinds.clone(),
+            kind_to_id: self.kind_to_id.clone(),
+            type_kinds: self.type_kinds.clone(),
+            type_parameters: self.type_parameters.clone(),
+            parameter_to_id: self.parameter_to_id.clone(),
+            parameter_history_to_id: self.parameter_history_to_id.clone(),
+            parameter_variances: self.parameter_variances.clone(),
+            lambda_arena: self.lambda_arena.clone(),
+            row_arena: self.row_arena.clone(),
+            row_interner: self.row_interner.clone(),
+            surface_row_arena: self.surface_row_arena.clone(),
+            surface_row_interner: self.surface_row_interner.clone(),
+            family_arena: self.family_arena.clone(),
+            family_interner: self.family_interner.clone(),
+            variant_identities: self.variant_identities.clone(),
+            variant_identity_to_id: self.variant_identity_to_id.clone(),
+            static_domains: self.static_domains.clone(),
+            static_domain_to_id: self.static_domain_to_id.clone(),
+            static_constructors: self.static_constructors.clone(),
+            static_constructor_to_id: self.static_constructor_to_id.clone(),
+            const_int_domain: self.const_int_domain,
+            type_classifier_id: self.type_classifier_id,
+            never_id: self.never_id,
+            unit_id: self.unit_id,
+            any_id: self.any_id,
+            free_type_deps_cache: std::collections::HashMap::new(),
+            values: self.values.clone(),
+            variance_epoch: self.variance_epoch,
+            #[cfg(feature = "perf-observability")]
+            forked_from_baseline: self.forked_from_baseline,
+        }
+    }
+
     /// Create a fork from a canonical prefix.
     ///
     /// All node IDs allocated in `self` are preserved with identical numeric
@@ -1428,7 +1470,8 @@ impl TypeStore {
         let frozen_iter = self.frozen.as_ref().map(|f| {
             f.parameter_variances
                 .iter()
-                .filter_map(|(k, v)| self.parameter_variances.get(k).is_none().then(|| (k.clone(), *v)))
+                .filter(|&(k, _)| self.parameter_variances.get(k).is_none())
+                .map(|(k, v)| (k.clone(), *v))
         });
         let overlay_iter = self.parameter_variances.iter().map(|(k, v)| (k.clone(), *v));
         frozen_iter.into_iter().flatten().chain(overlay_iter)
@@ -2662,7 +2705,8 @@ impl TypeStore {
                     BetaReductionError::UnsupportedRecordRowArgument
                     | BetaReductionError::RecordRowFormation(_)
                     | BetaReductionError::PackFormation(_)
-                    | BetaReductionError::TupleFormation(_),
+                    | BetaReductionError::TupleFormation(_)
+                    | BetaReductionError::ExactCaseFormation(_),
                 ) => {
                     return Err(TypeApplicationError::MalformedLambda);
                 }
@@ -4317,7 +4361,7 @@ impl TypeStore {
             TypeData::ExactCase { variant, enum_type } => {
                 let variant_id = self.variant_identity(*variant);
                 let enum_str = self.format_type(*enum_type);
-                format!("ExactCase<{}::{}, {enum_str}>", variant_id.owner.name, variant_id.selector.encode())
+                format!("{enum_str}::{}", variant_id.selector.encode())
             }
             TypeData::Parameter(param_id) => self.type_parameter(*param_id).name.to_string(),
             TypeData::Lambda(_) => "[TypeLambda]".to_string(),
@@ -4912,6 +4956,20 @@ pub enum ExactCaseTypeError {
     NominalOriginMissing,
     WrongOwner { expected: DeclarationId, got: DeclarationId },
 }
+
+impl std::fmt::Display for ExactCaseTypeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EnumTypeMalformed => f.write_str("exact-case owner must be a proper type"),
+            Self::NominalOriginMissing => f.write_str("exact-case owner has no nominal origin declaration"),
+            Self::WrongOwner { expected, got } => {
+                write!(f, "exact-case variant belongs to `{}`, not `{}`", expected.name, got.name)
+            }
+        }
+    }
+}
+
+impl std::error::Error for ExactCaseTypeError {}
 
 /// Whether two binders for the same `(owner, index)` slot mean the same thing.
 /// Provenance (`source`) is deliberately excluded.

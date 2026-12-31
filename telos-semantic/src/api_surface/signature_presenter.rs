@@ -370,6 +370,13 @@ fn scoped_type_signature_tokens(
             vec![signature_token(ApiTokenKind::Type, "protocol { ... }", None)]
         }
         ScopedTypeData::SurfaceSelf(_) => vec![signature_token(ApiTokenKind::Type, "Self", None)],
+        ScopedTypeData::ExactCase { variant, enum_type } => {
+            let mut tokens = scoped_type_signature_tokens(*enum_type, store, identity_context, snapshot, binders, active);
+            tokens.push(punctuation("::"));
+            let selector = store.variant_identity(*variant).selector.encode();
+            tokens.push(signature_token(ApiTokenKind::Type, selector.as_str(), None));
+            tokens
+        }
         ScopedTypeData::Lambda(nested) => type_lambda_tokens(*nested, store, identity_context, snapshot, None, binders, active),
     }
 }

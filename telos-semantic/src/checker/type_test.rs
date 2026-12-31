@@ -236,7 +236,7 @@ pub(crate) fn synthesize_type_test(ctx: &mut CheckingContext<'_>, test: &TypeTes
             }
             return result;
         }
-        StaticMembership::Undecided => match runtime_evidence(ctx, subject_type, target) {
+        StaticMembership::Undecided => match expression_runtime_evidence(ctx, subject_type, target) {
             // Every residual member was disjoint from the subject.
             Ok(TypeTestRuntimeEvidence::NominalAncestry { classes }) if classes.is_empty() => TypeTestClassification::ProvenFalse,
             Ok(evidence) => TypeTestClassification::Runtime(evidence),
@@ -439,6 +439,8 @@ fn form_target_annotation(ctx: &mut CheckingContext<'_>, target_syntax: &TypeAnn
     let resolver = ctx.resolver.static_case_tracking();
     let mut site = if let Some(owner) = ctx.current_class.clone() {
         TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
+    } else if let Some(surface) = ctx.trait_surface {
+        TypeFormationSite::member(ctx.current_module.clone(), surface.declaration.clone(), ctx.current_side)
     } else {
         TypeFormationSite::module(ctx.current_module.clone())
     };
@@ -518,33 +520,79 @@ fn form_target_annotation(ctx: &mut CheckingContext<'_>, target_syntax: &TypeAnn
     }
 }
 
-/// Classifies the positive membership predicate carried by a `name is T`
-/// pattern through the same formation, proof, and runtime-evidence authority
-/// used by expression type tests.
-pub(crate) fn classify_pattern_type_test(
-    ctx: &mut CheckingContext<'_>,
-    subject_type: TypeId,
-    target_syntax: &TypeAnnotation,
-    range: SourceRange,
-) -> Option<PatternTypeTestAnalysis> {
-    if let Some((binding_id, name)) = bare_non_static_binding_target(ctx, target_syntax) {
-        let (carrier_type, upper_bound) = check_runtime_carrier_binding(ctx, binding_id, &name, target_syntax.range).ok()?;
-        return Some(PatternTypeTestAnalysis {
-            subject_type,
-            target_type: upper_bound,
-            classification: TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier {
-                binding: binding_id,
-                carrier_type,
-                bound: upper_bound,
-                viewer: ctx.current_module.clone(),
-            }),
-        });
+/// Result of classifying a positive membership predicate inside a pattern (`P is T`,
+/// `is T`, `(P is T) is U`, or applied nominal product membership).
+///
+/// Preserves [`BlockReason`] on blocked/terminal proofs so callers never
+/// silently downgrade a blocked proof into `Invalid` or `ProvenFalse`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum PatternTypeTestOutcome {
+    Classified {
+        target: CheckedMembershipTarget,
+        classification: TypeTestClassification,
+    },
+    Blocked {
+        target: Option<CheckedMembershipTarget>,
+        reason: crate::types::outcome::BlockReason,
+    },
+    Invalid,
+}
+
+/// Computes the canonical narrowed subject type `subject & target` used when
+/// entering the inner pattern of `P is T` (`MATCH-I12`).
+///
+/// Preserves union member filtering (dropping members provably disjoint from
+/// `target`) and forms a proper intersection when neither side subsumes the other.
+pub(crate) fn narrow_subject_intersection(ctx: &mut CheckingContext<'_>, subject: TypeId, target: TypeId) -> TypeId {
+    if ctx.check_subtype_with_control(subject, target).is_proven() {
+        return subject;
     }
-    let target = form_target_annotation(ctx, target_syntax, range)?;
-    let classification = match prove_membership(ctx, subject_type, target) {
+    if ctx.check_subtype_with_control(target, subject).is_proven() {
+        return target;
+    }
+    if let TypeData::Union(members) = ctx.store.get(subject).clone() {
+        let mut overlaps = Vec::new();
+        for member in members.iter().copied() {
+            if prove_disjoint(ctx.store, &ctx.hierarchy, member, target) {
+                continue;
+            }
+            let overlap = narrow_subject_intersection(ctx, member, target);
+            if !overlaps.contains(&overlap) {
+                overlaps.push(overlap);
+            }
+        }
+        return if overlaps.is_empty() { ctx.store.never() } else { ctx.store.union(&overlaps) };
+    }
+    if prove_disjoint(ctx.store, &ctx.hierarchy, subject, target) {
+        return ctx.store.never();
+    }
+    ctx.store.intersection(&[subject, target])
+}
+
+/// Classifies a pre-formed proper static type `target` through the single
+/// membership kernel (`TT-ONE-MEMBERSHIP-KERNEL`).
+pub(crate) fn classify_pattern_type_test_for_type(
+    ctx: &mut CheckingContext<'_>,
+    subject_type: Option<TypeId>,
+    target: TypeId,
+    range: SourceRange,
+) -> PatternTypeTestOutcome {
+    use crate::types::outcome::BlockReason;
+
+    let static_target = CheckedMembershipTarget::StaticType(target);
+    let proof = match subject_type {
+        Some(subject_type) => prove_membership(ctx, subject_type, target),
+        None => StaticMembership::Undecided,
+    };
+    let classification = match proof {
         StaticMembership::AlwaysTrue => TypeTestClassification::ProvenTrue,
         StaticMembership::AlwaysFalse => TypeTestClassification::ProvenFalse,
         StaticMembership::Terminal(outcome) => {
+            let reason = match &outcome {
+                RelationOutcome::Cancelled => BlockReason::UnknownType(UnknownReason::InferenceCancelled),
+                RelationOutcome::BudgetExceeded(report) => BlockReason::BudgetExceeded(report.clone()),
+                _ => BlockReason::ReflectionBoundary,
+            };
             ctx.apply_relation_outcome(
                 outcome,
                 DiagnosticCode::TypeTestProofBlocked,
@@ -553,25 +601,67 @@ pub(crate) fn classify_pattern_type_test(
                 ctx.current_expression_id(),
                 None,
             );
-            return None;
+            return PatternTypeTestOutcome::Blocked {
+                target: Some(static_target),
+                reason,
+            };
         }
-        StaticMembership::Undecided => match runtime_evidence(ctx, Some(subject_type), target) {
+        StaticMembership::Undecided => match runtime_evidence(ctx, subject_type, target) {
             Ok(TypeTestRuntimeEvidence::NominalAncestry { classes }) if classes.is_empty() => TypeTestClassification::ProvenFalse,
             Ok(evidence) => TypeTestClassification::Runtime(evidence),
             Err(reason) => {
                 report_unavailable_at(ctx, range, reason);
-                return None;
+                return PatternTypeTestOutcome::Invalid;
             }
         },
     };
-    if matches!(classification, TypeTestClassification::Runtime(_)) {
+    PatternTypeTestOutcome::Classified {
+        target: static_target,
+        classification,
+    }
+}
+
+/// Classifies the positive membership predicate carried by a `P is T` / `is T`
+/// pattern through the same formation, proof, and runtime-evidence authority
+/// used by expression type tests.
+pub(crate) fn classify_pattern_type_test(
+    ctx: &mut CheckingContext<'_>,
+    subject_type: Option<TypeId>,
+    target_syntax: &TypeAnnotation,
+    range: SourceRange,
+) -> PatternTypeTestOutcome {
+    if let Some((binding_id, name)) = bare_non_static_binding_target(ctx, target_syntax) {
+        let Ok((carrier_type, upper_bound)) = check_runtime_carrier_binding(ctx, binding_id, &name, target_syntax.range) else {
+            return PatternTypeTestOutcome::Invalid;
+        };
+        return PatternTypeTestOutcome::Classified {
+            target: CheckedMembershipTarget::RuntimeBinding {
+                binding: binding_id,
+                carrier_type,
+                upper_bound,
+            },
+            classification: TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier {
+                binding: binding_id,
+                carrier_type,
+                bound: upper_bound,
+                viewer: ctx.current_module.clone(),
+            }),
+        };
+    }
+    let Some(target) = form_target_annotation(ctx, target_syntax, range) else {
+        return PatternTypeTestOutcome::Invalid;
+    };
+    let outcome = classify_pattern_type_test_for_type(ctx, subject_type, target, range);
+    if matches!(
+        outcome,
+        PatternTypeTestOutcome::Classified {
+            classification: TypeTestClassification::Runtime(_),
+            ..
+        }
+    ) {
         record_runtime_target_imports(ctx, target_syntax);
     }
-    Some(PatternTypeTestAnalysis {
-        subject_type,
-        target_type: target,
-        classification,
-    })
+    outcome
 }
 
 fn invalid_result(subject: TypedExpression, cause: Option<crate::identity::DiagnosticCauseId>) -> TypedExpression {
@@ -602,6 +692,30 @@ fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: Type
     } else {
         StaticMembership::Undecided
     }
+}
+
+/// Runtime plan for an `is` expression, which additionally admits `any Tr`.
+///
+/// A positive test narrows a value that carries no witness, so `any Tr` is
+/// testable only where the checker can open that value: reads of the narrowed
+/// binding record a checked opening. Patterns bind the tested value directly
+/// and therefore keep rejecting the same target.
+fn expression_runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, target: TypeId) -> Result<TypeTestRuntimeEvidence, RuntimeUnavailable> {
+    if ctx.checked_existential_trait(target).is_some() {
+        // Narrowing to exactly `any Tr` is sound only below the subject type.
+        // Otherwise the narrowed value would also owe the subject's surface.
+        let narrows_to_target = match subject {
+            Some(subject) => ctx.check_subtype_with_control(target, subject).is_proven(),
+            None => true,
+        };
+        if narrows_to_target {
+            return Ok(TypeTestRuntimeEvidence::Reified {
+                target,
+                viewer: ctx.current_module.clone(),
+            });
+        }
+    }
+    runtime_evidence(ctx, subject, target)
 }
 
 /// Builds the certified runtime plan for an undecided test, testing only the
@@ -920,6 +1034,16 @@ pub(crate) fn prove_disjoint(store: &TypeStore, hierarchy: &dyn TypeHierarchy, a
         (_, TypeData::Union(members)) => members.iter().all(|member| prove_disjoint(store, hierarchy, a, *member)),
         (TypeData::Intersection(members), _) => members.iter().any(|member| prove_disjoint(store, hierarchy, *member, b)),
         (_, TypeData::Intersection(members)) => members.iter().any(|member| prove_disjoint(store, hierarchy, a, *member)),
+        (
+            TypeData::ExactCase {
+                variant: left_var,
+                enum_type: left_enum,
+            },
+            TypeData::ExactCase {
+                variant: right_var,
+                enum_type: right_enum,
+            },
+        ) => left_var != right_var || prove_disjoint(store, hierarchy, *left_enum, *right_enum),
         _ => {
             let (Some(left), Some(right)) = (class_bound(store, a), class_bound(store, b)) else {
                 return false;

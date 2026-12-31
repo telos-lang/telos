@@ -230,7 +230,7 @@ pub struct MetadataExporter<'a> {
 }
 
 fn export_selector_pattern_argument(pattern: &telos_common::selector::SelectorPattern) -> telos_type_meta::type_node::SelectorPatternRef {
-    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorSlot};
+    use telos_common::selector::{SelectorKind, SelectorKindPattern, SelectorSlot};
     use telos_type_meta::type_node::{
         SelectorKindPatternRef as Pattern, SelectorKindRef as Kind, SelectorPatternRef, SelectorSlotRef as Slot, TypeMemberSelectorRef,
     };
@@ -253,10 +253,12 @@ fn export_selector_pattern_argument(pattern: &telos_common::selector::SelectorPa
     };
     SelectorPatternRef {
         base: match &pattern.base {
-            SelectorBase::Named(name) => TypeMemberSelectorRef::Named(name.clone().into_boxed_str()),
-            SelectorBase::Subscript => TypeMemberSelectorRef::Subscript,
+            telos_common::selector::SelectorBasePattern::Named(name) => TypeMemberSelectorRef::Named(name.clone().into_boxed_str()),
+            telos_common::selector::SelectorBasePattern::Subscript => TypeMemberSelectorRef::Subscript,
+            telos_common::selector::SelectorBasePattern::Any => TypeMemberSelectorRef::Named("_".into()),
         },
         kind: match &pattern.kind {
+            SelectorKindPattern::Any => Pattern::AnyNamed,
             SelectorKindPattern::AnyNamed => Pattern::AnyNamed,
             SelectorKindPattern::NamedAccessors => Pattern::NamedAccessors,
             SelectorKindPattern::AnySubscript => Pattern::AnySubscript,
@@ -1753,6 +1755,19 @@ impl<'a> MetadataExporter<'a> {
             ScopedTypeData::Surface(_) | ScopedTypeData::SurfaceRow(_) | ScopedTypeData::RecursiveSurface(_) | ScopedTypeData::SurfaceSelf(_) => {
                 return Err(MetadataExportError::QueryOnlyTypeProjection);
             }
+            ScopedTypeData::ExactCase { variant, enum_type } => {
+                let variant_id = self.store.variant_identity(variant).clone();
+                let stable_variant = telos_type_meta::identity::StableVariantRef {
+                    owner: self.stable_declaration(&variant_id.owner),
+                    selector: variant_id.selector.encode().into(),
+                };
+                let enum_type = self.export_scoped_type_with_binders(enum_type, binder_kinds)?;
+                computed_kind = Some(self.export_kind(KindId::TYPE)?);
+                ScopedTypeNode::ExactCase {
+                    variant: stable_variant,
+                    enum_type,
+                }
+            }
             ScopedTypeData::Lambda(lam_id) => {
                 let lam_data = self.store.arena().get_lambda(lam_id).clone();
                 let p_kinds = lam_data.parameter_kinds.iter().map(|&pk| self.export_kind(pk)).collect::<Result<Vec<_>, _>>()?;
@@ -1833,6 +1848,16 @@ impl<'a> MetadataExporter<'a> {
             ScopedTypeNode::Free(t) => {
                 fp_b.write_u8(2);
                 fp_b.write_fingerprint(self.type_node_fingerprint(t.to_owned()));
+            }
+            ScopedTypeNode::ExactCase { variant, enum_type } => {
+                fp_b.write_u8(36);
+                fp_b.write_u32(variant.owner.module.path.len() as u32);
+                for c in variant.owner.module.path.iter() {
+                    fp_b.write_str(c);
+                }
+                fp_b.write_str(&variant.owner.path.join("::"));
+                fp_b.write_str(&variant.selector);
+                fp_b.write_fingerprint(self.scoped_types[enum_type.0 as usize].structural_fingerprint);
             }
             ScopedTypeNode::Applied { origin, arguments } => {
                 fp_b.write_u8(3);
@@ -2623,7 +2648,26 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeData::SurfaceSelf(depth) => TypeNode::SurfaceSelf(depth),
             // No portable metadata node exists for `any Tr` or bare `SurfaceRow` yet.
-            TypeData::Existential { .. } | TypeData::SurfaceRow(_) => {
+            TypeData::Existential { trait_ref, associated } => {
+                let trait_application = StableTraitApplicationRef {
+                    declaration: self.stable_declaration(&trait_ref.declaration),
+                    arguments: trait_ref.arguments.iter().map(|&arg| self.export_type_form(arg)).collect::<Result<_, _>>()?,
+                };
+                let associated = associated
+                    .iter()
+                    .map(|(requirement, ty)| {
+                        Ok(telos_type_meta::type_node::ExistentialBindingRef {
+                            requirement: StableAssociatedTypeRequirementRef {
+                                owner: self.stable_declaration(&requirement.owner),
+                                index: requirement.index,
+                            },
+                            ty: self.export_type_form(*ty)?,
+                        })
+                    })
+                    .collect::<Result<_, MetadataExportError>>()?;
+                TypeNode::Existential { trait_application, associated }
+            }
+            TypeData::SurfaceRow(_) => {
                 return Err(MetadataExportError::NonExportableForm(ty));
             }
             TypeData::Exact(value) => {
@@ -2940,6 +2984,20 @@ impl<'a> MetadataExporter<'a> {
                     fp_b.write_u8(0);
                 }
                 fp_b.write_fingerprint(self.scoped_types[lambda.body.0 as usize].structural_fingerprint);
+            }
+            TypeNode::Existential { trait_application, associated } => {
+                fp_b.write_u8(49);
+                write_stable_declaration_fingerprint(&mut fp_b, &trait_application.declaration);
+                fp_b.write_u32(trait_application.arguments.len() as u32);
+                for &argument in &trait_application.arguments {
+                    fp_b.write_fingerprint(self.type_node_fingerprint(argument));
+                }
+                fp_b.write_u32(associated.len() as u32);
+                for binding in associated {
+                    write_stable_declaration_fingerprint(&mut fp_b, &binding.requirement.owner);
+                    fp_b.write_u32(binding.requirement.index);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(binding.ty));
+                }
             }
             TypeNode::AssociatedProjection {
                 subject,
@@ -4075,8 +4133,12 @@ impl<'a> MetadataExporter<'a> {
                     TypeData::ClassObject { .. }
                     | TypeData::Family(_)
                     | TypeData::StaticDomainForm { .. }
-                    | TypeData::Existential { .. }
                     | TypeData::SurfaceRow(_) => false,
+                    TypeData::Existential { trait_ref, associated } => {
+                        let arguments = trait_ref.arguments.clone();
+                        let associated = associated.clone();
+                        arguments.iter().all(|&arg| self.check_type(arg)) && associated.iter().all(|(_, ty)| self.check_type(*ty))
+                    }
                     TypeData::TypeForm(kind) => self.check_kind(*kind),
                     TypeData::Parameter(param) => self.check_kind(self.store.type_parameter(*param).kind),
                     TypeData::Applied { origin, arguments } => {
@@ -4314,6 +4376,7 @@ impl<'a> MetadataExporter<'a> {
                         return_type,
                     } => self.check_scoped(positionals) && self.check_scoped(labeled) && self.check_scoped(return_type),
                     ScopedTypeData::PackProjection { subject, .. } => self.check_scoped(subject),
+                    ScopedTypeData::ExactCase { enum_type, .. } => self.check_scoped(enum_type),
                     ScopedTypeData::Lambda(lam) => self.check_lambda(lam),
                     ScopedTypeData::TypeMemberProjection(_)
                     | ScopedTypeData::Surface(_)
@@ -5074,8 +5137,8 @@ mod union_fingerprint_tests {
                 panic!("expected callable");
             };
             assert_eq!(callable.parameters[0].exact_rest_mode(), Some(mode));
-            for j in 0..i {
-                assert_ne!(entry.structural_fingerprint, decoded.scoped_types[ids[j].0 as usize].structural_fingerprint);
+            for prev_id in &ids[..i] {
+                assert_ne!(entry.structural_fingerprint, decoded.scoped_types[prev_id.0 as usize].structural_fingerprint);
             }
         }
         let mut older = decoded;
@@ -5109,6 +5172,54 @@ mod union_fingerprint_tests {
             exporter.scoped_types[first_id.0 as usize].structural_fingerprint,
             exporter.scoped_types[reordered_id.0 as usize].structural_fingerprint
         );
+    }
+
+    #[test]
+    fn existential_metadata_preserves_the_trait_and_rejects_forged_bindings() {
+        use crate::traits::{AssociatedTypeRequirementId, TraitRef};
+        use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
+
+        let mut source = TypeStore::new();
+        let owner = telos_modules::DeclarationId::new(telos_modules::ModuleId::universe_root(), "Probe".into());
+        let requirement = AssociatedTypeRequirementId::new(owner.clone(), 2);
+        let trait_ref = TraitRef::new(owner.clone(), vec![source.unit()]);
+        let ty = source.existential(trait_ref.clone(), [(requirement.clone(), source.never())]);
+        let other = source.existential(trait_ref, [(requirement.clone(), source.unit())]);
+        let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
+        let node = exporter.export_type_form(ty).unwrap();
+        let different = exporter.export_type_form(other).unwrap();
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        let index = node.0 as usize;
+        assert_ne!(
+            bundle.types[index].structural_fingerprint,
+            bundle.types[different.0 as usize].structural_fingerprint
+        );
+        validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut values = crate::static_value::StaticValueStore::new();
+        let mut imported = TypeStore::new();
+        let actual = SemanticMetadataImporter::new(&bundle, &mut values, &mut imported, &projects)
+            .resolve_type(node)
+            .unwrap();
+        let expected = imported.existential(TraitRef::new(owner, vec![imported.unit()]), [(requirement, imported.never())]);
+        assert_eq!(actual, expected);
+
+        let mut legacy = bundle.clone();
+        legacy.header.schema_version = 30;
+        assert!(validate_metadata_bundle(&legacy, &ValidationLimits::default()).is_err());
+        for mutation in 0..4 {
+            let mut malformed = bundle.clone();
+            let TypeNode::Existential { trait_application, associated } = &mut malformed.types[index].form else {
+                unreachable!()
+            };
+            match mutation {
+                0 => trait_application.arguments[0] = node,
+                1 => associated[0].ty = node,
+                2 => associated[0].requirement.owner.path = vec!["Other".into()].into(),
+                _ => *associated = vec![associated[0].clone(), associated[0].clone()].into(),
+            }
+            assert!(validate_metadata_bundle(&malformed, &ValidationLimits::default()).is_err());
+        }
     }
 
     #[test]

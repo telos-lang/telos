@@ -306,13 +306,7 @@ pub fn pick_known_surface(store: &mut TypeStore, surface: TypeId, pattern: &telo
     };
     let row_id = *row;
     use crate::types::row::{EffectiveSurfaceRoute, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail, specialize_declared_rest_arm};
-    use telos_common::selector::{Selector, SelectorKindPattern};
-    if !pattern.has_gap
-        && let SelectorKindPattern::Exact(kind) = &pattern.kind
-    {
-        let mut slots = pattern.prefix.to_vec();
-        slots.extend_from_slice(&pattern.suffix);
-        let selector = Selector::new(pattern.base.clone(), *kind, slots.into_boxed_slice()).ok()?;
+    if let Some(selector) = pattern.as_exact_selector() {
         let row = store.surface_row(row_id);
         if let EffectiveSurfaceRoute::Declared(entry) = row.effective_route(&selector) {
             // A symbolic declaration on an open row does not exclude an
@@ -2867,8 +2861,8 @@ mod proven_condition_tests {
         let item_equality = equality(item, result);
         let environment = |constraints: &[GenericConstraint]| GenericEvidenceEnvironment::try_from_constraints(constraints, owner.clone(), &table).unwrap();
         let lexical = environment(&[source_bound.clone(), item_equality.clone()]);
-        let no_source = environment(&[item_equality.clone()]);
-        let no_equality = environment(&[source_bound.clone()]);
+        let no_source = environment(std::slice::from_ref(&item_equality));
+        let no_equality = environment(std::slice::from_ref(&source_bound));
         let conflict = environment(&[source_bound.clone(), item_equality.clone(), equality(nested, competing)]);
         let mut facts = ProofFactSet::new();
         facts.insert_positive(

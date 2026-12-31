@@ -76,6 +76,58 @@ fn set_static_iteration_pattern_denotation(
     }
 }
 
+/// A normal method called `raise` is still an ordinary method. Only the
+/// registered final requirement, or the old class primitive during the
+/// migration, can justify a static throw.
+fn selects_error_raise(ctx: &CheckingContext<'_>, outcome: &TypedExpression) -> bool {
+    use crate::trait_dispatch::TraitDispatchSite;
+
+    let Some(site) = outcome.expression_id.and_then(|id| ctx.expressions.get(&id)) else {
+        return false;
+    };
+    let registered =
+        crate::core_surface::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).expect("registered Error requirement must be canonical");
+    if let Some(dispatch) = &site.trait_dispatch {
+        let requirement = match dispatch {
+            TraitDispatchSite::AbstractRequirement { requirement } => requirement,
+            TraitDispatchSite::Evidenced(selection) => &selection.requirement,
+            TraitDispatchSite::Assumed(selection) => &selection.requirement,
+            TraitDispatchSite::HeaderAssumed { coordinate, .. } => &coordinate.requirement,
+            TraitDispatchSite::Existential(selection) => &selection.requirement,
+        };
+        requirement.source_callable() == registered && matches!(&site.knowledge, TypeKnowledge::Known(ty) if ty.ty() == ctx.store.never())
+    } else if let Some(callable) = &site.callable {
+        callable.try_declaration_owner() == Some(&crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Error))
+            && callable.selector == registered.selector
+            && callable.side == registered.side
+    } else {
+        // A throw opens its Dynamic operand at a checked boundary before the
+        // send, so a site without a selected route has no Error authority.
+        false
+    }
+}
+
+/// Checks `throw expr` as the `raise()` send it lowers to. The caller owns the
+/// abrupt exit, which differs between a statement and a closure's tail.
+pub(crate) fn analyze_throw(ctx: &mut CheckingContext<'_>, expr: &Expr, range: SourceRange) {
+    let send = crate::core_surface::throw_expression(expr.clone(), range);
+    ctx.opens_throw_operand = true;
+    let outcome = analyze_expression(ctx, &send, &ExpectedType::None);
+    ctx.opens_throw_operand = false;
+    check_throw_selection(ctx, &outcome, expr.range());
+}
+
+fn check_throw_selection(ctx: &mut CheckingContext<'_>, outcome: &TypedExpression, range: SourceRange) {
+    if !selects_error_raise(ctx, outcome) {
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::TypeMismatch,
+            "throw requires the final Error.raise() witness".to_owned(),
+            range,
+        ));
+    }
+}
+
 /// Checks a single statement, updating context bindings, recording exits, and
 /// reporting the resulting [`StatementControl`].
 pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> StatementControl {
@@ -90,6 +142,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 .as_ref()
                 .filter(|contract| !contract.is_dynamic)
                 .map(|contract| ExpectedType::proper_from(contract.ty, ExpectationOrigin::ReturnContract))
+                .or_else(|| ctx.expected_closure_return.clone())
                 .unwrap_or_default();
             let mut val_typed = if let Some(expr) = &ret.value {
                 analyze_expression(ctx, expr, &expected_ret)
@@ -161,12 +214,21 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 ctx.attach_explanation_to_cause(cause, return_explanation);
             }
             ctx.record_call_dependency(val_typed.causal_invalidity, Some(return_explanation));
+            let return_knowledge =
+                if ctx.expected_return.is_none() && val_typed.fresh_exact_case && !super::typed_expr::expected_preserves_exact_case(ctx.store, &expected_ret) {
+                    val_typed
+                        .knowledge
+                        .clone()
+                        .map_type(|ty| super::typed_expr::widen_exact_case_type(ctx.store, ty))
+                } else {
+                    val_typed.knowledge
+                };
             let fact = crate::checker::analysis::NormalReturnFact {
                 direct_result_dependency: ret
                     .value
                     .as_ref()
                     .and_then(|expr| crate::checker::analysis::direct_result_dependency(expr, val_typed.callable.as_ref())),
-                knowledge: val_typed.knowledge,
+                knowledge: return_knowledge,
                 flow: ctx.current_flow_summary(),
                 status: val_typed.status,
                 causal_invalidity: val_typed.causal_invalidity,
@@ -175,11 +237,16 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             StatementControl::Return
         }
         Statement::Expr { expr, .. } => {
-            analyze_expression(ctx, expr, &ExpectedType::None);
-            StatementControl::FallsThrough
+            let outcome = analyze_expression(ctx, expr, &ExpectedType::None);
+            if matches!(expr, Expr::MethodCall(_)) && selects_error_raise(ctx, &outcome) {
+                ctx.record_throw_exit_and_terminate();
+                StatementControl::Throw
+            } else {
+                StatementControl::FallsThrough
+            }
         }
-        Statement::Throw { expr, .. } => {
-            analyze_expression(ctx, expr, &ExpectedType::None);
+        Statement::Throw { expr, range } => {
+            analyze_throw(ctx, expr, *range);
             ctx.record_throw_exit_and_terminate();
             StatementControl::Throw
         }
@@ -402,9 +469,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                 coverage_pat,
                                             );
                                             if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
-                                                ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                                                ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
                                                     ctx.current_module.clone(),
-                                                    crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
+                                                    crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
                                                     "impossible match pattern: it cannot match any value of the target type",
                                                     pat.range(),
                                                 ));
@@ -421,7 +488,10 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                 subject: item_k.clone(),
                                                 pattern: pattern_res,
                                                 bindings: arm_bindings.into_boxed_slice(),
+                                                proof: crate::match_semantics::BranchProofEnvironment::default(),
                                                 usefulness,
+                                                dynamic_checked_boundary: false,
+                                                negative_refinement: None,
                                             });
                                         }
                                     })
@@ -493,9 +563,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                     coverage_pat,
                                                 );
                                                 if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
-                                                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                                                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
                                                         ctx.current_module.clone(),
-                                                        crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
+                                                        crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
                                                         "impossible match pattern: it cannot match any value of the target type",
                                                         pat.range(),
                                                     ));
@@ -569,9 +639,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             coverage_pat,
                         );
                         if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
-                            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
                                 ctx.current_module.clone(),
-                                crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
+                                crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
                                 "impossible match pattern: it cannot match any value of the target type",
                                 pat.range(),
                             ));
@@ -589,7 +659,10 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                 subject: fact.knowledge.clone(),
                                 pattern: pattern_res,
                                 bindings: arm_bindings.into_boxed_slice(),
+                                proof: crate::match_semantics::BranchProofEnvironment::default(),
                                 usefulness,
+                                dynamic_checked_boundary: false,
+                                negative_refinement: None,
                             });
                         }
                     }
@@ -704,28 +777,15 @@ fn bind_declaration_pattern(
             }
             return inserted.then_some(binding_id);
         }
-        Pattern::Tuple { entries, .. } => {
-            let mut positional_index = 0usize;
-            for entry in entries {
-                let (coordinate, element) = match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
-                        let index = positional_index;
-                        positional_index += 1;
-                        (crate::match_semantics::TuplePatternCoordinate::Positional { index }, pattern)
-                    }
-                    telos_ast::ast::TuplePatternEntry::Labeled { label, pattern, .. } => (
-                        crate::match_semantics::TuplePatternCoordinate::Labeled {
-                            label: label.clone().into_boxed_str(),
-                        },
-                        pattern,
-                    ),
-                };
+        Pattern::Tuple { positionals, labeled, .. } => {
+            let total = positionals.len() + labeled.len();
+            for (index, element) in positionals.iter().enumerate() {
                 let component_index = match &fact.knowledge {
-                    TypeKnowledge::Known(evidence) => crate::checker::pattern::tuple_component_index(ctx.store, evidence.ty(), &coordinate),
+                    TypeKnowledge::Known(evidence) => crate::checker::pattern::tuple_positional_component_index(ctx.store, evidence.ty(), index),
                     TypeKnowledge::Unknown(_) | TypeKnowledge::Dynamic(_) => None,
                 };
                 let knowledge = component_index
-                    .map(|index| crate::checker::composition::decompose_tuple_component(ctx.store, &fact.knowledge, index, entries.len()))
+                    .map(|index| crate::checker::composition::decompose_tuple_component(ctx.store, &fact.knowledge, index, total))
                     .unwrap_or_else(|| fact.knowledge.clone());
                 let component_explanation = explanation.map(|source| {
                     ctx.record_derivation(
@@ -745,6 +805,46 @@ fn bind_declaration_pattern(
                 let _ = bind_declaration_pattern(
                     ctx,
                     element,
+                    component,
+                    None,
+                    causal_invalidity,
+                    mutable,
+                    phase,
+                    initialization,
+                    range,
+                    component_explanation,
+                    local_type.as_ref().and_then(|local| match local {
+                        LocalType::Tuple(elements) => component_index.and_then(|index| elements.get(index).map(|element| element.ty.clone())),
+                        _ => None,
+                    }),
+                );
+            }
+            for entry in labeled {
+                let component_index = match &fact.knowledge {
+                    TypeKnowledge::Known(evidence) => crate::checker::pattern::tuple_labeled_component_index(ctx.store, evidence.ty(), &entry.label),
+                    TypeKnowledge::Unknown(_) | TypeKnowledge::Dynamic(_) => None,
+                };
+                let knowledge = component_index
+                    .map(|index| crate::checker::composition::decompose_tuple_component(ctx.store, &fact.knowledge, index, total))
+                    .unwrap_or_else(|| fact.knowledge.clone());
+                let component_explanation = explanation.map(|source| {
+                    ctx.record_derivation(
+                        crate::explain::ExplanationStep::ProductComponent {
+                            source,
+                            index: component_index.unwrap_or(0),
+                            result: knowledge.clone(),
+                        },
+                        crate::explain::DerivationRule::ProductDecomposition,
+                        knowledge.status().unwrap_or(crate::types::evidence::EvidenceStatus::Assumed),
+                        knowledge.origin().unwrap_or(EvidenceOrigin::Flow),
+                        Vec::new(),
+                        vec![source],
+                    )
+                });
+                let component = ValueSemanticFact::new(knowledge);
+                let _ = bind_declaration_pattern(
+                    ctx,
+                    &entry.pattern,
                     component,
                     None,
                     causal_invalidity,
@@ -784,7 +884,7 @@ fn bind_declaration_pattern(
                     local_type.as_ref().and_then(local_list_element),
                 );
             }
-            if let Some(rest) = rest {
+            if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern: rest, .. }) = rest {
                 let rest_knowledge = match sequence_types {
                     Some((_, rest_ty)) => fact.knowledge.derive_known_type(rest_ty, EvidenceOrigin::PatternDecomposition),
                     None => list_origin
@@ -841,7 +941,7 @@ fn bind_declaration_pattern(
                     None,
                 );
             }
-            if let Some(rest_pattern) = rest {
+            if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern: rest_pattern, .. }) = rest {
                 let rest_knowledge = if let Some(row) = source_row {
                     let remainder_fields = row
                         .fields
@@ -901,28 +1001,44 @@ fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern
                 *range,
             ));
         }
-        Pattern::Tuple { entries, .. } => {
-            for entry in entries {
-                let child = match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
-                };
+        Pattern::Tuple {
+            positionals,
+            positional_rest,
+            labeled,
+            labeled_rest,
+            complete_rest,
+            ..
+        } => {
+            for child in positionals {
                 validate_declaration_pattern(ctx, child);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                validate_declaration_pattern(ctx, pattern);
+            }
+            for entry in labeled {
+                validate_declaration_pattern(ctx, &entry.pattern);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                validate_declaration_pattern(ctx, pattern);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                validate_declaration_pattern(ctx, pattern);
             }
         }
         Pattern::List { elements, rest, .. } => {
             for element in elements {
                 validate_declaration_pattern(ctx, element);
             }
-            if let Some(rest) = rest {
-                validate_declaration_pattern(ctx, rest);
+            if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                validate_declaration_pattern(ctx, pattern);
             }
         }
         Pattern::Record { entries, rest, .. } => {
             for entry in entries {
                 validate_declaration_pattern(ctx, &entry.pattern);
             }
-            if let Some(rest) = rest {
-                validate_declaration_pattern(ctx, rest);
+            if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern, .. }) = rest {
+                validate_declaration_pattern(ctx, pattern);
             }
         }
         Pattern::Or { range, .. } => {
@@ -954,6 +1070,19 @@ fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern
                 ctx.current_module.clone(),
                 crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
                 "map patterns are refutable and cannot be used in declaration destructuring",
+                *range,
+            ));
+        }
+        Pattern::Bool { range, .. }
+        | Pattern::Int { range, .. }
+        | Pattern::String { range, .. }
+        | Pattern::Symbol { range, .. }
+        | Pattern::Selector { range, .. }
+        | Pattern::Range { range, .. } => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
+                "literal and range patterns are refutable and cannot be used in declaration destructuring",
                 *range,
             ));
         }
@@ -1208,6 +1337,10 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     });
     let initializer_knowledge = match applied_carrier {
         Some(carrier) => val_typed.knowledge.clone().map_type(|_| carrier),
+        None if binding.annotation.is_none() && val_typed.fresh_exact_case => val_typed
+            .knowledge
+            .clone()
+            .map_type(|ty| super::typed_expr::widen_exact_case_type(ctx.store, ty)),
         None => val_typed.knowledge.clone(),
     };
     let contract = if let Some(declared_k) = declared_k.as_ref().and_then(TypeKnowledge::ty) {
@@ -1359,17 +1492,8 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     };
     if let Some((mut pattern, mut bindings)) = super::pattern::resolve_declaration_product(ctx, binding.pattern, &bound_knowledge, val_typed.local_type.clone())
     {
-        // A rejected product never falls through to anonymous destructuring.
-        if !matches!(pattern, crate::match_semantics::PatternResolution::Product(_)) {
-            return;
-        }
-        if binding.kind.phase() == telos_ast::ast::BindingPhase::Static {
-            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::DeclarationPatternRefutable,
-                "static declaration product binding is not yet supported by the static binding evaluator",
-                binding.pattern.range(),
-            ));
+        // A rejected pattern never falls through to anonymous destructuring.
+        if matches!(pattern, crate::match_semantics::PatternResolution::Wildcard) && bindings.is_empty() {
             return;
         }
         let mut replacements = std::collections::BTreeMap::new();
@@ -1405,7 +1529,10 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
             subject: bound_knowledge,
             pattern,
             bindings: bindings.into_boxed_slice(),
+            proof: crate::match_semantics::BranchProofEnvironment::default(),
             usefulness: crate::match_semantics::PatternUsefulness::Useful,
+            dynamic_checked_boundary: false,
+            negative_refinement: None,
         });
         return;
     }
@@ -1418,7 +1545,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
             denotation: binding_denotation,
         },
         contract,
-        causal_invalidity.clone(),
+        causal_invalidity,
         binding.kind.is_mutable(),
         binding.kind.phase(),
         init_state,

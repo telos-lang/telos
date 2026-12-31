@@ -540,7 +540,7 @@ fn hash_generic_constraints(constraints: &[GenericConstraint]) -> u64 {
     }
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RelationHitAssumptionHashes, 1);
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
     constraints.hash(&mut hasher);
     hasher.finish()
 }
@@ -1160,7 +1160,7 @@ impl GenericEvidenceEnvironment {
             } else {
                 match Self::materialize_planned_exact_header_witness(&specialized, *slot, snapshot, store, budget, cancellation) {
                     Ok(witness) => HeaderWitnessEntrySource::Exact(witness),
-                    Err(E::UnsupportedSourceEvidence) => {
+                    Err(E::UnsupportedSourceEvidence | E::UnsupportedPrerequisiteEvidence) => {
                         let source_proof = {
                             let mut context = ConformanceProofContext::new(
                                 None,
@@ -1178,18 +1178,18 @@ impl GenericEvidenceEnvironment {
                             proof
                         };
                         match source_proof {
-                            GenericConformanceProof::Proven(evidence @ GenericConformanceEvidence::Derived(_)) => {
-                                HeaderWitnessEntrySource::Evidenced(Self::materialize_planned_evidenced_header_witness(
-                                    &specialized,
-                                    *slot,
-                                    &evidence,
-                                    caller,
-                                    snapshot,
-                                    store,
-                                    budget,
-                                    cancellation,
-                                )?)
-                            }
+                            GenericConformanceProof::Proven(
+                                evidence @ (GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Derived(_)),
+                            ) => HeaderWitnessEntrySource::Evidenced(Self::materialize_planned_evidenced_header_witness(
+                                &specialized,
+                                *slot,
+                                &evidence,
+                                caller,
+                                snapshot,
+                                store,
+                                budget,
+                                cancellation,
+                            )?),
                             GenericConformanceProof::Proven(_) => return Err(E::UnsupportedSourceEvidence),
                             terminal => return Err(E::SourceProof(terminal)),
                         }
@@ -1226,9 +1226,59 @@ impl GenericEvidenceEnvironment {
         use crate::types::outcome::DiscoveryControl;
         use HeaderWitnessMaterializationError as E;
 
-        if source_evidence.key() != coordinate.header.source {
-            return Err(E::SourceMismatch);
-        }
+        // A call keeps its instantiated associated projection as the slot
+        // key, but proves conformance against the normalized subject. Check
+        // both the source and its implied obligation under that same proof
+        // context. The layout keeps the original lexical coordinate.
+        let normalized_coordinate;
+        let coordinate = if source_evidence.key() != coordinate.header.source {
+            let TypeTerm::Canonical(ty) = coordinate.header.source.subject else {
+                return Err(E::SourceMismatch);
+            };
+            if !matches!(store.get(ty), crate::types::store::TypeData::AssociatedProjection(_)) {
+                return Err(E::SourceMismatch);
+            }
+            let mut normalization = crate::types::ProjectionNormalizationContext::new(
+                crate::types::ProjectionNormalizationMode::Generic {
+                    evidence: caller,
+                    conformance_index: Some(&snapshot.conformance_index),
+                    witness_plans: Some(&snapshot.conformance_witness_plans),
+                    trait_surfaces: &snapshot.trait_surfaces,
+                    derived_rules: Some(&snapshot.derived_conformance_rules),
+                    declarations: &snapshot.declarations,
+                    hierarchy: snapshot.hierarchy.as_ref(),
+                },
+                budget,
+                cancellation,
+            );
+            let mut normalize = |key: &GenericConformanceKey| {
+                let constraint = GenericConstraint::Conforms {
+                    subject: key.subject.clone(),
+                    trait_ref: key.trait_ref.clone(),
+                };
+                let GenericConstraint::Conforms { subject, trait_ref } =
+                    crate::impls::normalize_exact_trait_contract_constraint(store, constraint, &mut normalization).map_err(E::Normalization)?
+                else {
+                    return Err(E::HeaderContractMismatch);
+                };
+                Ok(GenericConformanceKey::new(subject, trait_ref))
+            };
+            let source = normalize(&coordinate.header.source)?;
+            if source != source_evidence.key() {
+                return Err(E::SourceMismatch);
+            }
+            normalized_coordinate = HeaderWitnessCoordinate {
+                header: HeaderConformanceCoordinate {
+                    source,
+                    constraint_index: coordinate.header.constraint_index,
+                    instantiated: normalize(&coordinate.header.instantiated)?,
+                },
+                requirement: coordinate.requirement.clone(),
+            };
+            &normalized_coordinate
+        } else {
+            coordinate
+        };
         let source_key = &coordinate.header.source;
         let TypeTerm::Canonical(source_ty) = source_key.subject else {
             return Err(E::UnresolvedSource);
@@ -4064,8 +4114,8 @@ mod refinement_tests {
         // A direct same-trait assumption with an undecided argument or subject
         // is not an excluded implication. An independent rigid mismatch is.
         let direct = constraint(subject, parent_ref.clone());
-        assert_eq!(run(&[direct.clone()], subject, goal(vec![open_arg, a])).0, blocked);
-        assert_eq!(run(&[direct.clone()], open_subject, parent_ref.clone()).0, blocked);
+        assert_eq!(run(std::slice::from_ref(&direct), subject, goal(vec![open_arg, a])).0, blocked);
+        assert_eq!(run(std::slice::from_ref(&direct), open_subject, parent_ref.clone()).0, blocked);
         assert_eq!(run(&[constraint(open_subject, parent_ref.clone())], subject, parent_ref.clone()).0, absent);
         assert!(
             run(
@@ -4082,16 +4132,19 @@ mod refinement_tests {
             .0
             .is_proven()
         );
-        assert_eq!(run(&[direct.clone()], subject, goal(vec![open_arg, b])).0, absent);
+        assert_eq!(run(std::slice::from_ref(&direct), subject, goal(vec![open_arg, b])).0, absent);
         assert_eq!(run(&[direct], other, parent_ref.clone()).0, absent);
         // The inherited path follows the same rules.
-        assert!(run(&[child_assumption.clone()], subject, parent_ref.clone()).0.is_proven());
-        assert_eq!(run(&[child_assumption.clone()], subject, goal(vec![open_arg, a])).0, blocked);
-        assert_eq!(run(&[child_assumption.clone()], subject, goal(vec![open_arg, b])).0, absent);
-        assert_eq!(run(&[child_assumption.clone()], subject, TraitRef::new(unrelated.clone(), vec![])).0, absent);
+        assert!(run(std::slice::from_ref(&child_assumption), subject, parent_ref.clone()).0.is_proven());
+        assert_eq!(run(std::slice::from_ref(&child_assumption), subject, goal(vec![open_arg, a])).0, blocked);
+        assert_eq!(run(std::slice::from_ref(&child_assumption), subject, goal(vec![open_arg, b])).0, absent);
+        assert_eq!(
+            run(std::slice::from_ref(&child_assumption), subject, TraitRef::new(unrelated.clone(), vec![])).0,
+            absent
+        );
         // Missing surface is not absence; record the attempted owner even
         // though it cannot be read. A separate positive implication wins.
-        let (proof, reads) = run(&[missing_assumption.clone()], subject, parent_ref.clone());
+        let (proof, reads) = run(std::slice::from_ref(&missing_assumption), subject, parent_ref.clone());
         assert_eq!(proof, GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
         assert!(reads.contains(&missing));
         assert!(run(&[missing_assumption.clone(), child_assumption], subject, parent_ref.clone()).0.is_proven());
@@ -4354,21 +4407,21 @@ mod refinement_tests {
         };
         let default = || (QueryBudget::default(), CancellationToken::new());
         let (budget, cancel) = default();
-        assert_eq!(run(&[valid.clone()], a, b, budget, cancel).0, GenericEquivalenceProof::Proven);
+        assert_eq!(run(std::slice::from_ref(&valid), a, b, budget, cancel).0, GenericEquivalenceProof::Proven);
         let (budget, cancel) = default();
         assert_eq!(
-            run(&[valid.clone()], open, b, budget, cancel).0,
+            run(std::slice::from_ref(&valid), open, b, budget, cancel).0,
             GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
         );
         let (budget, cancel) = default();
-        assert_eq!(run(&[valid.clone()], c, b, budget, cancel).0, GenericEquivalenceProof::NotProven);
+        assert_eq!(run(std::slice::from_ref(&valid), c, b, budget, cancel).0, GenericEquivalenceProof::NotProven);
         let (budget, cancel) = default();
         assert_eq!(
             run(&[malformed], a, b, budget, cancel).0,
             GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
         );
         let (budget, cancel) = default();
-        let (proof, reads) = run(&[missing_assumption.clone()], a, b, budget, cancel);
+        let (proof, reads) = run(std::slice::from_ref(&missing_assumption), a, b, budget, cancel);
         assert_eq!(proof, GenericEquivalenceProof::Blocked(BlockReason::SuppressedDependency));
         assert!(reads.contains(&missing));
         let (budget, cancel) = default();
@@ -4384,7 +4437,7 @@ mod refinement_tests {
         );
 
         assert!(matches!(
-            run(&[valid.clone()], a, b, QueryBudget::new(0), CancellationToken::new()).0,
+            run(std::slice::from_ref(&valid), a, b, QueryBudget::new(0), CancellationToken::new()).0,
             GenericEquivalenceProof::BudgetExceeded(_)
         ));
         let cancelled = CancellationToken::new();

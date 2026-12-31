@@ -924,7 +924,7 @@ class Probe {
     let exercise = fixture.callable("Probe", "exercise", DispatchSide::Class);
     let declaration = fixture.decl("Row");
     let summarize = |source: &str| {
-        let expression = fixture.expression(&exercise, source);
+        let expression = fixture.expression(exercise, source);
         let result = expression
             .knowledge
             .ty()
@@ -978,7 +978,7 @@ class Probe {
 
     let exercise = fixture.callable("Probe", "exercise", DispatchSide::Class);
     for source in ["Mixed<Int> { tag: 1 }", "Mixed<_> { tag: 1 }"] {
-        let expression = fixture.expression(&exercise, source);
+        let expression = fixture.expression(exercise, source);
         let result = expression
             .knowledge
             .ty()
@@ -993,7 +993,7 @@ class Probe {
         assert!(row.fields.is_empty(), "{source} must use a zero-contribution trailing RecordFields row");
     }
 
-    let mixed = fixture.expression(&exercise, "Mixed<_, **{ a: Int }> { tag: 1, a: 2 }");
+    let mixed = fixture.expression(exercise, "Mixed<_, **{ a: Int }> { tag: 1, a: 2 }");
     let mixed_ty = mixed.knowledge.ty().expect("mixed explicit/inferred constructor result");
     let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(mixed_ty) else {
         panic!("mixed constructor must produce an applied specialization");

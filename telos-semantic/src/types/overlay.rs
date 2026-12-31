@@ -47,10 +47,10 @@ impl<K: Eq + Hash + Clone, V: Clone> PersistentHashMapOverlay<K, V> {
 
     /// Probes without allocating an owned key or materializing an empty map.
     /// Borrowed key equality and hashing must agree with the owned key.
-    pub(crate) fn get_borrowed<Q: ?Sized>(&self, key: &Q) -> Option<&V>
+    pub(crate) fn get_borrowed<Q>(&self, key: &Q) -> Option<&V>
     where
         K: std::borrow::Borrow<Q>,
-        Q: Eq + Hash,
+        Q: ?Sized + Eq + Hash,
     {
         self.map.as_ref()?.get(key)
     }

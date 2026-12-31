@@ -112,6 +112,7 @@ fn format_knowledge(snapshot: &SemanticSnapshot, knowledge: &telos_semantic::typ
     format!("{:?}:{ty:?}", knowledge.status())
 }
 
+#[allow(clippy::type_complexity)]
 fn project_signature(
     snapshot: &SemanticSnapshot,
     signature: &telos_semantic::signature::CallableSemanticSignature,
@@ -152,6 +153,7 @@ fn relative_span(range: telos_common::range::SourceRange, base: usize) -> (usize
     (range.start.saturating_sub(base), range.end.saturating_sub(base))
 }
 
+#[allow(clippy::type_complexity)]
 fn project_analysis(
     snapshot: &SemanticSnapshot,
     analysis: &telos_semantic::checker::CallableAnalysis,

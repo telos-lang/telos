@@ -555,8 +555,8 @@ impl<D> ScopedRelationCache<D> {
     }
 
     pub fn insert(&mut self, key: DefinitiveRelationKey, entry: DefinitiveRelationEntry<D>) {
-        if self.entries.contains_key(&key) {
-            self.entries.insert(key, entry);
+        if let std::collections::hash_map::Entry::Occupied(mut e) = self.entries.entry(key) {
+            e.insert(entry);
             return;
         }
         while self.entries.len() >= self.max_entries {
@@ -579,6 +579,10 @@ impl<D> ScopedRelationCache<D> {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 
@@ -2048,6 +2052,11 @@ fn check_existential_pack(
 ) -> RelationOutcome {
     use crate::generic_evidence::GenericConformanceProof as Proof;
     let mismatch = RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    // A protocol promises selectors, never a conformance, so there is no witness
+    // to pack even when the surface was taken from a conforming type.
+    if super::projection::is_protocol_form(store, sub) {
+        return mismatch;
+    }
     let Some(authority) = hierarchy.trait_authority() else {
         return RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence));
     };

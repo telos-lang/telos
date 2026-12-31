@@ -1015,7 +1015,7 @@ fn hash_callable_declaration_contract_portable(
             }
         }
     }
-    hash_declared_type_fact_portable(&contract.declared_return, identity, hasher);
+    hash_declared_type_fact_portable(contract.declared_return, identity, hasher);
     if include_source {
         match contract.source.as_ref() {
             Some(source) => {
@@ -4425,11 +4425,24 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(
         }
         crate::match_semantics::PatternResolution::TypeTest(pattern) => {
             10u8.hash(hasher);
-            pattern.binding.hash(hasher);
-            pattern.name.hash(hasher);
-            hash_type_knowledge(&pattern.knowledge, false, identity, hasher);
-            identity.ty(pattern.subject_type).hash(hasher);
-            identity.ty(pattern.target_type).hash(hasher);
+            match pattern.target {
+                crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => {
+                    0u8.hash(hasher);
+                    identity.ty(ty).hash(hasher);
+                }
+                crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding {
+                    binding,
+                    carrier_type,
+                    upper_bound,
+                } => {
+                    1u8.hash(hasher);
+                    binding.hash(hasher);
+                    identity.ty(carrier_type).hash(hasher);
+                    identity.ty(upper_bound).hash(hasher);
+                }
+            }
+            pattern.subject_type.map(|ty| identity.ty(ty)).hash(hasher);
+            hash_type_knowledge(&pattern.narrowed_subject, false, identity, hasher);
             match &pattern.classification {
                 Ok(classification) => {
                     0u8.hash(hasher);
@@ -4440,6 +4453,7 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(
                     hash_block_reason(reason, hasher);
                 }
             }
+            hash_pattern_resolution(&pattern.inner, identity, hasher);
         }
         crate::match_semantics::PatternResolution::Variant(v) => {
             2u8.hash(hasher);
@@ -4500,13 +4514,15 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(
             3u8.hash(hasher);
             or_pat.alternatives.len().hash(hasher);
             for alt in or_pat.alternatives.iter() {
-                hash_pattern_resolution(alt, identity, hasher);
+                alt.usefulness.hash(hasher);
+                hash_pattern_resolution(&alt.pattern, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::Product(product) => {
             9u8.hash(hasher);
             product.owner.hash(hasher);
             identity.ty(product.ty).hash(hasher);
+            product.has_rest.hash(hasher);
             product.blocked.is_some().hash(hasher);
             if let Some(reason) = &product.blocked {
                 hash_block_reason(reason, hasher);
@@ -4519,54 +4535,108 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(
                 hash_pattern_resolution(&field.child, identity, hasher);
             }
         }
-        crate::match_semantics::PatternResolution::Tuple(elems) => {
+        crate::match_semantics::PatternResolution::Tuple(tuple) => {
             4u8.hash(hasher);
-            elems.len().hash(hasher);
-            for e in elems.iter() {
-                match &e.coordinate {
-                    crate::match_semantics::TuplePatternCoordinate::Positional { index } => {
-                        0u8.hash(hasher);
-                        index.hash(hasher);
-                    }
-                    crate::match_semantics::TuplePatternCoordinate::Labeled { label } => {
-                        1u8.hash(hasher);
-                        label.hash(hasher);
-                    }
-                }
+            tuple.positional.len().hash(hasher);
+            for e in tuple.positional.iter() {
+                e.index.hash(hasher);
                 e.component_index.hash(hasher);
                 hash_pattern_resolution(&e.child, identity, hasher);
             }
+            match &tuple.positional_rest {
+                None => 0u8.hash(hasher),
+                Some(crate::match_semantics::TupleRestResolution::Discard) => 1u8.hash(hasher),
+                Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) => {
+                    2u8.hash(hasher);
+                    hash_type_knowledge(remainder_type, false, identity, hasher);
+                    hash_pattern_resolution(pattern, identity, hasher);
+                }
+            }
+            tuple.labeled.len().hash(hasher);
+            for e in tuple.labeled.iter() {
+                e.labeled_index.hash(hasher);
+                e.label.hash(hasher);
+                e.component_index.hash(hasher);
+                hash_pattern_resolution(&e.child, identity, hasher);
+            }
+            match &tuple.labeled_rest {
+                None => 0u8.hash(hasher),
+                Some(crate::match_semantics::TupleRestResolution::Discard) => 1u8.hash(hasher),
+                Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) => {
+                    2u8.hash(hasher);
+                    hash_type_knowledge(remainder_type, false, identity, hasher);
+                    hash_pattern_resolution(pattern, identity, hasher);
+                }
+            }
+            match &tuple.complete_rest {
+                None => 0u8.hash(hasher),
+                Some(crate::match_semantics::TupleRestResolution::Discard) => 1u8.hash(hasher),
+                Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) => {
+                    2u8.hash(hasher);
+                    hash_type_knowledge(remainder_type, false, identity, hasher);
+                    hash_pattern_resolution(pattern, identity, hasher);
+                }
+            }
         }
-        crate::match_semantics::PatternResolution::List(list) => {
+        crate::match_semantics::PatternResolution::Sequence(seq) => {
             5u8.hash(hasher);
-            list.prefix.len().hash(hasher);
-            for p in list.prefix.iter() {
+            seq.admitted_owners.hash(hasher);
+            seq.prefix.len().hash(hasher);
+            for p in seq.prefix.iter() {
                 hash_pattern_resolution(p, identity, hasher);
             }
-            list.rest.is_some().hash(hasher);
-            if let Some(ref r) = list.rest {
-                hash_pattern_resolution(r, identity, hasher);
+            match &seq.rest {
+                None => 0u8.hash(hasher),
+                Some(crate::match_semantics::SequenceRestResolution::Discard) => 1u8.hash(hasher),
+                Some(crate::match_semantics::SequenceRestResolution::Capture { remainder_type, pattern }) => {
+                    2u8.hash(hasher);
+                    hash_type_knowledge(remainder_type, false, identity, hasher);
+                    hash_pattern_resolution(pattern, identity, hasher);
+                }
             }
         }
-        crate::match_semantics::PatternResolution::Record(fields) => {
+        crate::match_semantics::PatternResolution::Record(rec) => {
             6u8.hash(hasher);
-            fields.len().hash(hasher);
-            for f in fields.iter() {
-                f.label.hash(hasher);
+            rec.fields.len().hash(hasher);
+            for f in rec.fields.iter() {
+                f.key.hash(hasher);
+                hash_type_knowledge(&f.field_type, false, identity, hasher);
                 hash_pattern_resolution(&f.child, identity, hasher);
             }
+            match &rec.rest {
+                None => 0u8.hash(hasher),
+                Some(crate::match_semantics::RecordRestResolution::Discard) => 1u8.hash(hasher),
+                Some(crate::match_semantics::RecordRestResolution::Capture { remainder_type, pattern }) => {
+                    2u8.hash(hasher);
+                    hash_type_knowledge(remainder_type, false, identity, hasher);
+                    hash_pattern_resolution(pattern, identity, hasher);
+                }
+            }
         }
-        crate::match_semantics::PatternResolution::Map(entries) => {
+        crate::match_semantics::PatternResolution::Map(map) => {
             7u8.hash(hasher);
-            entries.len().hash(hasher);
-            for e in entries.iter() {
+            map.mode.hash(hasher);
+            map.entries.len().hash(hasher);
+            for e in map.entries.iter() {
                 e.key.hash(hasher);
                 hash_pattern_resolution(&e.child, identity, hasher);
             }
         }
-        crate::match_semantics::PatternResolution::Char(value) => {
+        crate::match_semantics::PatternResolution::Literal(lit) => {
             8u8.hash(hasher);
-            (*value as u32).hash(hasher);
+            lit.hash(hasher);
+        }
+        crate::match_semantics::PatternResolution::Range(range) => {
+            11u8.hash(hasher);
+            range.hash(hasher);
+        }
+        crate::match_semantics::PatternResolution::Selector(sel) => {
+            12u8.hash(hasher);
+            sel.hash(hasher);
+        }
+        crate::match_semantics::PatternResolution::SelectorPattern(sp) => {
+            13u8.hash(hasher);
+            sp.hash(hasher);
         }
     }
 }
@@ -4610,6 +4680,53 @@ fn hash_pattern_space_summary(space: &crate::match_semantics::PatternSpaceSummar
             7u8.hash(hasher);
             (*value as u32).hash(hasher);
         }
+        crate::match_semantics::PatternSpaceSummary::Bool(v) => {
+            8u8.hash(hasher);
+            v.hash(hasher);
+        }
+        crate::match_semantics::PatternSpaceSummary::CharRange { lo, hi } => {
+            9u8.hash(hasher);
+            (*lo as u32).hash(hasher);
+            (*hi as u32).hash(hasher);
+        }
+        crate::match_semantics::PatternSpaceSummary::Int(v) => {
+            10u8.hash(hasher);
+            v.hash(hasher);
+        }
+        crate::match_semantics::PatternSpaceSummary::IntRange { lo, hi } => {
+            11u8.hash(hasher);
+            lo.hash(hasher);
+            hi.hash(hasher);
+        }
+        crate::match_semantics::PatternSpaceSummary::Selector(sel) => {
+            12u8.hash(hasher);
+            sel.hash(hasher);
+        }
+        crate::match_semantics::PatternSpaceSummary::SelectorPattern(sp) => {
+            13u8.hash(hasher);
+            sp.hash(hasher);
+        }
+        crate::match_semantics::PatternSpaceSummary::Product { owner, ty, fields } => {
+            14u8.hash(hasher);
+            owner.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+            fields.len().hash(hasher);
+            for (idx, f) in fields.iter() {
+                idx.hash(hasher);
+                hash_pattern_space_summary(f, identity, hasher);
+            }
+        }
+        crate::match_semantics::PatternSpaceSummary::Record { fields, has_rest } => {
+            15u8.hash(hasher);
+            has_rest.hash(hasher);
+            fields.len().hash(hasher);
+            for (k, f) in fields.iter() {
+                k.hash(hasher);
+                hash_pattern_space_summary(f, identity, hasher);
+            }
+        }
+        crate::match_semantics::PatternSpaceSummary::MapEmpty => 16u8.hash(hasher),
+        crate::match_semantics::PatternSpaceSummary::MapNonEmpty => 17u8.hash(hasher),
     }
 }
 
@@ -4658,17 +4775,30 @@ fn hash_coverage_witness(w: &crate::match_semantics::CoverageWitness, identity: 
                 hash_coverage_witness(f, identity, hasher);
             }
         }
-        crate::match_semantics::CoverageWitness::Tuple(elems) => {
+        crate::match_semantics::CoverageWitness::Tuple {
+            positional,
+            pos_open,
+            labeled,
+            lab_open,
+        } => {
             1u8.hash(hasher);
-            elems.len().hash(hasher);
-            for e in elems.iter() {
+            pos_open.hash(hasher);
+            positional.len().hash(hasher);
+            for e in positional.iter() {
+                hash_coverage_witness(e, identity, hasher);
+            }
+            lab_open.hash(hasher);
+            labeled.len().hash(hasher);
+            for (k, e) in labeled.iter() {
+                k.hash(hasher);
                 hash_coverage_witness(e, identity, hasher);
             }
         }
-        crate::match_semantics::CoverageWitness::List(elems) => {
+        crate::match_semantics::CoverageWitness::Sequence { elements, open_tail } => {
             2u8.hash(hasher);
-            elems.len().hash(hasher);
-            for e in elems.iter() {
+            open_tail.hash(hasher);
+            elements.len().hash(hasher);
+            for e in elements.iter() {
                 hash_coverage_witness(e, identity, hasher);
             }
         }
@@ -4680,6 +4810,58 @@ fn hash_coverage_witness(w: &crate::match_semantics::CoverageWitness, identity: 
         crate::match_semantics::CoverageWitness::Char(value) => {
             5u8.hash(hasher);
             (*value as u32).hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::Bool(v) => {
+            6u8.hash(hasher);
+            v.hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::CharRange { lo, hi } => {
+            7u8.hash(hasher);
+            (*lo as u32).hash(hasher);
+            (*hi as u32).hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::Int(v) => {
+            8u8.hash(hasher);
+            v.hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::IntRange { lo, hi } => {
+            9u8.hash(hasher);
+            lo.hash(hasher);
+            hi.hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::Selector(sel) => {
+            10u8.hash(hasher);
+            sel.hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::SelectorPattern(sp) => {
+            11u8.hash(hasher);
+            sp.hash(hasher);
+        }
+        crate::match_semantics::CoverageWitness::Product { owner, ty, fields } => {
+            12u8.hash(hasher);
+            owner.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+            fields.len().hash(hasher);
+            for (idx, f) in fields.iter() {
+                idx.hash(hasher);
+                hash_coverage_witness(f, identity, hasher);
+            }
+        }
+        crate::match_semantics::CoverageWitness::Record { fields, has_rest } => {
+            13u8.hash(hasher);
+            has_rest.hash(hasher);
+            fields.len().hash(hasher);
+            for (k, f) in fields.iter() {
+                k.hash(hasher);
+                hash_coverage_witness(f, identity, hasher);
+            }
+        }
+        crate::match_semantics::CoverageWitness::MapEmpty => 14u8.hash(hasher),
+        crate::match_semantics::CoverageWitness::MapNonEmpty => 15u8.hash(hasher),
+        crate::match_semantics::CoverageWitness::TypeTest { target, inner } => {
+            16u8.hash(hasher);
+            identity.ty(*target).hash(hasher);
+            hash_coverage_witness(inner, identity, hasher);
         }
     }
 }
@@ -5976,6 +6158,7 @@ pub fn checked_static_body_product_fingerprint(
         type_tests,
         match_resolutions,
         pattern_site_resolutions,
+        match_test_resolutions,
         static_iteration_lanes,
         static_iteration_products,
         proof_predicates,
@@ -6083,6 +6266,13 @@ pub fn checked_static_body_product_fingerprint(
     hash_tuple_constructions(tuple_constructions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     hash_match_resolutions(match_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     hash_pattern_site_resolutions(pattern_site_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
+    match_test_resolutions.len().hash(hasher);
+    for (expr_id, res) in match_test_resolutions.iter() {
+        expr_id.hash(hasher);
+        res.negated.hash(hasher);
+        res.classification.hash(hasher);
+        hash_pattern_resolution(&res.pattern, &identity, hasher);
+    }
     static_iteration_lanes.len().hash(hasher);
     for (expression, lane) in static_iteration_lanes.iter() {
         expression.hash(hasher);
@@ -7165,6 +7355,7 @@ mod tests {
                 type_tests: Default::default(),
                 match_resolutions: Default::default(),
                 pattern_site_resolutions: Default::default(),
+                match_test_resolutions: Default::default(),
                 local_proof_graph: Default::default(),
                 proof_predicates: Default::default(),
                 local_slots: Default::default(),

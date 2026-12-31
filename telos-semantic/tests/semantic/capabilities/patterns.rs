@@ -110,7 +110,7 @@ class Probe {
 /// LAW: a list pattern over an `Array` or `Vector` binds the element type and
 /// the fresh `List<T>` the pattern builds for `*rest`.
 #[test]
-fn list_pattern_over_each_sequence_family_binds_element_and_list_rest() {
+fn list_pattern_over_each_sequence_family_preserves_owner_on_rest() {
     let f = Fixture::new(
         r#"
 class Probe {
@@ -124,10 +124,15 @@ class Probe {
     );
     let int_ty = f.ty("Int");
     let run = f.callable("Probe", "run", DispatchSide::Class);
+    let array_of_int = crate::semantic::support::applied("Array", [crate::semantic::support::nominal("Int")]);
     let list_of_int = crate::semantic::support::applied("List", [crate::semantic::support::nominal("Int")]);
-    for (head, tail) in [("arrayHead", "arrayTail"), ("listHead", "listTail"), ("literalHead", "literalTail")] {
+    for (head, tail, expected_tail) in [
+        ("arrayHead", "arrayTail", array_of_int.clone()),
+        ("listHead", "listTail", list_of_int),
+        ("literalHead", "literalTail", array_of_int),
+    ] {
         assert_eq!(f.binding(run, head).current.ty(), Some(int_ty), "{head}");
-        f.assert_type(f.binding(run, tail).current.ty().expect("rest binding type"), list_of_int.clone());
+        f.assert_type(f.binding(run, tail).current.ty().expect("rest binding type"), expected_tail);
     }
     f.assert_no_error_diagnostics();
 }

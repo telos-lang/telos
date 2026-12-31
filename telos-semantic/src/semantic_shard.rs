@@ -372,9 +372,10 @@ impl ModuleSemanticStructureShard {
             }
         }
 
+        let stripped = strip_comments_outside_strings(&text);
         let mut hasher = StableHasher::new();
         source.id.hash(&mut hasher);
-        for word in text.split_whitespace() {
+        for word in stripped.split_whitespace() {
             word.hash(&mut hasher);
         }
         (hasher.finish(), range_deletions)
@@ -895,6 +896,67 @@ fn matching_brace(text: &str, open: usize, end: usize) -> Option<usize> {
     None
 }
 
+/// Strips `//` line comments and `/* ... */` block comments outside string/char
+/// literals so comment-only edits preserve structural shard fingerprints.
+fn strip_comments_outside_strings(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(delim) = quote {
+            let ch = text[i..].chars().next().unwrap();
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == delim {
+                quote = None;
+            }
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            quote = Some(b);
+            out.push(b as char);
+            i += 1;
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            out.push(' ');
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            let mut depth = 1usize;
+            while i < bytes.len() && depth > 0 {
+                if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            out.push(' ');
+            continue;
+        }
+        let ch = text[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ModuleSemanticStructureShard, behavior_side};
@@ -1130,5 +1192,32 @@ trait Surface {
         assert!(revised_shard.module_functions.by_selector(&old_selector).is_none());
         assert!(revised_shard.module_function_signature_fingerprints.get(&old_callable).is_none());
         assert!(revised_shard.module_functions.by_selector(&new_selector).is_some());
+    }
+
+    #[test]
+    fn conformance_impl_method_body_edit_preserves_structural_fingerprint() {
+        let first_text = r#"
+fn validate(_ name: String) -> Unit {
+  if name.size == 0 {
+    return
+  }
+}
+impl<R, A> Foo<R, A> for Bar where A |= Baz {
+  register(
+    _ target: R,
+    _ context: A,
+  ) -> Unit {
+    validate("a")
+  }
+}
+"#;
+        let second_text = first_text.replace("validate(\"a\")", "let x = 1\n    validate(\"a\")");
+        let first = source(first_text);
+        let second = source(&second_text);
+        let (fp1, del1) = ModuleSemanticStructureShard::structural_fingerprint_with_work(&first);
+        let (fp2, del2) = ModuleSemanticStructureShard::structural_fingerprint_with_work(&second);
+        assert_eq!(del1, 2, "expected both fn and impl method bodies to be deleted");
+        assert_eq!(del2, 2, "expected both fn and impl method bodies to be deleted after edit");
+        assert_eq!(fp1, fp2, "impl method body edits must not change structural fingerprint");
     }
 }

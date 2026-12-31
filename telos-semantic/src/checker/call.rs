@@ -1397,7 +1397,14 @@ fn lane_argument_term(
         return Some(session.borrow().term_for_expected(&result.term));
     }
     if let Some(ty) = typed.knowledge.ty() {
-        return Some(session.borrow().type_id_to_inference(ty, &std::collections::HashMap::new(), ctx.store));
+        let root = session.borrow_mut().root_frame();
+        return Some(session.borrow_mut().type_id_to_inference_for_argument(
+            ty,
+            root,
+            &std::collections::HashMap::new(),
+            &|param, decl| ctx.is_declaration_type_parameter_in_scope(param, decl),
+            ctx.store,
+        ));
     }
     match &typed.knowledge {
         TypeKnowledge::Unknown(reason) => {
@@ -2545,9 +2552,7 @@ fn checked_case_call_transfer(
     let [carrier_fact] = carrier_facts.as_slice() else {
         return None;
     };
-    if carrier_fact.binding_read.is_none() {
-        return None;
-    }
+    carrier_fact.binding_read?;
 
     let actual_type = carrier_fact.knowledge.ty()?;
     let case_witness = ctx.active_case_witness.as_ref()?;
@@ -2688,6 +2693,7 @@ impl<'a> GenericApplicationDomains<'a> {
         self.signatures().any(|signature| !signature.parameters.is_empty())
     }
 
+    #[allow(dead_code)]
     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
         self.signatures()
             .flat_map(|signature| signature.parameters.iter())
@@ -2796,9 +2802,24 @@ fn apply_generic_callable_in_context(
     let has_row_generics = has_unfixed_row_generics || !session_handle.borrow().row_parameter_terms_for_frame(frame).is_empty();
     let domain_signatures = domains.signatures().collect::<Vec<_>>();
     let mut var_map = domains.instantiate(&mut session_handle.borrow_mut(), ctx.store, frame, fixed_arguments);
+    let mut signature_var_map = var_map.clone();
     for (&parameter, &argument) in fixed_arguments {
         if let crate::types::store::StaticArgument::Term(ty) = argument {
             var_map.insert(parameter, InferenceTerm::Canonical(ty));
+            // Parameters already substituted into `signature` by receiver
+            // specialization or explicit callable type arguments must not be
+            // substituted a second time when lifting `signature`: any remaining
+            // occurrence of the same TypeParameterId belongs to an enclosing
+            // caller scope (e.g. calling a method on `Rule<S, Pair<T, U>>`
+            // inside `Rule<S, T>`).
+            let already_specialized_in_signature = target
+                .specialization
+                .as_ref()
+                .is_some_and(|specialization| specialization.environment.argument(parameter).is_some())
+                || domains.callable.is_some_and(|generics| generics.parameters.contains(&parameter));
+            if !already_specialized_in_signature {
+                signature_var_map.insert(parameter, InferenceTerm::Canonical(ty));
+            }
         }
     }
     let mut row_session = has_row_generics
@@ -2831,11 +2852,11 @@ fn apply_generic_callable_in_context(
     let mut checked_case_call_argument_facts = Vec::new();
     let return_term = signature.return_type.ty().map(|return_type| {
         row_session.as_ref().map_or_else(
-            || session_handle.borrow().type_id_to_inference(return_type, &var_map, ctx.store),
+            || session_handle.borrow().type_id_to_inference(return_type, &signature_var_map, ctx.store),
             |rows| {
                 session_handle
                     .borrow()
-                    .type_id_to_inference_with_rows(return_type, &var_map, &rows.row_terms(), ctx.store)
+                    .type_id_to_inference_with_rows(return_type, &signature_var_map, &rows.row_terms(), ctx.store)
             },
         )
     });
@@ -3098,12 +3119,22 @@ fn apply_generic_callable_in_context(
                     .map(|result| session_handle.borrow().term_for_expected(&result.term));
                 let inferred_term = symbolic_argument.or_else(|| {
                     let ty = argument_typed.knowledge.ty()?;
+                    let in_scope = |param, decl: &crate::identity::DeclarationId| ctx.is_declaration_type_parameter_in_scope(param, decl);
                     Some(row_session.as_ref().map_or_else(
-                        || session_handle.borrow().type_id_to_inference(ty, &std::collections::HashMap::new(), ctx.store),
-                        |rows| {
+                        || {
                             session_handle
-                                .borrow()
-                                .type_id_to_inference_with_rows(ty, &std::collections::HashMap::new(), &rows.row_terms(), ctx.store)
+                                .borrow_mut()
+                                .type_id_to_inference_for_argument(ty, frame, &std::collections::HashMap::new(), &in_scope, ctx.store)
+                        },
+                        |rows| {
+                            session_handle.borrow_mut().type_id_to_inference_for_argument_with_rows(
+                                ty,
+                                frame,
+                                &std::collections::HashMap::new(),
+                                &rows.row_terms(),
+                                &in_scope,
+                                ctx.store,
+                            )
                         },
                     ))
                 });
@@ -3118,17 +3149,24 @@ fn apply_generic_callable_in_context(
                         let include_lab = matches!(mode, telos_ast::ast::ExpansionMode::Labeled | telos_ast::ast::ExpansionMode::Complete);
                         if include_pos {
                             for pos_ty in pos_types {
+                                let in_scope = |param, decl: &crate::identity::DeclarationId| ctx.is_declaration_type_parameter_in_scope(param, decl);
                                 let term = row_session.as_ref().map_or_else(
                                     || {
-                                        session_handle
-                                            .borrow()
-                                            .type_id_to_inference(pos_ty, &std::collections::HashMap::new(), ctx.store)
+                                        session_handle.borrow_mut().type_id_to_inference_for_argument(
+                                            pos_ty,
+                                            frame,
+                                            &std::collections::HashMap::new(),
+                                            &in_scope,
+                                            ctx.store,
+                                        )
                                     },
                                     |rows| {
-                                        session_handle.borrow().type_id_to_inference_with_rows(
+                                        session_handle.borrow_mut().type_id_to_inference_for_argument_with_rows(
                                             pos_ty,
+                                            frame,
                                             &std::collections::HashMap::new(),
                                             &rows.row_terms(),
+                                            &in_scope,
                                             ctx.store,
                                         )
                                     },
@@ -3138,17 +3176,24 @@ fn apply_generic_callable_in_context(
                         }
                         if include_lab {
                             for (label, lab_ty) in lab_types {
+                                let in_scope = |param, decl: &crate::identity::DeclarationId| ctx.is_declaration_type_parameter_in_scope(param, decl);
                                 let term = row_session.as_ref().map_or_else(
                                     || {
-                                        session_handle
-                                            .borrow()
-                                            .type_id_to_inference(lab_ty, &std::collections::HashMap::new(), ctx.store)
+                                        session_handle.borrow_mut().type_id_to_inference_for_argument(
+                                            lab_ty,
+                                            frame,
+                                            &std::collections::HashMap::new(),
+                                            &in_scope,
+                                            ctx.store,
+                                        )
                                     },
                                     |rows| {
-                                        session_handle.borrow().type_id_to_inference_with_rows(
+                                        session_handle.borrow_mut().type_id_to_inference_for_argument_with_rows(
                                             lab_ty,
+                                            frame,
                                             &std::collections::HashMap::new(),
                                             &rows.row_terms(),
+                                            &in_scope,
                                             ctx.store,
                                         )
                                     },
@@ -3265,11 +3310,11 @@ fn apply_generic_callable_in_context(
             continue;
         };
         let parameter_term = row_session.as_ref().map_or_else(
-            || session_handle.borrow().type_id_to_inference(parameter_ty, &var_map, ctx.store),
+            || session_handle.borrow().type_id_to_inference(parameter_ty, &signature_var_map, ctx.store),
             |rows| {
                 session_handle
                     .borrow()
-                    .type_id_to_inference_with_rows(parameter_ty, &var_map, &rows.row_terms(), ctx.store)
+                    .type_id_to_inference_with_rows(parameter_ty, &signature_var_map, &rows.row_terms(), ctx.store)
             },
         );
         let expected_term = session_handle.borrow().term_for_expected(&parameter_term);
@@ -3318,12 +3363,14 @@ fn apply_generic_callable_in_context(
         }
         let mut stable_constraint_explanation = explanation;
         if let Some(argument_ty) = argument_typed.knowledge.ty() {
-            if matches!(ctx.store.get(argument_ty), crate::types::store::TypeData::ExactCase { .. })
+            let preserve_exact = !argument_typed.fresh_exact_case || super::typed_expr::expected_preserves_exact_case(ctx.store, &argument_expected);
+            if preserve_exact
+                && matches!(ctx.store.get(argument_ty), crate::types::store::TypeData::ExactCase { .. })
                 && let crate::types::store::TypeData::Parameter(parameter) = ctx.store.get(parameter_ty)
             {
                 exact_argument_bindings.insert(*parameter, argument_ty);
             }
-            for parameter in session_handle.borrow().projected_parameters_for_term(&parameter_term, &var_map) {
+            for parameter in session_handle.borrow().projected_parameters_for_term(ctx.store, &parameter_term, &var_map) {
                 let constraint = ctx.record_derivation(
                     crate::explain::ExplanationStep::GenericConstraint {
                         parameter,
@@ -3380,21 +3427,39 @@ fn apply_generic_callable_in_context(
                         }
                     }
                     if !row_argument_constrained {
-                        let argument_term = row_session.as_ref().map_or_else(
+                        let in_scope = |param, decl: &crate::identity::DeclarationId| ctx.is_declaration_type_parameter_in_scope(param, decl);
+                        let row_terms = row_session.as_ref().map(|rows| rows.row_terms());
+                        let argument_term = row_terms.as_ref().map_or_else(
                             || {
-                                session_handle
-                                    .borrow()
-                                    .type_id_to_inference(evidence.ty(), &std::collections::HashMap::new(), ctx.store)
-                            },
-                            |rows| {
-                                session_handle.borrow().type_id_to_inference_with_rows(
+                                session_handle.borrow_mut().type_id_to_inference_for_argument(
                                     evidence.ty(),
+                                    frame,
                                     &std::collections::HashMap::new(),
-                                    &rows.row_terms(),
+                                    &in_scope,
+                                    ctx.store,
+                                )
+                            },
+                            |row_terms| {
+                                session_handle.borrow_mut().type_id_to_inference_for_argument_with_rows(
+                                    evidence.ty(),
+                                    frame,
+                                    &std::collections::HashMap::new(),
+                                    row_terms,
+                                    &in_scope,
                                     ctx.store,
                                 )
                             },
                         );
+                        let argument_term =
+                            if argument_typed.fresh_exact_case && !super::typed_expr::expected_preserves_exact_case(ctx.store, &argument_expected) {
+                                match argument_term {
+                                    InferenceTerm::ExactCase { enum_type, .. } => *enum_type,
+                                    InferenceTerm::Canonical(ty) => InferenceTerm::Canonical(super::typed_expr::widen_exact_case_type(ctx.store, ty)),
+                                    other => other,
+                                }
+                            } else {
+                                argument_term
+                            };
                         session_handle.borrow_mut().add_constraint_with_support(
                             InferenceRelation::Subtype(argument_term, parameter_term),
                             origin,
@@ -3455,14 +3520,14 @@ fn apply_generic_callable_in_context(
                 // An abstract one relates the captured Pack type to `A` directly.
                 let lane_id = if ctx.store.is_whole_pack_lane(*lane_id) {
                     if whole_pack_forwarded_argument(lane_args, *mode).is_some() {
-                        let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
+                        let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &signature_var_map, ctx.store);
                         apply_whole_pack_lane(ctx, lane_args, pack_term, *mode, origin, context, &session_handle);
                         continue;
                     }
                     match project_lane(ctx.store, *lane_id, *mode) {
                         Ok(projected) => projected,
                         Err(_) => {
-                            let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
+                            let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &signature_var_map, ctx.store);
                             apply_whole_pack_lane(ctx, lane_args, pack_term, *mode, origin, context, &session_handle);
                             continue;
                         }
@@ -3471,7 +3536,7 @@ fn apply_generic_callable_in_context(
                     *lane_id
                 };
                 let lane_id = &lane_id;
-                let lane_param_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
+                let lane_param_term = session_handle.borrow().type_id_to_inference(*lane_id, &signature_var_map, ctx.store);
                 let whole_lane_variable =
                     matches!(&lane_param_term, InferenceTerm::Var(variable) if session_handle.borrow().variable_has_kind(*variable, lane_kind(*mode)));
                 if whole_lane_variable {
@@ -3812,7 +3877,7 @@ fn apply_generic_callable_in_context(
                 }
                 session_handle.borrow_mut().record_context_selection(return_term);
                 if let Some(expected_ty) = expected.ty() {
-                    for parameter in session_handle.borrow().projected_parameters_for_term(return_term, &var_map) {
+                    for parameter in session_handle.borrow().projected_parameters_for_term(ctx.store, return_term, &var_map) {
                         let explanation = ctx.record_derivation(
                             crate::explain::ExplanationStep::GenericConstraint {
                                 parameter,
@@ -5022,6 +5087,7 @@ impl<'a> ParameterUseWalker<'a> {
                     }
             }
             ScopedTypeData::SurfaceSelf(_) => false,
+            ScopedTypeData::ExactCase { enum_type, .. } => self.visit_scoped_type(enum_type),
             ScopedTypeData::Lambda(lambda) => self.visit_lambda(lambda),
         }
     }
@@ -5540,7 +5606,11 @@ fn discharge_generic_obligations_with_instantiation(
                         normalized_proof
                     };
                     let conformance_key = crate::generic_evidence::GenericConformanceKey::new(instantiated_subject.clone(), instantiated_trait_ref.clone());
-                    ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
+                    let proof_key = crate::generic_evidence::GenericConformanceKey::new(proof_subject, proof_trait_ref);
+                    // Record the exact normalized proposition that was proved
+                    // globally; projection normalization above already recorded
+                    // the projection's own conformance dependencies.
+                    ctx.record_exact_conformance_query_dependency(&proof_key, &proof);
 
                     match proof {
                         crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Exact(ev)) => {
@@ -5680,29 +5750,51 @@ fn discharge_generic_obligations_with_instantiation(
                         }
                         true
                     } else {
-                        let empty_surfaces = crate::traits::TraitSurfaceTable::new();
-                        let mut budget = ctx.control.budget.borrow_mut();
-                        let mut norm_context = crate::types::ProjectionNormalizationContext::new(
-                            crate::types::ProjectionNormalizationMode::Generic {
-                                evidence: &evidence,
-                                conformance_index: ctx.conformance_semantics.map(|cs| cs.conformance_index),
-                                witness_plans: ctx.conformance_semantics.map(|cs| cs.witness_plans),
-                                trait_surfaces: ctx.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
-                                derived_rules: ctx.conformance_semantics.map(|cs| cs.derived_conformance_rules),
-                                declarations: ctx.declarations,
-                                hierarchy: ctx.hierarchy.inner(),
-                            },
-                            &mut budget,
-                            &ctx.control.cancellation,
-                        )
-                        .with_inhabitance_resolver(&ctx.resolver)
-                        .with_used_proof_goals(&mut used_goals);
-                        let norm_left = crate::types::normalize_type(ctx.store, instantiated_left, &mut norm_context)
-                            .type_id()
-                            .unwrap_or(instantiated_left);
-                        let norm_right = crate::types::normalize_type(ctx.store, instantiated_right, &mut norm_context)
-                            .type_id()
-                            .unwrap_or(instantiated_right);
+                        let (norm_left_res, norm_right_res) = {
+                            let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+                            let mut budget = ctx.control.budget.borrow_mut();
+                            let mut norm_context = crate::types::ProjectionNormalizationContext::new(
+                                crate::types::ProjectionNormalizationMode::Generic {
+                                    evidence: &evidence,
+                                    conformance_index: ctx.conformance_semantics.map(|cs| cs.conformance_index),
+                                    witness_plans: ctx.conformance_semantics.map(|cs| cs.witness_plans),
+                                    trait_surfaces: ctx.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
+                                    derived_rules: ctx.conformance_semantics.map(|cs| cs.derived_conformance_rules),
+                                    declarations: ctx.declarations,
+                                    hierarchy: ctx.hierarchy.inner(),
+                                },
+                                &mut budget,
+                                &ctx.control.cancellation,
+                            )
+                            .with_inhabitance_resolver(&ctx.resolver)
+                            .with_used_proof_goals(&mut used_goals);
+                            let left = crate::types::normalize_type(ctx.store, instantiated_left, &mut norm_context);
+                            let right = crate::types::normalize_type(ctx.store, instantiated_right, &mut norm_context);
+                            (left, right)
+                        };
+                        let mut operational_stop = false;
+                        for res in [&norm_left_res, &norm_right_res] {
+                            match res {
+                                crate::types::projection::ProjectionNormalizationResult::Cancelled => {
+                                    ctx.record_call_status(AnalysisStatus::Cancelled);
+                                    operational_stop = true;
+                                }
+                                crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => {
+                                    ctx.record_call_status(AnalysisStatus::BudgetExceeded(report.clone()));
+                                    operational_stop = true;
+                                }
+                                _ => {}
+                            }
+                        }
+                        if operational_stop {
+                            for key in used_goals {
+                                ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                            }
+                            failed = true;
+                            continue;
+                        }
+                        let norm_left = norm_left_res.type_id().unwrap_or(instantiated_left);
+                        let norm_right = norm_right_res.type_id().unwrap_or(instantiated_right);
                         let norm_left_term = TypeTerm::Canonical(norm_left);
                         let norm_right_term = TypeTerm::Canonical(norm_right);
                         let is_equiv = norm_left == norm_right
@@ -5782,7 +5874,7 @@ fn discharge_generic_obligations_with_instantiation(
                     // The relation can then prove nominal behavioral surfaces without losing
                     // the proof dependencies needed by call specialization.
                     let mut used_goals = std::collections::BTreeSet::new();
-                    let (lower, upper) = {
+                    let (norm_lower_res, norm_upper_res) = {
                         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
                         let mut budget = ctx.control.budget.borrow_mut();
                         let mut norm_context = crate::types::ProjectionNormalizationContext::new(
@@ -5800,13 +5892,33 @@ fn discharge_generic_obligations_with_instantiation(
                         )
                         .with_inhabitance_resolver(&ctx.resolver)
                         .with_used_proof_goals(&mut used_goals);
-                        let norm_lower = crate::types::normalize_type(ctx.store, lower, &mut norm_context).type_id().unwrap_or(lower);
-                        let norm_upper = crate::types::normalize_type(ctx.store, upper, &mut norm_context).type_id().unwrap_or(upper);
+                        let norm_lower = crate::types::normalize_type(ctx.store, lower, &mut norm_context);
+                        let norm_upper = crate::types::normalize_type(ctx.store, upper, &mut norm_context);
                         (norm_lower, norm_upper)
                     };
                     for key in used_goals {
                         ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
                     }
+                    let mut operational_stop = false;
+                    for res in [&norm_lower_res, &norm_upper_res] {
+                        match res {
+                            crate::types::projection::ProjectionNormalizationResult::Cancelled => {
+                                ctx.record_call_status(AnalysisStatus::Cancelled);
+                                operational_stop = true;
+                            }
+                            crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => {
+                                ctx.record_call_status(AnalysisStatus::BudgetExceeded(report.clone()));
+                                operational_stop = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if operational_stop {
+                        failed = true;
+                        continue;
+                    }
+                    let lower = norm_lower_res.type_id().unwrap_or(lower);
+                    let upper = norm_upper_res.type_id().unwrap_or(upper);
 
                     let outcome = ctx.check_subtype_with_generic_evidence(lower, upper);
                     match outcome {
@@ -6397,7 +6509,17 @@ pub(crate) fn apply_resolved_callable(
             if std::env::var_os("TELOS_DEBUG_TY").is_some() {
                 eprintln!("[NORM] {} -> {:?}", ctx.store.format_type(ty), normalized);
             }
-            normalized.type_id()
+            match normalized {
+                crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => {
+                    ctx.record_terminal_status(AnalysisStatus::BudgetExceeded(report));
+                    None
+                }
+                crate::types::projection::ProjectionNormalizationResult::Cancelled => {
+                    ctx.record_terminal_status(AnalysisStatus::Cancelled);
+                    None
+                }
+                _ => normalized.type_id(),
+            }
         }
         && normalized != ty
     {
@@ -7499,9 +7621,13 @@ fn prepare_union_generic_inference_in_context(
                 .record_required_premise(&parameter_term, origin.clone(), &typed.knowledge, explanation);
             if let TypeKnowledge::Known(evidence) = &typed.knowledge {
                 if let Some(support) = inference_support(&typed.knowledge) {
-                    let argument_term = session_handle
-                        .borrow()
-                        .type_id_to_inference(evidence.ty(), &std::collections::HashMap::new(), ctx.store);
+                    let argument_term = session_handle.borrow_mut().type_id_to_inference_for_argument(
+                        evidence.ty(),
+                        probe_frame,
+                        &std::collections::HashMap::new(),
+                        &|param, decl| ctx.is_declaration_type_parameter_in_scope(param, decl),
+                        ctx.store,
+                    );
                     session_handle.borrow_mut().add_constraint_with_support(
                         InferenceRelation::Subtype(argument_term, parameter_term),
                         origin,

@@ -100,6 +100,11 @@ pub enum ScopedTypeData {
     PackProjection { subject: ScopedTypeId, lane: ScopedPackProjectionLane },
     /// Type-member projection whose subject or arguments retain lambda-bound variables.
     TypeMemberProjection(Box<ScopedTypeMemberProjection>),
+    /// Exact enum variant case type whose enclosing sum may retain lambda-bound variables.
+    ExactCase {
+        variant: crate::types::id::VariantTypeId,
+        enum_type: ScopedTypeId,
+    },
     /// Scoped structural protocol/surface proper type (`protocol { ... }`).
     Surface(Box<ScopedSurfaceRow>),
     /// Scoped bare selector row (`KindId::SELECTOR_ROW`).
@@ -495,6 +500,7 @@ impl TypeLambdaArena {
         match self.get_scoped(scoped) {
             ScopedTypeData::Bound { depth, .. } => *depth >= current_depth,
             ScopedTypeData::Free(_) => false,
+            ScopedTypeData::ExactCase { enum_type, .. } => self.has_free_bound(*enum_type, current_depth),
             ScopedTypeData::Applied { origin, arguments } => {
                 self.has_free_bound(*origin, current_depth) || arguments.iter().any(|&a| self.has_free_bound(a, current_depth))
             }
@@ -615,6 +621,7 @@ impl TypeLambdaArena {
                     out.push(*ty);
                 }
             }
+            ScopedTypeData::ExactCase { enum_type, .. } => self.collect_free_types(*enum_type, out),
             ScopedTypeData::Applied { origin, arguments } => {
                 self.collect_free_types(*origin, out);
                 for &arg in arguments.iter() {
@@ -892,11 +899,15 @@ impl TypeLambdaArena {
                 let replacement = substitution.apply_with_arena_controlled(store, self, ty, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::Free(replacement))
             }
+            ScopedTypeData::ExactCase { variant, enum_type } => {
+                let enum_type = self.substitute_free_scoped(enum_type, substitution, store, control, depth + 1, peak)?;
+                self.intern_scoped(ScopedTypeData::ExactCase { variant, enum_type })
+            }
             ScopedTypeData::Applied { origin, arguments } => {
                 let origin = self.substitute_free_scoped(origin, substitution, store, control, depth + 1, peak)?;
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| Ok(self.substitute_free_scoped(argument, substitution, store, control, depth + 1, peak)?))
+                    .map(|&argument| self.substitute_free_scoped(argument, substitution, store, control, depth + 1, peak))
                     .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Applied { origin, arguments })
@@ -928,7 +939,7 @@ impl TypeLambdaArena {
             ScopedTypeData::Union(members) => {
                 let members = members
                     .iter()
-                    .map(|&member| Ok(self.substitute_free_scoped(member, substitution, store, control, depth + 1, peak)?))
+                    .map(|&member| self.substitute_free_scoped(member, substitution, store, control, depth + 1, peak))
                     .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Union(members))
@@ -1101,7 +1112,7 @@ impl TypeLambdaArena {
             ScopedTypeData::TypePack(elements) => {
                 let elements = elements
                     .iter()
-                    .map(|&element| Ok(self.substitute_free_scoped(element, substitution, store, control, depth + 1, peak)?))
+                    .map(|&element| self.substitute_free_scoped(element, substitution, store, control, depth + 1, peak))
                     .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::TypePack(elements))
@@ -1109,7 +1120,7 @@ impl TypeLambdaArena {
             ScopedTypeData::OpenTypePack { fixed, remainder } => {
                 let fixed = fixed
                     .iter()
-                    .map(|&element| Ok(self.substitute_free_scoped(element, substitution, store, control, depth + 1, peak)?))
+                    .map(|&element| self.substitute_free_scoped(element, substitution, store, control, depth + 1, peak))
                     .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 let remainder = match remainder {
@@ -1160,7 +1171,7 @@ impl TypeLambdaArena {
             ScopedTypeData::TypePackConcat(segments) => {
                 let segments = segments
                     .iter()
-                    .map(|&segment| Ok(self.substitute_free_scoped(segment, substitution, store, control, depth + 1, peak)?))
+                    .map(|&segment| self.substitute_free_scoped(segment, substitution, store, control, depth + 1, peak))
                     .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::TypePackConcat(segments))
@@ -1168,7 +1179,7 @@ impl TypeLambdaArena {
             ScopedTypeData::LabeledTypePackConcat(segments) => {
                 let segments = segments
                     .iter()
-                    .map(|&segment| Ok(self.substitute_free_scoped(segment, substitution, store, control, depth + 1, peak)?))
+                    .map(|&segment| self.substitute_free_scoped(segment, substitution, store, control, depth + 1, peak))
                     .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::LabeledTypePackConcat(segments))
@@ -1270,6 +1281,11 @@ impl TypeLambdaArena {
                 .as_type_id()
                 .ok_or(BetaReductionError::UnsupportedRecordRowArgument),
             ScopedTypeData::Free(ty) => Ok(ty),
+            ScopedTypeData::ExactCase { variant, enum_type } => {
+                let can_enum = self.subst_scoped_to_canonical(enum_type, depth, args, store)?;
+                let variant_id = store.variant_identity(variant).clone();
+                store.exact_case_type(&variant_id, can_enum).map_err(BetaReductionError::ExactCaseFormation)
+            }
             ScopedTypeData::Applied { origin, arguments } => {
                 let can_origin = self.subst_scoped_to_canonical(origin, depth, args, store)?;
                 let parameter_elements = match store.get_kind(store.kind_of(can_origin)) {
@@ -1699,6 +1715,10 @@ impl TypeLambdaArena {
                 }
             }
             ScopedTypeData::Free(_) => scoped,
+            ScopedTypeData::ExactCase { variant, enum_type } => {
+                let s_enum = self.subst_scoped_partial(enum_type, depth, args, store);
+                self.intern_scoped(ScopedTypeData::ExactCase { variant, enum_type: s_enum })
+            }
             ScopedTypeData::Applied { origin, arguments } => {
                 let s_origin = self.subst_scoped_partial(origin, depth, args, store);
                 let s_args: Vec<ScopedTypeId> = arguments.iter().map(|&a| self.subst_scoped_partial(a, depth, args, store)).collect();
@@ -2286,6 +2306,8 @@ pub enum BetaReductionError {
     TupleFormation(#[from] super::store::TupleFormationError),
     #[error(transparent)]
     Application(#[from] super::application::TypeApplicationError),
+    #[error(transparent)]
+    ExactCaseFormation(#[from] super::store::ExactCaseTypeError),
 }
 
 #[cfg(test)]

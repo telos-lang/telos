@@ -361,7 +361,7 @@ impl TupleOperationObservation {
                     })
                 })
             }
-            (TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. })
+            TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. }
                 if self.contract.operation() == CanonicalTupleCallOperation::RangeSlice =>
             {
                 let Some(range) = self.key.integral_range() else {
@@ -938,10 +938,12 @@ impl TupleCallableContract {
 }
 
 /// Cheap candidate filters, not signature or execution certificates.
+#[allow(dead_code)]
 pub(crate) fn is_tuple_at_identity(selected: &CallableId) -> bool {
     tuple_operation_identity(selected) == Some(CanonicalTupleCallOperation::SafeIntegerLookup)
 }
 
+#[allow(dead_code)]
 pub(crate) fn is_tuple_get_identity(selected: &CallableId) -> bool {
     tuple_operation_identity(selected) == Some(CanonicalTupleCallOperation::SafeSymbolLookup)
 }

@@ -27,8 +27,12 @@ fn type_pattern_runtime_membership_binds_narrowed_target_type() {
 #[test]
 fn type_pattern_proven_true_is_irrefutable_for_coverage() {
     use telos_semantic::checker::type_test::TypeTestClassification;
+    use telos_semantic::diagnostic::DiagnosticCode;
     let case = analyze_adt("class Test { run(_ value: Int) -> Int { match value { n is Int => n } } }\n");
-    case.assert_no_diagnostics();
+    let diagnostics: Vec<_> = case.diagnostics().collect();
+    assert_eq!(diagnostics.len(), 1, "unexpected diagnostics: {:?}", diagnostics);
+    assert_eq!(diagnostics[0].code, DiagnosticCode::PatternTypeTestAlwaysTrue);
+    assert_eq!(diagnostics[0].severity, telos_semantic::diagnostic::DiagnosticSeverity::Warning);
     let handle = case.only_match();
     let arm = handle.arm(0);
     let PatternResolution::TypeTest(pattern) = &arm.resolution().pattern else {
@@ -80,7 +84,7 @@ fn type_pattern_blocked_membership_is_not_refutation() {
         panic!("expected blocked type pattern");
     };
     assert!(pattern.classification.is_err());
-    assert!(matches!(pattern.knowledge, TypeKnowledge::Unknown(_)));
+    assert!(matches!(pattern.narrowed_subject, TypeKnowledge::Unknown(_)));
     assert_ne!(arm.resolution().usefulness, PatternUsefulness::Impossible);
 }
 
@@ -595,8 +599,11 @@ impl Secret::Item(_, secret: _) {
 }
 class Test {
     run() -> Int {
-        let item = Secret::Item(7, secret: 1000)
+        let item: Secret::Item(_, secret: _) = Secret::Item(7, secret: 1000)
         item.reveal
+    }
+    inline() -> Int {
+        Secret::Item(7, secret: 1000).reveal
     }
 }
 "#,
@@ -614,11 +621,58 @@ class Test {
             })
         })
         .collect::<Vec<_>>();
-    assert!(!calls.is_empty());
+    assert_eq!(calls.len(), 2);
     assert!(
         calls
             .iter()
             .all(|call| call.conditional_dispatch.is_none() && call.conditional_capability.is_none())
+    );
+}
+
+#[test]
+fn unannotated_variant_binding_widens_and_hides_exact_case_only_members() {
+    let case = analyze_adt(
+        r#"
+data Secret {
+    Item(_ value: Int, _secret: Int)
+    Empty
+}
+impl Secret::Item(_, secret: _) {
+    reveal -> Int = _secret
+}
+class Test {
+    run() -> Int {
+        let item = Secret::Item(7, secret: 1000)
+        item.reveal
+    }
+}
+"#,
+    );
+    let item_binding = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .flat_map(|a| a.bindings.values())
+        .find(|b| b.name == "item")
+        .expect("item binding");
+    let store = case.analysis.snapshot.store.as_ref();
+    assert_eq!(store.format_type(item_binding.contract.as_ref().expect("contract").ty), "Secret");
+    assert_eq!(store.format_type(item_binding.current.ty().expect("current")), "Secret");
+    let calls_variant_reveal = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .flat_map(|analysis| analysis.expressions.values())
+        .any(|expression| {
+            expression.callable.as_ref().is_some_and(|callable| {
+                matches!(&callable.owner, telos_semantic::identity::CallableOwnerId::Variant(_)) && callable.selector.encode() == "reveal"
+            })
+        });
+    assert!(
+        !calls_variant_reveal,
+        "unannotated binding widened to Secret must not dispatch directly to Secret::Item::reveal"
     );
 }
 
@@ -831,5 +885,129 @@ class Test {
         case.diagnostics_for(telos_semantic::diagnostic::DiagnosticCode::DeclarationPatternRefutable)
             .len(),
         2
+    );
+}
+
+#[test]
+fn vector_sequence_pattern_remainder_stages_tuple_construction() {
+    let case = analyze_adt(
+        r#"
+fn headAndTailVec(_ v: Vector<Int, 3>) -> (Int, Vector<Int, 2>) {
+  match v {
+    [head, *tail] => (head, tail)
+  }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let tuple_count: usize = case
+        .analysis
+        .snapshot
+        .executable_analyses()
+        .map(|(_, analysis)| analysis.tuple_constructions.len())
+        .sum();
+    assert_eq!(tuple_count, 1, "expected checked Tuple construction for (head, tail)");
+}
+
+#[test]
+fn record_pattern_with_nested_type_tests_on_any_scrutinee() {
+    let case = analyze_adt(
+        r#"
+fn inspect(_ value: Any) -> String {
+  match value {
+    { a: x is Int, b: is String } => "record"
+    _ => "other"
+  }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    let arm0 = handle.arm(0);
+    let PatternResolution::Record(rec) = &arm0.resolution().pattern else {
+        panic!("expected Record pattern, got {:?}", arm0.resolution().pattern);
+    };
+    assert_eq!(rec.fields.len(), 2);
+    for field in rec.fields.iter() {
+        let PatternResolution::TypeTest(tt) = field.child.as_ref() else {
+            panic!("expected TypeTest for field {:?}, got {:?}", field.key, field.child);
+        };
+        assert!(
+            matches!(tt.classification, Ok(telos_semantic::checker::type_test::TypeTestClassification::Runtime(_))),
+            "expected Runtime classification for field {:?}, got {:?}",
+            field.key,
+            tt.classification
+        );
+    }
+}
+
+#[test]
+fn understands_rejects_non_selector_rhs_and_accepts_selector_and_symbol() {
+    let bad = analyze_adt(
+        r#"
+fn bad(_ x: Any) -> Bool {
+  x understands 42
+}
+"#,
+    );
+    assert!(
+        !bad.diagnostics_for(telos_semantic::diagnostic::DiagnosticCode::TypeMismatch).is_empty(),
+        "expected TypeMismatch for non-selector RHS of `understands`, got {:?}",
+        bad.analysis.snapshot.diagnostics
+    );
+
+    let good = analyze_adt(
+        r#"
+fn good(_ x: Any) -> Bool {
+  (x understands #size) and (x understands #write(_))
+}
+"#,
+    );
+    good.assert_no_diagnostics();
+}
+
+#[test]
+fn let_destructuring_labeled_tuple_and_rest_binds_all_lanes() {
+    let case = analyze_adt(
+        r#"
+fn splitLabeled(_ t: (Int, a: Bool, b: String)) -> String {
+  let (n, a: flag, b: label) = t
+  if flag { label } else { "\(n)" }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+}
+
+#[test]
+fn stress_thirty_optional_record_fields_polynomial_coverage_and_55_arms() {
+    // MC-PROD-04: 30 optional Record fields must stay polynomial (no 2^30 blowup).
+    let fields = (0..30).map(|i| format!("f{i}?: Int")).collect::<Vec<_>>().join(", ");
+    let arms = (0..55).map(|i| format!("    {i} => {i}")).collect::<Vec<_>>().join("\n");
+    let source = format!(
+        r#"
+fn wideRecord(_ r: {{ {fields} }}) -> Int {{
+  match r {{
+    {{ f0, f1, ... }} => f0 + f1
+    {{ f0, ... }} => f0
+    {{ ... }} => 0
+  }}
+}}
+
+fn manyArms(_ n: Int) -> Int {{
+  match n {{
+{arms}
+    _ => -1
+  }}
+}}
+"#
+    );
+    let start = std::time::Instant::now();
+    let case = analyze_adt(&source);
+    case.assert_no_diagnostics();
+    assert!(
+        start.elapsed().as_secs() < 15,
+        "30-optional-field record + 55-arm match took too long: {:?}",
+        start.elapsed()
     );
 }

@@ -442,14 +442,14 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
     SnapshotFieldManifestRow {
         field_name: "cli_derivation_plans",
         disposition: ArtifactAuthorityDisposition::SourceOnly,
-        section_or_source: "source-derived CliArguments plans; persisted for source-free consumers in CLI_SCHEMA",
-        compiler_readers: &["CliSchemaProjection", "LspCliTooling"],
+        section_or_source: "source-derived CliArguments plans (read by CliSchemaProjection/LspCliTooling); persisted for source-free consumers in CLI_SCHEMA",
+        compiler_readers: &[],
     },
     SnapshotFieldManifestRow {
         field_name: "cli_derivation_aliases",
         disposition: ArtifactAuthorityDisposition::SourceOnly,
-        section_or_source: "synthetic cli root module alias bindings for source elaboration",
-        compiler_readers: &["ModuleMaterializer"],
+        section_or_source: "synthetic cli root module alias bindings for source elaboration (read by ModuleMaterializer)",
+        compiler_readers: &[],
     },
     SnapshotFieldManifestRow {
         field_name: "attribute_publications",

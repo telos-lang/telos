@@ -647,6 +647,7 @@ fn find_module_main_analysis<'a>(snapshot: &'a SemanticSnapshot, module: &Module
         .map(std::sync::Arc::as_ref)
 }
 
+#[allow(dead_code)]
 fn find_analysis_for_owner<'a>(snapshot: &'a SemanticSnapshot, owner: &SourceOwner) -> Option<&'a CallableAnalysis> {
     snapshot
         .callable_analyses
@@ -655,7 +656,7 @@ fn find_analysis_for_owner<'a>(snapshot: &'a SemanticSnapshot, owner: &SourceOwn
         .map(std::sync::Arc::as_ref)
 }
 
-fn find_analysis_for_callable_range<'a>(snapshot: &'a SemanticSnapshot, body_range: SourceRange) -> Option<&'a CallableAnalysis> {
+fn find_analysis_for_callable_range(snapshot: &SemanticSnapshot, body_range: SourceRange) -> Option<&CallableAnalysis> {
     snapshot
         .callable_analyses
         .values()
@@ -900,7 +901,7 @@ fn collect_statement_targets(
                                 });
                             }
                         }
-                        collect_expr_targets(snapshot, module, &body_owner, body_ana, &body_expr, out);
+                        collect_expr_targets(snapshot, module, &body_owner, body_ana, body_expr, out);
                     }
                 }
             }
@@ -975,7 +976,7 @@ fn collect_function_body_targets(snapshot: &SemanticSnapshot, module: &ModuleId,
                 });
             }
         }
-        collect_expr_targets(snapshot, module, &body_owner, body_ana, &expr, out);
+        collect_expr_targets(snapshot, module, &body_owner, body_ana, expr, out);
     }
 }
 

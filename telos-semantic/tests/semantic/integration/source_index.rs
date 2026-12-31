@@ -1514,6 +1514,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        match_test_resolutions: Arc::new(Default::default()),
         proof_predicates: Default::default(),
         static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
@@ -1674,6 +1675,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        match_test_resolutions: Arc::new(Default::default()),
         proof_predicates: Default::default(),
         static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
@@ -1947,4 +1949,69 @@ fn callable_binding_origins_preserve_shared_module_values_and_local_shadowing() 
     assert!(result.snapshot.source_index.source_site_for_binding(&shadow, local).is_some());
     assert_eq!(analysis.bindings[&ambient].name, analysis.bindings[&local].name);
     assert_eq!(&source[read.range.start..read.range.end], "shared");
+}
+
+#[test]
+fn source_index_coverage_matrix_g1_g2_g5_g6_g10() {
+    // G1: binding declaration and read occurrence
+    // G2: Pattern::TypeTest (note: distinct enum-owner span in Pattern::Variant remains deferred
+    //     until PatternResolution::Variant carries per-node SourceRange)
+    // G5: Expr::TypeTest and Expr::TypeForm
+    // G6: UnqualifiedCall and MethodCall with type_arguments (including value arg)
+    // G10: Protocol declaration (signature-only in AST)
+    let source = "\
+protocol Named {
+  name -> String
+}
+const SIZE: Int = 4
+fn check(_ v: Any, _ obj: Any) -> Bool {
+  let a = v is Int
+  let b = match v {
+    n is Int => n
+    _ => 0
+  }
+  let c = sized<SIZE + 1>(b)
+  let d = obj.convert<SIZE + 1>()
+  return a
+}
+";
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+    let module = ModuleId::universe_root();
+    let mut scopes = build_source_scope_index(module.clone(), &parsed.program, &SourceIndexContext::default());
+    let occurrences = OccurrenceIndex::from_program_with_context(&mut scopes, &parsed.program, None);
+
+    // G1: local binding `a` has a declaration occurrence and a read occurrence at `return a`.
+    let ret_a_start = source.rfind("return a").expect("return a") + "return ".len();
+    let ret_a = occurrences.occurrence_at(ret_a_start).expect("occurrence at return a");
+    assert_eq!(ret_a.occurrence.kind, OccurrenceKind::Binding);
+    assert_eq!(ret_a.occurrence.role, OccurrenceRole::Read);
+
+    // G5: `v` in `v is Int` emits a read occurrence.
+    let v_is_start = source.find("v is Int").expect("v is Int");
+    let v_is = occurrences.occurrence_at(v_is_start).expect("occurrence at v in type test");
+    assert_eq!(v_is.occurrence.kind, OccurrenceKind::Binding);
+    assert_eq!(v_is.occurrence.role, OccurrenceRole::Read);
+
+    // G6: static value type argument expression `SIZE + 1` in both unqualified and method calls emits a read occurrence.
+    let unq_size_start = source.find("sized<SIZE + 1>").expect("sized<SIZE + 1>") + "sized<".len();
+    let unq_size = occurrences
+        .occurrence_at(unq_size_start)
+        .expect("occurrence at unqualified call value type arg");
+    assert_eq!(unq_size.occurrence.role, OccurrenceRole::Read);
+    assert_eq!(unq_size.occurrence.hint, Some(OccurrenceHint::Name("SIZE".into())));
+
+    let method_size_start = source.find("convert<SIZE + 1>").expect("convert<SIZE + 1>") + "convert<".len();
+    let method_size = occurrences.occurrence_at(method_size_start).expect("occurrence at method call value type arg");
+    assert_eq!(method_size.occurrence.role, OccurrenceRole::Read);
+    assert_eq!(method_size.occurrence.hint, Some(OccurrenceHint::Name("SIZE".into())));
+
+    // G10: protocol declaration is indexed cleanly in declaration_sources.
+    let named_decl = DeclarationId::new(module, "Named".into());
+    assert!(scopes.declaration_sources.contains_key(&named_decl));
+
+    // P0-8: ModuleSourceIndex::formal_fact_for_site returns None cleanly for non-formal sites.
+    let ret_a_site = ret_a.occurrence.site.clone();
+    let module_index = telos_semantic::source_index::ModuleSourceIndex::new(scopes, occurrences, BTreeMap::new());
+    assert!(module_index.formal_fact_for_site(&ret_a_site).is_none());
 }

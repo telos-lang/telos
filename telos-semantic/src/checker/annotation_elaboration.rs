@@ -68,6 +68,7 @@ pub fn annotation_contains_inference_hole(annotation: &TypeAnnotation) -> bool {
                 _ => false,
             }) || annotation_contains_inference_hole(result)
         }
+        TypeAnnotationExpr::ExactEnumCase { enum_target, .. } => annotation_contains_inference_hole(enum_target),
         _ => false,
     }
 }
@@ -166,6 +167,76 @@ fn elaborate_annotation_inner(
     holes: &mut Vec<InferenceHoleOrigin>,
 ) -> Result<InferenceTerm, Vec<SemanticDiagnostic>> {
     match &annotation.expr {
+        TypeAnnotationExpr::ExactEnumCase {
+            enum_target,
+            variant_name,
+            generic_arguments,
+            payload_shape,
+            range,
+            ..
+        } => {
+            if !generic_arguments.is_empty() {
+                return Err(vec![SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    format!(
+                        "variant-local generic arguments cannot be supplied in exact-case type `::{variant_name}<...>`; omit `<...>` to denote the existential exact case"
+                    ),
+                    *range,
+                )]);
+            }
+            let enum_term = elaborate_annotation_inner(ctx, resolver, enum_target, context, frame, holes)?;
+            let origin_ty = match &enum_term {
+                InferenceTerm::Canonical(ty) => Some(*ty),
+                InferenceTerm::Applied { origin, .. } => match origin.as_ref() {
+                    InferenceTerm::Canonical(ty) => Some(*ty),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let Some(owner_decl) = origin_ty.and_then(|ty| ctx.store.nominal_origin_declaration(ty).cloned()) else {
+                return Err(vec![SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnresolved,
+                    format!("exact-case target `{variant_name}` requires a nominal sum owner"),
+                    *range,
+                )]);
+            };
+            let selector = telos_ast::selector::selector_from_exact_case_target(variant_name, payload_shape.as_ref());
+            let variant_id = crate::identity::VariantId::new(owner_decl.clone(), selector);
+            if resolver.resolve_variant_info(&variant_id).is_none() {
+                let matching_shapes: Vec<String> = resolver
+                    .resolve_enum_info(&owner_decl)
+                    .map(|info| {
+                        info.variants
+                            .iter()
+                            .filter(|v| matches!(&v.selector.base, telos_common::selector::SelectorBase::Named(name) if name == variant_name))
+                            .map(|v| format!("`{}::{}`", owner_decl.name, v.selector.encode()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let message = if matching_shapes.is_empty() {
+                    format!("enum `{}` has no variant `{variant_name}`", owner_decl.name)
+                } else {
+                    format!(
+                        "variant `{variant_name}` on `{}` requires exact selector shape {}",
+                        owner_decl.name,
+                        matching_shapes.join(" or ")
+                    )
+                };
+                return Err(vec![SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnresolved,
+                    message,
+                    *range,
+                )]);
+            }
+            let variant = ctx.store.intern_variant_identity(variant_id);
+            Ok(InferenceTerm::ExactCase {
+                variant,
+                enum_type: Box::new(enum_term),
+            })
+        }
         TypeAnnotationExpr::Union { members, .. } => {
             let mut terms = Vec::with_capacity(members.len());
             for member in members {

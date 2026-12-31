@@ -283,6 +283,19 @@ impl<'a> EvaluatorBody<'a> {
         }
     }
 
+    #[allow(dead_code)]
+    pub fn match_test_resolutions(&self) -> &'a crate::types::proof::FrozenMatchTestResolutionIndex {
+        match self {
+            Self::Definition(d) => &d.match_test_resolutions,
+            Self::CanonicalDefinition { .. } => {
+                static EMPTY: std::sync::OnceLock<crate::types::proof::FrozenMatchTestResolutionIndex> = std::sync::OnceLock::new();
+                EMPTY.get_or_init(crate::types::proof::FrozenMatchTestResolutionIndex::default)
+            }
+            Self::Constant(c) => &c.match_test_resolutions,
+            Self::Expression(expression) => &expression.match_test_resolutions,
+        }
+    }
+
     pub fn proof_predicates(&self) -> &'a crate::checker::proof_predicate::ProofPredicateResolutionIndex {
         match self {
             Self::Definition(d) => &d.proof_predicates,
@@ -632,7 +645,7 @@ fn pattern_type_substitution(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn match_static_pattern<R, S, K>(
+fn match_static_pattern<R, S, K: crate::static_eval::pattern::StaticPatternRecordKey>(
     body: &EvaluatorBody<'_>,
     pattern: &crate::match_semantics::PatternResolution<R, S, K>,
     value: StaticValueRef,
@@ -1038,14 +1051,20 @@ enum Work<'a> {
     StoreLocal(BindingId, StatementContainer<'a>, usize),
     /// Binds a `let` expression's initializer value, then evaluates its body.
     StoreLetBody(BindingId, &'a Expr),
+    /// Matches a destructuring `let` statement's initializer value against its pattern.
+    StoreLocalPattern(&'a Pattern, StatementContainer<'a>, usize),
     StoreAssignment(BindingId),
     AfterIf(&'a telos_ast::ast::IfExpr),
+    AfterIfLet(&'a telos_ast::ast::IfLetExpr),
+    AfterGetProperty(&'a telos_ast::ast::GetPropertyExpr),
     PopConditionProofs,
     AfterWhileCondition(&'a telos_ast::ast::WhileExpr),
     AfterWhileBody(&'a telos_ast::ast::WhileExpr),
     AfterTypeTest(ExpressionId),
+    AfterMatchTest(ExpressionId),
     AfterMatchScrutinee(&'a MatchExpr, ExpressionId),
     TryMatchArm(&'a MatchExpr, ExpressionId, StaticValueRef, usize),
+    AfterMatchGuard(&'a MatchExpr, ExpressionId, StaticValueRef, usize, Vec<(usize, Option<StaticValueRef>)>),
     FinishMatchArm(Vec<(usize, Option<StaticValueRef>)>),
     AfterForSource(StatementContainer<'a>, usize, &'a ForStatement),
     ForNext(StatementContainer<'a>, usize, &'a ForStatement, StaticIterationCursor),
@@ -2337,7 +2356,7 @@ impl<'a> StaticEvaluator<'a> {
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Tuple(tuple_id)) if include_pos && !include_lab => {
                         let pos = self.values.tuple_positionals(tuple_id).map_err(Stop::from)?;
                         let lab = self.values.tuple_labeled_values(tuple_id).map_err(Stop::from)?;
-                        for v in pos.into_iter().chain(lab.into_iter()) {
+                        for v in pos.into_iter().chain(lab) {
                             Self::append_tuple_positional(accumulator, StaticEvalTerm::Value(v));
                         }
                         Ok(())
@@ -2519,6 +2538,7 @@ impl<'a> StaticEvaluator<'a> {
         store.parameter(parameter, budget).map_err(Stop::from)
     }
 
+    #[allow(dead_code)]
     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResidualRef, Stop> {
         let entries = elements
             .into_vec()
@@ -2542,6 +2562,7 @@ impl<'a> StaticEvaluator<'a> {
             .map_err(Stop::from)
     }
 
+    #[allow(dead_code)]
     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
         self.intern_tuple_static_lanes(elements, Vec::new())
     }
@@ -4196,6 +4217,14 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::AfterIf(if_expression));
                             work.push(Work::EvaluateInLane(&if_expression.condition, SourceEvalLane::Value));
                         }
+                        Expr::IfLet(if_let) => {
+                            work.push(Work::AfterIfLet(if_let));
+                            work.push(Work::EvaluateInLane(&if_let.value, SourceEvalLane::Value));
+                        }
+                        Expr::GetProperty(get) if get.property.name().is_some() => {
+                            work.push(Work::AfterGetProperty(get));
+                            work.push(Work::EvaluateInLane(&get.object, SourceEvalLane::Value));
+                        }
                         Expr::While(while_expression) => {
                             self.predicate_observations.push(BTreeMap::new());
                             work.push(Work::AfterWhileCondition(while_expression));
@@ -4523,6 +4552,14 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::AfterTypeTest(id));
                             work.push(Work::EvaluateInLane(&test.subject, SourceEvalLane::Value));
                         }
+                        Expr::MatchTest(test) => {
+                            let id = self.expression_id(test.range)?;
+                            if !self.body.match_test_resolutions().contains_key(&id) {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            work.push(Work::AfterMatchTest(id));
+                            work.push(Work::EvaluateInLane(&test.subject, SourceEvalLane::Value));
+                        }
                         Expr::Match(match_expr) => {
                             let expression_id = self.expression_id(match_expr.range)?;
                             if !self.body.match_resolutions().contains_key(&expression_id) {
@@ -4582,14 +4619,21 @@ impl<'a> StaticEvaluator<'a> {
                         }
                     }
                     Some(Statement::Let(binding)) => {
-                        let binding_id = self.local_binding(binding)?;
-                        if let Some(initializer) = &binding.value {
-                            work.push(Work::StoreLocal(binding_id, container, index + 1));
+                        if matches!(binding.pattern, Pattern::Name { .. }) {
+                            let binding_id = self.local_binding(binding)?;
+                            if let Some(initializer) = &binding.value {
+                                work.push(Work::StoreLocal(binding_id, container, index + 1));
+                                work.push(Work::EvaluateInLane(initializer, SourceEvalLane::Value));
+                            } else {
+                                let slot = self.local_slot(binding_id)?;
+                                self.locals[slot] = None;
+                                work.push(Work::StatementNext(container, index + 1, Some(self.values.intern_unit())));
+                            }
+                        } else if let Some(initializer) = &binding.value {
+                            work.push(Work::StoreLocalPattern(&binding.pattern, container, index + 1));
                             work.push(Work::EvaluateInLane(initializer, SourceEvalLane::Value));
                         } else {
-                            let slot = self.local_slot(binding_id)?;
-                            self.locals[slot] = None;
-                            work.push(Work::StatementNext(container, index + 1, Some(self.values.intern_unit())));
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                         }
                     }
                     Some(Statement::Return(statement)) => {
@@ -4655,6 +4699,138 @@ impl<'a> StaticEvaluator<'a> {
                     self.locals[slot] = Some(value);
                     work.push(Work::StatementNext(container, next, Some(self.values.intern_unit())));
                 }
+                Work::StoreLocalPattern(pattern, container, next) => {
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let key = PatternSiteKey::new(PatternSiteKind::Declaration, pattern.range());
+                    if let Some(site_res) = self.body.pattern_site_resolutions().get(&key) {
+                        match match_static_pattern(
+                            &self.body,
+                            &site_res.pattern,
+                            value,
+                            self.values,
+                            &self.canonical_types,
+                            self.semantic_tables,
+                            self.hierarchy,
+                            &self.kinded_arguments,
+                            self.callable_frame.as_ref().map(|frame| &frame.environment),
+                            &mut self.static_budget,
+                            self.budget,
+                            self.cancellation,
+                        ) {
+                            StaticPatternMatchOutcome::Matched(bindings) => {
+                                for (binding, bound_value) in bindings {
+                                    let slot = self.local_slot(binding)?;
+                                    self.locals[slot] = Some(bound_value);
+                                }
+                                work.push(Work::StatementNext(container, next, Some(self.values.intern_unit())));
+                            }
+                            StaticPatternMatchOutcome::NoMatch => {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            StaticPatternMatchOutcome::Symbolic => {
+                                return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                            }
+                            StaticPatternMatchOutcome::Invalid(err) => return Err(Stop::invalid(err)),
+                            StaticPatternMatchOutcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                            StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+                            StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
+                            StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                        }
+                    } else {
+                        self.bind_anonymous_let_pattern(pattern, value)?;
+                        work.push(Work::StatementNext(container, next, Some(self.values.intern_unit())));
+                    }
+                }
+                Work::AfterGetProperty(get) => {
+                    if let Some(residual) = self.completed_residual_result.take() {
+                        return Err(Stop::Symbolic(residual));
+                    }
+                    let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let name = get.property.name().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    match self
+                        .values
+                        .get(receiver)
+                        .map_err(|e| Stop::invalid(StaticEvalError::ValueStore(e.to_string())))?
+                    {
+                        StaticValueData::Record(rec_id) => {
+                            let fields = self.values.get_record(*rec_id).map_err(Stop::from)?;
+                            let key = crate::field_key::FieldKey::symbol(name);
+                            let value = fields
+                                .binary_search_by(|f| f.key.canonical_cmp(&key))
+                                .ok()
+                                .map(|idx| fields[idx].value)
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            stack.push(value);
+                        }
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    }
+                }
+                Work::AfterIfLet(if_let) => {
+                    if let Some(residual) = self.completed_residual_result.take() {
+                        return Err(Stop::Symbolic(residual));
+                    }
+                    let value = if let Some(term) = self.completed_kinded_result.take() {
+                        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if types.kind_of(term) == KindId::TYPE {
+                            self.values.intern_type(term, types).map_err(Stop::from)?
+                        } else {
+                            self.values.intern_static_term(term, types).map_err(Stop::from)?
+                        }
+                    } else {
+                        stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                    };
+                    let key = PatternSiteKey::new(PatternSiteKind::IfLet, if_let.pattern.range());
+                    let site_res = self
+                        .body
+                        .pattern_site_resolutions()
+                        .get(&key)
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    match match_static_pattern(
+                        &self.body,
+                        &site_res.pattern,
+                        value,
+                        self.values,
+                        &self.canonical_types,
+                        self.semantic_tables,
+                        self.hierarchy,
+                        &self.kinded_arguments,
+                        self.callable_frame.as_ref().map(|frame| &frame.environment),
+                        &mut self.static_budget,
+                        self.budget,
+                        self.cancellation,
+                    ) {
+                        StaticPatternMatchOutcome::Matched(bindings) => {
+                            let mut saved_locals = Vec::new();
+                            for (binding, bound_value) in bindings {
+                                if let Some(&slot) = self.body.local_slots().get(&binding) {
+                                    let slot = slot as usize;
+                                    if slot < self.locals.len() {
+                                        saved_locals.push((slot, self.locals[slot]));
+                                        self.locals[slot] = Some(bound_value);
+                                    }
+                                }
+                            }
+                            self.active_branch_proofs.push(&site_res.proof);
+                            work.push(Work::FinishMatchArm(saved_locals));
+                            work.push(Work::Evaluate(&if_let.then_branch));
+                        }
+                        StaticPatternMatchOutcome::NoMatch => {
+                            if let Some(else_branch) = &if_let.else_branch {
+                                work.push(Work::Evaluate(else_branch));
+                            } else {
+                                stack.push(self.values.intern_unit());
+                            }
+                        }
+                        StaticPatternMatchOutcome::Symbolic => {
+                            return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                        }
+                        StaticPatternMatchOutcome::Invalid(err) => return Err(Stop::invalid(err)),
+                        StaticPatternMatchOutcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                        StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+                        StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
+                        StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                    }
+                }
                 // `let P = E1 then E2`: the initializer's single value is bound,
                 // then the body is the expression's value.
                 Work::StoreLetBody(binding, body) => {
@@ -4662,6 +4838,58 @@ impl<'a> StaticEvaluator<'a> {
                     let slot = self.local_slot(binding)?;
                     self.locals[slot] = Some(value);
                     work.push(Work::Evaluate(body));
+                }
+                Work::AfterMatchTest(id) => {
+                    let test = self
+                        .body
+                        .match_test_resolutions()
+                        .get(&id)
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    if self.completed_residual_result.take().is_some() {
+                        return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                    }
+                    let value = if let Some(term) = self.completed_kinded_result.take() {
+                        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        if types.kind_of(term) == KindId::TYPE {
+                            self.values.intern_type(term, types).map_err(Stop::from)?
+                        } else {
+                            self.values.intern_static_term(term, types).map_err(Stop::from)?
+                        }
+                    } else {
+                        stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                    };
+                    let result = if let Some(constant) = test.observed_constant_bool() {
+                        constant
+                    } else {
+                        let outcome = match_static_pattern(
+                            &self.body,
+                            &test.pattern,
+                            value,
+                            self.values,
+                            &self.canonical_types,
+                            self.semantic_tables,
+                            self.hierarchy,
+                            &self.kinded_arguments,
+                            self.callable_frame.as_ref().map(|frame| &frame.environment),
+                            &mut self.static_budget,
+                            self.budget,
+                            self.cancellation,
+                        );
+                        match outcome {
+                            StaticPatternMatchOutcome::Matched(_) => !test.negated,
+                            StaticPatternMatchOutcome::NoMatch => test.negated,
+                            StaticPatternMatchOutcome::Symbolic => {
+                                let r = self.make_symbolic_residual()?;
+                                return Err(Stop::Symbolic(r));
+                            }
+                            StaticPatternMatchOutcome::Invalid(err) => return Err(Stop::invalid(err)),
+                            StaticPatternMatchOutcome::Blocked(reason) => return Err(Stop::Blocked(reason)),
+                            StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
+                            StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
+                            StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                        }
+                    };
+                    stack.push(self.values.intern_bool(result));
                 }
                 Work::AfterTypeTest(id) => {
                     use crate::checker::type_test::TypeTestClassification;
@@ -4785,10 +5013,15 @@ impl<'a> StaticEvaluator<'a> {
                                 }
                             }
                             self.active_branch_proofs.push(&arm_res.proof);
-                            work.push(Work::FinishMatchArm(saved_locals));
-                            match &ast_arm.branch {
-                                MatchArmBody::Expression(expr) => work.push(Work::Evaluate(expr)),
-                                MatchArmBody::Block(block) => work.push(Work::EvaluateBlock(block)),
+                            if let Some(guard) = &ast_arm.guard {
+                                work.push(Work::AfterMatchGuard(match_expr, expression_id, scrutinee, arm_index, saved_locals));
+                                work.push(Work::Evaluate(&guard.condition));
+                            } else {
+                                work.push(Work::FinishMatchArm(saved_locals));
+                                match &ast_arm.branch {
+                                    MatchArmBody::Expression(expr) => work.push(Work::Evaluate(expr)),
+                                    MatchArmBody::Block(block) => work.push(Work::EvaluateBlock(block)),
+                                }
                             }
                         }
                         StaticPatternMatchOutcome::NoMatch => {
@@ -4803,6 +5036,43 @@ impl<'a> StaticEvaluator<'a> {
                         StaticPatternMatchOutcome::Dynamic(obligation) => return Err(Stop::Dynamic(obligation)),
                         StaticPatternMatchOutcome::Cancelled => return Err(Stop::Cancelled),
                         StaticPatternMatchOutcome::BudgetExceeded(report) => return Err(Stop::Budget(report)),
+                    }
+                }
+                Work::AfterMatchGuard(match_expr, expression_id, scrutinee, arm_index, saved_locals) => {
+                    if self.completed_residual_result.take().is_some() {
+                        for (slot, prev) in saved_locals {
+                            self.locals[slot] = prev;
+                        }
+                        self.active_branch_proofs.pop();
+                        return Err(Stop::Symbolic(self.make_symbolic_residual()?));
+                    }
+                    let guard_val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let passed = match self.values.get(guard_val) {
+                        Ok(crate::static_value::store::StaticValueData::Bool(b)) => *b,
+                        _ => {
+                            for (slot, prev) in saved_locals {
+                                self.locals[slot] = prev;
+                            }
+                            self.active_branch_proofs.pop();
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                    };
+                    if passed {
+                        let ast_arm = match_expr
+                            .arms
+                            .get(arm_index)
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                        work.push(Work::FinishMatchArm(saved_locals));
+                        match &ast_arm.branch {
+                            MatchArmBody::Expression(expr) => work.push(Work::Evaluate(expr)),
+                            MatchArmBody::Block(block) => work.push(Work::EvaluateBlock(block)),
+                        }
+                    } else {
+                        for (slot, prev) in saved_locals {
+                            self.locals[slot] = prev;
+                        }
+                        self.active_branch_proofs.pop();
+                        work.push(Work::TryMatchArm(match_expr, expression_id, scrutinee, arm_index + 1));
                     }
                 }
                 Work::FinishMatchArm(saved_locals) => {
@@ -5270,8 +5540,8 @@ impl<'a> StaticEvaluator<'a> {
                         None
                     };
                     let range = telos_type_meta::range_value::StaticRange::try_new(
-                        lower.map(|val| static_range_bound(&self.values, val)).transpose()?,
-                        upper.map(|val| static_range_bound(&self.values, val)).transpose()?,
+                        lower.map(|val| static_range_bound(self.values, val)).transpose()?,
+                        upper.map(|val| static_range_bound(self.values, val)).transpose()?,
                         inclusive,
                     )
                     .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -8285,6 +8555,7 @@ impl<'a> StaticEvaluator<'a> {
     /// Enters a compiler-issued root call. The compiler, not a source module,
     /// is the caller, so no cross-package static-call authority applies to
     /// this frame; calls made by the callee are checked as usual.
+    #[allow(clippy::ptr_arg)]
     fn enter_root_call(&mut self, call: StaticRootCall, work: &mut Vec<Work<'a>>, stack: &mut Vec<StaticValueRef>) -> Result<(), Stop> {
         use crate::static_callable::{StaticBlock, StaticBlockReason, StaticCallableLowering};
         let program = match self.callable_programs.and_then(|programs| programs.get(&call.callable)) {
@@ -9769,6 +10040,54 @@ impl<'a> StaticEvaluator<'a> {
 
     /// Resolves the single local binding a `let` pattern declares. Both the
     /// statement and expression forms of `let` resolve through this path.
+    fn bind_anonymous_let_pattern(&mut self, pattern: &Pattern, value: StaticValueRef) -> Result<(), Stop> {
+        match pattern {
+            Pattern::Wildcard { .. } => Ok(()),
+            Pattern::Name { .. } => {
+                let binding = self.local_binding_for_pattern(pattern)?;
+                let slot = self.local_slot(binding)?;
+                self.locals[slot] = Some(value);
+                Ok(())
+            }
+            Pattern::Tuple {
+                positionals,
+                positional_rest: None,
+                labeled,
+                labeled_rest: None,
+                complete_rest: None,
+                ..
+            } => match self.values.get(value).map_err(|e| Stop::invalid(StaticEvalError::ValueStore(e.to_string())))? {
+                StaticValueData::Unit if positionals.is_empty() && labeled.is_empty() => Ok(()),
+                StaticValueData::Tuple(tuple_id) => {
+                    let tuple_id = *tuple_id;
+                    let pos_vals = self
+                        .values
+                        .tuple_positionals(tuple_id)
+                        .map_err(|e| Stop::invalid(StaticEvalError::ValueStore(e.to_string())))?;
+                    let lab_vals = self
+                        .values
+                        .tuple_labeled(tuple_id)
+                        .map_err(|e| Stop::invalid(StaticEvalError::ValueStore(e.to_string())))?;
+                    if pos_vals.len() != positionals.len() || lab_vals.len() != labeled.len() {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    for (sub_pat, sub_val) in positionals.iter().zip(pos_vals) {
+                        self.bind_anonymous_let_pattern(sub_pat, sub_val)?;
+                    }
+                    for (entry, (sym_id, sub_val)) in labeled.iter().zip(lab_vals) {
+                        if self.values.get_symbol(sym_id) != Some(entry.label.as_str()) {
+                            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                        }
+                        self.bind_anonymous_let_pattern(&entry.pattern, sub_val)?;
+                    }
+                    Ok(())
+                }
+                _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+            },
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+    }
+
     fn local_binding_for_pattern(&self, pattern: &Pattern) -> Result<BindingId, Stop> {
         let Pattern::Name { name, range } = pattern else {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -10815,6 +11134,7 @@ mod terminal_outcome_tests {
             type_tests: Default::default(),
             match_resolutions: Default::default(),
             pattern_site_resolutions: Default::default(),
+            match_test_resolutions: Default::default(),
             local_proof_graph: Default::default(),
             proof_predicates: Default::default(),
             local_slots: Default::default(),
@@ -10929,8 +11249,10 @@ mod terminal_outcome_tests {
         let mut admission = StaticTestability::new(&types, &hierarchy, None, &enums, &mut budget, &cancellation);
         assert!(matches!(admission.check_type(exact, 0), Err(TestabilityError::Budget(report)) if report.kind() == BudgetKind::Steps));
 
-        let mut budget = QueryBudget::default();
-        budget.max_type_depth = 0;
+        let mut budget = QueryBudget {
+            max_type_depth: 0,
+            ..QueryBudget::default()
+        };
         let mut admission = StaticTestability::new(&types, &hierarchy, None, &enums, &mut budget, &cancellation);
         assert!(matches!(admission.check_type(exact, 0), Err(TestabilityError::Budget(report)) if report.kind() == BudgetKind::TypeDepth));
 

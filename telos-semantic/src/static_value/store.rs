@@ -2423,6 +2423,99 @@ impl StaticValueStore {
         self.intern(StaticValueData::Data(id))
     }
 
+    /// Decodes a canonical `Selector` value (`StaticValueData::Data` owned by
+    /// `UniverseKey::Selector`) into `telos_common::selector::Selector` without
+    /// exposing its internal `StaticPackId` slots lane.
+    pub fn decode_selector_value(&self, value: StaticValueRef) -> Option<telos_common::selector::Selector> {
+        let selector_owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+        let StaticValueData::Data(data_id) = self.get(value).ok()? else {
+            return None;
+        };
+        let data = self.get_data(*data_id).ok()?;
+        if data.owner != selector_owner || data.components.len() != 3 {
+            return None;
+        }
+        let mut base_val = None;
+        let mut kind_val = None;
+        let mut slots_val = None;
+        for (comp_id, comp_val) in data.components.iter() {
+            if comp_id.owner != selector_owner {
+                return None;
+            }
+            match comp_id.index {
+                0 => base_val = Some(*comp_val),
+                1 => kind_val = Some(*comp_val),
+                2 => slots_val = Some(*comp_val),
+                _ => return None,
+            }
+        }
+        let base_val = base_val?;
+        let kind_val = kind_val?;
+        let slots_val = slots_val?;
+
+        // Decode SelectorBase (Named(name: String) | Subscript)
+        let base = {
+            let StaticValueData::Variant(vid) = self.get(base_val).ok()? else {
+                return None;
+            };
+            let v = self.get_variant(*vid).ok()?;
+            match v.variant.selector.name()? {
+                "Subscript" => telos_common::selector::SelectorBase::Subscript,
+                "Named" if v.fields.len() == 1 => {
+                    let StaticValueData::String(sid) = self.get(v.fields[0].1).ok()? else {
+                        return None;
+                    };
+                    telos_common::selector::SelectorBase::Named(self.get_string(*sid)?.to_string())
+                }
+                _ => return None,
+            }
+        };
+
+        // Decode SelectorKind (Getter | Setter | Method | SubscriptGet | SubscriptSet)
+        let kind = {
+            let StaticValueData::Variant(vid) = self.get(kind_val).ok()? else {
+                return None;
+            };
+            let v = self.get_variant(*vid).ok()?;
+            match v.variant.selector.name()? {
+                "Getter" => telos_common::selector::SelectorKind::Getter,
+                "Setter" => telos_common::selector::SelectorKind::Setter,
+                "Method" => telos_common::selector::SelectorKind::Method,
+                "SubscriptGet" => telos_common::selector::SelectorKind::SubscriptGet,
+                "SubscriptSet" => telos_common::selector::SelectorKind::SubscriptSet,
+                _ => return None,
+            }
+        };
+
+        // Decode slots pack (Positional | Label(name: String))
+        let slots = {
+            let StaticValueData::Pack(pack_id) = self.get(slots_val).ok()? else {
+                return None;
+            };
+            let items = self.pack_positionals(*pack_id).ok()?;
+            let mut decoded = Vec::with_capacity(items.len());
+            for &item in items {
+                let StaticValueData::Variant(vid) = self.get(item).ok()? else {
+                    return None;
+                };
+                let v = self.get_variant(*vid).ok()?;
+                match v.variant.selector.name()? {
+                    "Positional" => decoded.push(telos_common::selector::SelectorSlot::Positional),
+                    "Label" if v.fields.len() == 1 => {
+                        let StaticValueData::String(sid) = self.get(v.fields[0].1).ok()? else {
+                            return None;
+                        };
+                        decoded.push(telos_common::selector::SelectorSlot::Label(self.get_string(*sid)?.to_string()));
+                    }
+                    _ => return None,
+                }
+            }
+            decoded.into_boxed_slice()
+        };
+
+        telos_common::selector::Selector::new(base, kind, slots).ok()
+    }
+
     /// Returns the Selector component and Pack needing a visible-lane copy.
     /// The canonical Universe declaration has three components: base, kind, slots.
     pub(crate) fn selector_slots_to_flatten(
@@ -3154,6 +3247,55 @@ impl StaticValueStore {
             id
         };
         StaticValueRef { store: self.id, value: id }
+    }
+
+    fn lookup_data(&self, data: &StaticValueData) -> Option<StaticValueRef> {
+        let id = self
+            .interner
+            .get(data)
+            .copied()
+            .or_else(|| self.frozen.as_ref().and_then(|f| f.find_value(data)))?;
+        Some(StaticValueRef { store: self.id, value: id })
+    }
+
+    /// Looks up an already-interned boolean without mutating the store.
+    pub fn lookup_bool(&self, value: bool) -> Option<StaticValueRef> {
+        self.lookup_data(&StaticValueData::Bool(value))
+    }
+
+    /// Looks up an already-interned char without mutating the store.
+    pub fn lookup_char(&self, value: char) -> Option<StaticValueRef> {
+        self.lookup_data(&StaticValueData::Char(value))
+    }
+
+    /// Looks up an already-interned integer without mutating the store.
+    pub fn lookup_int(&self, value: impl Into<BigInt>) -> Option<StaticValueRef> {
+        self.lookup_data(&StaticValueData::Int(StaticInt::new(value.into())))
+    }
+
+    /// Looks up an already-interned float without mutating the store.
+    pub fn lookup_float(&self, value: StaticFloat) -> Option<StaticValueRef> {
+        self.lookup_data(&StaticValueData::Float(value))
+    }
+
+    /// Looks up an already-interned UTF-8 string without mutating the store.
+    pub fn lookup_string(&self, value: &str) -> Option<StaticValueRef> {
+        let id = self
+            .string_ids
+            .get(value)
+            .copied()
+            .or_else(|| self.frozen.as_ref().and_then(|f| f.find_string(value)))?;
+        self.lookup_data(&StaticValueData::String(id))
+    }
+
+    /// Looks up an already-interned symbol without mutating the store.
+    pub fn lookup_symbol(&self, spelling: &str) -> Option<StaticValueRef> {
+        let id = self
+            .symbol_ids
+            .get(spelling)
+            .copied()
+            .or_else(|| self.frozen.as_ref().and_then(|f| f.find_symbol(spelling)))?;
+        self.lookup_data(&StaticValueData::Symbol(id))
     }
 
     fn check_store(&self, reference: StaticValueRef) -> Result<(), StaticValueStoreError> {

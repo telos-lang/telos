@@ -614,9 +614,44 @@ impl SemanticSnapshot {
         semantic_graph: Arc<SemanticGraph>,
         callable_analyses: HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
     ) -> Self {
+        let formal_projection = Arc::new(FormalSemanticProjection::from_callable_analyses(&callable_analyses));
+        Self::new_with_callable_analyses_and_projection(
+            workspace,
+            revision,
+            generation,
+            store,
+            sources,
+            surfaces,
+            dispatch,
+            callable_signatures,
+            declarations,
+            hierarchy,
+            diagnostics,
+            semantic_graph,
+            callable_analyses,
+            formal_projection,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_callable_analyses_and_projection(
+        workspace: WorkspaceId,
+        revision: SemanticRevision,
+        generation: u64,
+        store: Arc<TypeStore>,
+        sources: Arc<BTreeMap<ModuleId, Arc<ParsedModuleUnit>>>,
+        surfaces: Arc<crate::parent_map::ParentMap<DeclarationId, DeclarationSurface>>,
+        dispatch: Arc<SurfaceDispatchResolver>,
+        callable_signatures: Arc<CallableSignatureTable>,
+        declarations: Arc<DeclarationTypeTable>,
+        hierarchy: Arc<MapTypeHierarchy>,
+        diagnostics: Arc<BTreeMap<ModuleId, Arc<[SemanticDiagnostic]>>>,
+        semantic_graph: Arc<SemanticGraph>,
+        callable_analyses: HashMap<crate::identity::CallableId, Arc<crate::checker::CallableAnalysis>>,
+        formal_projection: Arc<FormalSemanticProjection>,
+    ) -> Self {
         let store_id = store.id();
         let id = SnapshotId::new(workspace, revision, store_id);
-        let formal_projection = Arc::new(FormalSemanticProjection::from_callable_analyses(&callable_analyses));
         let internal_incidents = collect_internal_incidents(callable_analyses.values().cloned());
         let callable_analyses = crate::checker::CallableAnalysisTable::from(callable_analyses);
         Self {
@@ -858,7 +893,19 @@ impl SemanticSnapshot {
     /// Resolves a receiver/selector lookup through exact P1/P2 trait evidence
     /// after ordinary inherent lookup has missed.
     pub fn resolve_trait_evidenced_candidates(&self, receiver: TypeId, selector: &Selector, side: crate::identity::DispatchSide) -> TraitDispatchResolution {
-        let mut store = (*self.store).clone();
+        let mut store = self.store.fork_query_overlay();
+        self.resolve_trait_evidenced_candidates_in(&mut store, receiver, selector, side)
+    }
+
+    /// Resolves trait-evidenced candidates using a caller-supplied query
+    /// overlay store so loops over selectors share one overlay allocation.
+    pub(crate) fn resolve_trait_evidenced_candidates_in(
+        &self,
+        store: &mut crate::types::TypeStore,
+        receiver: TypeId,
+        selector: &Selector,
+        side: crate::identity::DispatchSide,
+    ) -> TraitDispatchResolution {
         crate::trait_dispatch::resolve_trait_evidenced_candidates(
             &self.trait_dispatch_index,
             &self.conformance_index,
@@ -867,7 +914,7 @@ impl SemanticSnapshot {
             &self.derived_conformance_rules,
             None,
             &self.declarations,
-            &mut store,
+            store,
             self.hierarchy.as_ref(),
             receiver,
             selector,
@@ -876,10 +923,10 @@ impl SemanticSnapshot {
     }
 
     /// Resolves exact conformance evidence from the immutable source plan.
-    /// This query is intentionally pure: it clones the persistent type store
-    /// view and cannot mutate the published snapshot or reselect witnesses.
+    /// This query is intentionally pure: it forks a lightweight query overlay
+    /// and cannot mutate the published snapshot or reselect witnesses.
     pub fn resolve_conformance_evidence(&self, target: TypeId, trait_ref: &TraitRef) -> ConformanceResolution {
-        let mut store = (*self.store).clone();
+        let mut store = self.store.fork_query_overlay();
         if !self.trait_surfaces.contains(&trait_ref.declaration) {
             return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
         }
@@ -906,7 +953,7 @@ impl SemanticSnapshot {
     /// evidence using the same semantic projection normalizer as all other
     /// consumers.
     pub fn normalize_projection_type(&self, ty: TypeId) -> crate::types::ProjectionNormalizationResult {
-        let mut store = (*self.store).clone();
+        let mut store = self.store.fork_query_overlay();
         let mut budget = crate::types::QueryBudget::default();
         let cancel = crate::types::CancellationToken::new();
         let mut context = crate::types::ProjectionNormalizationContext::new(
@@ -1259,29 +1306,7 @@ impl SemanticSnapshot {
 
     pub(crate) fn formal_fact_for_site(&self, site: &SourceSiteId) -> Option<FormalFactRef> {
         let module = self.source_index.module_for_site(site)?;
-        for attachment in module.attachments.values() {
-            if attachment.formal_expressions.values().any(|candidate| candidate == site) {
-                let expression = attachment
-                    .formal_expressions
-                    .iter()
-                    .find_map(|(expression, candidate)| (candidate == site).then_some(expression))?;
-                return Some(FormalFactRef::Expression {
-                    callable: attachment.callable.clone(),
-                    expression: *expression,
-                });
-            }
-            if let Some(binding) = attachment
-                .formal_bindings
-                .iter()
-                .find_map(|(binding, candidate)| (candidate == site).then_some(binding))
-            {
-                return Some(FormalFactRef::Binding {
-                    callable: attachment.callable.clone(),
-                    binding: *binding,
-                });
-            }
-        }
-        None
+        module.formal_fact_for_site(site)
     }
 
     pub fn has_errors(&self) -> bool {
@@ -1292,6 +1317,11 @@ impl SemanticSnapshot {
 
     pub fn all_diagnostics(&self) -> impl Iterator<Item = &SemanticDiagnostic> {
         self.diagnostics.values().flat_map(|diags| diags.iter())
+    }
+
+    /// Iterates the error-severity diagnostics of every module, in module order.
+    pub fn error_diagnostics(&self) -> impl Iterator<Item = &SemanticDiagnostic> {
+        self.all_diagnostics().filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
     }
 
     pub fn diagnostics_for(&self, module: &ModuleId) -> Option<&[SemanticDiagnostic]> {

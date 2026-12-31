@@ -1101,6 +1101,7 @@ pub struct CallableAnalysis {
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,
     pub pattern_site_resolutions: Arc<crate::types::proof::FrozenPatternSiteResolutionIndex>,
+    pub match_test_resolutions: Arc<crate::types::proof::FrozenMatchTestResolutionIndex>,
     /// Immutable definitions for every rigid in retained match/pattern proofs.
     pub local_proof_graph: Arc<crate::types::proof::CallableProofGraph>,
     pub flow_graph: Arc<crate::checker::flow::graph::FlowGraph>,
@@ -1475,6 +1476,7 @@ mod callable_analysis_table_tests {
             family_applications: Arc::new(crate::checker::associated::FamilyApplicationResolutionIndex::new()),
             match_resolutions: Arc::new(Default::default()),
             pattern_site_resolutions: Arc::new(Default::default()),
+            match_test_resolutions: Arc::new(Default::default()),
             local_proof_graph: Arc::new(Default::default()),
             flow_graph: Arc::new(crate::checker::flow::graph::FlowGraph::default()),
             entry_flow: FlowStateSummary::default(),
@@ -1576,6 +1578,8 @@ mod callable_analysis_table_tests {
                     local_bindings: [(TypeParameterId(0), LocalType::Canonical(TypeId(1)))].into(),
                     ..Default::default()
                 },
+                guard: None,
+                selector_refinement: None,
                 usefulness: PatternUsefulness::Useful,
                 branch_result: knowledge.clone(),
             }]

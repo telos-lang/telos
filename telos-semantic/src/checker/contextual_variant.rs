@@ -38,6 +38,9 @@ pub(crate) fn nominal_owner_types(store: &TypeStore, ty: TypeId) -> Vec<(Declara
                     collect(store, member, seen, owners);
                 }
             }
+            TypeData::ExactCase { enum_type, .. } => {
+                collect(store, *enum_type, seen, owners);
+            }
             _ => {
                 if let Some(owner) = store.nominal_origin_declaration(ty).cloned() {
                     if !owners.iter().any(|(known, known_ty)| known == &owner && known_ty == &ty) {
@@ -68,8 +71,22 @@ pub(crate) fn expected_owners(ctx: &mut CheckingContext<'_>, expected: &Expected
             return;
         }
         if let Some(ty) = expected.ty() {
+            let origin = expected.origin().unwrap_or(super::expected::ExpectationOrigin::ExplicitCheck);
+            if let TypeData::ExactCase { enum_type, .. } = ctx.store.get(ty).clone() {
+                for (owner, owner_type) in nominal_owner_types(ctx.store, enum_type) {
+                    let branch = match expected {
+                        ExpectedType::Inference { context, .. } => ExpectedType::inference_from(*context, InferenceTerm::Canonical(ty), origin),
+                        _ => ExpectedType::proper_from(ty, origin),
+                    };
+                    out.push(ContextualOwner {
+                        owner,
+                        owner_type,
+                        expected: branch,
+                    });
+                }
+                return;
+            }
             for (owner, owner_type) in nominal_owner_types(ctx.store, ty) {
-                let origin = expected.origin().unwrap_or(super::expected::ExpectationOrigin::ExplicitCheck);
                 let branch = match expected {
                     ExpectedType::Inference { context, .. } => ExpectedType::inference_from(*context, InferenceTerm::Canonical(owner_type), origin),
                     _ => ExpectedType::proper_from(owner_type, origin),

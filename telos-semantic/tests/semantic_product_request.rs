@@ -705,3 +705,169 @@ fn baseline_signature_work_census_on_body_edits() {
         }
     }
 }
+
+#[test]
+#[ignore = "packages/cli warm-edit perf profile"]
+fn cli_warm_edit_phase_profile() {
+    use std::path::PathBuf;
+    use std::time::Instant;
+    use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+    use telos_semantic::db::{CancellationToken, QueryBudget};
+    use telos_semantic::identity::WorkspaceId;
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cli_root = manifest_dir.parent().unwrap().join("packages/cli").canonicalize().expect("packages/cli");
+    let src_dir = cli_root.join("src");
+
+    let mut budget = QueryBudget::new(1_000_000);
+    budget.max_scc_iterations = budget.max_scc_iterations.max(1_000);
+    let mut session = match telos_semantic::canonical_image::canonical_universe_formal_image() {
+        Ok(image) => {
+            eprintln!("session_init=from_image");
+            SemanticWorkspaceSession::from_image(WorkspaceId::from_raw(99), Arc::clone(image))
+        }
+        Err(err) => {
+            eprintln!("session_init=with_workspace ({err:?})");
+            SemanticWorkspaceSession::with_workspace(WorkspaceId::from_raw(99))
+        }
+    }
+    .with_query_budget(budget);
+
+    session
+        .prepare_workspace_roots(std::slice::from_ref(&cli_root))
+        .expect("prepare_workspace_roots");
+
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&src_dir).expect("read packages/cli/src") {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) == Some("telos") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    let mut mutations = Vec::new();
+    for path in &files {
+        let canonical = telos_modules::source::canonicalize_path(path);
+        let text = std::fs::read_to_string(&canonical).expect("read telos file");
+        let parsed = telos_ast::parse(&text, 0);
+        mutations.push(WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: SourceLocation {
+                source_id: SourceId(canonical.to_string_lossy().into()),
+                display_path: canonical,
+            },
+            text: Arc::from(text),
+            revision: SourceRevision(1),
+            recovered_program: Some(Arc::new(parsed.program)),
+        });
+    }
+    let cold_start = Instant::now();
+    let cold_pub = session
+        .apply_module_mutations_with_cancel(mutations, &CancellationToken::new())
+        .expect("cold workspace load");
+    eprintln!(
+        "cold_load_ms={:.2} modules={} stats={:#?}",
+        cold_start.elapsed().as_secs_f64() * 1000.0,
+        cold_pub.snapshot.sources.len(),
+        cold_pub.stats
+    );
+
+    let cli_path = src_dir.join("cli.telos");
+    let cli_orig = std::fs::read_to_string(&cli_path).expect("read cli.telos");
+    let cmd_path = src_dir.join("command.telos");
+    let cmd_orig = std::fs::read_to_string(&cmd_path).expect("read command.telos");
+
+    let run_profiled = |session: &mut SemanticWorkspaceSession, label: &str, path: &PathBuf, rev: u64, text: String| {
+        let canonical = telos_modules::source::canonicalize_path(path);
+        let parsed = telos_ast::parse(&text, 0);
+        let mutation = WorkspaceSourceBatchMutation::SetOverlay {
+            source: SourceLocation {
+                source_id: SourceId(canonical.to_string_lossy().into()),
+                display_path: canonical,
+            },
+            text: Arc::from(text),
+            revision: SourceRevision(rev),
+            recovered_program: Some(Arc::new(parsed.program)),
+        };
+        #[cfg(feature = "perf-observability")]
+        let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+            label,
+            telos_observability::ObservabilityLevel::Detailed,
+        ));
+        #[cfg(feature = "perf-observability")]
+        let _perf_guard = recorder.context().install_current_thread();
+        let t0 = Instant::now();
+        let pub_res = session
+            .apply_module_mutations_with_cancel([mutation], &CancellationToken::new())
+            .expect("warm edit");
+        let total_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        #[cfg(feature = "perf-observability")]
+        drop(_perf_guard);
+        eprintln!("\n=== {label} total_ms={total_ms:.2} ===");
+        #[cfg(feature = "perf-observability")]
+        {
+            let report = recorder.report();
+            let mut by_phase: BTreeMap<String, (usize, u64)> = BTreeMap::new();
+            for span in &report.spans {
+                let entry = by_phase.entry(format!("{:?}", span.phase)).or_default();
+                entry.0 += 1;
+                entry.1 += span.duration_ns;
+            }
+            let mut rows: Vec<_> = by_phase.into_iter().collect();
+            rows.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+            for (phase, (count, ns)) in rows.into_iter().take(25) {
+                let ms = ns as f64 / 1_000_000.0;
+                if ms >= 0.5 {
+                    eprintln!("  phase {:<48} count={:<4} ms={:.2}", phase, count, ms);
+                }
+            }
+        }
+        let mut by_kind: BTreeMap<&'static str, usize> = BTreeMap::new();
+        for key in pub_res.recomputed_queries.iter() {
+            let name = match key {
+                telos_semantic::db::QueryKey::ParsedModule(_) => "ParsedModule",
+                telos_semantic::db::QueryKey::UnlinkedInterface(_) => "UnlinkedInterface",
+                telos_semantic::db::QueryKey::LinkedInterface(_) => "LinkedInterface",
+                telos_semantic::db::QueryKey::SourceStructure(_) => "SourceStructure",
+                telos_semantic::db::QueryKey::DeclarationShell(_) => "DeclarationShell",
+                telos_semantic::db::QueryKey::DeclarationSurface(_) => "DeclarationSurface",
+                telos_semantic::db::QueryKey::HierarchyEdge(_) => "HierarchyEdge",
+                telos_semantic::db::QueryKey::CallableDefinition(_) => "CallableDefinition",
+                telos_semantic::db::QueryKey::CallableDeclarationContract(_) => "CallableDeclarationContract",
+                telos_semantic::db::QueryKey::CallableSignature(_) => "CallableSignature",
+                telos_semantic::db::QueryKey::FieldSignature(_) => "FieldSignature",
+                telos_semantic::db::QueryKey::CallableBody(_) => "CallableBody",
+                telos_semantic::db::QueryKey::ConformanceDispatch(_) => "ConformanceDispatch",
+                telos_semantic::db::QueryKey::GenericConformance(_) => "GenericConformance",
+                telos_semantic::db::QueryKey::TraitHeader(_) => "TraitHeader",
+                telos_semantic::db::QueryKey::TraitSurface(_) => "TraitSurface",
+                telos_semantic::db::QueryKey::AdvisoryModule(_) => "AdvisoryModule",
+                telos_semantic::db::QueryKey::AdvisoryCallable(_) => "AdvisoryCallable",
+                telos_semantic::db::QueryKey::SourceFormalAttachment(_) => "SourceFormalAttachment",
+                telos_semantic::db::QueryKey::ModuleDiagnostics(_) => "ModuleDiagnostics",
+                telos_semantic::db::QueryKey::StaticConstant(_) => "StaticConstant",
+                telos_semantic::db::QueryKey::StaticDefinition(_) => "StaticDefinition",
+                _ => "Other",
+            };
+            *by_kind.entry(name).or_default() += 1;
+        }
+        eprintln!("  recomputed_queries={} by_kind={by_kind:?}", pub_res.recomputed_queries.len());
+        eprintln!("  stats={:?}", pub_res.stats);
+    };
+
+    // Warm-up edit
+    run_profiled(&mut session, "warmup_comment", &cli_path, 2, format!("{cli_orig}\n// warmup\n"));
+    // Measured comment-only edit
+    run_profiled(&mut session, "comment_only_cli", &cli_path, 3, format!("{cli_orig}\n// probe comment 3\n"));
+    // Measured method-body edit in command.telos
+    let needle = "validateCommandName(self.name, context)";
+    let cmd_edit = cmd_orig.replacen(needle, &format!("let probe1 = 1\n    {needle}"), 1);
+    assert_ne!(cmd_edit, cmd_orig, "needle must match in command.telos");
+    run_profiled(&mut session, "method_body_command", &cmd_path, 4, cmd_edit);
+    let cmd_edit_2 = cmd_orig.replacen(needle, &format!("let probe2 = 2\n    {needle}"), 1);
+    run_profiled(&mut session, "method_body_command_2", &cmd_path, 5, cmd_edit_2);
+    // Measured span-shifting comment edit before `class Cli<+T>` in cli.telos
+    let cli_needle = "class Cli<+T> {";
+    let cli_shift_edit = cli_orig.replacen(cli_needle, &format!("// span shift probe\n{cli_needle}"), 1);
+    assert_ne!(cli_shift_edit, cli_orig, "cli_needle must match in cli.telos");
+    run_profiled(&mut session, "span_shift_comment_cli", &cli_path, 6, cli_shift_edit);
+}

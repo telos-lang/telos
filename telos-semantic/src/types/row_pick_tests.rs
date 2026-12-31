@@ -237,7 +237,7 @@ fn protocol_coverage_confined_result_rejects_optional_rest_overlap() {
     optional_rest.optional = true;
     let row = SurfaceRowData::new(vec![exact.clone()], vec![optional_rest], SurfaceRowTail::Open).unwrap();
     assert!(row.confined_requirements().is_none());
-    assert_eq!(row.requirements().entries.as_ref(), &[exact.clone()]);
+    assert_eq!(row.requirements().entries.as_ref(), std::slice::from_ref(&exact));
 
     let mut optional = exact;
     optional.optional = true;

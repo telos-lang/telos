@@ -209,6 +209,38 @@ impl TypeReferenceTargetCollector<'_> {
                 if let Some(superclass) = &class.superclass {
                     self.annotation(superclass, &class_bound);
                 }
+                if let Some(primary_header) = &class.primary_header {
+                    for entry in &primary_header.entries {
+                        match entry {
+                            telos_ast::ast::ClassHeaderEntrySyntax::RawField { ty, default, .. }
+                            | telos_ast::ast::ClassHeaderEntrySyntax::StoredProperty { ty, default, .. }
+                            | telos_ast::ast::ClassHeaderEntrySyntax::LetParam { ty, default, .. } => {
+                                self.annotation(ty, &class_bound);
+                                if let Some(default) = default {
+                                    self.expr(default, &class_bound);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                if let Some(delegation) = &class.superclass_delegation {
+                    for arg in &delegation.arguments {
+                        if let telos_ast::ast::SuperclassDelegationArg::Argument(item) = arg {
+                            match item {
+                                telos_ast::ast::PackItem::Positional { expr, .. } | telos_ast::ast::PackItem::Expand { expr, .. } => {
+                                    self.expr(expr, &class_bound);
+                                }
+                                telos_ast::ast::PackItem::Labeled { label, value, .. } => {
+                                    if let telos_ast::ast::PackLabel::Computed { expr, .. } = label {
+                                        self.expr(expr, &class_bound);
+                                    }
+                                    self.expr(value, &class_bound);
+                                }
+                            }
+                        }
+                    }
+                }
                 self.where_clause(class.where_clause.as_ref(), &class_bound);
                 for member in &class.members {
                     match member {
@@ -221,6 +253,7 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &method_bound);
                             }
                             self.where_clause(method.where_clause.as_ref(), &method_bound);
+                            self.member_body(&method.body, &method_bound);
                         }
                         ClassMember::Initializer(initializer) => {
                             let initializer_bound = self.generic_parameters_with_plain_binders(&class_bound, &initializer.generic_parameters, true);
@@ -228,26 +261,35 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.parameter_annotation(parameter, &initializer_bound);
                             }
                             self.where_clause(initializer.where_clause.as_ref(), &initializer_bound);
+                            self.member_body(&initializer.body, &initializer_bound);
                         }
                         ClassMember::Getter(getter) => {
                             if let Some(annotation) = &getter.return_annotation {
                                 self.annotation(annotation, &class_bound);
                             }
+                            self.member_body(&getter.body, &class_bound);
                         }
                         ClassMember::Setter(setter) => {
                             self.parameter_annotation(&setter.param, &class_bound);
                             if let Some(annotation) = &setter.return_annotation {
                                 self.annotation(annotation, &class_bound);
                             }
+                            self.member_body(&setter.body, &class_bound);
                         }
                         ClassMember::Field(field) => {
                             if let Some(annotation) = &field.annotation {
                                 self.annotation(annotation, &class_bound);
                             }
+                            if let Some(default) = &field.default {
+                                self.expr(default, &class_bound);
+                            }
                         }
                         ClassMember::StoredProperty(property) => {
                             if let Some(annotation) = &property.annotation {
                                 self.annotation(annotation, &class_bound);
+                            }
+                            if let Some(default) = &property.default {
+                                self.expr(default, &class_bound);
                             }
                         }
                         ClassMember::Index(index) => {
@@ -262,6 +304,7 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &index_bound);
                             }
                             self.where_clause(index.where_clause.as_ref(), &index_bound);
+                            self.member_body(&index.body, &index_bound);
                         }
                         ClassMember::TypeMember(type_member) => {
                             let type_member_bound = self.type_member_parameters(&class_bound, &type_member.parameters);
@@ -355,17 +398,20 @@ impl TypeReferenceTargetCollector<'_> {
                         self.annotation(annotation, &function_bound);
                     }
                     self.where_clause(method.where_clause.as_ref(), &function_bound);
+                    self.member_body(&method.body, &function_bound);
                 }
                 BehaviorMember::Getter(getter) => {
                     if let Some(annotation) = &getter.return_annotation {
                         self.annotation(annotation, bound);
                     }
+                    self.member_body(&getter.body, bound);
                 }
                 BehaviorMember::Setter(setter) => {
                     self.parameter_annotation(&setter.param, bound);
                     if let Some(annotation) = &setter.return_annotation {
                         self.annotation(annotation, bound);
                     }
+                    self.member_body(&setter.body, bound);
                 }
                 BehaviorMember::Index(index) => {
                     let index_bound = self.generic_parameters(bound, &index.generic_parameters);
@@ -379,11 +425,16 @@ impl TypeReferenceTargetCollector<'_> {
                         self.annotation(annotation, &index_bound);
                     }
                     self.where_clause(index.where_clause.as_ref(), &index_bound);
+                    self.member_body(&index.body, &index_bound);
                 }
             },
             Statement::Let(binding) => {
+                self.pattern(&binding.pattern, bound);
                 if let Some(annotation) = &binding.annotation {
                     self.annotation(annotation, bound);
+                }
+                if let Some(value) = &binding.value {
+                    self.expr(value, bound);
                 }
             }
             Statement::Impl(impl_def) => {
@@ -395,22 +446,35 @@ impl TypeReferenceTargetCollector<'_> {
                     }
                 }
                 self.annotation(&impl_def.target, &impl_bound);
-                if matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
-                    return;
-                }
                 for impl_member in &impl_def.members {
-                    if let telos_ast::ast::ImplMember::TypeMember(type_member) = impl_member {
-                        let type_member_bound = self.type_member_parameters(&impl_bound, &type_member.parameters);
-                        for parameter in &type_member.parameters {
-                            if let telos_ast::ast::TypeMemberParameterDomainSyntax::ConstType(annotation) = &parameter.domain {
+                    match impl_member {
+                        telos_ast::ast::ImplMember::AssociatedTypeBinding(binding) => {
+                            self.annotation(&binding.value, &impl_bound);
+                            continue;
+                        }
+                        telos_ast::ast::ImplMember::StoredProperty(property) => {
+                            if let Some(annotation) = &property.annotation {
+                                self.annotation(annotation, &impl_bound);
+                            }
+                            if let Some(default) = &property.default {
+                                self.expr(default, &impl_bound);
+                            }
+                            continue;
+                        }
+                        telos_ast::ast::ImplMember::TypeMember(type_member) => {
+                            let type_member_bound = self.type_member_parameters(&impl_bound, &type_member.parameters);
+                            for parameter in &type_member.parameters {
+                                if let telos_ast::ast::TypeMemberParameterDomainSyntax::ConstType(annotation) = &parameter.domain {
+                                    self.annotation(annotation, &type_member_bound);
+                                }
+                            }
+                            if let telos_ast::ast::TypeMemberResultSyntax::Type(annotation) = &type_member.result {
                                 self.annotation(annotation, &type_member_bound);
                             }
+                            self.where_clause(type_member.where_clause.as_ref(), &type_member_bound);
+                            continue;
                         }
-                        if let telos_ast::ast::TypeMemberResultSyntax::Type(annotation) = &type_member.result {
-                            self.annotation(annotation, &type_member_bound);
-                        }
-                        self.where_clause(type_member.where_clause.as_ref(), &type_member_bound);
-                        continue;
+                        _ => {}
                     }
                     let Some(member) = impl_member.behavior() else {
                         continue;
@@ -425,6 +489,7 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &method_bound);
                             }
                             self.where_clause(method.where_clause.as_ref(), &method_bound);
+                            self.member_body(&method.body, &method_bound);
                         }
                         telos_ast::ast::BehaviorMember::Getter(getter) => {
                             let getter_bound = self.generic_parameters(&impl_bound, &getter.generic_parameters);
@@ -432,6 +497,7 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &getter_bound);
                             }
                             self.where_clause(getter.where_clause.as_ref(), &getter_bound);
+                            self.member_body(&getter.body, &getter_bound);
                         }
                         telos_ast::ast::BehaviorMember::Setter(setter) => {
                             let setter_bound = self.generic_parameters(&impl_bound, &setter.generic_parameters);
@@ -440,6 +506,7 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &setter_bound);
                             }
                             self.where_clause(setter.where_clause.as_ref(), &setter_bound);
+                            self.member_body(&setter.body, &setter_bound);
                         }
                         telos_ast::ast::BehaviorMember::Index(index) => {
                             let index_bound = self.generic_parameters(&impl_bound, &index.generic_parameters);
@@ -453,17 +520,27 @@ impl TypeReferenceTargetCollector<'_> {
                                 self.annotation(annotation, &index_bound);
                             }
                             self.where_clause(index.where_clause.as_ref(), &index_bound);
+                            self.member_body(&index.body, &index_bound);
                         }
                     }
                 }
             }
-            Statement::Return(_)
-            | Statement::Expr { .. }
-            | Statement::For(_)
-            | Statement::Break { .. }
-            | Statement::Continue { .. }
-            | Statement::Throw { .. }
-            | Statement::Export(_) => {}
+            Statement::Return(ret) => {
+                if let Some(value) = &ret.value {
+                    self.expr(value, bound);
+                }
+            }
+            Statement::Expr { expr, .. } | Statement::Throw { expr, .. } => {
+                self.expr(expr, bound);
+            }
+            Statement::For(for_stmt) => {
+                for lane in &for_stmt.lanes {
+                    self.pattern(&lane.pattern, bound);
+                    self.expr(&lane.iter, bound);
+                }
+                self.expr(&for_stmt.body, bound);
+            }
+            Statement::Break { .. } | Statement::Continue { .. } | Statement::Export(_) => {}
         }
     }
 
@@ -506,6 +583,7 @@ impl TypeReferenceTargetCollector<'_> {
                         self.annotation(annotation, &member_bound);
                     }
                     self.where_clause(method.where_clause.as_ref(), &member_bound);
+                    self.member_body(&method.body, &member_bound);
                 }
                 telos_ast::ast::BehaviorMember::Getter(getter) => {
                     let member_bound = self.generic_parameters(bound, &getter.generic_parameters);
@@ -513,6 +591,7 @@ impl TypeReferenceTargetCollector<'_> {
                         self.annotation(annotation, &member_bound);
                     }
                     self.where_clause(getter.where_clause.as_ref(), &member_bound);
+                    self.member_body(&getter.body, &member_bound);
                 }
                 telos_ast::ast::BehaviorMember::Setter(setter) => {
                     let member_bound = self.generic_parameters(bound, &setter.generic_parameters);
@@ -521,6 +600,7 @@ impl TypeReferenceTargetCollector<'_> {
                         self.annotation(annotation, &member_bound);
                     }
                     self.where_clause(setter.where_clause.as_ref(), &member_bound);
+                    self.member_body(&setter.body, &member_bound);
                 }
                 telos_ast::ast::BehaviorMember::Index(index) => {
                     let member_bound = self.generic_parameters(bound, &index.generic_parameters);
@@ -534,6 +614,7 @@ impl TypeReferenceTargetCollector<'_> {
                         self.annotation(annotation, &member_bound);
                     }
                     self.where_clause(index.where_clause.as_ref(), &member_bound);
+                    self.member_body(&index.body, &member_bound);
                 }
             }
         }
@@ -573,23 +654,365 @@ impl TypeReferenceTargetCollector<'_> {
         }
     }
 
-    fn annotation(&mut self, annotation: &TypeAnnotation, bound: &BoundTypeParameters) {
-        match &annotation.expr {
-            TypeAnnotationExpr::Reference(symbol) => {
-                if symbol.members.is_empty()
-                    && let Some(parameter_range) = bound.get(&symbol.root)
-                {
-                    if let Some(parameter_range) = parameter_range {
-                        self.type_parameter_sources.references.insert(symbol.root_range, *parameter_range);
-                    }
-                    return;
+    fn static_symbol_ref(&mut self, symbol: &telos_ast::ast::StaticSymbolRef, bound: &BoundTypeParameters) {
+        if symbol.members.is_empty()
+            && let Some(parameter_range) = bound.get(&symbol.root)
+        {
+            if let Some(parameter_range) = parameter_range {
+                self.type_parameter_sources.references.insert(symbol.root_range, *parameter_range);
+            }
+            return;
+        }
+        let members = symbol.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+        if let Some(declaration) = self.resolver.resolve_type_name(self.module, &symbol.root, &members) {
+            let range = symbol.members.last().map_or(symbol.root_range, |member| member.range);
+            self.targets.insert(range, declaration);
+        }
+    }
+
+    fn generic_arguments(&mut self, arguments: &[telos_ast::ast::GenericArgumentSyntax], bound: &BoundTypeParameters) {
+        for argument in arguments {
+            match argument {
+                telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
+                    self.annotation(annotation, bound)
                 }
-                let members = symbol.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
-                if let Some(declaration) = self.resolver.resolve_type_name(self.module, &symbol.root, &members) {
-                    let range = symbol.members.last().map_or(symbol.root_range, |member| member.range);
-                    self.targets.insert(range, declaration);
+                telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.annotation(&expansion.operand, bound),
+                telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
+                    if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
+                        self.annotation(constraint, bound);
+                    }
+                }
+                telos_ast::ast::GenericArgumentSyntax::Value(_) | telos_ast::ast::GenericArgumentSyntax::InferenceHole { .. } => {}
+            }
+        }
+    }
+
+    fn member_body(&mut self, body: &MemberBody, bound: &BoundTypeParameters) {
+        match body {
+            MemberBody::Block(statements) => {
+                for statement in statements {
+                    self.statement(statement, bound);
                 }
             }
+            MemberBody::Expression(expr) => self.expr(expr, bound),
+            MemberBody::Declaration => {}
+        }
+    }
+
+    fn pack(&mut self, items: &[telos_ast::ast::PackItem], bound: &BoundTypeParameters) {
+        for item in items {
+            match item {
+                telos_ast::ast::PackItem::Positional { expr, .. } | telos_ast::ast::PackItem::Expand { expr, .. } => self.expr(expr, bound),
+                telos_ast::ast::PackItem::Labeled { value, .. } => self.expr(value, bound),
+            }
+        }
+    }
+
+    fn pattern(&mut self, pattern: &Pattern, bound: &BoundTypeParameters) {
+        match pattern {
+            Pattern::Wildcard { .. } | Pattern::Char { .. } | Pattern::Name { .. } => {}
+            Pattern::TypeTest { target, .. } => self.annotation(target, bound),
+            Pattern::QualifiedProduct { target, shape, .. } => {
+                self.annotation(target, bound);
+                self.pattern(shape, bound);
+            }
+            Pattern::Variant(variant) => {
+                if let Some(owner) = &variant.owner {
+                    self.annotation(owner, bound);
+                }
+                match &variant.mode {
+                    telos_ast::ast::VariantPatternMode::Singleton | telos_ast::ast::VariantPatternMode::WholeFamily { .. } => {}
+                    telos_ast::ast::VariantPatternMode::ExactCall { arguments } => {
+                        for arg in arguments {
+                            self.pattern(&arg.pattern, bound);
+                        }
+                    }
+                    telos_ast::ast::VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
+                        for arg in prefix.iter().chain(suffix.iter()) {
+                            self.pattern(&arg.pattern, bound);
+                        }
+                    }
+                }
+            }
+            Pattern::Tuple {
+                positionals,
+                positional_rest,
+                labeled,
+                labeled_rest,
+                complete_rest,
+                ..
+            } => {
+                for pattern in positionals {
+                    self.pattern(pattern, bound);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                    self.pattern(pattern, bound);
+                }
+                for entry in labeled {
+                    self.pattern(&entry.pattern, bound);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                    self.pattern(pattern, bound);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                    self.pattern(pattern, bound);
+                }
+            }
+            Pattern::List { elements, rest, .. } => {
+                for element in elements {
+                    self.pattern(element, bound);
+                }
+                if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                    self.pattern(pattern, bound);
+                }
+            }
+            Pattern::Or { alternatives, .. } => {
+                for alternative in alternatives {
+                    self.pattern(alternative, bound);
+                }
+            }
+            Pattern::Record { entries, rest, .. } => {
+                for entry in entries {
+                    self.pattern(&entry.pattern, bound);
+                }
+                if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern, .. }) = rest {
+                    self.pattern(pattern, bound);
+                }
+            }
+            Pattern::Map { entries, .. } => {
+                for entry in entries {
+                    self.pattern(&entry.pattern, bound);
+                }
+            }
+            Pattern::Bool { .. } | Pattern::Int { .. } | Pattern::String { .. } | Pattern::Symbol { .. } | Pattern::Selector { .. } | Pattern::Range { .. } => {
+            }
+        }
+    }
+
+    fn expr(&mut self, mut expr: &Expr, bound: &BoundTypeParameters) {
+        while let Expr::Binary(binary) = expr {
+            self.expr(&binary.left, bound);
+            expr = &binary.right;
+        }
+        match expr {
+            Expr::TypeForm(annotation) => self.annotation(annotation, bound),
+            Expr::TypeTest(test) => {
+                self.expr(&test.subject, bound);
+                self.annotation(&test.target, bound);
+            }
+            Expr::MatchTest(test) => {
+                self.expr(&test.subject, bound);
+                self.pattern(&test.pattern, bound);
+            }
+            Expr::Assignment(assignment) => {
+                self.expr(&assignment.name, bound);
+                self.expr(&assignment.value, bound);
+            }
+            Expr::Range(range) => {
+                if let Some(lower) = &range.lower {
+                    self.expr(lower, bound);
+                }
+                if let Some(upper) = &range.upper {
+                    self.expr(upper, bound);
+                }
+            }
+            Expr::Unary(unary) => self.expr(&unary.expr, bound),
+            Expr::Binary(_) => unreachable!("unwound above"),
+            Expr::ComparisonChain(chain) => {
+                for operand in &chain.operands {
+                    self.expr(operand, bound);
+                }
+            }
+            Expr::IfLet(if_let) => {
+                self.pattern(&if_let.pattern, bound);
+                self.expr(&if_let.value, bound);
+                self.expr(&if_let.then_branch, bound);
+                if let Some(else_branch) = &if_let.else_branch {
+                    self.expr(else_branch, bound);
+                }
+            }
+            Expr::If(if_expr) => {
+                self.expr(&if_expr.condition, bound);
+                self.expr(&if_expr.then_branch, bound);
+                if let Some(else_branch) = &if_expr.else_branch {
+                    self.expr(else_branch, bound);
+                }
+            }
+            Expr::While(while_expr) => {
+                self.expr(&while_expr.condition, bound);
+                self.expr(&while_expr.body, bound);
+            }
+            Expr::WhileLet(while_let) => {
+                self.pattern(&while_let.pattern, bound);
+                self.expr(&while_let.value, bound);
+                self.expr(&while_let.body, bound);
+            }
+            Expr::LexicalBlock(block) => {
+                for statement in &block.body {
+                    self.statement(statement, bound);
+                }
+            }
+            Expr::Let(let_expr) => {
+                self.pattern(&let_expr.pattern, bound);
+                if let Some(annotation) = &let_expr.annotation {
+                    self.annotation(annotation, bound);
+                }
+                self.expr(&let_expr.initializer, bound);
+                self.expr(&let_expr.body, bound);
+            }
+            Expr::UnqualifiedCall(call) => {
+                if let Some(type_arguments) = &call.type_arguments {
+                    self.generic_arguments(type_arguments, bound);
+                }
+                self.pack(&call.args, bound);
+            }
+            Expr::MethodCall(call) => {
+                self.expr(&call.object, bound);
+                if let Some(type_arguments) = &call.type_arguments {
+                    self.generic_arguments(type_arguments, bound);
+                }
+                self.pack(&call.args, bound);
+            }
+            Expr::GetProperty(property) => self.expr(&property.object, bound),
+            Expr::SetProperty(property) => {
+                self.expr(&property.object, bound);
+                self.expr(&property.value, bound);
+            }
+            Expr::Index(index) => {
+                self.expr(&index.object, bound);
+                self.pack(&index.args, bound);
+            }
+            Expr::SetIndex(index) => {
+                self.expr(&index.object, bound);
+                self.pack(&index.args, bound);
+                self.expr(&index.value, bound);
+            }
+            Expr::Block(block) => {
+                for param in &block.params.fixed {
+                    if let Some(annotation) = &param.annotation {
+                        self.annotation(annotation, bound);
+                    }
+                }
+                if let Some(rest) = &block.params.positional_rest
+                    && let Some(annotation) = &rest.annotation
+                {
+                    self.annotation(annotation, bound);
+                }
+                for statement in &block.body {
+                    self.statement(statement, bound);
+                }
+            }
+            Expr::AssociatedLookup(lookup) => self.expr(&lookup.receiver, bound),
+            Expr::AssociatedInvoke(invoke) => {
+                self.expr(&invoke.receiver, bound);
+                self.pack(&invoke.args, bound);
+            }
+            Expr::CallableReference(reference) => match &reference.target {
+                telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. }
+                | telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => {
+                    self.expr(receiver, bound);
+                }
+            },
+            Expr::TupleLiteral(tuple) => {
+                for entry in &tuple.entries {
+                    match entry {
+                        telos_ast::ast::TupleLiteralEntry::Positional { expr, .. } | telos_ast::ast::TupleLiteralEntry::Expand { expr, .. } => {
+                            self.expr(expr, bound)
+                        }
+                        telos_ast::ast::TupleLiteralEntry::Labeled { value, .. } => self.expr(value, bound),
+                    }
+                }
+            }
+            Expr::RecordLiteral(record) => {
+                for entry in &record.entries {
+                    match entry {
+                        telos_ast::ast::RecordLiteralEntry::Field(field) => self.expr(&field.value, bound),
+                        telos_ast::ast::RecordLiteralEntry::Expansion { expr, .. } => self.expr(expr, bound),
+                    }
+                }
+            }
+            Expr::MapLiteral(map) => {
+                for entry in &map.entries {
+                    match entry {
+                        telos_ast::ast::MapLiteralEntry::Association { key, value, .. } => {
+                            if let telos_ast::ast::MapLiteralKey::Computed { expr, .. } = key {
+                                self.expr(expr, bound);
+                            }
+                            self.expr(value, bound);
+                        }
+                        telos_ast::ast::MapLiteralEntry::Expansion { expr, .. } => self.expr(expr, bound),
+                    }
+                }
+            }
+            Expr::SetLiteral(set) => {
+                for entry in &set.entries {
+                    match entry {
+                        telos_ast::ast::SetLiteralEntry::Element { expr, .. } | telos_ast::ast::SetLiteralEntry::Expansion { expr, .. } => {
+                            self.expr(expr, bound)
+                        }
+                    }
+                }
+            }
+            Expr::BracketLiteral(list) => {
+                for element in &list.elements {
+                    match element {
+                        telos_ast::ast::BracketLiteralElement::Element { expr, .. } | telos_ast::ast::BracketLiteralElement::Expansion { expr, .. } => {
+                            self.expr(expr, bound)
+                        }
+                    }
+                }
+            }
+            Expr::Membership(membership) => {
+                self.expr(&membership.left, bound);
+                self.expr(&membership.right, bound);
+            }
+            Expr::IsMembership(membership) => {
+                self.expr(&membership.left, bound);
+                self.expr(&membership.candidates, bound);
+            }
+            Expr::Match(match_expr) => {
+                self.expr(&match_expr.value, bound);
+                for arm in &match_expr.arms {
+                    self.pattern(&arm.pattern, bound);
+                    match &arm.branch {
+                        telos_ast::ast::MatchArmBody::Expression(expr) => self.expr(expr, bound),
+                        telos_ast::ast::MatchArmBody::Block(block) => {
+                            for statement in &block.body {
+                                self.statement(statement, bound);
+                            }
+                        }
+                    }
+                }
+            }
+            Expr::RecordConstruction(rc) => {
+                self.static_symbol_ref(&rc.target, bound);
+                for entry in &rc.entries {
+                    self.expr(&entry.value, bound);
+                }
+            }
+            Expr::Var { .. }
+            | Expr::Field { .. }
+            | Expr::SelfVar { .. }
+            | Expr::SelfClass { .. }
+            | Expr::CurrentModule { .. }
+            | Expr::CatchAllTarget { .. }
+            | Expr::SuperVar { .. }
+            | Expr::Int { .. }
+            | Expr::Float { .. }
+            | Expr::Imaginary { .. }
+            | Expr::String { .. }
+            | Expr::Char { .. }
+            | Expr::Boolean { .. }
+            | Expr::Ellipsis { .. }
+            | Expr::Symbol { .. } => {}
+        }
+    }
+
+    fn annotation(&mut self, annotation: &TypeAnnotation, bound: &BoundTypeParameters) {
+        match &annotation.expr {
+            TypeAnnotationExpr::Reference(symbol) => self.static_symbol_ref(symbol, bound),
             TypeAnnotationExpr::Application { origin, arguments, .. } => {
                 self.annotation(origin, bound);
                 for argument in arguments {
@@ -1239,7 +1662,7 @@ impl SourceScopeBuilder<'_> {
     fn visit_statements(&mut self, scope: SourceScopeId, statements: &[Statement], top_level: bool) {
         for (statement_index, statement) in statements.iter().enumerate() {
             match statement {
-                Statement::Function(function) => self.visit_function_syntax(scope, function),
+                Statement::Function(function) => self.visit_function_syntax(scope, statements, function, top_level),
                 Statement::Class(class) => self.visit_class(scope, class),
                 #[allow(deprecated)]
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => self.visit_type_alias(scope, alias),
@@ -1277,11 +1700,13 @@ impl SourceScopeBuilder<'_> {
         }
         if let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind {
             for trait_ref in trait_refs {
+                self.visit_annotation_projection_targets(trait_ref);
                 if let Some(target) = self.type_reference_semantic_target(trait_ref) {
                     let site = self.allocate_site(self.current_owner.clone(), trait_ref.range, SourceSiteKind::Occurrence);
                     self.index.register_target(site, target);
                 }
             }
+            self.visit_annotation_projection_targets(&impl_def.target);
             if let Some(target) = self.type_reference_semantic_target(&impl_def.target) {
                 let site = self.allocate_site(self.current_owner.clone(), impl_def.target.range, SourceSiteKind::Occurrence);
                 self.index.register_target(site, target);
@@ -1426,8 +1851,45 @@ impl SourceScopeBuilder<'_> {
             },
         );
         self.visit_associated_type_data(&declaration, &class.associated_type_data);
+        let default_scope = if let Some(primary_header) = &class.primary_header {
+            let header_scope = self.new_scope(parent, class.range);
+            for entry in &primary_header.entries {
+                match entry {
+                    telos_ast::ast::ClassHeaderEntrySyntax::RawField { name, ty, default, range, .. }
+                    | telos_ast::ast::ClassHeaderEntrySyntax::StoredProperty { name, ty, default, range, .. }
+                    | telos_ast::ast::ClassHeaderEntrySyntax::LetParam { name, ty, default, range, .. } => {
+                        self.visit_annotation_projection_targets(ty);
+                        if let Some(default) = default {
+                            self.visit_expr(header_scope, default);
+                        }
+                        self.declare_with_annotation(header_scope, name.clone(), SourceBindingKind::MethodParameter, *range, false, true);
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(delegation) = &class.superclass_delegation {
+                for arg in &delegation.arguments {
+                    if let telos_ast::ast::SuperclassDelegationArg::Argument(item) = arg {
+                        match item {
+                            telos_ast::ast::PackItem::Positional { expr, .. } | telos_ast::ast::PackItem::Expand { expr, .. } => {
+                                self.visit_expr(header_scope, expr);
+                            }
+                            telos_ast::ast::PackItem::Labeled { label, value, .. } => {
+                                if let telos_ast::ast::PackLabel::Computed { expr, .. } = label {
+                                    self.visit_expr(header_scope, expr);
+                                }
+                                self.visit_expr(header_scope, value);
+                            }
+                        }
+                    }
+                }
+            }
+            header_scope
+        } else {
+            parent
+        };
         for member in &class.members {
-            self.visit_member(parent, &declaration, member);
+            self.visit_member(parent, default_scope, &declaration, member);
         }
     }
 
@@ -1849,7 +2311,7 @@ impl SourceScopeBuilder<'_> {
         }
     }
 
-    fn visit_member(&mut self, parent: SourceScopeId, declaration: &DeclarationId, member: &ClassMember) {
+    fn visit_member(&mut self, parent: SourceScopeId, default_scope: SourceScopeId, declaration: &DeclarationId, member: &ClassMember) {
         let member_side = crate::checker::declaration::member_side(member);
         let member_range = member.range();
         let declaration_range = member
@@ -1978,7 +2440,7 @@ impl SourceScopeBuilder<'_> {
                     },
                 );
                 if let Some(default) = &field.default {
-                    self.visit_expr(parent, default);
+                    self.visit_expr(default_scope, default);
                 }
             }
             ClassMember::StoredProperty(property) => {
@@ -2015,7 +2477,7 @@ impl SourceScopeBuilder<'_> {
                     });
                 }
                 if let Some(default) = &property.default {
-                    self.visit_expr(parent, default);
+                    self.visit_expr(default_scope, default);
                 }
             }
             ClassMember::TypeMember(definition) => {
@@ -2156,27 +2618,50 @@ impl SourceScopeBuilder<'_> {
             Pattern::Name { name, range } => {
                 self.declare_with_annotation(scope, name.clone(), kind, *range, mutable, has_explicit_annotation);
             }
-            Pattern::TypeTest { name, name_range, target, .. } => {
+            Pattern::TypeTest { inner, target, .. } => {
                 self.visit_annotation_projection_targets(target);
-                self.declare_with_annotation(scope, name.clone(), kind, *name_range, mutable, true);
+                self.declare_pattern_with_annotation(scope, inner, kind, mutable, true);
             }
-            Pattern::Tuple { entries, .. } => {
-                for entry in entries {
-                    let child = match entry {
-                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
-                    };
+            Pattern::Tuple {
+                positionals,
+                positional_rest,
+                labeled,
+                labeled_rest,
+                complete_rest,
+                ..
+            } => {
+                for child in positionals {
                     self.declare_pattern_with_annotation(scope, child, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                    self.declare_pattern_with_annotation(scope, pattern, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
+                }
+                for entry in labeled {
+                    self.declare_pattern_with_annotation(scope, &entry.pattern, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                    self.declare_pattern_with_annotation(scope, pattern, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                    self.declare_pattern_with_annotation(scope, pattern, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
             }
             Pattern::List { elements, rest, .. } => {
                 for element in elements {
                     self.declare_pattern_with_annotation(scope, element, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
-                if let Some(rest) = rest {
-                    self.declare_pattern_with_annotation(scope, rest, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
+                if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                    self.declare_pattern_with_annotation(scope, pattern, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
             }
-            Pattern::Wildcard { .. } | Pattern::Char { .. } => {}
+            Pattern::Wildcard { .. }
+            | Pattern::Bool { .. }
+            | Pattern::Char { .. }
+            | Pattern::Int { .. }
+            | Pattern::String { .. }
+            | Pattern::Symbol { .. }
+            | Pattern::Selector { .. }
+            | Pattern::Range { .. } => {}
             Pattern::Or { alternatives, .. } => {
                 for alt in alternatives {
                     self.declare_pattern_with_annotation(scope, alt, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
@@ -2202,7 +2687,7 @@ impl SourceScopeBuilder<'_> {
                 for entry in entries {
                     self.declare_pattern_with_annotation(scope, &entry.pattern, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
-                if let Some(rest) = rest {
+                if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern: rest, .. }) = rest {
                     self.declare_pattern_with_annotation(scope, rest, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
             }
@@ -2339,6 +2824,7 @@ impl SourceScopeBuilder<'_> {
             }
             // The target is a static type form, not a value read.
             Expr::TypeTest(test) => self.visit_expr(scope, &test.subject),
+            Expr::MatchTest(test) => self.visit_expr(scope, &test.subject),
             Expr::UnqualifiedCall(call) => self.visit_pack_items(scope, &call.args),
             Expr::MethodCall(call) => {
                 self.visit_expr(scope, &call.object);
@@ -2455,14 +2941,23 @@ impl SourceScopeBuilder<'_> {
             | Expr::Symbol { .. }
             | Expr::Ellipsis { .. }
             | Expr::CurrentModule { .. }
+            | Expr::CatchAllTarget { .. }
             | Expr::TypeForm(_) => {}
         }
     }
 
-    /// Indexes module-function syntax before P3.2 publishes its canonical callable identity.
-    /// The local scope and parameter bindings remain source-local module facts; this does not
-    /// manufacture a `CallableId` or a resolved function declaration target.
-    fn visit_function_syntax(&mut self, parent: SourceScopeId, function: &FunctionDef) {
+    /// Indexes module-function syntax. When `top_level` is true, registers the
+    /// canonical module-behavior `CallableId` definition site so imports and
+    /// calls can resolve go-to-definition back to the declaring function.
+    fn visit_function_syntax(&mut self, parent: SourceScopeId, statements: &[Statement], function: &FunctionDef, top_level: bool) {
+        if top_level && let Some(callable) = crate::module_functions::callable_id_for_function_in(self.index.module.clone(), statements, function) {
+            let declaration_site = self.allocate_site(
+                SourceOwner::Module(self.index.module.clone()),
+                function.behavior.name_range(),
+                SourceSiteKind::Callable(callable.clone()),
+            );
+            self.index.register_target(declaration_site, SemanticTargetId::Callable(callable));
+        }
         match &function.behavior {
             BehaviorMember::Method(method) => {
                 for parameter in &method.params {

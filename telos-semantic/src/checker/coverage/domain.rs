@@ -21,6 +21,20 @@ pub(crate) enum DomainDecomposition {
     Closed(Box<[ConstructorCase]>),
     /// The closed Unicode scalar domain owned by the canonical Char type.
     Char,
+    /// The unbounded arbitrary-precision integer domain owned by canonical Int.
+    Int,
+    /// The open discrete UTF-8 string domain owned by canonical String.
+    String,
+    /// The open discrete symbol domain owned by canonical Symbol.
+    Symbol,
+    /// The infinite canonical Selector domain decomposed into the 5-way SelectorKind partition.
+    OpenSelector,
+    /// A closed structural protocol/interception surface (`CallSite<S>` / `Intercept<S>`).
+    ClosedSurface {
+        entries: Box<[crate::types::row::SurfaceRowEntry]>,
+        rest_entries: Box<[crate::types::row::SurfaceRestEntry]>,
+        exclude_reserved_root: bool,
+    },
     /// A closed union containing both constructor cases and the Char scalar domain.
     ClosedWithChar(Box<[ConstructorCase]>),
     Open,
@@ -31,10 +45,12 @@ pub(crate) enum DomainDecomposition {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum ConstructorHead {
     Variant(VariantId),
-    Tuple { arity: usize },
+    Tuple { arity: usize, labels: Box<[Option<Box<str>>]> },
     Product { ty: TypeId },
     ListNil,
     ListCons,
+    MapEmpty,
+    MapNonEmpty,
 }
 
 #[allow(dead_code)]
@@ -287,9 +303,36 @@ pub(crate) fn decompose_domain(
         return DomainDecomposition::Empty;
     }
 
-    let char_declaration = crate::core_surface::CoreDeclarationIds::default().char_;
-    if store.nominal_origin_declaration(subject.canonical) == Some(&char_declaration) {
+    if let Some(prov) = &subject.selector_provenance {
+        if let TypeData::Surface(row_id) = store.get(prov.surface).clone() {
+            let row = store.surface_row(row_id);
+            if row.tail == crate::types::row::SurfaceRowTail::Closed {
+                return DomainDecomposition::ClosedSurface {
+                    entries: row.entries.clone(),
+                    rest_entries: row.rest_entries.clone(),
+                    exclude_reserved_root: prov.exclude_reserved_root,
+                };
+            }
+        }
+        return DomainDecomposition::OpenSelector;
+    }
+
+    let core_ids = crate::core_surface::CoreDeclarationIds::default();
+    if store.nominal_origin_declaration(subject.canonical) == Some(&core_ids.char_) {
         return DomainDecomposition::Char;
+    }
+    if store.nominal_origin_declaration(subject.canonical) == Some(&core_ids.int) {
+        return DomainDecomposition::Int;
+    }
+    if store.nominal_origin_declaration(subject.canonical) == Some(&core_ids.string) {
+        return DomainDecomposition::String;
+    }
+    if store.nominal_origin_declaration(subject.canonical) == Some(&core_ids.symbol) {
+        return DomainDecomposition::Symbol;
+    }
+    // R15b: SelectorDomain takes precedence over `intrinsic data Selector`.
+    if store.nominal_origin_declaration(subject.canonical) == Some(&core_ids.selector) {
+        return DomainDecomposition::OpenSelector;
     }
 
     if let TypeData::ExactCase { variant, .. } = store.get(subject.canonical).clone() {
@@ -311,6 +354,19 @@ pub(crate) fn decompose_domain(
         }]));
     }
 
+    if matches!(store.get(subject.canonical), TypeData::Unit) {
+        return DomainDecomposition::Closed(Box::new([ConstructorCase {
+            head: ConstructorHead::Tuple {
+                arity: 0,
+                labels: Box::new([]),
+            },
+            fields: Box::new([]),
+            proof: BranchProofEnvironment::default(),
+            exact_case: None,
+            case_instantiation: None,
+        }]));
+    }
+
     if let TypeData::Tuple(elements) = store.get(subject.canonical).clone() {
         let fields: Vec<CoverageSubject> = match &subject.local {
             LocalType::Tuple(local_elems) if local_elems.len() == elements.elements.len() => elements
@@ -324,6 +380,7 @@ pub(crate) fn decompose_domain(
         return DomainDecomposition::Closed(Box::new([ConstructorCase {
             head: ConstructorHead::Tuple {
                 arity: elements.elements.len(),
+                labels: elements.elements.iter().map(|elem| elem.label.clone()).collect(),
             },
             fields: fields.into_boxed_slice(),
             proof: BranchProofEnvironment::default(),
@@ -332,32 +389,93 @@ pub(crate) fn decompose_domain(
         }]));
     }
 
-    if let Some((origin_decl, args)) = store.applied_nominal_parts(subject.canonical) {
-        if origin_decl.name.as_ref() == "List" && args.len() == 1 {
-            let elem_ty = args[0];
-            let list_ty = subject.canonical;
-            let nil_case = ConstructorCase {
-                head: ConstructorHead::ListNil,
-                fields: Box::new([]),
-                proof: BranchProofEnvironment::default(),
-                exact_case: None,
-                case_instantiation: None,
-            };
-            let (local_elem_ty, local_list_ty) = match &subject.local {
-                LocalType::Applied { arguments, .. } if arguments.len() == 1 => (arguments[0].clone(), subject.local.clone()),
-                _ => (LocalType::Canonical(elem_ty), LocalType::Canonical(list_ty)),
-            };
-            let cons_case = ConstructorCase {
-                head: ConstructorHead::ListCons,
-                fields: Box::new([
-                    CoverageSubject::from_parts(elem_ty, local_elem_ty),
-                    CoverageSubject::from_parts(list_ty, local_list_ty),
-                ]),
-                proof: BranchProofEnvironment::default(),
-                exact_case: None,
-                case_instantiation: None,
-            };
-            return DomainDecomposition::Closed(Box::new([nil_case, cons_case]));
+    if let Some((origin_decl, args)) = store.applied_nominal_static_parts(subject.canonical) {
+        if origin_decl == core_ids.map && args.len() == 2 {
+            return DomainDecomposition::Closed(Box::new([
+                ConstructorCase {
+                    head: ConstructorHead::MapEmpty,
+                    fields: Box::new([]),
+                    proof: BranchProofEnvironment::default(),
+                    exact_case: None,
+                    case_instantiation: None,
+                },
+                ConstructorCase {
+                    head: ConstructorHead::MapNonEmpty,
+                    fields: Box::new([]),
+                    proof: BranchProofEnvironment::default(),
+                    exact_case: None,
+                    case_instantiation: None,
+                },
+            ]));
+        }
+        if (origin_decl == core_ids.list || origin_decl == core_ids.array || origin_decl == core_ids.vector) && !args.is_empty() {
+            if let Some(elem_ty) = args[0].as_type_id() {
+                // For Vector<T, ConstInt(n)>, exact extent n is known statically (R6).
+                if origin_decl == core_ids.vector && args.len() >= 2 {
+                    if let Some(extent) = store.int_argument_value(args[1]) {
+                        let extent_big = extent.to_bigint();
+                        if extent_big == num_bigint::BigInt::from(0) {
+                            return DomainDecomposition::Closed(Box::new([ConstructorCase {
+                                head: ConstructorHead::ListNil,
+                                fields: Box::new([]),
+                                proof: BranchProofEnvironment::default(),
+                                exact_case: None,
+                                case_instantiation: None,
+                            }]));
+                        }
+                        // Non-zero fixed-length Vector is always non-empty (ListCons).
+                        let local_elem_ty = match &subject.local {
+                            LocalType::Applied { arguments, .. } if !arguments.is_empty() => arguments[0].clone(),
+                            _ => LocalType::Canonical(elem_ty),
+                        };
+                        let rem_ty = if extent_big > num_bigint::BigInt::from(0) {
+                            let rem_arg = store.int_argument(crate::scalar::StaticInt::new(extent_big - 1));
+                            declarations
+                                .form(&origin_decl)
+                                .and_then(|vec_origin| {
+                                    store
+                                        .apply_static_form(vec_origin, &[crate::types::store::StaticArgument::Term(elem_ty), rem_arg])
+                                        .ok()
+                                })
+                                .unwrap_or(subject.canonical)
+                        } else {
+                            subject.canonical
+                        };
+                        return DomainDecomposition::Closed(Box::new([ConstructorCase {
+                            head: ConstructorHead::ListCons,
+                            fields: Box::new([CoverageSubject::from_parts(elem_ty, local_elem_ty), CoverageSubject::canonical(rem_ty)]),
+                            proof: BranchProofEnvironment::default(),
+                            exact_case: None,
+                            case_instantiation: None,
+                        }]));
+                    }
+                    // Symbolic Vector<T, N> extent cannot be decomposed statically (R6, R14).
+                    return DomainDecomposition::Blocked(BlockReason::ReflectionBoundary);
+                }
+                let list_ty = subject.canonical;
+                let nil_case = ConstructorCase {
+                    head: ConstructorHead::ListNil,
+                    fields: Box::new([]),
+                    proof: BranchProofEnvironment::default(),
+                    exact_case: None,
+                    case_instantiation: None,
+                };
+                let (local_elem_ty, local_list_ty) = match &subject.local {
+                    LocalType::Applied { arguments, .. } if arguments.len() == 1 => (arguments[0].clone(), subject.local.clone()),
+                    _ => (LocalType::Canonical(elem_ty), LocalType::Canonical(list_ty)),
+                };
+                let cons_case = ConstructorCase {
+                    head: ConstructorHead::ListCons,
+                    fields: Box::new([
+                        CoverageSubject::from_parts(elem_ty, local_elem_ty),
+                        CoverageSubject::from_parts(list_ty, local_list_ty),
+                    ]),
+                    proof: BranchProofEnvironment::default(),
+                    exact_case: None,
+                    case_instantiation: None,
+                };
+                return DomainDecomposition::Closed(Box::new([nil_case, cons_case]));
+            }
         }
     }
 
@@ -431,6 +549,11 @@ pub(crate) fn decompose_domain(
                     all_cases.extend(member_cases.into_vec());
                 }
                 DomainDecomposition::Char => has_char_domain = true,
+                DomainDecomposition::Int
+                | DomainDecomposition::String
+                | DomainDecomposition::Symbol
+                | DomainDecomposition::OpenSelector
+                | DomainDecomposition::ClosedSurface { .. } => has_open_member = true,
                 DomainDecomposition::ClosedWithChar(member_cases) => {
                     all_cases.extend(member_cases.into_vec());
                     has_char_domain = true;

@@ -1874,7 +1874,7 @@ fn structural_maps_never_treat_transform_application_failure_as_identity() {
 #[test]
 fn structural_maps_propagate_symbolic_and_terminal_outcomes_across_containers() {
     use std::sync::Arc;
-    use telos_common::selector::{Selector, SelectorBase, SelectorKindPattern, SelectorPattern, SelectorSlot};
+    use telos_common::selector::{Selector, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_semantic::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurface, TraitSurfaceTable};
     use telos_semantic::types::evidence::UnknownReason;
     use telos_semantic::types::id::KindId;
@@ -2175,7 +2175,7 @@ fn structural_maps_propagate_symbolic_and_terminal_outcomes_across_containers() 
 
     // Surface MapResults (via rest_entries) and MapArguments (via entries) propagate Symbolic.
     let rest_pattern = SelectorPattern {
-        base: SelectorBase::Named("extra".into()),
+        base: telos_common::selector::SelectorBasePattern::Named("extra".into()),
         kind: SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Getter),
         prefix: Box::new([]),
         suffix: Box::new([]),

@@ -348,7 +348,7 @@ mod binding_control_tests {
 
     #[test]
     fn binding_relation_cannot_publish_unresolved_refutation_as_mismatch() {
-        let mut store = TypeStore::new();
+        let store = TypeStore::new();
         let ty = store.unit();
         let contract = BindingContract {
             ty,

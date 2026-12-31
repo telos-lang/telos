@@ -228,6 +228,8 @@ pub enum FlowPredicate {
     Truthy { binding: BindingId },
     /// Condition is false on this branch.
     Falsy { binding: BindingId },
+    /// Binding is known to understand the given canonical selector on this branch (`SURF-UNDERSTANDS-INTRINSIC`).
+    Understands { binding: BindingId, selector: Box<str> },
 }
 
 impl FlowPredicate {
@@ -244,7 +246,8 @@ impl FlowPredicate {
             | FlowPredicate::NotEqualLiteral { binding, .. }
             | FlowPredicate::OrderedPredicate { binding, .. }
             | FlowPredicate::Truthy { binding }
-            | FlowPredicate::Falsy { binding } => Some(*binding),
+            | FlowPredicate::Falsy { binding }
+            | FlowPredicate::Understands { binding, .. } => Some(*binding),
         }
     }
 
@@ -279,6 +282,7 @@ impl FlowPredicate {
             }),
             FlowPredicate::Truthy { binding } => Some(FlowPredicate::Falsy { binding: *binding }),
             FlowPredicate::Falsy { binding } => Some(FlowPredicate::Truthy { binding: *binding }),
+            FlowPredicate::Understands { .. } => None,
             FlowPredicate::OrderedPredicate { binding, op, threshold } => {
                 let inv_op = match op.as_str() {
                     ">" => "<=",
@@ -523,6 +527,115 @@ pub fn extract_predicate_shape(ctx: &mut CheckingContext<'_>, expr: &Expr, truth
     }
 }
 
+/// Recursively refines `ctx.flow` for a compound Boolean condition (`not`, `and`, `or`,
+/// `is`, `is not`, `matches`, `not matches`, `TDR-0106` proof predicates, and canonical
+/// leaf predicates).
+pub fn refine_flow_for_condition(ctx: &mut CheckingContext<'_>, condition: &Expr, condition_typed: &TypedExpression, truth: bool) {
+    match condition {
+        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Not) => {
+            refine_flow_for_condition(ctx, &unary.expr, condition_typed, !truth);
+        }
+        Expr::Binary(binary) if matches!(binary.op, BinaryOp::And) => {
+            if truth {
+                refine_flow_for_condition(ctx, &binary.left, condition_typed, true);
+                refine_flow_for_condition(ctx, &binary.right, condition_typed, true);
+            } else {
+                let base = ctx.flow.clone();
+                // False side of `L and R`: either `L` is false, or `L` is true and `R` is false.
+                ctx.flow = base.clone();
+                refine_flow_for_condition(ctx, &binary.left, condition_typed, false);
+                let l_false = ctx.flow.clone();
+
+                ctx.flow = base;
+                refine_flow_for_condition(ctx, &binary.left, condition_typed, true);
+                refine_flow_for_condition(ctx, &binary.right, condition_typed, false);
+                let r_false = ctx.flow.clone();
+
+                if let Ok(joined) = ctx.join_flow_states(&[l_false.clone(), r_false.clone()]) {
+                    ctx.flow = joined;
+                } else {
+                    ctx.flow = l_false;
+                }
+            }
+        }
+        Expr::Binary(binary) if matches!(binary.op, BinaryOp::Or) => {
+            if truth {
+                let base = ctx.flow.clone();
+                // True side of `L or R`: either `L` is true, or `L` is false and `R` is true.
+                ctx.flow = base.clone();
+                refine_flow_for_condition(ctx, &binary.left, condition_typed, true);
+                let l_true = ctx.flow.clone();
+
+                ctx.flow = base.clone();
+                refine_flow_for_condition(ctx, &binary.left, condition_typed, false);
+                refine_flow_for_condition(ctx, &binary.right, condition_typed, true);
+                let r_true = ctx.flow.clone();
+
+                if let Ok(mut joined) = ctx.join_flow_states(&[l_true.clone(), r_true]) {
+                    // TDR-0106: positive proof facts cannot escape across `or`.
+                    joined.proofs.demote_positive_not_in(&base.proofs);
+                    ctx.flow = joined;
+                } else {
+                    ctx.flow = base;
+                }
+            } else {
+                let entry_proofs = ctx.flow.proofs.clone();
+                refine_flow_for_condition(ctx, &binary.left, condition_typed, false);
+                refine_flow_for_condition(ctx, &binary.right, condition_typed, false);
+                // TDR-0106: false side of `or` is prune-only for newly introduced proof facts.
+                ctx.flow.proofs.demote_positive_not_in(&entry_proofs);
+            }
+        }
+        Expr::MatchTest(mt) => {
+            let Expr::Var { value: name, .. } = mt.subject.as_ref() else {
+                return;
+            };
+            let Some(binding) = ctx.lookup_binding_info(name).map(|b| b.id) else {
+                return;
+            };
+            let Some(resolution) = ctx.match_test_resolutions.values().find(|r| r.source_range == mt.range) else {
+                return;
+            };
+            let effective_positive = truth != resolution.negated;
+            let target = if effective_positive {
+                resolution.positive_refinement
+            } else {
+                resolution.negative_refinement
+            };
+            if let Some(target) = target {
+                ctx.apply_flow_predicate(&FlowPredicate::IsInstance { binding, target }.authoritative());
+            }
+        }
+        Expr::ComparisonChain(chain) if truth => {
+            for (i, op) in chain.operators.iter().enumerate() {
+                if matches!(op, telos_ast::ast::RelationOp::Understands)
+                    && let Some(lhs) = chain.operands.get(i)
+                    && let Some(rhs) = chain.operands.get(i + 1)
+                    && let Expr::Var { value: name, .. } = lhs
+                    && let Some(binding) = ctx.lookup_binding_info(name).map(|b| b.id)
+                    && let Expr::Symbol(symbol) = rhs
+                    && let Ok(selector) = telos_ast::selector::exact_symbol_spelling(&symbol.kind)
+                {
+                    ctx.apply_flow_predicate(
+                        &FlowPredicate::Understands {
+                            binding,
+                            selector: selector.into_boxed_str(),
+                        }
+                        .authoritative(),
+                    );
+                }
+            }
+        }
+        _ => {
+            if let Some(predicate) = extract_trusted_predicate(ctx, condition, condition_typed, truth) {
+                ctx.apply_flow_predicate(&predicate);
+            }
+            let proof_facts = extract_flow_proof_facts(ctx, condition, truth);
+            ctx.flow.proofs.extend(&proof_facts);
+        }
+    }
+}
+
 /// Extracts a trusted flow predicate only when semantic identity authorizes formal proof.
 pub fn extract_trusted_predicate(
     ctx: &mut CheckingContext<'_>,
@@ -574,6 +687,7 @@ pub fn extract_trusted_predicate(
                 None
             }
         }
+        FlowPredicate::Understands { .. } => None,
     }
 }
 

@@ -337,6 +337,7 @@ class Probe {
     let mut substitution = TypeSubstitution::new();
     substitution.bind(generics.parameters[0], fixture.ty("Carrier"));
     substitution.bind(generics.parameters[1], fixture.ty("Int"));
+    #[allow(clippy::result_large_err)]
     let materialize = |store: &mut telos_semantic::types::store::TypeStore, coordinate: &_, substitution: &_, budget: &mut _, cancel: &_| {
         env.materialize_exact_header_witness(coordinate, substitution, snapshot, store, budget, cancel)
     };
@@ -903,7 +904,7 @@ class Inspector {
         .unwrap();
     assert_eq!(layout.direct_len(), 0);
     assert_eq!(layout.slot_for(coordinate), Some(0));
-    assert_eq!(layout.headers(), &[coordinate.header.clone()]);
+    assert_eq!(layout.headers(), std::slice::from_ref(&coordinate.header));
     assert!(
         matches!(
             telos_semantic::static_callable::checked_call(expression, expression.range),
@@ -3099,4 +3100,93 @@ impl Iter for Counter {
         }
         other => panic!("expected Proven(Derived) proof, got {:?}", other),
     }
+}
+
+#[test]
+fn header_witness_entry_plans_derived_prerequisite_without_weakening_exact_lane() {
+    use telos_semantic::generic_evidence::{
+        GenericConformanceEvidence, GenericEvidenceEnvironment, HeaderWitnessEntrySource, HeaderWitnessMaterializationError,
+    };
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::substitution::TypeSubstitution;
+
+    let fixture = Fixture::new(
+        r#"
+trait Source {
+    type Element
+    readAt(_ index: Int) -> Self::Element
+}
+
+trait Cursor {
+    type Item
+    next -> Self::Item
+}
+
+trait Seq where Self::Cur |= Cursor, <Self::Cur as Cursor>::Item == Self::Item {
+    type Item
+    type Cur
+    cursor -> Self::Cur
+}
+
+class SeqCursor<S>() {}
+
+impl<S> Cursor for SeqCursor<S> where S |= Source {
+    type Item = <S as Source>::Element
+    next -> <S as Source>::Element { self.next }
+}
+
+class Bag<T> {}
+
+impl<T> Source for Bag<T> {
+    type Element = T
+    readAt(_ index: Int) -> T { self.readAt(index) }
+}
+
+impl<T> Seq for Bag<T> {
+    type Item = T
+    type Cur = SeqCursor<Bag<T>>
+    cursor -> SeqCursor<Bag<T>> { SeqCursor<Bag<T>>() }
+}
+
+class Probe {
+    Self.useSeq<C>(_ c: C) -> C::Item where C |= Seq { c.cursor.next }
+}
+"#,
+    );
+
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let mut store = (*snapshot.store).clone();
+    let use_seq = fixture.callable("Probe", "useSeq", telos_semantic::identity::DispatchSide::Class);
+    let generics = snapshot.callable_signatures.get(&use_seq.callable).unwrap().generics.as_ref().unwrap();
+    let env = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let layout = env
+        .plan_header_witness_layout(&mut store, &snapshot.trait_surfaces, &mut QueryBudget::default(), &CancellationToken::new())
+        .unwrap();
+    assert_eq!(layout.slots().len(), 1);
+    let (coordinate, slot) = &layout.slots()[0];
+
+    let bag_int = store.apply_type_form(fixture.ty("Bag"), &[fixture.ty("Int")]).unwrap();
+    let mut substitution = TypeSubstitution::new();
+    substitution.bind(generics.parameters[0], bag_int);
+    let cancellation = CancellationToken::new();
+
+    // The strict exact-only lane still rejects a derived prerequisite.
+    assert_eq!(
+        env.materialize_exact_header_witness(coordinate, &substitution, snapshot, &mut store, &mut QueryBudget::default(), &cancellation),
+        Err(HeaderWitnessMaterializationError::UnsupportedPrerequisiteEvidence)
+    );
+
+    // Entry planning transports the derived prerequisite through the evidenced lane.
+    let empty = GenericEvidenceEnvironment::empty();
+    let plan = env
+        .plan_header_witness_entry(&empty, &substitution, snapshot, &mut store, &mut QueryBudget::default(), &cancellation)
+        .expect("entry planning must materialize derived header prerequisites");
+    assert_eq!(plan.entries().len(), 1);
+    let entry = &plan.entries()[0];
+    assert_eq!(entry.slot, *slot);
+    let HeaderWitnessEntrySource::Evidenced(witness) = &entry.source else {
+        panic!("expected evidenced header witness, got {:?}", entry.source);
+    };
+    assert!(matches!(witness.prerequisite, GenericConformanceEvidence::Derived(_)));
 }

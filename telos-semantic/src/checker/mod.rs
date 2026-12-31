@@ -37,6 +37,7 @@ pub(crate) mod provenance;
 pub mod result;
 pub(crate) mod route_formation;
 pub mod row_inference;
+pub(crate) mod selector_interception;
 pub mod sequence_literal;
 pub mod sequence_publication;
 pub mod statement;

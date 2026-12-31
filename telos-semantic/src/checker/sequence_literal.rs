@@ -238,9 +238,10 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
             match element {
                 BracketLiteralElement::Element { expr, .. } => {
                     let typed = check_typed_expr_with_publication(ctx, expr, &element_expected, element_dependencies.clone());
-                    if let Some(ty) = typed.knowledge.ty() {
+                    let widened = super::typed_expr::widen_fresh_exact_case_knowledge(ctx.store, &typed.knowledge, typed.fresh_exact_case, &element_expected);
+                    if let Some(ty) = widened.ty() {
                         element_types.push(ty);
-                    } else if typed.knowledge.is_dynamic() {
+                    } else if widened.is_dynamic() {
                         element_types.push(ctx.store.any());
                     } else {
                         valid = false;

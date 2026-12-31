@@ -20,10 +20,9 @@ use crate::types::store::{
     TupleTypeElement, TypeData, TypeStore,
 };
 use crate::types::type_lambda::{
-    ScopedAnonymousRecordRemainder, ScopedCallableParameter, ScopedCallableType, ScopedLabeledTypePackElement, ScopedOpenRecord, ScopedPackProjectionLane,
-    ScopedPackRemainder, ScopedPackType, ScopedProjectionSubject, ScopedRecordField, ScopedRecordRow, ScopedRecordRowTail, ScopedRecordTail,
-    ScopedSurfaceRestEntry, ScopedSurfaceRouteArm, ScopedSurfaceRow, ScopedSurfaceRowEntry, ScopedSurfaceRowTail, ScopedTupleElement, ScopedTypeData,
-    ScopedTypeMemberArgument, ScopedTypeMemberProjection,
+    ScopedAnonymousRecordRemainder, ScopedCallableParameter, ScopedCallableType, ScopedLabeledTypePackElement, ScopedOpenRecord, ScopedPackRemainder,
+    ScopedProjectionSubject, ScopedRecordField, ScopedRecordRow, ScopedRecordRowTail, ScopedRecordTail, ScopedSurfaceRestEntry, ScopedSurfaceRouteArm,
+    ScopedSurfaceRow, ScopedSurfaceRowEntry, ScopedSurfaceRowTail, ScopedTupleElement, ScopedTypeData, ScopedTypeMemberArgument, ScopedTypeMemberProjection,
 };
 use crate::types::type_member::{
     ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberApplicationError, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
@@ -1358,6 +1357,10 @@ impl<'a> TypeGraphImporter<'a> {
                     }
                 }
                 ScopedTypeV1::Union { members } => ScopedTypeData::Union(self.resolve_scoped_ids(members)?.into_boxed_slice()),
+                ScopedTypeV1::ExactCase { variant, enum_type } => ScopedTypeData::ExactCase {
+                    variant: self.resolve_variant(variant.0 as usize)?,
+                    enum_type: self.scoped_id(*enum_type)?,
+                },
                 ScopedTypeV1::Tuple { elements } => ScopedTypeData::Tuple(self.scoped_elements(elements)?.into_boxed_slice()),
                 ScopedTypeV1::Record { fields } => ScopedTypeData::Record(self.scoped_fields(fields)?.into_boxed_slice()),
                 ScopedTypeV1::OpenRecord { row } => {

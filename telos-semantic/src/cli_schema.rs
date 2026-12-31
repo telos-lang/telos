@@ -91,7 +91,7 @@ fn project_command_node_v2(
             out.push(CliCommandNodeV2 {
                 long_description: cmd.long_description.clone(),
                 examples: cmd.examples.clone(),
-                hidden: cmd.hidden.clone(),
+                hidden: cmd.hidden,
                 deprecation: cmd.deprecation.as_ref().map(deprecation),
                 source_ref: Some(CliSourceRefV2 {
                     module: cmd.source_ref.module.clone(),
@@ -113,7 +113,7 @@ fn project_command_node_v2(
             out.push(CliCommandNodeV2 {
                 long_description: cmd.long_description.clone(),
                 examples: cmd.examples.clone(),
-                hidden: cmd.hidden.clone(),
+                hidden: cmd.hidden,
                 deprecation: cmd.deprecation.as_ref().map(deprecation),
                 source_ref: Some(CliSourceRefV2 {
                     module: cmd.source_ref.module.clone(),
@@ -166,7 +166,7 @@ fn project_command_node_v2(
                                 out.push(CliCommandNodeV2 {
                                     long_description: sub.long_description.clone(),
                                     examples: sub.examples.clone(),
-                                    hidden: sub.hidden.clone(),
+                                    hidden: sub.hidden,
                                     deprecation: sub.deprecation.as_ref().map(deprecation),
                                     source_ref: None,
                                     id: CliCommandId(out.len() as u32),
@@ -249,7 +249,7 @@ fn collect_leaf_fields_v2(
                     possible_values: f.possible_values.clone(),
                     value_hint: hint(f.value_hint),
                     deprecation: f.deprecation.as_ref().map(deprecation),
-                    global: f.global.clone(),
+                    global: f.global,
                     binding,
                     canonical_name: f.local_name.clone(),
                     kind,

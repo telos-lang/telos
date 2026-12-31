@@ -30,7 +30,7 @@ fn nested_throw_is_not_misclassified_as_normal_return() {
 class Probe {
   Self.run(_ flag: Bool) -> Int {
     if flag {
-      throw "bad"
+      throw Error("bad")
     }
     return 1
   }
@@ -267,5 +267,24 @@ class Probe {
         !run.bindings.values().any(|b| b.name == "impossible"),
         "unreachable binding must not be published"
     );
+    f.assert_no_error_diagnostics();
+}
+
+/// Construction does not depend on the kind of an unrelated class parameter,
+/// so a throw below a higher-kinded owner keeps its operand's Error evidence.
+#[test]
+fn construction_and_throw_keep_their_types_below_a_higher_kinded_owner() {
+    let f = Fixture::new(
+        r#"
+class Plain { init Self() {} }
+class Probe<F: Type -> Type> {
+  make() -> Plain { Plain() }
+  stop() -> Int { throw Error("stub") }
+}
+"#,
+    );
+    let made = f.callable("Probe", "make", DispatchSide::Instance);
+    let plain = f.ty("Plain");
+    f.assert_expression_established(f.expression(made, "Plain()"), plain);
     f.assert_no_error_diagnostics();
 }

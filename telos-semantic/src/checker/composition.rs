@@ -89,6 +89,7 @@ pub(crate) fn project_applied_argument(store: &TypeStore, knowledge: &TypeKnowle
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
     match knowledge {
         TypeKnowledge::Known(_) => {

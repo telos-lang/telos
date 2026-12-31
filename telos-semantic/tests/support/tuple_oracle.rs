@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 #[derive(Deserialize)]
+#[allow(dead_code)]
 pub struct Shape {
     #[serde(default)]
     pub p: Vec<String>,
@@ -13,6 +14,7 @@ pub struct Shape {
 }
 
 #[derive(Deserialize)]
+#[allow(dead_code)]
 pub struct Corpus {
     pub shapes: Vec<Shape>,
     pub values: Vec<Vec<(Option<String>, String)>>,

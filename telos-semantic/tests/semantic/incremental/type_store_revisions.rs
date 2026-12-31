@@ -215,6 +215,78 @@ class Worker {
 }
 
 #[test]
+fn module_initializer_budget_failure_preserves_snapshot_and_constructor_specialization_on_retry() {
+    use telos_semantic::db::{BudgetKind, CancellationToken, QueryBudget, QueryOutcome};
+    use telos_semantic::types::parameter::TypeParameterOwner;
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(1),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
+    );
+    let mut session = SemanticWorkspaceSession::new();
+    let header = "class Box<T>(let value: T) {}\n";
+    let first = session.update(single_module_input(module.clone(), header, 1)).expect("initial class");
+    let source = format!("{header}{}let boxed = Box(value: 42)\n", "1\n".repeat(128));
+    let candidate = || single_module_input(module.clone(), &source, 2);
+    let limited = session.update_with_budget_and_cancel(candidate(), QueryBudget::new(64), &CancellationToken::new());
+    assert!(matches!(limited, Err(QueryOutcome::BudgetExceeded(report)) if report.kind() == BudgetKind::Steps && report.limit() == 64));
+    assert!(Arc::ptr_eq(&first.snapshot, session.last_snapshot().expect("previous snapshot")));
+
+    let retry = session.update(candidate()).expect("retry with the normal query budget");
+    assert!(!retry.snapshot.has_errors(), "{:?}", retry.snapshot.diagnostics);
+    let call = retry
+        .snapshot
+        .executable_analyses()
+        .flat_map(|(_, analysis)| analysis.expressions.values())
+        .find(|expr| source.get(expr.range.start..expr.range.end) == Some("Box(value: 42)"))
+        .expect("constructor call");
+    let store = &retry.snapshot.store;
+    let result = call.knowledge.ty().expect("constructor result");
+    assert_eq!(store.format_type(result), "Box<Int>");
+    let (owner, arguments) = store.applied_nominal_static_parts(result).expect("applied Box");
+    let parameter = store.find_type_parameter_id(&TypeParameterOwner::Declaration(owner), 0).expect("Box.T");
+    let specialization = call.call_specialization.as_ref().expect("inferred owner binding");
+    assert_eq!(specialization.bindings.as_ref(), &[(parameter, arguments[0])]);
+}
+
+#[test]
+fn callable_body_budget_report_preserves_limit_and_used_ordering() {
+    use telos_semantic::db::{BudgetKind, CancellationToken, QueryBudget, QueryOutcome};
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(1),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]),
+    );
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session
+        .update(single_module_input(module.clone(), "fn work -> Int { 1 }\n", 1))
+        .expect("initial body");
+
+    let body_stmts = "let _ = 1\n".repeat(80);
+    let source = format!("fn work -> Int {{\n{body_stmts}  42\n}}\n");
+    let candidate = || single_module_input(module.clone(), &source, 2);
+
+    let limited = session.update_with_budget_and_cancel(candidate(), QueryBudget::new(32), &CancellationToken::new());
+    match limited {
+        Err(QueryOutcome::BudgetExceeded(report)) => {
+            assert_eq!(report.kind(), BudgetKind::Steps);
+            assert_eq!(report.limit(), 32, "BudgetReport::limit must report configured max_steps");
+            assert!(
+                report.used() > report.limit(),
+                "BudgetReport::used ({}) must exceed limit ({})",
+                report.used(),
+                report.limit()
+            );
+        }
+        other => panic!("expected BudgetExceeded, got {other:?}"),
+    }
+    assert!(Arc::ptr_eq(&initial.snapshot, session.last_snapshot().expect("prior snapshot preserved")));
+
+    let retry = session.update(candidate()).expect("default canonical budget succeeds on retry");
+    assert!(!retry.snapshot.has_errors(), "{:?}", retry.snapshot.diagnostics);
+}
+
+#[test]
 fn one_session_has_one_type_store_identity_across_revisions() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(1),

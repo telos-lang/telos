@@ -278,7 +278,7 @@ class Test {
     let handle = case.only_match();
     assert_eq!(handle.arm(0).resolution().usefulness, PatternUsefulness::Useful);
     assert_eq!(handle.arm(1).resolution().usefulness, PatternUsefulness::Redundant);
-    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchArmRedundant).len(), 1);
+    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchUnreachableArm).len(), 1);
 }
 
 #[test]
@@ -729,7 +729,7 @@ class Test {
     handle.assert_exhaustive();
     handle.arm(0).assert_usefulness(PatternUsefulness::Useful);
     handle.arm(1).assert_usefulness(PatternUsefulness::Redundant);
-    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchArmRedundant).len(), 1);
+    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchUnreachableArm).len(), 1);
 }
 
 #[test]
@@ -748,7 +748,7 @@ class Test {
     );
     let handle = case.only_match();
     handle.arm(0).assert_usefulness(PatternUsefulness::Impossible);
-    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchPatternImpossible).len(), 1);
+    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchUnreachableArm).len(), 1);
 }
 
 #[test]

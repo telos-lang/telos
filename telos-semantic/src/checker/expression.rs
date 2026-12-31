@@ -39,7 +39,7 @@ use telos_ast::ast::{
     AssociatedInvokeExpr, AssociatedLookupExpr, AssociatedMemberSyntax, AssociatedNamedMode, BinaryExpr, BinaryOp, CallableReferenceExpr,
     CallableReferenceTarget, ComparisonChainExpr, Expr, GenericArgumentSyntax, GetPropertyExpr, IndexExpr, IsMembershipExpr, MapLiteralEntry, MapLiteralKey,
     MembershipExpr, MethodCallExpr, PackItem, PackLabel, ProductLabel, RecordLiteralEntry, RelationOp, SetIndexExpr, SetLiteralEntry, SetPropertyExpr,
-    Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, UnaryOp, UnqualifiedCallExpr,
+    Statement, SymbolExpr, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, UnaryOp, UnqualifiedCallExpr,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
@@ -182,7 +182,29 @@ fn finish_expression_analysis(
             // the next row equation can report a correlation conflict.
             let row_owned = row_constraint_owned_by_application && matches!(ctx.store.get(actual_ty), TypeData::Record(_));
             if !row_owned && let Some(session) = ctx.inference_session(*context) {
-                let actual_term = crate::checker::inference::InferenceTerm::Canonical(actual_ty);
+                let in_scope = |param, decl: &DeclarationId| ctx.is_declaration_type_parameter_in_scope(param, decl);
+                let empty_subst = std::collections::HashMap::new();
+                let empty_rows = std::collections::HashMap::new();
+                let actual_term =
+                    if crate::checker::inference::InferenceSession::type_has_unbound_exact_case(actual_ty, &empty_subst, &empty_rows, &in_scope, ctx.store) {
+                        let frame = ctx.current_inference_frame(*context).unwrap_or_else(|| session.borrow_mut().root_frame());
+                        session
+                            .borrow_mut()
+                            .type_id_to_inference_for_argument(actual_ty, frame, &empty_subst, &in_scope, ctx.store)
+                    } else {
+                        crate::checker::inference::InferenceTerm::Canonical(actual_ty)
+                    };
+                let actual_term = if typed.fresh_exact_case && !super::typed_expr::expected_preserves_exact_case(ctx.store, expected) {
+                    match actual_term {
+                        crate::checker::inference::InferenceTerm::ExactCase { enum_type, .. } => *enum_type,
+                        crate::checker::inference::InferenceTerm::Canonical(ty) => {
+                            crate::checker::inference::InferenceTerm::Canonical(super::typed_expr::widen_exact_case_type(ctx.store, ty))
+                        }
+                        other => other,
+                    }
+                } else {
+                    actual_term
+                };
                 session.borrow_mut().add_constraint(
                     crate::checker::inference::InferenceRelation::Subtype(actual_term, term.clone()),
                     crate::checker::inference::ConstraintOrigin::Explicit,
@@ -467,6 +489,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     if let Some(local_type) = typed.local_type.clone() {
                         ctx.record_local_capture(binding_id, local_type);
                     }
+                    ctx.open_narrowed_existential_read(binding_id, &typed.knowledge, *range);
                     if let Some(state) = ctx.flow.get_binding(binding_id) {
                         typed.causal_invalidity = state.causal_invalidity;
                         if let Some(explanation) = state.explanation {
@@ -1125,12 +1148,13 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 
         // --- 5. Blocks and Control Flow ---
         Expr::Block(block) => {
-            // A block literal owns its own callable body analysis. In
-            // particular, a non-local `return` inside an escaping block is
-            // checked at runtime against its frame token; it must not be
-            // rechecked against an inferred outer callable return merely
-            // because the block expression appears in that callable.
+            // Per `EXEC-RETURN-LOCAL`, `return` inside a closure exits only
+            // that closure. Clear the enclosing callable's `expected_return`
+            // so outer ReturnMismatch checks do not fire inside the closure,
+            // and install the closure's own contextual `expected_ret` below
+            // as `expected_closure_return` (guiding e.g. `return None`).
             let outer_expected_return = ctx.expected_return.take();
+            let outer_expected_closure_return = ctx.expected_closure_return.take();
             let outer_expected_kinded_return = ctx.expected_kinded_return.take();
             let outer_flow = ctx.flow.clone();
             let outer_normal_returns = ctx.take_normal_return_exits();
@@ -1138,6 +1162,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             ctx.begin_closure_capture();
             ctx.push_scope();
             let (expected_params, expected_ret) = expected.callable_signature(ctx.store).unwrap_or_default();
+            if !matches!(expected_ret, ExpectedType::None) {
+                ctx.expected_closure_return = Some(expected_ret.clone());
+            }
 
             let object_decl = ctx.core_ids.object.clone();
             let Some(top) = ctx.core_type(&object_decl) else {
@@ -1146,6 +1173,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 ctx.normal_return_exits = outer_normal_returns;
                 ctx.throw_exit_flows = outer_throw_exits;
                 ctx.expected_return = outer_expected_return;
+                ctx.expected_closure_return = outer_expected_closure_return;
                 ctx.expected_kinded_return = outer_expected_kinded_return;
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
             };
@@ -1223,8 +1251,8 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                         Statement::Expr { expr, .. } => {
                             tail_typed = analyze_contextual_expression(ctx, expr, &expected_ret);
                         }
-                        Statement::Throw { expr, .. } => {
-                            analyze_expression(ctx, expr, &ExpectedType::None);
+                        Statement::Throw { expr, range } => {
+                            crate::checker::statement::analyze_throw(ctx, expr, *range);
                             tail_typed = TypedExpression::established(ctx.store.never(), EvidenceOrigin::Syntax, block.range);
                         }
                         _ => {
@@ -1264,11 +1292,18 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     .is_some_and(|local_type| !ctx.check_local_type_escape(Some(local_type), None, &[], block.range));
 
             let mut block_return_values = block_normal_returns.into_iter().map(|f| f.knowledge).collect::<Vec<_>>();
+            let mut tail_index = None;
             if tail_typed.knowledge.ty() != Some(ctx.store.never()) && (block_return_values.is_empty() || tail_typed.knowledge.ty() != Some(ctx.store.unit())) {
+                tail_index = Some(block_return_values.len());
                 block_return_values.push(tail_typed.knowledge.clone());
             }
+            super::associated::specialize_underconstrained_exact_cases(ctx, &mut block_return_values);
+            if let Some(idx) = tail_index {
+                block_return_values[idx] =
+                    super::typed_expr::widen_fresh_exact_case_knowledge(ctx.store, &block_return_values[idx], tail_typed.fresh_exact_case, &expected_ret);
+            }
             let closure_return_knowledge = if block_return_values.is_empty() {
-                tail_typed.knowledge.clone()
+                super::typed_expr::widen_fresh_exact_case_knowledge(ctx.store, &tail_typed.knowledge, tail_typed.fresh_exact_case, &expected_ret)
             } else if block_return_values.len() == 1 {
                 block_return_values.remove(0)
             } else {
@@ -1277,6 +1312,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 
             let Some(return_type) = closure_return_knowledge.ty() else {
                 ctx.expected_return = outer_expected_return;
+                ctx.expected_closure_return = outer_expected_closure_return;
                 ctx.expected_kinded_return = outer_expected_kinded_return;
                 if captured_escape {
                     return TypedExpression::unknown(UnknownReason::ExistentialEscape);
@@ -1370,6 +1406,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             };
             if incomplete_signature {
                 ctx.expected_return = outer_expected_return;
+                ctx.expected_closure_return = outer_expected_closure_return;
                 ctx.expected_kinded_return = outer_expected_kinded_return;
                 if captured_escape {
                     return TypedExpression::unknown(UnknownReason::ExistentialEscape);
@@ -1381,6 +1418,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 return_type,
             });
             ctx.expected_return = outer_expected_return;
+            ctx.expected_closure_return = outer_expected_closure_return;
             ctx.expected_kinded_return = outer_expected_kinded_return;
             let mut result = TypedExpression::established(callable_ty, EvidenceOrigin::Syntax, block.range);
             if captured_escape {
@@ -1390,91 +1428,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             }
             result
         }
-        Expr::IfLet(if_let) => {
-            let resolver = ctx.resolver.clone();
-            let (elaboration, _annotation_invalidity) = if let Some(annotation) = if_let.annotation.as_ref() {
-                ctx.elaborate_type_annotation(&resolver, annotation)
-            } else {
-                (None, crate::checker::causal::CausalInvalidity::Clean)
-            };
-
-            let expected_scrutinee = match &elaboration {
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
-                    ExpectedType::proper_from(*ty, ExpectationOrigin::DeclarationContract)
-                }
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, term, .. }) => {
-                    ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::DeclarationContract)
-                }
-                None => ExpectedType::None,
-            };
-
-            let val_typed = analyze_expression(ctx, &if_let.value, &expected_scrutinee);
-            let stable_scrutinee = match if_let.value.as_ref() {
-                Expr::Var { value, .. } => ctx.lookup_binding_info(value).map(|binding| binding.id),
-                _ => None,
-            };
-            let before = ctx.flow.clone();
-
-            ctx.flow = before.clone();
-            let (subject, refinement_block) = coverage_subject_for_expression(ctx, &val_typed);
-            let then_result = super::control::analyze_branch_with_prelude(ctx, &if_let.then_branch, expected, |ctx| {
-                let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
-                if let Some(reason) = refinement_block {
-                    engine.retain_blocked(reason);
-                }
-                let mut bindings = Vec::new();
-                let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &if_let.pattern, &subject, &val_typed.knowledge, &mut bindings);
-                if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
-                    engine.retain_blocked(reason.clone());
-                }
-                let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
-                let usefulness = engine.classify_arm(
-                    ctx.declarations,
-                    ctx.store,
-                    &ctx.hierarchy,
-                    &mut ctx.rigids,
-                    ctx.enum_table,
-                    ctx.data_table,
-                    coverage_pat,
-                );
-                if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
-                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
-                        "impossible match pattern: it cannot match any value of the scrutinee type",
-                        if_let.pattern.range(),
-                    ));
-                } else if usefulness == crate::match_semantics::PatternUsefulness::Useful
-                    && let (Some(binding), Some(exact_case)) = (stable_scrutinee, pattern_exact_case_type(ctx, &pattern_res))
-                {
-                    ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: exact_case }.authoritative());
-                }
-                for b in bindings.iter() {
-                    ctx.attach_causal_invalidity_to_binding(b.binding, val_typed.causal_invalidity);
-                }
-                ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
-                    kind: crate::match_semantics::PatternSiteKind::IfLet,
-                    range: if_let.pattern.range(),
-                    subject: val_typed.knowledge.clone(),
-                    pattern: pattern_res,
-                    bindings: bindings.into_boxed_slice(),
-                    usefulness,
-                });
-            });
-
-            ctx.flow = before.clone();
-            let else_result = if let Some(else_branch) = &if_let.else_branch {
-                super::control::analyze_branch(ctx, else_branch, expected)
-            } else {
-                super::control::ExecutableRegionResult {
-                    value: Some(TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Syntax, if_let.range)),
-                    flow: before,
-                    causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
-                }
-            };
-
-            super::control::join_branch_results(ctx, val_typed.causal_invalidity, &then_result, &else_result, expected, if_let.range)
-        }
+        Expr::IfLet(if_let) => synthesize_if_let_expr(ctx, if_let, expected),
         Expr::If(if_expr) => synthesize_if_expr(ctx, if_expr, expected),
         Expr::While(while_expr) => synthesize_while_expr(ctx, while_expr),
         Expr::LexicalBlock(block) => {
@@ -1482,157 +1436,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             super::control::join_single_region(ctx, &region, expected, block.range)
         }
         Expr::Let(let_expr) => synthesize_let_expr(ctx, let_expr, expected),
-        Expr::WhileLet(while_let) => {
-            let before = ctx.flow.clone();
-
-            let resolver = ctx.resolver.clone();
-            let (elaboration, _annotation_invalidity) = if let Some(annotation) = while_let.annotation.as_ref() {
-                ctx.elaborate_type_annotation(&resolver, annotation)
-            } else {
-                (None, crate::checker::causal::CausalInvalidity::Clean)
-            };
-
-            let expected_scrutinee = match &elaboration {
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
-                    ExpectedType::proper_from(*ty, ExpectationOrigin::DeclarationContract)
-                }
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, term, .. }) => {
-                    ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::DeclarationContract)
-                }
-                None => ExpectedType::None,
-            };
-            let stable_scrutinee = match while_let.value.as_ref() {
-                Expr::Var { value, .. } => ctx.lookup_binding_info(value).map(|binding| binding.id),
-                _ => None,
-            };
-
-            let evaluate_step = |step_ctx: &mut CheckingContext<'_>,
-                                 current_header: &FlowState,
-                                 is_real_pass: bool|
-             -> (Option<FlowState>, FlowState, Vec<FlowState>, CausalInvalidity) {
-                step_ctx.flow = current_header.clone();
-                let val_typed = analyze_expression(step_ctx, &while_let.value, &expected_scrutinee);
-                let exit_flow = step_ctx.flow.clone();
-                let (subject, refinement_block) = coverage_subject_for_expression(step_ctx, &val_typed);
-
-                step_ctx.push_loop_frame();
-                let body_res = super::control::analyze_branch_with_prelude(step_ctx, &while_let.body, &ExpectedType::None, |ctx| {
-                    let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
-                    if let Some(reason) = refinement_block {
-                        engine.retain_blocked(reason);
-                    }
-                    let mut arm_bindings = Vec::new();
-                    let pattern_res =
-                        crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &while_let.pattern, &subject, &val_typed.knowledge, &mut arm_bindings);
-                    if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
-                        engine.retain_blocked(reason.clone());
-                    }
-                    let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
-                    let usefulness = engine.classify_arm(
-                        ctx.declarations,
-                        ctx.store,
-                        &ctx.hierarchy,
-                        &mut ctx.rigids,
-                        ctx.enum_table,
-                        ctx.data_table,
-                        coverage_pat,
-                    );
-                    if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
-                        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
-                            ctx.current_module.clone(),
-                            crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
-                            "impossible match pattern: it cannot match any value of the scrutinee type",
-                            while_let.pattern.range(),
-                        ));
-                    } else if usefulness == crate::match_semantics::PatternUsefulness::Useful
-                        && let (Some(binding), Some(exact_case)) = (stable_scrutinee, pattern_exact_case_type(ctx, &pattern_res))
-                    {
-                        ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: exact_case }.authoritative());
-                    }
-                    for b in arm_bindings.iter() {
-                        ctx.attach_causal_invalidity_to_binding(b.binding, val_typed.causal_invalidity);
-                    }
-                    if is_real_pass {
-                        ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
-                            kind: crate::match_semantics::PatternSiteKind::WhileLet,
-                            range: while_let.pattern.range(),
-                            subject: val_typed.knowledge.clone(),
-                            pattern: pattern_res,
-                            bindings: arm_bindings.into_boxed_slice(),
-                            usefulness,
-                        });
-                    }
-                });
-                let body_flow = step_ctx.flow.clone();
-                let loop_frame = step_ctx.pop_loop_frame();
-                let normal_backedge = if body_res.completes_normally() { Some(body_flow) } else { None };
-                let mut continues = loop_frame.continues;
-                let breaks = loop_frame.breaks;
-                continues.extend(normal_backedge);
-                let backedge = if continues.is_empty() {
-                    None
-                } else if continues.len() == 1 {
-                    continues.pop()
-                } else {
-                    step_ctx.join_flow_states(&continues).ok()
-                };
-
-                (backedge, exit_flow, breaks, val_typed.causal_invalidity.join(body_res.causal_invalidity))
-            };
-
-            let fixpoint = match super::loop_analysis::solve_loop_header(ctx, &before, |probe_ctx, current_header| {
-                let (backedge, _exit_flow, breaks, _causal) = evaluate_step(probe_ctx, current_header, false);
-                super::loop_analysis::LoopStepResult {
-                    normal_backedge: backedge,
-                    continues: Vec::new(),
-                    breaks,
-                }
-            }) {
-                Ok(fp) => fp,
-                Err(failure) => {
-                    let status = ctx.publish_flow_join_failure(failure, while_let.range);
-                    let mut typed = TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Flow, while_let.range);
-                    typed.status = status;
-                    return typed;
-                }
-            };
-
-            // Final real pass at stable header
-            let (_backedge, exit_flow, breaks, causal) = evaluate_step(ctx, &fixpoint.header, true);
-
-            let mut exit_states = Vec::new();
-            if exit_flow.is_reachable() {
-                exit_states.push(exit_flow);
-            }
-            for brk in breaks {
-                if brk.is_reachable() {
-                    exit_states.push(brk);
-                }
-            }
-
-            let join_status = if exit_states.is_empty() {
-                ctx.flow = FlowState::unreachable();
-                None
-            } else if exit_states.len() == 1 {
-                ctx.flow = exit_states.pop().unwrap();
-                None
-            } else {
-                match ctx.join_flow_states(&exit_states) {
-                    Ok(flow) => {
-                        ctx.flow = flow;
-                        None
-                    }
-                    Err(failure) => Some(ctx.publish_flow_join_failure(failure, while_let.range)),
-                }
-            };
-
-            let mut typed = TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Flow, while_let.range);
-            if let Some(status) = join_status {
-                typed.status = status;
-            }
-            typed.causal_invalidity = causal;
-            typed
-        }
+        Expr::WhileLet(while_let) => synthesize_while_let_expr(ctx, while_let),
 
         // --- 6. Message Sends and Invocations (Canonical Resolution E5) ---
         Expr::MethodCall(call) => synthesize_method_call(ctx, call, expected),
@@ -1659,6 +1463,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         Expr::Membership(m) => synthesize_membership_expr(ctx, m),
         Expr::IsMembership(m) => synthesize_is_membership_expr(ctx, m),
         Expr::TypeTest(test) => super::type_test::synthesize_type_test(ctx, test),
+        Expr::MatchTest(test) => synthesize_match_test_expr(ctx, test),
         Expr::Range(r) => {
             let mut operands = Vec::new();
             if let Some(ref lower) = r.lower {
@@ -1679,6 +1484,10 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         // Ellipsis is a compiler/runtime singleton, not a statically declared
         // value in the semantic universe surface.
         Expr::Ellipsis { .. } => TypedExpression::unknown(UnknownReason::UncheckedExpression),
+        Expr::CatchAllTarget { range } => {
+            let root = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Error);
+            TypedExpression::established(ctx.store.class_object_type(root), EvidenceOrigin::DeclarationSemantics, *range)
+        }
         Expr::CurrentModule { range } => {
             let module_id = match &ctx.receiver_context {
                 crate::checker::context::ReceiverContext::Module { module } => module.clone(),
@@ -1708,6 +1517,8 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             let resolver = ctx.resolver.static_case_tracking();
             let mut site = if let Some(owner) = ctx.current_class.clone() {
                 crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
+            } else if let Some(surface) = ctx.trait_surface {
+                crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), surface.declaration.clone(), ctx.current_side)
             } else {
                 crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone())
             };
@@ -1776,6 +1587,302 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         // remain explicitly unavailable to ordinary source semantics.
         Expr::RecordConstruction(record) => synthesize_record_construction(ctx, record, expected),
     }
+}
+
+#[inline(never)]
+fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast::IfLetExpr, expected: &ExpectedType) -> TypedExpression {
+    let resolver = ctx.resolver.clone();
+    let (elaboration, _annotation_invalidity) = if let Some(annotation) = if_let.annotation.as_ref() {
+        ctx.elaborate_type_annotation(&resolver, annotation)
+    } else {
+        (None, crate::checker::causal::CausalInvalidity::Clean)
+    };
+
+    let expected_scrutinee = match &elaboration {
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
+            ExpectedType::proper_from(*ty, ExpectationOrigin::DeclarationContract)
+        }
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, term, .. }) => {
+            ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::DeclarationContract)
+        }
+        None => ExpectedType::None,
+    };
+
+    let val_typed = analyze_expression(ctx, &if_let.value, &expected_scrutinee);
+    let stable_scrutinee = match if_let.value.as_ref() {
+        Expr::Var { value, .. } => ctx.lookup_binding_info(value).map(|binding| binding.id),
+        _ => None,
+    };
+    let before = ctx.flow.clone();
+
+    ctx.flow = before.clone();
+    let (subject, refinement_block) = coverage_subject_for_expression(ctx, &val_typed);
+    let mut negative_refinement: Option<TypeId> = None;
+    let mut branch_proof_env = crate::match_semantics::BranchProofEnvironment::default();
+    let then_result = super::control::analyze_branch_with_prelude(ctx, &if_let.then_branch, expected, |ctx| {
+        let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+        if let Some(reason) = refinement_block.clone() {
+            engine.retain_blocked(reason);
+        }
+        let mut bindings = Vec::new();
+        let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &if_let.pattern, &subject, &val_typed.knowledge, &mut bindings);
+        if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+            engine.retain_blocked(reason.clone());
+        }
+        let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
+        let usefulness = engine.classify_arm(
+            ctx.declarations,
+            ctx.store,
+            &ctx.hierarchy,
+            &mut ctx.rigids,
+            ctx.enum_table,
+            ctx.data_table,
+            coverage_pat,
+        );
+        if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
+                "impossible match pattern: it cannot match any value of the scrutinee type",
+                if_let.pattern.range(),
+            ));
+        } else {
+            engine.commit_arm(coverage_pat);
+            let exhaustiveness = engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
+            if matches!(exhaustiveness, crate::match_semantics::ExhaustivenessResult::Proven) {
+                ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                    ctx.current_module.clone(),
+                    crate::diagnostic::DiagnosticCode::PatternIrrefutableIfLet,
+                    "irrefutable `if let` pattern always matches; consider using `let` instead",
+                    if_let.pattern.range(),
+                ));
+            }
+            if usefulness == crate::match_semantics::PatternUsefulness::Useful {
+                if let (Some(binding), Some(exact_case)) = (stable_scrutinee, pattern_exact_case_type(ctx, &pattern_res)) {
+                    ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: exact_case }.authoritative());
+                }
+                if stable_scrutinee.is_some() {
+                    negative_refinement = crate::checker::pattern::pattern_negative_refinement_type(ctx, &subject, &pattern_res);
+                }
+                if let Ok(mut proof) = pattern_common_proof(ctx, &pattern_res) {
+                    if let Some(ref r) = super::selector_interception::resolve_selector_arm_refinement(ctx, &subject, &pattern_res) {
+                        super::selector_interception::merge_selector_refinement_into_proof(r, &mut proof);
+                    }
+                    branch_proof_env = proof;
+                }
+            }
+        }
+        for b in bindings.iter() {
+            ctx.attach_causal_invalidity_to_binding(b.binding, val_typed.causal_invalidity);
+        }
+        ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
+            kind: crate::match_semantics::PatternSiteKind::IfLet,
+            range: if_let.pattern.range(),
+            subject: val_typed.knowledge.clone(),
+            pattern: pattern_res,
+            bindings: bindings.into_boxed_slice(),
+            proof: branch_proof_env.clone(),
+            usefulness,
+            dynamic_checked_boundary: false,
+            negative_refinement,
+        });
+    });
+
+    ctx.flow = before.clone();
+    if let (Some(binding), Some(neg_ty)) = (stable_scrutinee, negative_refinement) {
+        ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: neg_ty }.authoritative());
+    }
+    let else_result = if let Some(else_branch) = &if_let.else_branch {
+        super::control::analyze_branch(ctx, else_branch, expected)
+    } else {
+        super::control::ExecutableRegionResult {
+            value: Some(TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Syntax, if_let.range)),
+            flow: ctx.flow.clone(),
+            causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
+        }
+    };
+
+    super::control::join_branch_results(ctx, val_typed.causal_invalidity, &then_result, &else_result, expected, if_let.range)
+}
+
+#[inline(never)]
+fn synthesize_while_let_expr(ctx: &mut CheckingContext<'_>, while_let: &telos_ast::ast::WhileLetExpr) -> TypedExpression {
+    let before = ctx.flow.clone();
+
+    let resolver = ctx.resolver.clone();
+    let (elaboration, _annotation_invalidity) = if let Some(annotation) = while_let.annotation.as_ref() {
+        ctx.elaborate_type_annotation(&resolver, annotation)
+    } else {
+        (None, crate::checker::causal::CausalInvalidity::Clean)
+    };
+
+    let expected_scrutinee = match &elaboration {
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
+            ExpectedType::proper_from(*ty, ExpectationOrigin::DeclarationContract)
+        }
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, term, .. }) => {
+            ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::DeclarationContract)
+        }
+        None => ExpectedType::None,
+    };
+    let stable_scrutinee = match while_let.value.as_ref() {
+        Expr::Var { value, .. } => ctx.lookup_binding_info(value).map(|binding| binding.id),
+        _ => None,
+    };
+
+    let evaluate_step = |step_ctx: &mut CheckingContext<'_>,
+                         current_header: &FlowState,
+                         is_real_pass: bool|
+     -> (Option<FlowState>, FlowState, Vec<FlowState>, CausalInvalidity) {
+        step_ctx.flow = current_header.clone();
+        let val_typed = analyze_expression(step_ctx, &while_let.value, &expected_scrutinee);
+        let exit_flow = step_ctx.flow.clone();
+        let (subject, refinement_block) = coverage_subject_for_expression(step_ctx, &val_typed);
+
+        step_ctx.push_loop_frame();
+        let body_res = super::control::analyze_branch_with_prelude(step_ctx, &while_let.body, &ExpectedType::None, |ctx| {
+            let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+            if let Some(reason) = refinement_block {
+                engine.retain_blocked(reason);
+            }
+            let mut arm_bindings = Vec::new();
+            let pattern_res =
+                crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &while_let.pattern, &subject, &val_typed.knowledge, &mut arm_bindings);
+            if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+                engine.retain_blocked(reason.clone());
+            }
+            let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
+            let usefulness = engine.classify_arm(
+                ctx.declarations,
+                ctx.store,
+                &ctx.hierarchy,
+                &mut ctx.rigids,
+                ctx.enum_table,
+                ctx.data_table,
+                coverage_pat,
+            );
+            if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
+                ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                    ctx.current_module.clone(),
+                    crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
+                    "impossible match pattern: it cannot match any value of the scrutinee type",
+                    while_let.pattern.range(),
+                ));
+            } else if usefulness == crate::match_semantics::PatternUsefulness::Useful
+                && let (Some(binding), Some(exact_case)) = (stable_scrutinee, pattern_exact_case_type(ctx, &pattern_res))
+            {
+                ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: exact_case }.authoritative());
+            }
+            let mut branch_proof_env = crate::match_semantics::BranchProofEnvironment::default();
+            let mut negative_refinement: Option<TypeId> = None;
+            if is_real_pass && usefulness != crate::match_semantics::PatternUsefulness::Impossible {
+                engine.commit_arm(coverage_pat);
+                let exhaustiveness =
+                    engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
+                if matches!(exhaustiveness, crate::match_semantics::ExhaustivenessResult::Proven) {
+                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::PatternIrrefutableIfLet,
+                        "irrefutable `while let` pattern always matches; consider using `loop` or `while true`",
+                        while_let.pattern.range(),
+                    ));
+                }
+                if stable_scrutinee.is_some() {
+                    negative_refinement = crate::checker::pattern::pattern_negative_refinement_type(ctx, &subject, &pattern_res);
+                }
+                if let Ok(mut proof) = pattern_common_proof(ctx, &pattern_res) {
+                    if let Some(ref r) = super::selector_interception::resolve_selector_arm_refinement(ctx, &subject, &pattern_res) {
+                        super::selector_interception::merge_selector_refinement_into_proof(r, &mut proof);
+                    }
+                    branch_proof_env = proof;
+                }
+            }
+            for b in arm_bindings.iter() {
+                ctx.attach_causal_invalidity_to_binding(b.binding, val_typed.causal_invalidity);
+            }
+            if is_real_pass {
+                ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
+                    kind: crate::match_semantics::PatternSiteKind::WhileLet,
+                    range: while_let.pattern.range(),
+                    subject: val_typed.knowledge.clone(),
+                    pattern: pattern_res,
+                    bindings: arm_bindings.into_boxed_slice(),
+                    proof: branch_proof_env,
+                    usefulness,
+                    dynamic_checked_boundary: false,
+                    negative_refinement,
+                });
+            }
+        });
+        let body_flow = step_ctx.flow.clone();
+        let loop_frame = step_ctx.pop_loop_frame();
+        let normal_backedge = if body_res.completes_normally() { Some(body_flow) } else { None };
+        let mut continues = loop_frame.continues;
+        let breaks = loop_frame.breaks;
+        continues.extend(normal_backedge);
+        let backedge = if continues.is_empty() {
+            None
+        } else if continues.len() == 1 {
+            continues.pop()
+        } else {
+            step_ctx.join_flow_states(&continues).ok()
+        };
+
+        (backedge, exit_flow, breaks, val_typed.causal_invalidity.join(body_res.causal_invalidity))
+    };
+
+    let fixpoint = match super::loop_analysis::solve_loop_header(ctx, &before, |probe_ctx, current_header| {
+        let (backedge, _exit_flow, breaks, _causal) = evaluate_step(probe_ctx, current_header, false);
+        super::loop_analysis::LoopStepResult {
+            normal_backedge: backedge,
+            continues: Vec::new(),
+            breaks,
+        }
+    }) {
+        Ok(fp) => fp,
+        Err(failure) => {
+            let status = ctx.publish_flow_join_failure(failure, while_let.range);
+            let mut typed = TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Flow, while_let.range);
+            typed.status = status;
+            return typed;
+        }
+    };
+
+    // Final real pass at stable header
+    let (_backedge, exit_flow, breaks, causal) = evaluate_step(ctx, &fixpoint.header, true);
+
+    let mut exit_states = Vec::new();
+    if exit_flow.is_reachable() {
+        exit_states.push(exit_flow);
+    }
+    for brk in breaks {
+        if brk.is_reachable() {
+            exit_states.push(brk);
+        }
+    }
+
+    let join_status = if exit_states.is_empty() {
+        ctx.flow = FlowState::unreachable();
+        None
+    } else if exit_states.len() == 1 {
+        ctx.flow = exit_states.pop().unwrap();
+        None
+    } else {
+        match ctx.join_flow_states(&exit_states) {
+            Ok(flow) => {
+                ctx.flow = flow;
+                None
+            }
+            Err(failure) => Some(ctx.publish_flow_join_failure(failure, while_let.range)),
+        }
+    };
+
+    let mut typed = TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Flow, while_let.range);
+    if let Some(status) = join_status {
+        typed.status = status;
+    }
+    typed.causal_invalidity = causal;
+    typed
 }
 
 fn synthesize_if_expr(ctx: &mut CheckingContext<'_>, if_expr: &telos_ast::ast::IfExpr, expected: &ExpectedType) -> TypedExpression {
@@ -2667,6 +2774,8 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
         let resolver = ctx.resolver.static_case_tracking();
         let mut site = if let Some(owner) = ctx.current_class.clone() {
             crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
+        } else if let Some(surface) = ctx.trait_surface {
+            crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), surface.declaration.clone(), ctx.current_side)
         } else {
             crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone())
         };
@@ -3148,14 +3257,16 @@ fn synthesize_associated_lookup_with_receiver(
                         );
                     }
 
-                    TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, lookup.range).with_denotation(
-                        SemanticDenotation::AssociatedValue(Box::new(AssociatedValueDenotation::exact(
+                    let is_fresh_exact_case =
+                        matches!(member_id, AssociatedMemberId::Variant(_)) && matches!(ctx.store.get(value_type), TypeData::ExactCase { .. });
+                    TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, lookup.range)
+                        .with_fresh_exact_case(is_fresh_exact_case)
+                        .with_denotation(SemanticDenotation::AssociatedValue(Box::new(AssociatedValueDenotation::exact(
                             owner.owner_form,
                             owner.lookup_owner,
                             member_id,
                             specialized.target,
-                        ))),
-                    )
+                        ))))
                 }
             }
         }
@@ -3613,9 +3724,16 @@ fn synthesize_resolved_associated_callable_reference(
             // produces that value. Keep this distinction in the semantic
             // product so lowering can reuse the existing singleton family
             // target without eagerly loading the variant here.
+            let raw_value_type = if matches!(member_id, AssociatedMemberId::Variant(_))
+                && !super::typed_expr::expected_callable_or_family_preserves_exact_case(ctx.store, expected)
+            {
+                super::typed_expr::widen_exact_case_callable_or_family(ctx.store, specialized.value_type)
+            } else {
+                specialized.value_type
+            };
             let Ok(family_type) = ctx.store.family_type(vec![crate::types::family::FamilyMemberType::value(
                 specialized.operation.clone(),
-                specialized.value_type,
+                raw_value_type,
             )]) else {
                 return TypedExpression::unknown(UnknownReason::UncheckedExpression);
             };
@@ -3652,7 +3770,14 @@ fn synthesize_resolved_associated_callable_reference(
                 )),
             ));
         };
-        let Ok(value_type) = check_reification_underconstrained(ctx, specialized.value_type, expected, range) else {
+        let raw_callable_type = if matches!(member_id, AssociatedMemberId::Variant(_))
+            && !super::typed_expr::expected_callable_or_family_preserves_exact_case(ctx.store, expected)
+        {
+            super::typed_expr::widen_exact_case_callable_or_family(ctx.store, specialized.value_type)
+        } else {
+            specialized.value_type
+        };
+        let Ok(value_type) = check_reification_underconstrained(ctx, raw_callable_type, expected, range) else {
             return TypedExpression::unknown(UnknownReason::UncheckedExpression);
         };
         if let Some(expression) = ctx.current_expression_id() {
@@ -3689,9 +3814,16 @@ fn synthesize_resolved_associated_callable_reference(
                 crate::types::outcome::BlockReason::InvalidAnnotation(DiagnosticCode::AssociatedMemberMissing),
             ));
         };
+        let member_val_ty = if matches!(member_id, AssociatedMemberId::Variant(_))
+            && !super::typed_expr::expected_callable_or_family_preserves_exact_case(ctx.store, expected)
+        {
+            super::typed_expr::widen_exact_case_callable_or_family(ctx.store, spec.value_type)
+        } else {
+            spec.value_type
+        };
         let member_type = match spec.target {
-            Some(_) => crate::types::family::FamilyMemberType::callable(spec.operation.clone(), spec.value_type),
-            None => crate::types::family::FamilyMemberType::value(spec.operation.clone(), spec.value_type),
+            Some(_) => crate::types::family::FamilyMemberType::callable(spec.operation.clone(), member_val_ty),
+            None => crate::types::family::FamilyMemberType::value(spec.operation.clone(), member_val_ty),
         };
         family_member_types.push(member_type);
         captured_members.push(crate::types::denotation::CapturedAssociatedMember {
@@ -4094,7 +4226,9 @@ fn synthesize_associated_invoke_with_receiver(
             });
         }
     }
-    result.into()
+    let is_fresh_exact_case =
+        matches!(member_id, AssociatedMemberId::Variant(_)) && result_type.is_some_and(|ty| matches!(ctx.store.get(ty), TypeData::ExactCase { .. }));
+    TypedExpression::from(result).with_fresh_exact_case(is_fresh_exact_case)
 }
 
 // ---------------------------------------------------------------------------
@@ -4131,7 +4265,12 @@ fn synthesize_set_literal(ctx: &mut CheckingContext<'_>, set: &telos_ast::ast::S
         match el {
             SetLiteralEntry::Element { expr, .. } => {
                 let typed = analyze_contextual_expression(ctx, expr, &expected_elem);
-                contributions.push(typed.knowledge.clone());
+                contributions.push(super::typed_expr::widen_fresh_exact_case_knowledge(
+                    ctx.store,
+                    &typed.knowledge,
+                    typed.fresh_exact_case,
+                    &expected_elem,
+                ));
                 operands.push(typed);
             }
             SetLiteralEntry::Expansion { expr, .. } => {
@@ -4239,12 +4378,22 @@ fn synthesize_map_literal(ctx: &mut CheckingContext<'_>, map: &telos_ast::ast::M
                     }
                     MapLiteralKey::Computed { expr, .. } => {
                         let typed = analyze_expression(ctx, expr, &expected_key);
-                        key_knowledge.push(typed.knowledge.clone());
+                        key_knowledge.push(super::typed_expr::widen_fresh_exact_case_knowledge(
+                            ctx.store,
+                            &typed.knowledge,
+                            typed.fresh_exact_case,
+                            &expected_key,
+                        ));
                         operands.push(typed);
                     }
                 }
                 let typed = analyze_contextual_expression(ctx, value, &expected_val);
-                value_knowledge.push(typed.knowledge.clone());
+                value_knowledge.push(super::typed_expr::widen_fresh_exact_case_knowledge(
+                    ctx.store,
+                    &typed.knowledge,
+                    typed.fresh_exact_case,
+                    &expected_val,
+                ));
                 operands.push(typed);
             }
             MapLiteralEntry::Expansion { expr, .. } => {
@@ -4541,7 +4690,9 @@ fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast:
                     expected_tuple_component(expected, ctx.store, pos.prefix_count, None, pos.open())
                 };
                 let typed = analyze_contextual_expression(ctx, expr, &expectation);
-                let value_type = typed.knowledge.ty();
+                let checked_value_type = typed.knowledge.ty();
+                let widened_knowledge = super::typed_expr::widen_fresh_exact_case_knowledge(ctx.store, &typed.knowledge, typed.fresh_exact_case, &expectation);
+                let value_type = widened_knowledge.ty();
                 if let Some(ty) = value_type {
                     bottom |= pos.open() && ty == ctx.store.never();
                     pos.fixed(TupleTypeElement { label: None, ty });
@@ -4551,7 +4702,7 @@ fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast:
                 contributions.push(crate::checker::analysis::TupleConstructionContribution::Positional {
                     source_range: expr.range(),
                     value_expression: typed.expression_id.expect("checked Tuple payload has expression identity"),
-                    value_type,
+                    value_type: checked_value_type,
                 });
                 operands.push(typed);
             }
@@ -4573,7 +4724,9 @@ fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast:
                 };
                 let typed = analyze_contextual_expression(ctx, value, &expectation);
                 let value_expression = typed.expression_id.expect("checked Tuple payload has expression identity");
-                let value_type = typed.knowledge.ty();
+                let checked_value_type = typed.knowledge.ty();
+                let widened_knowledge = super::typed_expr::widen_fresh_exact_case_knowledge(ctx.store, &typed.knowledge, typed.fresh_exact_case, &expectation);
+                let value_type = widened_knowledge.ty();
                 match classification {
                     TupleLabelClassification::Exact { symbol, key_expression } => {
                         if let Some(ty) = value_type {
@@ -4589,7 +4742,7 @@ fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast:
                             source_range: *range,
                             label: crate::checker::analysis::TupleConstructionLabelEvidence::Exact { symbol, key_expression },
                             value_expression,
-                            value_type,
+                            value_type: checked_value_type,
                         });
                     }
                     TupleLabelClassification::Runtime { key_expression } => {
@@ -4606,7 +4759,7 @@ fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast:
                             source_range: *range,
                             label: crate::checker::analysis::TupleConstructionLabelEvidence::Runtime { key_expression },
                             value_expression,
-                            value_type,
+                            value_type: checked_value_type,
                         });
                     }
                     TupleLabelClassification::Bottom => bottom = true,
@@ -5162,12 +5315,22 @@ fn synthesize_record_literal(ctx: &mut CheckingContext<'_>, rec: &telos_ast::ast
                             }
                         }
                         names.push(key);
-                        knowledge.push(typed.knowledge.clone());
+                        knowledge.push(super::typed_expr::widen_fresh_exact_case_knowledge(
+                            ctx.store,
+                            &typed.knowledge,
+                            typed.fresh_exact_case,
+                            &field_expected,
+                        ));
                     }
                     operands.push(typed);
                 } else if dynamic_key {
                     let typed = analyze_expression(ctx, &f.value, &ExpectedType::None);
-                    dynamic_value_knowledge.push(typed.knowledge.clone());
+                    dynamic_value_knowledge.push(super::typed_expr::widen_fresh_exact_case_knowledge(
+                        ctx.store,
+                        &typed.knowledge,
+                        typed.fresh_exact_case,
+                        &ExpectedType::None,
+                    ));
                     operands.push(typed);
                 } else {
                     dynamic_tail_unresolved = true;
@@ -6015,9 +6178,18 @@ fn synthesize_constructor_super_call(
     if !(is_primary_initializer_selection || is_named_parent_initializer)
         || !matches!(&call.object, Expr::SuperVar { .. })
         || ctx.current_constructor_owner.is_none()
-        || !ctx.constructor_super_required
     {
         return None;
+    }
+
+    if !ctx.constructor_super_required {
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ConstructorSuperInvalid,
+            "direct parent declares no initializer; omit `super(...)`",
+            call.range,
+        ));
+        return Some(TypedExpression::unknown(UnknownReason::UncheckedExpression));
     }
 
     if ctx.constructor_super_call_seen {
@@ -6268,6 +6440,20 @@ fn apply_closed_tuple_binding_expansion(
 }
 
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
+    let opens_throw_operand = std::mem::take(&mut ctx.opens_throw_operand);
+    if let [
+        PackItem::Positional {
+            expr: Expr::CatchAllTarget { .. },
+            ..
+        },
+        PackItem::Positional {
+            expr: Expr::Block(handler), ..
+        },
+    ] = call.args.as_slice()
+        && let [binder] = handler.params.fixed.as_slice()
+    {
+        ctx.catch_all_binders.push(binder.range);
+    }
     if ctx.in_ensures_contract
         && call.method == "call"
         && call.method_range.is_none()
@@ -6306,7 +6492,15 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
     if let Some(typed) = synthesize_syntax_applied_data_constructor_call(ctx, call, expected) {
         return typed;
     }
-    let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
+    let mut recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
+    if opens_throw_operand
+        && matches!(recv_typed.knowledge, TypeKnowledge::Dynamic(_))
+        && let Some(error) = ctx.record_checked_existential_opening(crate::core_surface::registered_error_trait(), call.object.range())
+    {
+        // The runtime check at the operand is what justifies this contract, so
+        // the send below selects the witness carried by the opened value.
+        recv_typed.knowledge = TypeKnowledge::assumed(error, EvidenceOrigin::ContextualDerivation);
+    }
     ctx.stage_caller_surface(recv_typed.knowledge.ty());
     record_explicit_method_type_arguments(ctx, call);
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
@@ -6566,6 +6760,18 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         )
         && resolved.callable.owner.try_declaration() == Some(&owner)
     {
+        if call.method == "call"
+            && ctx.is_class_effectively_abstract(&owner)
+            && matches!(resolved.signature.kind, crate::dispatch::CallableSemanticKind::Constructor)
+        {
+            ctx.diagnostics.push(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::AbstractClassInstantiation,
+                format!("cannot instantiate abstract class `{}`", owner.name),
+                call.range,
+            ));
+            return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+        }
         let target = specialize_class_side_target(ctx, CallableApplicationTarget::from_dispatch(resolved), Some(*class_form));
         return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
     }
@@ -6849,6 +7055,19 @@ fn synthesize_data_type_factory_call(
     }
 }
 
+fn is_explicit_default_argument(argument: &ApplicationArgument<'_>) -> bool {
+    matches!(
+        argument,
+        ApplicationArgument::Positional {
+            expression: Expr::Var { value, .. },
+            ..
+        } | ApplicationArgument::Labeled {
+            expression: Expr::Var { value, .. },
+            ..
+        } if value == "_"
+    )
+}
+
 fn synthesize_primary_initializer_factory_call(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,
@@ -6861,27 +7080,189 @@ fn synthesize_primary_initializer_factory_call(
     let StaticCallShape::Exact(slots) = super::call::static_call_shape(arguments) else {
         return None;
     };
-    let selector = Selector::method("call", slots).ok()?;
-    let factory = crate::identity::CallableId::new(owner.clone(), selector, crate::identity::DispatchSide::Class);
-    let product = ctx.constructor_initializations.and_then(|products| products.get(&factory)).cloned()?;
-    let signature = ctx.callable_signatures.and_then(|signatures| signatures.get(&factory)).cloned()?;
+    let has_explicit_default = arguments.iter().any(is_explicit_default_argument);
+    let exact_factory = Selector::method("call", slots)
+        .ok()
+        .map(|selector| crate::identity::CallableId::new(owner.clone(), selector, crate::identity::DispatchSide::Class));
+    let exact_product = exact_factory
+        .as_ref()
+        .and_then(|factory| ctx.constructor_initializations.and_then(|products| products.get(factory)).cloned());
+
+    // Fast path: exact selector match with no `_` explicit defaults.
+    if !has_explicit_default
+        && let Some(product) = exact_product
+        && let Some(signature) = ctx.callable_signatures.and_then(|signatures| signatures.get(&product.factory)).cloned()
+        && signature.callable == product.factory
+        && signature.owner == *owner
+        && signature.is_constructor()
+    {
+        if ctx.is_class_effectively_abstract(owner) {
+            ctx.diagnostics.push(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::AbstractClassInstantiation,
+                format!("cannot instantiate abstract class `{}`", owner.name),
+                range,
+            ));
+            return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
+        }
+
+        let factory = product.factory;
+        ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner.clone()));
+        ctx.record_explicit_callable_selection(&factory);
+        let projected = crate::checker::declaration_signature::project_semantic_signature(&signature);
+        ctx.record_consumed_callable_signature(&factory, &projected);
+        let receiver_form = primary_constructor_receiver_form(ctx, owner, class_form);
+        let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, projected), Some(receiver_form));
+        if receiver_form == class_form
+            && let Some(fixed_generics) = primary_constructor_fixed_generics(ctx, owner, receiver_form)
+        {
+            target = target.with_fixed_generics(fixed_generics);
+        }
+        target.signature.return_type = specialize_class_side_member_knowledge(ctx, Some(receiver_form), owner, target.signature.return_type.clone());
+        let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
+        return Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into());
+    }
+
+    // Single-schema primary-header path (D10, D15): supports omitted defaulted
+    // parameters, explicit `_` default selection (`DATA-EXPLICIT-DEFAULT`), and
+    // order-independent labeled arguments without exponential `call(...)` overloads.
+    let product = ctx.constructor_initializations.and_then(|products| {
+        products.iter().find_map(|(_, product)| {
+            (product.origin == crate::signature::ConstructorOrigin::PrimaryHeader && product.factory.owner == *owner).then(|| product.clone())
+        })
+    })?;
+    let signature = ctx.callable_signatures.and_then(|signatures| signatures.get(&product.factory)).cloned()?;
     if signature.callable != product.factory || signature.owner != *owner || !signature.is_constructor() {
         return None;
     }
 
+    if ctx.is_class_effectively_abstract(owner) {
+        ctx.diagnostics.push(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::AbstractClassInstantiation,
+            format!("cannot instantiate abstract class `{}`", owner.name),
+            range,
+        ));
+        return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
+    }
+
+    let total = signature.parameters.len();
+    let pos_count = signature.parameters.iter().take_while(|p| p.external_label.is_none()).count();
+    let mut bound: Vec<Option<usize>> = vec![None; total];
+    let mut supplied_pairs: Vec<(usize, usize)> = Vec::new();
+    let mut errors: Vec<(String, SourceRange)> = Vec::new();
+    let mut next_pos = 0usize;
+    let mut seen_labeled = false;
+
+    for (arg_idx, arg) in arguments.iter().enumerate() {
+        let is_default = is_explicit_default_argument(arg);
+        if let Some(label) = arg.label() {
+            seen_labeled = true;
+            if let Some(param_idx) = signature.parameters.iter().position(|p| p.external_label.as_deref() == Some(label)) {
+                if bound[param_idx].is_some() {
+                    errors.push((format!("duplicate labeled argument `{label}:` for `{}`", owner.name), arg.range()));
+                } else if is_default {
+                    if !product.defaulted_parameters.contains(&(param_idx as u32)) {
+                        errors.push((format!("cannot use `_` for required parameter `{label}` of `{}`", owner.name), arg.range()));
+                    }
+                    bound[param_idx] = Some(arg_idx);
+                } else {
+                    bound[param_idx] = Some(arg_idx);
+                    supplied_pairs.push((arg_idx, param_idx));
+                }
+            } else {
+                errors.push((format!("unknown labeled argument `{label}:` for `{}`", owner.name), arg.range()));
+            }
+        } else {
+            if seen_labeled {
+                errors.push((format!("positional argument cannot follow labeled argument in `{}`", owner.name), arg.range()));
+                continue;
+            }
+            if next_pos < pos_count {
+                let param_idx = next_pos;
+                next_pos += 1;
+                if is_default {
+                    if !product.defaulted_parameters.contains(&(param_idx as u32)) {
+                        errors.push((
+                            format!(
+                                "cannot use `_` for required parameter `{}` of `{}`",
+                                signature.parameters[param_idx].local_name, owner.name
+                            ),
+                            arg.range(),
+                        ));
+                    }
+                    bound[param_idx] = Some(arg_idx);
+                } else {
+                    bound[param_idx] = Some(arg_idx);
+                    supplied_pairs.push((arg_idx, param_idx));
+                }
+            } else {
+                errors.push((
+                    format!(
+                        "too many positional arguments for `{}`: expected at most {}, got {}",
+                        owner.name,
+                        pos_count,
+                        next_pos + 1
+                    ),
+                    arg.range(),
+                ));
+            }
+        }
+    }
+
+    for (param_idx, bound_slot) in bound.iter().enumerate().take(total) {
+        if bound_slot.is_none() && !product.defaulted_parameters.contains(&(param_idx as u32)) {
+            let p = &signature.parameters[param_idx];
+            let display = p.external_label.as_deref().unwrap_or(p.local_name.as_ref());
+            errors.push((format!("missing required argument `{display}` for `{}`", owner.name), range));
+        }
+    }
+
+    if !errors.is_empty() {
+        for (msg, err_range) in errors {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ArgumentMismatch,
+                msg,
+                err_range,
+            ));
+        }
+        for arg in arguments {
+            if !is_explicit_default_argument(arg)
+                && let Some(expr) = arg.expression()
+            {
+                let _ = analyze_expression(ctx, expr, &ExpectedType::None);
+            }
+        }
+        return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
+    }
+
+    let factory = product.factory;
     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner.clone()));
     ctx.record_explicit_callable_selection(&factory);
     let projected = crate::checker::declaration_signature::project_semantic_signature(&signature);
     ctx.record_consumed_callable_signature(&factory, &projected);
+
+    let mut filtered_params = Vec::with_capacity(supplied_pairs.len());
+    let mut filtered_slots = Vec::with_capacity(supplied_pairs.len());
+    let mut filtered_args = Vec::with_capacity(supplied_pairs.len());
+    for &(arg_idx, param_idx) in &supplied_pairs {
+        let param = projected.parameters[param_idx].clone();
+        if let Some(ref label) = param.external_label {
+            filtered_slots.push(SelectorSlot::Label(label.clone()));
+        } else {
+            filtered_slots.push(SelectorSlot::Positional);
+        }
+        filtered_params.push(param);
+        filtered_args.push(arguments[arg_idx]);
+    }
+    let filtered_selector = Selector::method("call", filtered_slots).unwrap_or_else(|_| projected.selector.clone());
+    let mut filtered_signature = projected;
+    filtered_signature.selector = filtered_selector;
+    filtered_signature.parameters = filtered_params;
+
     let receiver_form = primary_constructor_receiver_form(ctx, owner, class_form);
-    let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, projected), Some(receiver_form));
-    // A primary constructor is selected directly rather than through normal
-    // class-side dispatch, so it has no dispatch specialization from which
-    // `specialize_class_side_target` could obtain the class arguments.  Keep
-    // the arguments supplied on the receiver form fixed while inferring only
-    // initializer-local generics (for example `E` in `ScannedSignal.init`).
-    // A raw class name's receiver form is only the identity application, whose
-    // parameters stay open to call inference, so it fixes nothing.
+    let mut target = specialize_class_side_target(ctx, CallableApplicationTarget::exact(factory, filtered_signature), Some(receiver_form));
     if receiver_form == class_form
         && let Some(fixed_generics) = primary_constructor_fixed_generics(ctx, owner, receiver_form)
     {
@@ -6889,7 +7270,7 @@ fn synthesize_primary_initializer_factory_call(
     }
     target.signature.return_type = specialize_class_side_member_knowledge(ctx, Some(receiver_form), owner, target.signature.return_type.clone());
     let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
-    Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
+    Some(apply_resolved_callable(ctx, &target, &premise, &filtered_args, expected, range).into())
 }
 
 fn primary_constructor_fixed_generics(
@@ -7491,34 +7872,32 @@ fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, ex
     // Expansion-only fields retain their specialization-local projection path.
     if ctx.current_side == DispatchSide::Instance
         && let Some(data_info) = ctx.data_info(&class_decl).cloned()
+        && let Ok(shape) = crate::data_semantics::materialize_data_product_shape(ctx.store, &data_info, receiver_ty)
+        && shape.state == crate::data_semantics::DataProductShapeState::Concrete
+        && let Some((logical_index, component)) = shape.components.iter().enumerate().find(|(_, component)| {
+            component.component.is_none()
+                && (component.local_name.as_deref() == Some(name) || component.label.as_deref() == Some(name))
+                && component.ty.is_some()
+        })
+        && let Some(result_type) = component.ty
     {
-        if let Ok(shape) = crate::data_semantics::materialize_data_product_shape(ctx.store, &data_info, receiver_ty)
-            && shape.state == crate::data_semantics::DataProductShapeState::Concrete
-            && let Some((logical_index, component)) = shape.components.iter().enumerate().find(|(_, component)| {
-                component.component.is_none()
-                    && (component.local_name.as_deref() == Some(name) || component.label.as_deref() == Some(name))
-                    && component.ty.is_some()
-            })
-            && let Some(result_type) = component.ty
-        {
-            let knowledge = TypeKnowledge::established(result_type, EvidenceOrigin::DeclarationSemantics);
-            let typed = TypedExpression::new(knowledge);
-            if let Some(expression) = ctx.current_expression_id() {
-                ctx.record_associated_resolution(
-                    expression,
-                    AssociatedResolution {
-                        owner_form: receiver_ty,
-                        lookup_owner: class_decl.clone(),
-                        family: None,
-                        kind: AssociatedResolutionKind::DataExpansionField {
-                            logical_index: logical_index as u32,
-                            value_type: result_type,
-                        },
+        let knowledge = TypeKnowledge::established(result_type, EvidenceOrigin::DeclarationSemantics);
+        let typed = TypedExpression::new(knowledge);
+        if let Some(expression) = ctx.current_expression_id() {
+            ctx.record_associated_resolution(
+                expression,
+                AssociatedResolution {
+                    owner_form: receiver_ty,
+                    lookup_owner: class_decl.clone(),
+                    family: None,
+                    kind: AssociatedResolutionKind::DataExpansionField {
+                        logical_index: logical_index as u32,
+                        value_type: result_type,
                     },
-                );
-            }
-            return Some(typed);
+                },
+            );
         }
+        return Some(typed);
     }
 
     let premise = CallPremise::established(TypeKnowledge::established(receiver_ty, EvidenceOrigin::DeclarationSemantics));
@@ -9761,7 +10140,38 @@ fn synthesize_comparison_chain(ctx: &mut CheckingContext<'_>, chain: &Comparison
                 &ExpectedType::None,
                 link_range,
             ),
-            RelationOp::Matches | RelationOp::Understands => TypedExpression::unknown(UnknownReason::UncheckedExpression),
+            RelationOp::Understands => {
+                let mut res = TypedExpression::established(bool_ty, EvidenceOrigin::Flow, link_range);
+                if let Some(rhs_ty) = right_typed.knowledge.ty() {
+                    let is_valid_rhs = |ty: TypeId| -> bool {
+                        if matches!(ctx.store.get(ty), TypeData::Any | TypeData::Never) {
+                            return true;
+                        }
+                        if let Some(decl) = ctx.store.nominal_origin_declaration(ty) {
+                            if decl == &ctx.core_ids.symbol || decl == &ctx.core_ids.selector || decl.name.as_ref() == "SelectorPattern" {
+                                return true;
+                            }
+                        }
+                        false
+                    };
+                    let allowed = match ctx.store.get(rhs_ty).clone() {
+                        TypeData::Union(members) => members.iter().all(|&m| is_valid_rhs(m)),
+                        _ => is_valid_rhs(rhs_ty),
+                    };
+                    if !allowed {
+                        let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(),
+                            DiagnosticCode::TypeMismatch,
+                            "right-hand side of `understands` must be a Selector, SelectorPattern, or Symbol",
+                            right_expr.range(),
+                        ));
+                        if let Some(cause) = cause {
+                            res.invalidate(cause);
+                        }
+                    }
+                }
+                res
+            }
         };
         link_results.push(link_result);
     }
@@ -10155,6 +10565,17 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     let Some(name) = get.property.name() else {
         return project_tuple_property(ctx, get, &recv_typed);
     };
+    if name == "arguments"
+        && let Some(recv_ty) = recv_typed.knowledge.ty()
+        && let Some(arm) = super::selector_interception::active_single_arm_for_invocation(ctx, recv_ty)
+    {
+        return TypedExpression::new(
+            recv_typed
+                .knowledge
+                .derive_known_type(arm.arguments_tuple, EvidenceOrigin::ContextualDerivation)
+                .with_range(get.range),
+        );
+    }
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
         let selector = Selector::getter(name).ok();
         let Some(selector) = selector else {
@@ -11477,11 +11898,303 @@ pub(crate) fn coverage_subject_for_expression(
     (scrutinee_subject, refinement_block)
 }
 
+fn synthesize_match_test_expr(ctx: &mut CheckingContext<'_>, test: &telos_ast::ast::MatchTestExpr) -> TypedExpression {
+    let bool_decl = ctx.core_ids.bool_.clone();
+    let bool_ty = ctx.core_type(&bool_decl).unwrap_or_else(|| ctx.store.nominal(bool_decl));
+    let subject_typed = analyze_expression(ctx, &test.subject, &ExpectedType::None);
+    let subject_expr_id = ctx.expression_id_for_static_range(test.subject.range());
+    let (subject, refinement_block) = coverage_subject_for_expression(ctx, &subject_typed);
+    let pattern_res = crate::checker::pattern::resolve_match_test_pattern(ctx, &test.pattern, &subject);
+    let is_dynamic_subject = matches!(subject_typed.knowledge, TypeKnowledge::Dynamic(_));
+
+    let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+    if !is_dynamic_subject && let Some(reason) = refinement_block {
+        engine.retain_blocked(reason);
+    }
+    if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+        engine.retain_blocked(reason.clone());
+    }
+    let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
+    let usefulness = engine.classify_arm(
+        ctx.declarations,
+        ctx.store,
+        &ctx.hierarchy,
+        &mut ctx.rigids,
+        ctx.enum_table,
+        ctx.data_table,
+        coverage_pat,
+    );
+
+    let (classification, blocked) = if let Some(reason) = engine.blocked_reason().cloned() {
+        if is_dynamic_subject {
+            (crate::match_semantics::MatchTestClassification::RuntimeDependent, None)
+        } else {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchAnalysisBlocked,
+                format!("pattern test coverage analysis is blocked: {reason:?}"),
+                test.range,
+            ));
+            (crate::match_semantics::MatchTestClassification::Blocked, Some(reason))
+        }
+    } else if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
+        (crate::match_semantics::MatchTestClassification::AlwaysFalse, None)
+    } else {
+        engine.commit_arm(coverage_pat);
+        match engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table) {
+            crate::match_semantics::ExhaustivenessResult::Proven => (crate::match_semantics::MatchTestClassification::AlwaysTrue, None),
+            crate::match_semantics::ExhaustivenessResult::Missing(_) => (crate::match_semantics::MatchTestClassification::RuntimeDependent, None),
+            crate::match_semantics::ExhaustivenessResult::Blocked(reason) => {
+                if is_dynamic_subject {
+                    (crate::match_semantics::MatchTestClassification::RuntimeDependent, None)
+                } else {
+                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::MatchAnalysisBlocked,
+                        format!("pattern test coverage analysis is blocked: {reason:?}"),
+                        test.range,
+                    ));
+                    (crate::match_semantics::MatchTestClassification::Blocked, Some(reason))
+                }
+            }
+        }
+    };
+
+    match (classification, test.negated) {
+        (crate::match_semantics::MatchTestClassification::AlwaysTrue, false) => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchesAlwaysTrue,
+                "`matches` pattern is always true for this subject",
+                test.range,
+            ));
+        }
+        (crate::match_semantics::MatchTestClassification::AlwaysTrue, true) => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchesAlwaysFalse,
+                "`not matches` pattern is always false for this subject",
+                test.range,
+            ));
+        }
+        (crate::match_semantics::MatchTestClassification::AlwaysFalse, false) => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchesAlwaysFalse,
+                "`matches` pattern is always false for this subject",
+                test.range,
+            ));
+        }
+        (crate::match_semantics::MatchTestClassification::AlwaysFalse, true) => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchesAlwaysTrue,
+                "`not matches` pattern is always true for this subject",
+                test.range,
+            ));
+        }
+        _ => {}
+    }
+
+    let positive_refinement = pattern_exact_case_type(ctx, &pattern_res);
+    let negative_refinement = if is_dynamic_subject {
+        None
+    } else {
+        crate::checker::pattern::pattern_negative_refinement_type(ctx, &subject, &pattern_res)
+    };
+
+    let expr_id = ctx.current_expression_id().unwrap_or_else(|| ctx.alloc_expression_id());
+    ctx.record_match_test_resolution(
+        expr_id,
+        crate::match_semantics::MatchTestResolution {
+            expression: expr_id,
+            source_range: test.range,
+            subject_expression: subject_expr_id,
+            subject: subject_typed.knowledge.clone(),
+            negated: test.negated,
+            pattern: pattern_res,
+            classification,
+            blocked,
+            positive_refinement,
+            negative_refinement,
+        },
+    );
+
+    let mut result = TypedExpression::established(bool_ty, EvidenceOrigin::Flow, test.range);
+    result.proof_dependencies.extend(&subject_typed.proof_dependencies);
+    result.causal_invalidity = subject_typed.causal_invalidity;
+    crate::checker::composition::propagate_required_dependencies(&mut result, &[subject_typed]);
+    result
+}
+
+fn is_effect_free_guard_subject(expr: &Expr) -> bool {
+    match expr {
+        Expr::Var { .. }
+        | Expr::Boolean { .. }
+        | Expr::Char { .. }
+        | Expr::Int { .. }
+        | Expr::Float { .. }
+        | Expr::String { .. }
+        | Expr::Symbol { .. }
+        | Expr::CurrentModule { .. }
+        | Expr::CatchAllTarget { .. } => true,
+        Expr::GetProperty(gp) => is_effect_free_guard_subject(&gp.object),
+        Expr::TupleLiteral(t) => t.entries.iter().all(|e| match e {
+            telos_ast::ast::TupleLiteralEntry::Positional { expr, .. } => is_effect_free_guard_subject(expr),
+            telos_ast::ast::TupleLiteralEntry::Labeled { value, .. } => is_effect_free_guard_subject(value),
+            _ => false,
+        }),
+        _ => false,
+    }
+}
+
+fn classify_guard(ctx: &CheckingContext<'_>, condition: &Expr) -> crate::match_semantics::GuardClassification {
+    use crate::match_semantics::GuardClassification;
+    match condition {
+        Expr::Boolean { value: true, .. } => GuardClassification::ProvenTrue,
+        Expr::Boolean { value: false, .. } => GuardClassification::ProvenFalse,
+        Expr::Unary(u) if matches!(u.op, UnaryOp::Not) => match classify_guard(ctx, &u.expr) {
+            GuardClassification::ProvenTrue => GuardClassification::ProvenFalse,
+            GuardClassification::ProvenFalse => GuardClassification::ProvenTrue,
+            GuardClassification::RuntimeDependent => GuardClassification::RuntimeDependent,
+        },
+        Expr::Binary(b) if matches!(b.op, BinaryOp::And) => {
+            let l = classify_guard(ctx, &b.left);
+            let r = classify_guard(ctx, &b.right);
+            match (l, r) {
+                (GuardClassification::ProvenFalse, _) => GuardClassification::ProvenFalse,
+                (GuardClassification::ProvenTrue, other) => other,
+                (_, GuardClassification::ProvenFalse) if is_effect_free_guard_subject(&b.left) => GuardClassification::ProvenFalse,
+                _ => GuardClassification::RuntimeDependent,
+            }
+        }
+        Expr::Binary(b) if matches!(b.op, BinaryOp::Or) => {
+            let l = classify_guard(ctx, &b.left);
+            let r = classify_guard(ctx, &b.right);
+            match (l, r) {
+                (GuardClassification::ProvenTrue, _) => GuardClassification::ProvenTrue,
+                (GuardClassification::ProvenFalse, other) => other,
+                (_, GuardClassification::ProvenTrue) if is_effect_free_guard_subject(&b.left) => GuardClassification::ProvenTrue,
+                _ => GuardClassification::RuntimeDependent,
+            }
+        }
+        Expr::TypeTest(t) if is_effect_free_guard_subject(&t.subject) => {
+            let Some(analysis) = ctx.type_tests.values().find(|a| a.source_range == t.range) else {
+                return GuardClassification::RuntimeDependent;
+            };
+            match analysis.classification {
+                crate::checker::type_test::TypeTestClassification::ProvenTrue => {
+                    if analysis.negated {
+                        GuardClassification::ProvenFalse
+                    } else {
+                        GuardClassification::ProvenTrue
+                    }
+                }
+                crate::checker::type_test::TypeTestClassification::ProvenFalse => {
+                    if analysis.negated {
+                        GuardClassification::ProvenTrue
+                    } else {
+                        GuardClassification::ProvenFalse
+                    }
+                }
+                crate::checker::type_test::TypeTestClassification::Runtime(_) => GuardClassification::RuntimeDependent,
+            }
+        }
+        Expr::MatchTest(mt) if is_effect_free_guard_subject(&mt.subject) => {
+            let Some(res) = ctx.match_test_resolutions.values().find(|r| r.source_range == mt.range) else {
+                return GuardClassification::RuntimeDependent;
+            };
+            match res.observed_constant_bool() {
+                Some(true) => GuardClassification::ProvenTrue,
+                Some(false) => GuardClassification::ProvenFalse,
+                None => GuardClassification::RuntimeDependent,
+            }
+        }
+        _ => GuardClassification::RuntimeDependent,
+    }
+}
+
+fn collect_guard_effects(
+    expr: &Expr,
+    ctx: &CheckingContext<'_>,
+    mutated_outer: &mut std::collections::BTreeSet<crate::identity::BindingId>,
+    invalidates_opaque: &mut bool,
+) {
+    match expr {
+        Expr::Assignment(assign) => {
+            if let Expr::Var { value: name, .. } = assign.name.as_ref()
+                && let Some(binding) = ctx.lookup_binding_info(name).map(|b| b.id)
+            {
+                mutated_outer.insert(binding);
+            }
+            collect_guard_effects(&assign.value, ctx, mutated_outer, invalidates_opaque);
+        }
+        Expr::UnqualifiedCall(call) => {
+            *invalidates_opaque = true;
+            for item in &call.args {
+                if let telos_ast::ast::PackItem::Positional { expr, .. } = item {
+                    collect_guard_effects(expr, ctx, mutated_outer, invalidates_opaque);
+                }
+            }
+        }
+        Expr::MethodCall(call) => {
+            *invalidates_opaque = true;
+            collect_guard_effects(&call.object, ctx, mutated_outer, invalidates_opaque);
+            for item in &call.args {
+                if let telos_ast::ast::PackItem::Positional { expr, .. } = item {
+                    collect_guard_effects(expr, ctx, mutated_outer, invalidates_opaque);
+                }
+            }
+        }
+        Expr::Unary(u) => collect_guard_effects(&u.expr, ctx, mutated_outer, invalidates_opaque),
+        Expr::Binary(b) => {
+            collect_guard_effects(&b.left, ctx, mutated_outer, invalidates_opaque);
+            collect_guard_effects(&b.right, ctx, mutated_outer, invalidates_opaque);
+        }
+        Expr::GetProperty(gp) => collect_guard_effects(&gp.object, ctx, mutated_outer, invalidates_opaque),
+        Expr::TypeTest(t) => collect_guard_effects(&t.subject, ctx, mutated_outer, invalidates_opaque),
+        Expr::MatchTest(mt) => collect_guard_effects(&mt.subject, ctx, mutated_outer, invalidates_opaque),
+        Expr::SetProperty(sp) => {
+            *invalidates_opaque = true;
+            collect_guard_effects(&sp.object, ctx, mutated_outer, invalidates_opaque);
+            collect_guard_effects(&sp.value, ctx, mutated_outer, invalidates_opaque);
+        }
+        Expr::Index(idx) => {
+            collect_guard_effects(&idx.object, ctx, mutated_outer, invalidates_opaque);
+            for item in &idx.args {
+                if let telos_ast::ast::PackItem::Positional { expr, .. } = item {
+                    collect_guard_effects(expr, ctx, mutated_outer, invalidates_opaque);
+                }
+            }
+        }
+        Expr::If(if_e) => {
+            collect_guard_effects(&if_e.condition, ctx, mutated_outer, invalidates_opaque);
+            collect_guard_effects(&if_e.then_branch, ctx, mutated_outer, invalidates_opaque);
+            if let Some(el) = &if_e.else_branch {
+                collect_guard_effects(el, ctx, mutated_outer, invalidates_opaque);
+            }
+        }
+        Expr::LexicalBlock(block) => {
+            for stmt in &block.body {
+                if let Statement::Expr { expr, .. } = stmt {
+                    collect_guard_effects(expr, ctx, mutated_outer, invalidates_opaque);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_ast::ast::MatchExpr, expected: &ExpectedType) -> TypedExpression {
     let expr_id = ctx.current_expression_id().unwrap_or_else(|| ctx.alloc_expression_id());
     let scrutinee_typed = analyze_expression(ctx, &match_expr.value, &ExpectedType::None);
-    let (scrutinee_subject, refinement_block) = coverage_subject_for_expression(ctx, &scrutinee_typed);
-    let before_flow = ctx.flow.clone();
+    let (mut scrutinee_subject, refinement_block) = coverage_subject_for_expression(ctx, &scrutinee_typed);
+    if let Some((args_subject, _)) = super::selector_interception::extract_arm_arguments_provenance(ctx, &match_expr.value) {
+        scrutinee_subject = args_subject;
+    } else if let Some(sel_prov) = super::selector_interception::extract_selector_provenance(ctx, &match_expr.value, &scrutinee_typed) {
+        scrutinee_subject = scrutinee_subject.with_selector_provenance(sel_prov);
+    }
+    let mut before_flow = ctx.flow.clone();
     let stable_scrutinee = match match_expr.value.as_ref() {
         Expr::Var { value, .. } => ctx.lookup_binding_info(value).map(|binding| binding.id),
         _ => None,
@@ -11493,6 +12206,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
     }
     let mut arm_resolutions = Vec::with_capacity(match_expr.arms.len());
     let mut normal_branch_types = Vec::new();
+    let mut normal_branch_fresh = Vec::new();
     let mut normal_branch_exprs = Vec::new();
     let mut normal_branch_explanations = Vec::new();
     let mut normal_branch_local_types = Vec::new();
@@ -11504,10 +12218,48 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
         ctx.flow = before_flow.clone();
         ctx.push_scope();
         let mut arm_bindings = Vec::new();
-        let pattern_res =
+        let mut pattern_res =
             crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &arm.pattern, &scrutinee_subject, &scrutinee_typed.knowledge, &mut arm_bindings);
         if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
             engine.retain_blocked(reason.clone());
+        }
+        if let (crate::match_semantics::PatternResolution::Or(or_pat), telos_ast::ast::Pattern::Or { alternatives: ast_alts, range }) =
+            (&mut pattern_res, &arm.pattern)
+        {
+            let cov_alts: Vec<_> = or_pat
+                .alternatives
+                .iter()
+                .map(|alt| crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &alt.pattern))
+                .collect();
+            let alt_usefulness = engine.check_arm_or_alternatives(
+                ctx.declarations,
+                ctx.store,
+                &ctx.hierarchy,
+                &mut ctx.rigids,
+                ctx.enum_table,
+                ctx.data_table,
+                &cov_alts,
+            );
+            for ((alt_res, ast_alt), u) in or_pat.alternatives.iter_mut().zip(ast_alts.iter()).zip(alt_usefulness) {
+                alt_res.usefulness = u;
+                if u == crate::match_semantics::PatternUsefulness::Redundant {
+                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
+                        "redundant or-pattern alternative: earlier patterns already cover its reachable value space",
+                        *range,
+                    ));
+                } else if u == crate::match_semantics::PatternUsefulness::Impossible
+                    && !crate::checker::pattern::pattern_is_variant_of_scrutinee_family(ctx.store, &alt_res.pattern, scrutinee_subject.canonical)
+                {
+                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
+                        "impossible or-pattern alternative: it cannot match any value of the scrutinee type",
+                        ast_alt.range(),
+                    ));
+                }
+            }
         }
         let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
         let usefulness = engine.classify_arm(
@@ -11520,18 +12272,18 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
             coverage_pat,
         );
         if usefulness == crate::match_semantics::PatternUsefulness::Redundant {
-            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
                 ctx.current_module.clone(),
-                crate::diagnostic::DiagnosticCode::MatchArmRedundant,
+                crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
                 "redundant match arm: earlier patterns already cover every reachable value of this pattern",
                 arm.range,
             ));
         } else if usefulness == crate::match_semantics::PatternUsefulness::Impossible
             && !crate::checker::pattern::pattern_is_variant_of_scrutinee_family(ctx.store, &pattern_res, scrutinee_subject.canonical)
         {
-            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
                 ctx.current_module.clone(),
-                crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
+                crate::diagnostic::DiagnosticCode::MatchUnreachableArm,
                 "impossible match pattern: it cannot match any value of the scrutinee type",
                 arm.range,
             ));
@@ -11562,7 +12314,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
             crate::match_semantics::PatternSpaceSummary::Empty
         };
 
-        if usefulness == crate::match_semantics::PatternUsefulness::Useful {
+        if usefulness == crate::match_semantics::PatternUsefulness::Useful && arm.guard.is_none() {
             engine.commit_arm(coverage_pat);
         }
 
@@ -11570,7 +12322,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
         if let Some(reason) = engine.blocked_reason() {
             reachable_summary = crate::match_semantics::PatternSpaceSummary::Blocked(reason.clone());
         }
-        let proof = match pattern_common_proof(ctx, &pattern_res) {
+        let mut proof = match pattern_common_proof(ctx, &pattern_res) {
             Ok(proof) => proof,
             Err(reason) => {
                 engine.retain_blocked(reason.clone());
@@ -11579,12 +12331,33 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
                 crate::match_semantics::BranchProofEnvironment::default()
             }
         };
+        let selector_refinement = if usefulness == crate::match_semantics::PatternUsefulness::Useful {
+            let refinement = if let Some(arm_args_prov) = &scrutinee_subject.arm_arguments_provenance {
+                super::selector_interception::refine_arm_arguments_pattern(ctx, arm_args_prov, &pattern_res)
+            } else {
+                super::selector_interception::resolve_selector_arm_refinement(ctx, &scrutinee_subject, &pattern_res)
+            };
+            if let Some(ref r) = refinement {
+                super::selector_interception::merge_selector_refinement_into_proof(r, &mut proof);
+            }
+            refinement
+        } else {
+            None
+        };
 
+        let mut guard_resolution: Option<crate::match_semantics::MatchGuardResolution> = None;
         let analyzed_branch = if usefulness == crate::match_semantics::PatternUsefulness::Useful {
             if let (Some(binding), Some(exact_case)) = (stable_scrutinee, pattern_exact_case_type(ctx, &pattern_res)) {
                 ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: exact_case }.authoritative());
             }
             let prior_local_constraints = std::mem::replace(&mut ctx.active_local_constraints, proof.local_equalities.to_vec());
+            let prior_selector_refinements = if !proof.selector_refinements.is_empty() {
+                let mut next = ctx.active_selector_refinements.clone();
+                next.extend(proof.selector_refinements.iter().cloned());
+                Some(std::mem::replace(&mut ctx.active_selector_refinements, next))
+            } else {
+                None
+            };
             let case_witness = match &pattern_res {
                 crate::match_semantics::PatternResolution::Variant(pattern) if pattern.blocked.is_none() => match pattern.candidates.as_ref() {
                     [candidate] => candidate.case_instantiation.clone().map(|case| ActiveCaseWitness {
@@ -11600,32 +12373,135 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
                 _ => None,
             };
             let prior_case_witness = std::mem::replace(&mut ctx.active_case_witness, case_witness);
-            // GADT branch bindings refine canonical callable-generic result
-            // terms for inference inside this branch. Keep local equalities
-            // query-local, but expose their canonical projection as the
-            // branch expectation so nested generic calls see `F<Int>` rather
-            // than the unreduced declaration term `F<T>`.
-            let branch_expected = expected.ty().map(|expected_ty| {
-                let specialized = crate::checker::gadt_proof::apply_branch_proof(ctx.store, &proof, expected_ty);
-                dependent_contextual_result |= specialized != expected_ty;
-                crate::checker::expected::ExpectedType::proper_from(
-                    specialized,
-                    expected.origin().unwrap_or(crate::checker::expected::ExpectationOrigin::ExplicitCheck),
-                )
-            });
-            let branch_expected = branch_expected.as_ref().unwrap_or(expected);
-            let branch_typed = match &arm.branch {
-                telos_ast::ast::MatchArmBody::Expression(expr) => analyze_contextual_expression(ctx, expr, branch_expected),
-                telos_ast::ast::MatchArmBody::Block(block) => {
-                    let region = super::control::analyze_executable_region(ctx, &block.body, block.range, branch_expected);
-                    region
-                        .value
-                        .unwrap_or_else(|| TypedExpression::established(ctx.store.never(), EvidenceOrigin::Flow, block.range))
+
+            let mut guard_skips_body = false;
+            if let Some(guard) = &arm.guard {
+                // Pattern bindings are immutable while evaluating the guard (`guards-and-coverage.md` §1.1).
+                for b in &arm_bindings {
+                    if let Some(state) = ctx.flow.bindings.get_mut(&b.binding) {
+                        state.mutable = false;
+                    }
                 }
+                let bool_decl = ctx.core_ids.bool_.clone();
+                let bool_ty = ctx.core_type(&bool_decl).unwrap_or_else(|| ctx.store.nominal(bool_decl));
+                let expected_bool = ExpectedType::proper_from(bool_ty, crate::checker::expected::ExpectationOrigin::ExplicitCheck);
+                let guard_typed = analyze_expression(ctx, &guard.condition, &expected_bool);
+                match_causal = match_causal.join(guard_typed.causal_invalidity);
+
+                if let Some(guard_ty) = guard_typed.knowledge.ty()
+                    && !matches!(
+                        crate::types::relation::check_subtype_bounded(
+                            ctx.store,
+                            &ctx.hierarchy,
+                            guard_ty,
+                            bool_ty,
+                            &mut ctx.control.budget.borrow_mut(),
+                            &ctx.control.cancellation,
+                        ),
+                        crate::types::outcome::RelationOutcome::Proven { .. }
+                    )
+                {
+                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::MatchGuardNonBool,
+                        "match guard condition must have type `Bool`",
+                        guard.condition.range(),
+                    ));
+                }
+
+                let mut mutated_outer_set = std::collections::BTreeSet::new();
+                let mut invalidates_opaque = false;
+                collect_guard_effects(&guard.condition, ctx, &mut mutated_outer_set, &mut invalidates_opaque);
+                // Exclude arm-local pattern bindings from outer mutation list.
+                for b in &arm_bindings {
+                    mutated_outer_set.remove(&b.binding);
+                }
+                for &binding in &mutated_outer_set {
+                    ctx.flow.invalidate_binding_refinement(binding);
+                    before_flow.invalidate_binding_refinement(binding);
+                }
+                if invalidates_opaque {
+                    before_flow.invalidate_opaque_calls();
+                }
+
+                let classification = classify_guard(ctx, &guard.condition);
+                match classification {
+                    crate::match_semantics::GuardClassification::ProvenTrue => {
+                        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                            ctx.current_module.clone(),
+                            crate::diagnostic::DiagnosticCode::MatchGuardAlwaysTrue,
+                            "match guard is always true; consider removing `if ...`",
+                            guard.range,
+                        ));
+                        // T1077: ProvenTrue guard consumes pattern space.
+                        engine.commit_arm(coverage_pat);
+                        residual_summary =
+                            engine.summarize_residual(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
+                    }
+                    crate::match_semantics::GuardClassification::ProvenFalse => {
+                        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                            ctx.current_module.clone(),
+                            crate::diagnostic::DiagnosticCode::MatchGuardAlwaysFalse,
+                            "match guard is always false; arm is unreachable",
+                            guard.range,
+                        ));
+                        guard_skips_body = true;
+                    }
+                    crate::match_semantics::GuardClassification::RuntimeDependent => {
+                        // T1077: Runtime guards consume zero coverage space; check TDR-0106 open runtime proof conditions.
+                        super::control::diagnose_open_runtime_proof_conditions(ctx, &guard.condition);
+                    }
+                }
+
+                if !guard_skips_body {
+                    crate::checker::flow::refine_flow_for_condition(ctx, &guard.condition, &guard_typed, true);
+                }
+
+                guard_resolution = Some(crate::match_semantics::MatchGuardResolution {
+                    expression: guard_typed.expression_id,
+                    range: guard.range,
+                    condition_knowledge: guard_typed.knowledge.clone(),
+                    classification,
+                    proof: proof.clone(),
+                    invalidates_opaque_flow: invalidates_opaque,
+                    mutated_outer_bindings: mutated_outer_set.into_iter().collect::<Vec<_>>().into_boxed_slice(),
+                });
+            }
+
+            let branch_outcome = if guard_skips_body {
+                None
+            } else {
+                // GADT branch bindings refine canonical callable-generic result
+                // terms for inference inside this branch. Keep local equalities
+                // query-local, but expose their canonical projection as the
+                // branch expectation so nested generic calls see `F<Int>` rather
+                // than the unreduced declaration term `F<T>`.
+                let branch_expected = expected.ty().map(|expected_ty| {
+                    let specialized = crate::checker::gadt_proof::apply_branch_proof(ctx.store, &proof, expected_ty);
+                    dependent_contextual_result |= specialized != expected_ty;
+                    crate::checker::expected::ExpectedType::proper_from(
+                        specialized,
+                        expected.origin().unwrap_or(crate::checker::expected::ExpectationOrigin::ExplicitCheck),
+                    )
+                });
+                let branch_expected = branch_expected.as_ref().unwrap_or(expected);
+                let branch_typed = match &arm.branch {
+                    telos_ast::ast::MatchArmBody::Expression(expr) => analyze_contextual_expression(ctx, expr, branch_expected),
+                    telos_ast::ast::MatchArmBody::Block(block) => {
+                        let region = super::control::analyze_executable_region(ctx, &block.body, block.range, branch_expected);
+                        region
+                            .value
+                            .unwrap_or_else(|| TypedExpression::established(ctx.store.never(), EvidenceOrigin::Flow, block.range))
+                    }
+                };
+                Some((branch_typed, ctx.flow.clone(), proof.clone()))
             };
             ctx.active_case_witness = prior_case_witness;
             ctx.active_local_constraints = prior_local_constraints;
-            Some((branch_typed, ctx.flow.clone(), proof.clone()))
+            if let Some(prior_refs) = prior_selector_refinements {
+                ctx.active_selector_refinements = prior_refs;
+            }
+            branch_outcome
         } else {
             None
         };
@@ -11639,6 +12515,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
             }
             if branch_flow.is_reachable() {
                 normal_branch_types.push(branch_typed.knowledge.clone());
+                normal_branch_fresh.push(branch_typed.fresh_exact_case);
                 if branch_typed.knowledge.ty() != Some(ctx.store.never()) {
                     normal_branch_exprs.push(branch_typed.clone());
                 }
@@ -11665,17 +12542,26 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
             residual_after: residual_summary,
             bindings: arm_bindings.into_boxed_slice(),
             proof,
+            guard: guard_resolution,
+            selector_refinement,
             usefulness,
             branch_result,
         });
     }
 
     let exhaustiveness = engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
-    if matches!(&exhaustiveness, crate::match_semantics::ExhaustivenessResult::Missing(_)) {
+    if let crate::match_semantics::ExhaustivenessResult::Missing(witnesses) = &exhaustiveness {
+        let formatted =
+            crate::tooling::witness_format::format_coverage_witnesses(witnesses, Some(&ctx.current_module), ctx.store, ctx.enum_table, ctx.data_table);
+        let message = if formatted.is_empty() {
+            "non-exhaustive match: reachable values remain uncovered".to_string()
+        } else {
+            format!("non-exhaustive match: missing cases: {}", formatted.join(", "))
+        };
         ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             crate::diagnostic::DiagnosticCode::MatchNonExhaustive,
-            "non-exhaustive match: reachable values remain uncovered",
+            message,
             match_expr.range,
         ));
     } else if let crate::match_semantics::ExhaustivenessResult::Blocked(reason) = &exhaustiveness {
@@ -11708,6 +12594,16 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
     };
 
     let exhaustive_proven = matches!(exhaustiveness, crate::match_semantics::ExhaustivenessResult::Proven);
+    let preserve_exact = super::typed_expr::expected_preserves_exact_case(ctx.store, expected);
+    super::associated::specialize_underconstrained_exact_cases(ctx, &mut normal_branch_types);
+    if !preserve_exact {
+        for (value, is_fresh) in normal_branch_types.iter_mut().zip(normal_branch_fresh.iter().copied()) {
+            if is_fresh {
+                *value = value.clone().map_type(|ty| super::typed_expr::widen_exact_case_type(ctx.store, ty));
+            }
+        }
+    }
+    let result_fresh = preserve_exact && !normal_branch_fresh.is_empty() && normal_branch_fresh.iter().all(|&f| f);
     let mut unified_result = crate::checker::exhaustiveness::join_match_result_knowledge(ctx.store, normal_branch_types);
     if dependent_contextual_result
         && exhaustive_proven
@@ -11761,7 +12657,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
     };
     ctx.record_match_resolution(expr_id, resolution);
 
-    let mut result = TypedExpression::new(unified_result);
+    let mut result = TypedExpression::new(unified_result).with_fresh_exact_case(result_fresh);
     result.causal_invalidity = match_causal;
     result.proof_dependencies = retained_proofs;
     result.explanation_parents = normal_branch_explanations;
@@ -11789,7 +12685,10 @@ fn pattern_exact_case_type(ctx: &mut CheckingContext<'_>, resolution: &crate::ma
                 Ok(crate::checker::type_test::TypeTestClassification::ProvenTrue | crate::checker::type_test::TypeTestClassification::Runtime(_))
             ) =>
         {
-            Some(pattern.target_type)
+            Some(match pattern.target {
+                crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => ty,
+                crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { upper_bound, .. } => upper_bound,
+            })
         }
         crate::match_semantics::PatternResolution::Variant(variant) => {
             let exact_cases = variant.candidates.iter().map(|candidate| candidate.exact_case).collect::<Vec<_>>();
@@ -11799,7 +12698,7 @@ fn pattern_exact_case_type(ctx: &mut CheckingContext<'_>, resolution: &crate::ma
             let exact_cases = or_pattern
                 .alternatives
                 .iter()
-                .map(|alternative| pattern_exact_case_type(ctx, alternative))
+                .map(|alternative| pattern_exact_case_type(ctx, &alternative.pattern))
                 .collect::<Option<Vec<_>>>()?;
             (!exact_cases.is_empty()).then(|| ctx.store.union(&exact_cases))
         }
@@ -11829,11 +12728,23 @@ fn pattern_common_proof(
                 Ok(proof)
             })
             .collect::<Result<Vec<_>, _>>()?,
-        crate::match_semantics::PatternResolution::Or(or_pattern) => or_pattern
-            .alternatives
-            .iter()
-            .map(|alternative| pattern_common_proof(ctx, alternative))
-            .collect::<Result<Vec<_>, _>>()?,
+        crate::match_semantics::PatternResolution::Or(or_pattern) => {
+            let reachable: Vec<_> = or_pattern
+                .alternatives
+                .iter()
+                .filter(|alt| alt.usefulness == crate::match_semantics::PatternUsefulness::Useful)
+                .collect();
+            let chosen = if reachable.is_empty() {
+                or_pattern.alternatives.iter().collect()
+            } else {
+                reachable
+            };
+            chosen
+                .into_iter()
+                .map(|alternative| pattern_common_proof(ctx, &alternative.pattern))
+                .collect::<Result<Vec<_>, _>>()?
+        }
+        crate::match_semantics::PatternResolution::TypeTest(tt) => return pattern_common_proof(ctx, &tt.inner),
         _ => return Ok(crate::match_semantics::BranchProofEnvironment::default()),
     };
     let Some(first) = alternatives.first() else {
@@ -11863,8 +12774,127 @@ fn pattern_common_proof(
                 !matches!(fact, LocalConstraint::Conforms { .. }) || alternatives[1..].iter().all(|alternative| alternative.local_equalities.contains(fact))
             })
             .collect();
+        proof.selector_refinements = proof
+            .selector_refinements
+            .into_vec()
+            .into_iter()
+            .filter(|r| alternatives[1..].iter().all(|alt| alt.selector_refinements.contains(r)))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
     }
     Ok(proof)
+}
+
+fn stage_checked_module_pack_arguments(ctx: &mut CheckingContext<'_>, callable: crate::identity::CallableId, arguments: &[ApplicationArgument<'_>]) {
+    use super::call::ApplicationArgument as A;
+    use crate::caller_contract::{CheckedPackArguments, CheckedPackContribution, CheckedPackContributionKind as K};
+    let contributions = arguments
+        .iter()
+        .map(|arg| {
+            let kind = match arg {
+                A::Positional { .. } => K::Positional,
+                A::Labeled { label, .. } => K::Labeled((*label).into()),
+                A::Expansion { mode, .. } => match mode {
+                    telos_ast::ast::ExpansionMode::Positional => K::ExpandPositionals,
+                    telos_ast::ast::ExpansionMode::Labeled => K::ExpandLabels,
+                    telos_ast::ast::ExpansionMode::Complete => K::ExpandComplete,
+                },
+                _ => return None,
+            };
+            let producer = ctx.expression_id_for_static_range(arg.expression()?.range())?;
+            let proof = checked_pack_producer_proof(ctx, arg.expression()?);
+            Some(CheckedPackContribution { producer, kind, proof })
+        })
+        .collect::<Option<Vec<_>>>();
+    if let Some(contributions) = contributions {
+        ctx.stage_checked_pack_arguments(CheckedPackArguments {
+            target: callable,
+            contributions: contributions.into_boxed_slice(),
+        });
+    } else {
+        ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+            UnknownReason::InferenceBlocked,
+        )));
+    }
+}
+
+/// Source syntax is available only here. Preserve the literal payload or
+/// explicit receiver chain before syntax is discarded by artifact export.
+fn checked_pack_producer_proof(ctx: &CheckingContext<'_>, expr: &Expr) -> Option<crate::caller_contract::CheckedPackProducerProof> {
+    use crate::caller_contract::{
+        CheckedPackLiteral as L, CheckedPackProducerProof as P, CheckedPackProjection as Step, CheckedPackProjectionKind as K,
+        MAX_CHECKED_PACK_PROJECTION_DEPTH,
+    };
+    let literal = match expr {
+        Expr::Boolean { value, .. } => Some(L::Bool(*value)),
+        Expr::Int { digits, radix, .. } => {
+            num_bigint::BigInt::parse_bytes(digits.replace('_', "").as_bytes(), *radix).map(|n| L::Int(n.to_string().into_boxed_str()))
+        }
+        Expr::Float { value, .. } => Some(L::Float(value.to_bits())),
+        Expr::Char { value, .. } => Some(L::Char(*value as u32)),
+        Expr::String { value, .. } => Some(L::String(value.as_str().into())),
+        Expr::Symbol(symbol) => telos_ast::selector::exact_symbol_spelling(&symbol.kind)
+            .ok()
+            .map(|text| L::Symbol(text.into_boxed_str())),
+        _ => None,
+    };
+    if let Some(literal) = literal {
+        return Some(P::Literal(literal));
+    }
+    if matches!(expr, Expr::Var { .. }) && ctx.closure_capture_depth() == 0 {
+        let read = ctx.expressions.get(&ctx.expression_id_for_static_range(expr.range())?)?;
+        let binding = read.binding_read?;
+        if ctx.binding_is_live(binding)
+            && let Some(initializer) = ctx.checked_pack_local_aliases.get(&binding)
+        {
+            return Some(P::LocalAlias { initializer: *initializer });
+        }
+    }
+    let mut current = expr;
+    let mut steps = Vec::new();
+    loop {
+        let (receiver, kind) = match current {
+            Expr::GetProperty(get) if get.interpolation_site.is_none() => {
+                let kind = match get.property.name()? {
+                    "positionals" => K::Positionals,
+                    "labeled" => K::Labeled,
+                    _ => return None,
+                };
+                (&get.object, kind)
+            }
+            Expr::Index(index) => {
+                let [PackItem::Positional { .. }] = index.args.as_slice() else {
+                    return None;
+                };
+                let id = ctx.expression_id_for_static_range(current.range())?;
+                let observation = ctx.expressions.get(&id)?.tuple_at_source_observation.as_ref()?;
+                if observation.contract().operation() != crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice
+                    || observation.receiver_expression() != ctx.expression_id_for_static_range(index.object.range())?
+                {
+                    return None;
+                }
+                (&index.object, K::RangeSlice)
+            }
+            Expr::Var { .. } if !steps.is_empty() => {
+                let root = ctx.expression_id_for_static_range(current.range())?;
+                ctx.expressions.get(&root)?.binding_read?;
+                steps.reverse();
+                return Some(P::Projection {
+                    root,
+                    steps: steps.into_boxed_slice(),
+                });
+            }
+            _ => return None,
+        };
+        if steps.len() >= MAX_CHECKED_PACK_PROJECTION_DEPTH {
+            return None;
+        }
+        steps.push(Step {
+            expression: ctx.expression_id_for_static_range(current.range())?,
+            kind,
+        });
+        current = receiver;
+    }
 }
 
 #[cfg(test)]
@@ -11973,119 +13003,5 @@ mod unavailable_pattern_subject_tests {
                 }
             }
         }
-    }
-}
-
-fn stage_checked_module_pack_arguments(ctx: &mut CheckingContext<'_>, callable: crate::identity::CallableId, arguments: &[ApplicationArgument<'_>]) {
-    use super::call::ApplicationArgument as A;
-    use crate::caller_contract::{CheckedPackArguments, CheckedPackContribution, CheckedPackContributionKind as K};
-    let contributions = arguments
-        .iter()
-        .map(|arg| {
-            let kind = match arg {
-                A::Positional { .. } => K::Positional,
-                A::Labeled { label, .. } => K::Labeled((*label).into()),
-                A::Expansion { mode, .. } => match mode {
-                    telos_ast::ast::ExpansionMode::Positional => K::ExpandPositionals,
-                    telos_ast::ast::ExpansionMode::Labeled => K::ExpandLabels,
-                    telos_ast::ast::ExpansionMode::Complete => K::ExpandComplete,
-                },
-                _ => return None,
-            };
-            let producer = ctx.expression_id_for_static_range(arg.expression()?.range())?;
-            let proof = checked_pack_producer_proof(ctx, arg.expression()?);
-            Some(CheckedPackContribution { producer, kind, proof })
-        })
-        .collect::<Option<Vec<_>>>();
-    if let Some(contributions) = contributions {
-        ctx.stage_checked_pack_arguments(CheckedPackArguments {
-            target: callable,
-            contributions: contributions.into_boxed_slice(),
-        });
-    } else {
-        ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
-            UnknownReason::InferenceBlocked,
-        )));
-    }
-}
-
-/// Source syntax is available only here. Preserve the literal payload or
-/// explicit receiver chain before syntax is discarded by artifact export.
-fn checked_pack_producer_proof(ctx: &CheckingContext<'_>, expr: &Expr) -> Option<crate::caller_contract::CheckedPackProducerProof> {
-    use crate::caller_contract::{
-        CheckedPackLiteral as L, CheckedPackProducerProof as P, CheckedPackProjection as Step, CheckedPackProjectionKind as K,
-        MAX_CHECKED_PACK_PROJECTION_DEPTH,
-    };
-    let literal = match expr {
-        Expr::Boolean { value, .. } => Some(L::Bool(*value)),
-        Expr::Int { digits, radix, .. } => {
-            num_bigint::BigInt::parse_bytes(digits.replace('_', "").as_bytes(), *radix).map(|n| L::Int(n.to_string().into_boxed_str()))
-        }
-        Expr::Float { value, .. } => Some(L::Float(value.to_bits())),
-        Expr::Char { value, .. } => Some(L::Char(*value as u32)),
-        Expr::String { value, .. } => Some(L::String(value.as_str().into())),
-        Expr::Symbol(symbol) => telos_ast::selector::exact_symbol_spelling(&symbol.kind)
-            .ok()
-            .map(|text| L::Symbol(text.into_boxed_str())),
-        _ => None,
-    };
-    if let Some(literal) = literal {
-        return Some(P::Literal(literal));
-    }
-    if matches!(expr, Expr::Var { .. }) && ctx.closure_capture_depth() == 0 {
-        let read = ctx.expressions.get(&ctx.expression_id_for_static_range(expr.range())?)?;
-        let binding = read.binding_read?;
-        if ctx.binding_is_live(binding)
-            && let Some(initializer) = ctx.checked_pack_local_aliases.get(&binding)
-        {
-            return Some(P::LocalAlias { initializer: *initializer });
-        }
-    }
-    let mut current = expr;
-    let mut steps = Vec::new();
-    loop {
-        let (receiver, kind) = match current {
-            Expr::GetProperty(get) if get.interpolation_site.is_none() => {
-                let kind = match get.property.name()? {
-                    "positionals" => K::Positionals,
-                    "labeled" => K::Labeled,
-                    _ => return None,
-                };
-                (&get.object, kind)
-            }
-            Expr::Index(index) => {
-                let [PackItem::Positional { .. }] = index.args.as_slice() else {
-                    return None;
-                };
-                let id = ctx.expression_id_for_static_range(current.range())?;
-                let observation = ctx.expressions.get(&id)?.tuple_at_source_observation.as_ref()?;
-                if observation.contract().operation() != crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice
-                    || observation.receiver_expression() != ctx.expression_id_for_static_range(index.object.range())?
-                {
-                    return None;
-                }
-                (&index.object, K::RangeSlice)
-            }
-            Expr::Var { .. } if !steps.is_empty() => {
-                let root = ctx.expression_id_for_static_range(current.range())?;
-                if ctx.expressions.get(&root)?.binding_read.is_none() {
-                    return None;
-                }
-                steps.reverse();
-                return Some(P::Projection {
-                    root,
-                    steps: steps.into_boxed_slice(),
-                });
-            }
-            _ => return None,
-        };
-        if steps.len() >= MAX_CHECKED_PACK_PROJECTION_DEPTH {
-            return None;
-        }
-        steps.push(Step {
-            expression: ctx.expression_id_for_static_range(current.range())?,
-            kind,
-        });
-        current = receiver;
     }
 }

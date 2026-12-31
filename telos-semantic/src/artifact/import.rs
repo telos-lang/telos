@@ -2442,6 +2442,7 @@ fn import_analysis_map<K: Ord, V>(
     })
 }
 
+#[allow(dead_code)]
 fn validate_relocated_conformance_evidence_fingerprint(
     evidence: &crate::impls::ConformanceEvidence,
     source_plan_fingerprint: crate::db::ProductFingerprint,
@@ -5009,8 +5010,9 @@ fn import_selector_pattern_with_allocation_budget(
     allocations: &mut AllocationBudget,
 ) -> Result<telos_common::selector::SelectorPattern, ArtifactError> {
     use telos_compiler_artifact::semantic::world::SelectorKindPatternV1;
-    let base = import_selector_base_with_allocation_budget(&pattern.base, allocations)?;
+    let base = import_selector_base_with_allocation_budget(&pattern.base, allocations)?.into();
     let kind = match &pattern.kind {
+        SelectorKindPatternV1::Any => telos_common::selector::SelectorKindPattern::Any,
         SelectorKindPatternV1::AnyNamed => telos_common::selector::SelectorKindPattern::AnyNamed,
         SelectorKindPatternV1::NamedAccessors => telos_common::selector::SelectorKindPattern::NamedAccessors,
         SelectorKindPatternV1::AnySubscript => telos_common::selector::SelectorKindPattern::AnySubscript,
@@ -6047,6 +6049,7 @@ pub(super) fn import_callable_family_applications(
     Ok(index)
 }
 
+#[allow(dead_code)]
 pub(super) fn import_callable_resolution_authority(
     record: &telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
     body: crate::identity::BodyId,
@@ -6275,6 +6278,7 @@ fn import_callable_resolution_authority_mapped(
                 kind: match coercion.kind {
                     wire::CallableExistentialCoercionKindV1::Pack => crate::checker::existential_coercion::ExistentialCoercionKind::Pack,
                     wire::CallableExistentialCoercionKindV1::Upcast => crate::checker::existential_coercion::ExistentialCoercionKind::Upcast,
+                    wire::CallableExistentialCoercionKindV1::Checked => crate::checker::existential_coercion::ExistentialCoercionKind::Checked,
                 },
             },
         ));
@@ -7565,6 +7569,7 @@ fn import_callable_analysis_records_mapped(
             checked_case_result_bindings: child.arc(checked_case_result_bindings).map_err(allocation_error)?,
             match_resolutions: proofs.matches,
             pattern_site_resolutions: proofs.sites,
+            match_test_resolutions: proofs.match_tests,
             local_proof_graph: proofs.graph,
             flow_graph,
             entry_flow,
@@ -7611,10 +7616,14 @@ fn validate_imported_pattern_runtime_carriers(store: &TypeStore, proofs: &proof:
         use crate::match_semantics::PatternResolution as P;
 
         match pattern {
-            P::Wildcard | P::Char(_) | P::Binding { .. } => Ok(()),
+            P::Wildcard | P::Literal(_) | P::Range(_) | P::Selector(_) | P::SelectorPattern(_) | P::Binding { .. } => Ok(()),
             P::TypeTest(pattern) => {
                 if let Ok(TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier { carrier_type, bound, .. })) = &pattern.classification {
-                    if *bound != pattern.target_type {
+                    let target_ty = match pattern.target {
+                        crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => ty,
+                        crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { upper_bound, .. } => upper_bound,
+                    };
+                    if *bound != target_ty {
                         return Err(referential("runtime-carrier type-pattern bound disagrees with target type"));
                     }
                     if store.kind_of(*bound) != crate::types::id::KindId::TYPE {
@@ -7624,6 +7633,7 @@ fn validate_imported_pattern_runtime_carriers(store: &TypeStore, proofs: &proof:
                         return Err(referential("runtime-carrier type pattern carries an invalid or mismatched TestOf<B> carrier"));
                     }
                 }
+                visit(store, &pattern.inner)?;
                 Ok(())
             }
             P::Variant(variant) => {
@@ -7642,33 +7652,48 @@ fn validate_imported_pattern_runtime_carriers(store: &TypeStore, proofs: &proof:
             }
             P::Or(or_pattern) => {
                 for alternative in or_pattern.alternatives.iter() {
-                    visit(store, alternative)?;
+                    visit(store, &alternative.pattern)?;
                 }
                 Ok(())
             }
-            P::Tuple(entries) => {
-                for entry in entries.iter() {
+            P::Tuple(tuple) => {
+                for entry in tuple.positional.iter() {
                     visit(store, &entry.child)?;
                 }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.positional_rest.as_ref() {
+                    visit(store, pattern)?;
+                }
+                for entry in tuple.labeled.iter() {
+                    visit(store, &entry.child)?;
+                }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.labeled_rest.as_ref() {
+                    visit(store, pattern)?;
+                }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.complete_rest.as_ref() {
+                    visit(store, pattern)?;
+                }
                 Ok(())
             }
-            P::List(list) => {
-                for child in list.prefix.iter() {
+            P::Sequence(seq) => {
+                for child in seq.prefix.iter() {
                     visit(store, child)?;
                 }
-                if let Some(rest) = list.rest.as_deref() {
-                    visit(store, rest)?;
+                if let Some(crate::match_semantics::SequenceRestResolution::Capture { pattern, .. }) = seq.rest.as_ref() {
+                    visit(store, pattern)?;
                 }
                 Ok(())
             }
-            P::Record(entries) => {
-                for entry in entries.iter() {
+            P::Record(rec) => {
+                for entry in rec.fields.iter() {
                     visit(store, &entry.child)?;
                 }
+                if let Some(crate::match_semantics::RecordRestResolution::Capture { pattern, .. }) = rec.rest.as_ref() {
+                    visit(store, pattern)?;
+                }
                 Ok(())
             }
-            P::Map(entries) => {
-                for entry in entries.iter() {
+            P::Map(map) => {
+                for entry in map.entries.iter() {
                     visit(store, &entry.child)?;
                 }
                 Ok(())
@@ -9006,7 +9031,7 @@ fn validate_and_import_semantic_world_inner_scoped(
                 .or_else(|| upstream_static_contracts.enum_static_capability(owner))
         })
         .map_err(|error| referential(format!("invalid paired static value capability: {error}")))?;
-    validate_wire_test_carriers(&world, &type_store, &type_relocation, &structural_contracts, upstream_static_contracts, limits)?;
+    validate_wire_test_carriers(world, &type_store, &type_relocation, &structural_contracts, upstream_static_contracts, limits)?;
     record_import_allocation_diagnostic_stage(4, allocations);
     import_stage!(ArtifactSemanticImportStaticValues);
 
@@ -9934,7 +9959,8 @@ fn validate_and_import_semantic_world_inner_scoped(
             0 => crate::signature::ConstructorOrigin::SourceInitializer,
             1 => crate::signature::ConstructorOrigin::DerivedFields,
             2 => crate::signature::ConstructorOrigin::DataPrimary,
-            _ => crate::signature::ConstructorOrigin::DefaultOnly,
+            4 => crate::signature::ConstructorOrigin::PrimaryHeader,
+            other => return Err(referential(format!("constructor initialization origin tag {other} is invalid or retired"))),
         };
         let field_input_fingerprint = crate::db::ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(rec.field_input_fingerprint.0));
         let mut default_fields = allocations.vector(rec.default_fields.len()).map_err(allocation_error)?;
@@ -9971,6 +9997,10 @@ fn validate_and_import_semantic_world_inner_scoped(
                 ),
             });
         }
+        let mut defaulted_parameters = allocations.vector(rec.defaulted_parameters.len()).map_err(allocation_error)?;
+        for &idx in &rec.defaulted_parameters {
+            defaulted_parameters.push(idx);
+        }
         let key = factory.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         constructor_entries.push((
             key,
@@ -9981,6 +10011,7 @@ fn validate_and_import_semantic_world_inner_scoped(
                 field_input_fingerprint,
                 default_fields: allocations.boxed_slice(default_fields).map_err(allocation_error)?,
                 parameter_fields: allocations.boxed_slice(parameter_fields).map_err(allocation_error)?,
+                defaulted_parameters: allocations.boxed_slice(defaulted_parameters).map_err(allocation_error)?,
             },
         ));
     }
@@ -10887,6 +10918,7 @@ mod tests {
             },
         };
         let record = CallableAnalysisRecordV1 {
+            match_test_resolutions: Default::default(),
             type_tests: Default::default(),
             existential_coercions: Default::default(),
             explanations: Vec::new(),
@@ -11135,6 +11167,7 @@ mod tests {
         let module = stable_declaration.module.clone();
         let record = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
+                match_test_resolutions: Default::default(),
                 type_tests: Default::default(),
                 existential_coercions: Default::default(),
                 explanations: Vec::new(),
@@ -12155,6 +12188,7 @@ mod tests {
         };
         telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             telos_compiler_artifact::semantic::world::CallableAnalysisRecordV1 {
+                match_test_resolutions: Default::default(),
                 type_tests: Default::default(),
                 existential_coercions: Default::default(),
                 explanations: Vec::new(),
@@ -12994,9 +13028,7 @@ mod tests {
             // Public graph-only relocation lacks the declaration authority
             // required to publish a TestCarrier, even for a supported target.
             if paired {
-                let error = TypeStore::import_type_graph(&valid.type_graph, &limits)
-                    .err()
-                    .expect("paired carriers require semantic-world import");
+                let error = TypeStore::import_type_graph(&valid.type_graph, &limits).expect_err("paired carriers require semantic-world import");
                 assert!(error.to_string().contains("requires semantic-world declaration authority"), "{error:?}");
             } else {
                 let (types, relocation) = TypeStore::import_type_graph(&valid.type_graph, &limits).unwrap();
@@ -13014,8 +13046,7 @@ mod tests {
                     &limits,
                     &mut budget,
                 )
-                .err()
-                .expect("ordinary carriers require semantic-world import");
+                .expect_err("ordinary carriers require semantic-world import");
                 assert!(error.to_string().contains("requires semantic-world declaration authority"), "{error:?}");
                 let mut receiver = StaticValueStore::new();
                 let error = crate::static_value::import_static_value_graph_into_store_with_allocation_budget(
@@ -13030,8 +13061,7 @@ mod tests {
                     &limits,
                     &mut budget,
                 )
-                .err()
-                .expect("shared ordinary carriers require semantic-world import");
+                .expect_err("shared ordinary carriers require semantic-world import");
                 assert!(error.to_string().contains("requires semantic-world declaration authority"), "{error:?}");
                 assert_eq!(budget.requested(), 0);
             }

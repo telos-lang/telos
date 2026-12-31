@@ -39,6 +39,7 @@ impl TransferInputSnapshot {
 
 /// A partial transfer traversal has no publishable output.
 #[derive(Debug)]
+#[allow(dead_code)]
 pub(crate) enum GraphSolveResult<'solver> {
     Converged(&'solver BTreeMap<FlowEdgeId, FlowState>),
     Exhausted { steps: usize },
@@ -63,12 +64,14 @@ impl CfgWorklistSolver {
         Self::default()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn enqueue(&mut self, node: FlowNodeId) {
         if self.dirty_set.insert(node) {
             self.dirty_queue.push_back(node);
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn pop_dirty(&mut self) -> Option<FlowNodeId> {
         let node = self.dirty_queue.pop_front()?;
         self.dirty_set.remove(&node);
@@ -78,6 +81,7 @@ impl CfgWorklistSolver {
     /// Updates the state flowing along `edge_id`. If `next_state` is unreachable
     /// when a prior state was reachable, counts an explicit edge retraction.
     /// Returns `true` when the edge state changed and the target node should be queued.
+    #[allow(dead_code)]
     pub(crate) fn update_edge_state(&mut self, edge_id: FlowEdgeId, target: FlowNodeId, next_state: FlowState) -> bool {
         let changed = match self.edge_states.get(&edge_id) {
             Some(prev) => {
@@ -99,6 +103,7 @@ impl CfgWorklistSolver {
 
     /// Executes a dirty-worklist pass over a `FlowGraph` + `ExecutableFlowAttachment`
     /// using a user-supplied node transfer function returning successor `(edge_id, FlowState)` pairs.
+    #[allow(dead_code)]
     pub(crate) fn solve_graph_with_transfers<'ast>(
         &mut self,
         ctx: &mut CheckingContext<'_>,

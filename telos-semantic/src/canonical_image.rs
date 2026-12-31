@@ -2889,7 +2889,7 @@ mod tests {
         let input = entry.input_fingerprint;
         let retained = image.reader().unwrap().product(&key).unwrap().clone();
 
-        let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
+        let mut allocations = AllocationBudget::new(64 * 1024 * 1024);
         let generation = ExternalSemanticQueryGeneration::from_validated_parts_with_allocation_budget(
             image.world(),
             Arc::clone(image.snapshot()),

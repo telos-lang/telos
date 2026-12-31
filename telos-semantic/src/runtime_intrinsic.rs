@@ -178,9 +178,7 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         return None;
     }
     if is_generic_owner {
-        if owner_info.generic_signature.is_none() {
-            return None;
-        }
+        owner_info.generic_signature.as_ref()?;
     } else if owner_info.generic_signature.is_some()
         || owner_info.generic_binder_header.is_some()
         || !matches!(snapshot.store.get(owner_info.form), crate::types::store::TypeData::Nominal { declaration } if declaration == owner)
@@ -268,9 +266,7 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     let (delegated, call) = selected?;
     let receiver = receiver?;
     use crate::types::evidence::EvidenceStatus;
-    let Some(receiver_ty) = receiver.knowledge.ty() else {
-        return None;
-    };
+    let receiver_ty = receiver.knowledge.ty()?;
     let receiver_matches_owner = if is_generic_owner {
         matches!(
             snapshot.store.get(receiver_ty),

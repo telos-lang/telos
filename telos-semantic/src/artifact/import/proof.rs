@@ -9,6 +9,7 @@ pub(in crate::artifact) struct ImportedCallableProofs {
     pub graph: Arc<CallableProofGraph>,
     pub matches: Arc<FrozenMatchResolutionIndex>,
     pub sites: Arc<FrozenPatternSiteResolutionIndex>,
+    pub match_tests: Arc<FrozenMatchTestResolutionIndex>,
 }
 
 #[allow(dead_code, reason = "legacy V1 proof payload importer retained for artifact compatibility")]
@@ -24,6 +25,7 @@ pub(in crate::artifact) fn import_callable_proofs(
         &record.local_proof_graph,
         &record.match_resolutions,
         &record.pattern_site_resolutions,
+        &record.match_test_resolutions.0,
         body,
         relocation,
         CallableBindingRelocation::default(),
@@ -44,6 +46,7 @@ pub(super) fn import_callable_proofs_v2(
         &record.local_proof_graph,
         &record.match_resolutions,
         &record.pattern_site_resolutions,
+        &record.match_test_resolutions.0,
         body,
         relocation,
         binding_relocation,
@@ -55,6 +58,7 @@ fn import_callable_proofs_parts(
     local_proof_graph: &Option<wire::CallableProofGraphV1>,
     match_resolutions: &[wire::CallableMatchResolutionV1],
     pattern_site_resolutions: &[wire::CallablePatternSiteResolutionV1],
+    match_test_resolutions: &[wire::CallableMatchTestResolutionV1],
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
     binding_relocation: CallableBindingRelocation<'_>,
@@ -112,6 +116,30 @@ fn import_callable_proofs_parts(
                         residual_after: import.space(&arm.residual_after)?,
                         bindings: import.bindings(&arm.bindings)?,
                         proof: import.proof(&arm.proof)?,
+                        guard: arm
+                            .guard
+                            .0
+                            .as_ref()
+                            .map(|guard| {
+                                Ok::<_, ArtifactError>(native::MatchGuardResolution {
+                                    expression: guard
+                                        .guard_expr
+                                        .map(|ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal))),
+                                    range: import_callable_range(&guard.range)?,
+                                    condition_knowledge: import.knowledge(&guard.condition_knowledge)?,
+                                    classification: match guard.disposition {
+                                        wire::CallableGuardDispositionV1::ProvenTrue => native::GuardClassification::ProvenTrue,
+                                        wire::CallableGuardDispositionV1::ProvenFalse => native::GuardClassification::ProvenFalse,
+                                        wire::CallableGuardDispositionV1::RuntimeDependent => native::GuardClassification::RuntimeDependent,
+                                    },
+                                    proof: import.proof(&guard.proof)?,
+                                    invalidates_opaque_flow: guard.invalidates_opaque_flow,
+                                    mutated_outer_bindings: import
+                                        .map_boxed(&guard.mutated_outer_bindings, |import, binding| import.binding_relocation.binding(*binding))?,
+                                })
+                            })
+                            .transpose()?,
+                        selector_refinement: None,
                         usefulness: usefulness(&arm.usefulness),
                         branch_result: import.knowledge(&arm.branch_result)?,
                     })
@@ -145,14 +173,97 @@ fn import_callable_proofs_parts(
                 subject: import.knowledge(&site.subject)?,
                 pattern: import.pattern(&site.pattern)?,
                 bindings: import.bindings(&site.bindings)?,
+                proof: native::BranchProofEnvironment::default(),
                 usefulness: usefulness(&site.usefulness),
+                dynamic_checked_boundary: site.checked_dynamic_boundary.0,
+                negative_refinement: None,
             },
         ))
     })?;
     let sites = import_analysis_map(rows, import.allocations, "imported pattern sites are not canonical")?;
     let sites = import.allocations.arc(sites).map_err(allocation_error)?;
+    let match_test_rows = import.map(match_test_resolutions, |import, test| {
+        let expression = crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(test.expression));
+        Ok((
+            expression,
+            native::MatchTestResolution {
+                expression,
+                source_range: import_callable_range(&test.range)?,
+                subject_expression: test
+                    .subject_expression
+                    .map(|ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal))),
+                subject: import.knowledge(&test.subject)?,
+                negated: test.negated,
+                pattern: import.pattern(&test.pattern)?,
+                classification: match test.classification {
+                    wire::CallableMatchTestClassificationV1::AlwaysTrue => native::MatchTestClassification::AlwaysTrue,
+                    wire::CallableMatchTestClassificationV1::AlwaysFalse => native::MatchTestClassification::AlwaysFalse,
+                    wire::CallableMatchTestClassificationV1::RuntimeDependent => native::MatchTestClassification::RuntimeDependent,
+                    wire::CallableMatchTestClassificationV1::Blocked => native::MatchTestClassification::Blocked,
+                },
+                blocked: test.blocked.as_ref().map(|reason| import.reason(reason)).transpose()?,
+                positive_refinement: test.positive_refinement.map(|ty| import.relocation.ty(ty)).transpose()?,
+                negative_refinement: test.negative_refinement.map(|ty| import.relocation.ty(ty)).transpose()?,
+            },
+        ))
+    })?;
+    let match_tests = import_analysis_map(match_test_rows, import.allocations, "imported match test expressions are not canonical")?;
+    let match_tests = import.allocations.arc(match_tests).map_err(allocation_error)?;
     allocations.commit_child(child).map_err(allocation_error)?;
-    Ok(ImportedCallableProofs { graph, matches, sites })
+    Ok(ImportedCallableProofs {
+        graph,
+        matches,
+        sites,
+        match_tests,
+    })
+}
+
+fn import_wire_bigint(value: &wire::WireBigIntV1) -> crate::scalar::StaticInt {
+    let sign = if value.negative && value.magnitude.iter().any(|&b| b != 0) {
+        num_bigint::Sign::Minus
+    } else {
+        num_bigint::Sign::Plus
+    };
+    let big = num_bigint::BigInt::from_bytes_be(sign, &value.magnitude);
+    crate::scalar::StaticInt::new(big)
+}
+
+fn import_selector_pattern_v2(
+    pattern: &wire::SelectorPatternSpecV2,
+    allocations: &mut AllocationBudget,
+) -> Result<telos_common::selector::SelectorPattern, ArtifactError> {
+    use telos_common::selector::{SelectorBasePattern, SelectorKindPattern};
+    let base = match &pattern.base {
+        wire::SelectorBasePatternV1::Named { name } => SelectorBasePattern::Named(allocations.string(name).map_err(allocation_error)?),
+        wire::SelectorBasePatternV1::Subscript => SelectorBasePattern::Subscript,
+        wire::SelectorBasePatternV1::Any => SelectorBasePattern::Any,
+    };
+    let kind = match &pattern.kind {
+        wire::SelectorKindPatternV1::Any => SelectorKindPattern::Any,
+        wire::SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
+        wire::SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
+        wire::SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,
+        wire::SelectorKindPatternV1::Exact { kind } => SelectorKindPattern::Exact(import_selector_kind(kind)),
+    };
+    let mut prefix = allocations
+        .vector::<telos_common::selector::SelectorSlot>(pattern.prefix.len())
+        .map_err(allocation_error)?;
+    for slot in &pattern.prefix {
+        prefix.push(import_selector_slot_with_allocation_budget(slot, allocations)?);
+    }
+    let mut suffix = allocations
+        .vector::<telos_common::selector::SelectorSlot>(pattern.suffix.len())
+        .map_err(allocation_error)?;
+    for slot in &pattern.suffix {
+        suffix.push(import_selector_slot_with_allocation_budget(slot, allocations)?);
+    }
+    Ok(telos_common::selector::SelectorPattern {
+        base,
+        kind,
+        prefix: prefix.into_boxed_slice(),
+        suffix: suffix.into_boxed_slice(),
+        has_gap: pattern.has_gap,
+    })
 }
 
 fn usefulness(value: &wire::CallablePatternUsefulnessV1) -> native::PatternUsefulness {
@@ -388,6 +499,7 @@ impl ProofImport<'_> {
         Ok(native::BranchProofEnvironment {
             bindings,
             local_bindings,
+            selector_refinements: Box::new([]),
             equalities: self.map_boxed(&proof.equalities, |import, equality| {
                 Ok(match equality {
                     wire::CallableProofConstraintV1::Equal { left, right } => {
@@ -433,7 +545,9 @@ impl ProofImport<'_> {
         use wire::CallablePatternV1 as P;
         Ok(match pattern {
             P::Wildcard => native::PatternResolution::Wildcard,
-            P::Char { value } => native::PatternResolution::Char(char::from_u32(*value).ok_or_else(|| referential("invalid pattern character"))?),
+            P::Char { value } => native::PatternResolution::Literal(native::ResolvedLiteralPattern::Char(
+                char::from_u32(*value).ok_or_else(|| referential("invalid pattern character"))?,
+            )),
             P::Binding { binding, name, knowledge } => native::PatternResolution::Binding {
                 binding: self.binding_relocation.binding(*binding)?,
                 name: self.allocations.boxed_str(name).map_err(allocation_error)?,
@@ -495,13 +609,35 @@ impl ProofImport<'_> {
                         }),
                     }),
                 };
-                native::PatternResolution::TypeTest(native::ResolvedTypeTestPattern {
+                let subject_ty = self.relocation.ty(*subject_type)?;
+                let target_ty = self.relocation.ty(*target_type)?;
+                let target = match &classification {
+                    Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                        binding: carrier_binding,
+                        carrier_type,
+                        bound,
+                        ..
+                    })) => crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding {
+                        binding: *carrier_binding,
+                        carrier_type: *carrier_type,
+                        upper_bound: *bound,
+                    },
+                    _ => crate::checker::type_test::CheckedMembershipTarget::StaticType(target_ty),
+                };
+                let inner_binding = native::PatternResolution::Binding {
                     binding: self.binding_relocation.binding(*binding)?,
                     name: self.allocations.boxed_str(name).map_err(allocation_error)?,
                     knowledge: self.knowledge(knowledge)?,
-                    subject_type: self.relocation.ty(*subject_type)?,
-                    target_type: self.relocation.ty(*target_type)?,
+                };
+                native::PatternResolution::TypeTest(native::ResolvedTypeTestPattern {
+                    subject_type: Some(subject_ty),
+                    target,
                     classification,
+                    narrowed_subject: crate::types::evidence::TypeKnowledge::established(
+                        target_ty,
+                        crate::types::evidence::EvidenceOrigin::PatternDecomposition,
+                    ),
+                    inner: self.allocations.boxed(inner_binding).map_err(allocation_error)?,
                 })
             }
             P::Variant {
@@ -569,6 +705,8 @@ impl ProofImport<'_> {
                 native::PatternResolution::Product(native::ResolvedProductPattern {
                     owner: owner.clone_with_allocation_budget(self.allocations).map_err(allocation_error)?,
                     ty: self.relocation.ty(*ty)?,
+                    membership: None,
+                    has_rest: false,
                     blocked: blocked.as_ref().map(|reason| self.reason(reason)).transpose()?,
                     fields: self.map_boxed(fields, |import, field| {
                         use crate::data_semantics::DataProjectionCoordinate as C;
@@ -593,74 +731,370 @@ impl ProofImport<'_> {
                 })
             }
             P::Or { alternatives } => native::PatternResolution::Or(native::ResolvedOrPattern {
-                alternatives: self.map_boxed(alternatives, |import, pattern| import.pattern(pattern))?,
+                alternatives: self.map_boxed(alternatives, |import, pattern| {
+                    Ok(native::ResolvedOrAlternative {
+                        pattern: import.pattern(pattern)?,
+                        usefulness: native::PatternUsefulness::Useful,
+                    })
+                })?,
             }),
             P::Tuple { elements } => {
-                let mut entries = self.allocations.vector(elements.len()).map_err(allocation_error)?;
+                let mut positional = self.allocations.vector(elements.len()).map_err(allocation_error)?;
                 for (index, pattern) in elements.iter().enumerate() {
-                    entries.push(native::ResolvedTuplePatternEntry {
-                        coordinate: native::TuplePatternCoordinate::Positional { index },
+                    let child = self.pattern(pattern)?;
+                    positional.push(native::ResolvedTuplePositionalEntry {
+                        index,
                         component_index: Some(index),
-                        child: self.pattern(pattern)?,
+                        child,
                     });
                 }
-                native::PatternResolution::Tuple(self.allocations.boxed_slice(entries).map_err(allocation_error)?)
+                native::PatternResolution::Tuple(native::ResolvedTuplePattern {
+                    positional: self.allocations.boxed_slice(positional).map_err(allocation_error)?,
+                    positional_rest: None,
+                    labeled: Box::new([]),
+                    labeled_rest: None,
+                    complete_rest: None,
+                })
             }
-            P::TupleCoordinates { entries: source_entries } => native::PatternResolution::Tuple(self.map_boxed(source_entries, |import, entry| {
-                let coordinate = match &entry.coordinate {
-                    wire::CallableTuplePatternCoordinateV1::Positional { index } => native::TuplePatternCoordinate::Positional {
-                        index: usize::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows host index"))?,
-                    },
-                    wire::CallableTuplePatternCoordinateV1::Labeled { label } => native::TuplePatternCoordinate::Labeled {
-                        label: import.allocations.boxed_str(label).map_err(allocation_error)?,
-                    },
-                };
-                let child = import.pattern(&entry.child)?;
-                Ok(native::ResolvedTuplePatternEntry {
-                    coordinate,
-                    component_index: entry
+            P::TupleCoordinates { entries: source_entries } => {
+                let mut positional = Vec::new();
+                let mut labeled = Vec::new();
+                for entry in source_entries {
+                    let child = self.pattern(&entry.child)?;
+                    let component_index = entry
                         .component_index
                         .map(usize::try_from)
                         .transpose()
-                        .map_err(|_| referential("tuple pattern component index overflows host index"))?,
-                    child,
+                        .map_err(|_| referential("tuple pattern component index overflows host index"))?;
+                    match &entry.coordinate {
+                        wire::CallableTuplePatternCoordinateV1::Positional { index } => {
+                            positional.push(native::ResolvedTuplePositionalEntry {
+                                index: usize::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows host index"))?,
+                                component_index,
+                                child,
+                            });
+                        }
+                        wire::CallableTuplePatternCoordinateV1::Labeled { label } => {
+                            let labeled_index = labeled.len();
+                            labeled.push(native::ResolvedTupleLabeledEntry {
+                                labeled_index,
+                                label: self.allocations.boxed_str(label).map_err(allocation_error)?,
+                                component_index,
+                                child,
+                            });
+                        }
+                    }
+                }
+                native::PatternResolution::Tuple(native::ResolvedTuplePattern {
+                    positional: self.allocations.boxed_slice(positional).map_err(allocation_error)?,
+                    positional_rest: None,
+                    labeled: self.allocations.boxed_slice(labeled).map_err(allocation_error)?,
+                    labeled_rest: None,
+                    complete_rest: None,
                 })
-            })?),
-            P::List { prefix, rest } => native::PatternResolution::List(native::ResolvedListPattern {
+            }
+            P::List { prefix, rest } => native::PatternResolution::Sequence(native::ResolvedSequencePattern {
+                admitted_owners: native::SequenceOwnerMask::ALL,
                 prefix: self.map_boxed(prefix, |import, pattern| import.pattern(pattern))?,
                 rest: rest
                     .as_ref()
-                    .map(|pattern| {
+                    .map(|pattern| -> Result<_, ArtifactError> {
                         let pattern = self.pattern(pattern)?;
-                        self.allocations.boxed(pattern).map_err(allocation_error)
+                        Ok(native::SequenceRestResolution::Capture {
+                            remainder_type: crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
+                            pattern: self.allocations.boxed(pattern).map_err(allocation_error)?,
+                        })
                     })
                     .transpose()?,
             }),
-            P::Record { fields } => native::PatternResolution::Record(self.map_boxed(fields, |import, field| {
-                let child = import.pattern(&field.child)?;
-                Ok(native::ResolvedRecordFieldPattern {
-                    label: import.allocations.boxed_str(&field.label).map_err(allocation_error)?,
-                    child: import.allocations.boxed(child).map_err(allocation_error)?,
-                })
-            })?),
-            P::Map { entries } => native::PatternResolution::Map(self.map_boxed(entries, |import, entry| {
-                let child = import.pattern(&entry.child)?;
-                Ok(native::ResolvedMapEntryPattern {
-                    key: match &entry.key {
-                        wire::CallableMapPatternKeyV1::Symbol { value } => {
-                            telos_ast::ast::MapPatternKey::Symbol(import.allocations.string(value).map_err(allocation_error)?)
-                        }
-                        wire::CallableMapPatternKeyV1::String { value } => {
-                            telos_ast::ast::MapPatternKey::String(import.allocations.string(value).map_err(allocation_error)?)
-                        }
-                        wire::CallableMapPatternKeyV1::Int { digits, radix } => telos_ast::ast::MapPatternKey::Int {
-                            digits: import.allocations.string(digits).map_err(allocation_error)?,
-                            radix: *radix,
+            P::Record { fields } => native::PatternResolution::Record(native::ResolvedRecordPattern {
+                fields: self.map_boxed(fields, |import, field| {
+                    let child = import.pattern(&field.child)?;
+                    Ok(native::ResolvedRecordFieldPattern {
+                        key: crate::types::proof::ProofFieldKey::Symbol(import.allocations.boxed_str(&field.label).map_err(allocation_error)?),
+                        field_type: crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
+                        child: import.allocations.boxed(child).map_err(allocation_error)?,
+                    })
+                })?,
+                rest: None,
+            }),
+            P::Map { entries } => native::PatternResolution::Map(native::ResolvedMapPattern {
+                entries: self.map_boxed(entries, |import, entry| {
+                    let child = import.pattern(&entry.child)?;
+                    Ok(native::ResolvedMapEntryPattern {
+                        key: match &entry.key {
+                            wire::CallableMapPatternKeyV1::Symbol { value } => {
+                                native::ResolvedMapKey::Symbol(import.allocations.boxed_str(value).map_err(allocation_error)?)
+                            }
+                            wire::CallableMapPatternKeyV1::String { value } => {
+                                native::ResolvedMapKey::String(import.allocations.boxed_str(value).map_err(allocation_error)?)
+                            }
+                            wire::CallableMapPatternKeyV1::Int { digits, radix } => {
+                                let s = import.allocations.string(digits).map_err(allocation_error)?;
+                                let (negative, body) = if let Some(rest) = s.strip_prefix('-') {
+                                    (true, rest)
+                                } else {
+                                    (false, s.as_str())
+                                };
+                                let parsed = i64::from_str_radix(body, *radix)
+                                    .map(|v| if negative { -v } else { v })
+                                    .map(crate::scalar::StaticInt::Small)
+                                    .unwrap_or(crate::scalar::StaticInt::Small(0));
+                                native::ResolvedMapKey::Int(parsed)
+                            }
                         },
+                        child: import.allocations.boxed(child).map_err(allocation_error)?,
+                    })
+                })?,
+                mode: if entries.is_empty() {
+                    native::MapPatternMode::ExactEmpty
+                } else {
+                    native::MapPatternMode::RequiredSubset
+                },
+            }),
+            P::Bool { value } => native::PatternResolution::Literal(native::ResolvedLiteralPattern::Bool(*value)),
+            P::Int { value } => native::PatternResolution::Literal(native::ResolvedLiteralPattern::Int(import_wire_bigint(value))),
+            P::String { value } => native::PatternResolution::Literal(native::ResolvedLiteralPattern::String(
+                self.allocations.boxed_str(value).map_err(allocation_error)?,
+            )),
+            P::Symbol { value } => native::PatternResolution::Literal(native::ResolvedLiteralPattern::Symbol(
+                self.allocations.boxed_str(value).map_err(allocation_error)?,
+            )),
+            P::Unit => native::PatternResolution::Literal(native::ResolvedLiteralPattern::Unit),
+            P::IntRange { lower, upper, inclusive_upper } => native::PatternResolution::Range(native::ResolvedRangePattern::Int {
+                start: lower.as_ref().map(import_wire_bigint),
+                end: upper.as_ref().map(import_wire_bigint),
+                inclusive: *inclusive_upper,
+            }),
+            P::CharRange { min_scalar, max_scalar } => native::PatternResolution::Range(native::ResolvedRangePattern::Char {
+                start: Some(char::from_u32(*min_scalar).ok_or_else(|| referential("invalid char range start scalar"))?),
+                end: Some(char::from_u32(*max_scalar).ok_or_else(|| referential("invalid char range end scalar"))?),
+                inclusive: true,
+            }),
+            P::ExactSelector { selector } => native::PatternResolution::Selector(import_exact_selector_with_budget(selector, self.allocations)?),
+            P::SelectorPattern { pattern } => native::PatternResolution::SelectorPattern(import_selector_pattern_v2(pattern, self.allocations)?),
+            P::GeneralTypeTest {
+                inner,
+                subject_type,
+                target_type,
+                target_carrier_expr,
+                narrowed_subject,
+                classification,
+            } => {
+                let classification = match classification {
+                    Err(reason) => Err(self.reason(reason)?),
+                    Ok(checked) => Ok(match checked {
+                        wire::CallableTypeTestClassificationV1::ProvenTrue => crate::checker::type_test::TypeTestClassification::ProvenTrue,
+                        wire::CallableTypeTestClassificationV1::ProvenFalse => crate::checker::type_test::TypeTestClassification::ProvenFalse,
+                        wire::CallableTypeTestClassificationV1::NominalAncestry { classes } => {
+                            let mut imported = self.allocations.vector(classes.len()).map_err(allocation_error)?;
+                            for class in classes {
+                                imported.push(import_stable_declaration_with_allocation_budget(class, self.allocations)?);
+                            }
+                            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                                classes: imported.into_iter().collect(),
+                            })
+                        }
+                        wire::CallableTypeTestClassificationV1::Reified { target, viewer } => {
+                            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
+                                target: self.relocation.ty(*target)?,
+                                viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+                            })
+                        }
+                        wire::CallableTypeTestClassificationV1::Surface { classes, surfaces, viewer } => {
+                            let mut imported_classes = self.allocations.vector(classes.len()).map_err(allocation_error)?;
+                            for class in classes {
+                                imported_classes.push(import_stable_declaration_with_allocation_budget(class, self.allocations)?);
+                            }
+                            let mut imported_surfaces = self.allocations.vector(surfaces.len()).map_err(allocation_error)?;
+                            for surface in surfaces {
+                                imported_surfaces.push(self.relocation.ty(*surface)?);
+                            }
+                            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                                classes: imported_classes.into_iter().collect(),
+                                surfaces: imported_surfaces.into_iter().collect(),
+                                viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+                            })
+                        }
+                        wire::CallableTypeTestClassificationV1::RuntimeCarrier {
+                            binding: target_binding,
+                            carrier_type,
+                            bound,
+                            viewer,
+                        } => crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                            binding: self.binding_relocation.binding(*target_binding)?,
+                            carrier_type: self.relocation.ty(*carrier_type)?,
+                            bound: self.relocation.ty(*bound)?,
+                            viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+                        }),
+                    }),
+                };
+                let target_ty = target_type.map(|ty| self.relocation.ty(ty)).transpose()?;
+                let target = match (&classification, target_ty) {
+                    (
+                        Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                            binding: carrier_binding,
+                            carrier_type,
+                            bound,
+                            ..
+                        })),
+                        _,
+                    ) => crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding {
+                        binding: *carrier_binding,
+                        carrier_type: *carrier_type,
+                        upper_bound: *bound,
                     },
-                    child: import.allocations.boxed(child).map_err(allocation_error)?,
+                    (_, Some(ty)) => crate::checker::type_test::CheckedMembershipTarget::StaticType(ty),
+                    (_, None) => return Err(referential("general type test missing static target or runtime carrier")),
+                };
+                let _ = target_carrier_expr;
+                let inner_pat = self.pattern(inner)?;
+                native::PatternResolution::TypeTest(native::ResolvedTypeTestPattern {
+                    subject_type: subject_type.map(|ty| self.relocation.ty(ty)).transpose()?,
+                    target,
+                    classification,
+                    narrowed_subject: self.knowledge(narrowed_subject)?,
+                    inner: self.allocations.boxed(inner_pat).map_err(allocation_error)?,
                 })
-            })?),
+            }
+            P::TupleV2 {
+                positionals,
+                pos_rest,
+                labeled,
+                lab_rest,
+                complete_rest,
+            } => {
+                let positional = self.map_boxed(positionals, |import, entry| {
+                    Ok(native::ResolvedTuplePositionalEntry {
+                        index: entry.index as usize,
+                        component_index: entry.component_index.map(|i| i as usize),
+                        child: import.pattern(&entry.child)?,
+                    })
+                })?;
+                let labeled_entries = self.map_boxed(labeled, |import, entry| {
+                    Ok(native::ResolvedTupleLabeledEntry {
+                        labeled_index: entry.labeled_index as usize,
+                        label: import.allocations.boxed_str(&entry.label).map_err(allocation_error)?,
+                        component_index: entry.component_index.map(|i| i as usize),
+                        child: import.pattern(&entry.child)?,
+                    })
+                })?;
+                let import_tuple_rest = |import: &mut ProofImport<'_>, rest: &Option<wire::CallableRestPlanV1>| -> Result<_, ArtifactError> {
+                    rest.as_ref()
+                        .map(|r| match r {
+                            wire::CallableRestPlanV1::Discard => Ok(native::TupleRestResolution::Discard),
+                            wire::CallableRestPlanV1::Capture { remainder_type, pattern } => Ok(native::TupleRestResolution::Capture {
+                                remainder_type: import.knowledge(remainder_type)?,
+                                pattern: {
+                                    let p = import.pattern(pattern)?;
+                                    import.allocations.boxed(p).map_err(allocation_error)?
+                                },
+                            }),
+                        })
+                        .transpose()
+                };
+                let positional_rest = import_tuple_rest(self, pos_rest)?;
+                let labeled_rest = import_tuple_rest(self, lab_rest)?;
+                let complete_rest = import_tuple_rest(self, complete_rest)?;
+                native::PatternResolution::Tuple(native::ResolvedTuplePattern {
+                    positional,
+                    positional_rest,
+                    labeled: labeled_entries,
+                    labeled_rest,
+                    complete_rest,
+                })
+            }
+            P::RecordV2 { fields, rest } => {
+                let imported_fields = self.map_boxed(fields, |import, field| {
+                    let key = match &field.key {
+                        telos_compiler_artifact::semantic::type_store::FieldKeyV1::Symbol { value } => {
+                            crate::types::proof::ProofFieldKey::Symbol(import.allocations.boxed_str(value).map_err(allocation_error)?)
+                        }
+                        telos_compiler_artifact::semantic::type_store::FieldKeyV1::String { value } => {
+                            crate::types::proof::ProofFieldKey::String(import.allocations.boxed_str(value).map_err(allocation_error)?)
+                        }
+                        telos_compiler_artifact::semantic::type_store::FieldKeyV1::Int { decimal } => {
+                            crate::types::proof::ProofFieldKey::Int(import.allocations.boxed_str(decimal).map_err(allocation_error)?)
+                        }
+                        telos_compiler_artifact::semantic::type_store::FieldKeyV1::Bool { value } => crate::types::proof::ProofFieldKey::Bool(*value),
+                    };
+                    let child = import.pattern(&field.child)?;
+                    Ok(native::ResolvedRecordFieldPattern {
+                        key,
+                        field_type: import.knowledge(&field.field_type)?,
+                        child: import.allocations.boxed(child).map_err(allocation_error)?,
+                    })
+                })?;
+                let rest = rest
+                    .as_ref()
+                    .map(|r| match r {
+                        wire::CallableRestPlanV1::Discard => Ok::<_, ArtifactError>(native::RecordRestResolution::Discard),
+                        wire::CallableRestPlanV1::Capture { remainder_type, pattern } => Ok(native::RecordRestResolution::Capture {
+                            remainder_type: self.knowledge(remainder_type)?,
+                            pattern: {
+                                let p = self.pattern(pattern)?;
+                                self.allocations.boxed(p).map_err(allocation_error)?
+                            },
+                        }),
+                    })
+                    .transpose()?;
+                native::PatternResolution::Record(native::ResolvedRecordPattern { fields: imported_fields, rest })
+            }
+            P::Sequence { owners, prefix, rest } => {
+                let imported_prefix = self.map_boxed(prefix, |import, child| import.pattern(child))?;
+                let rest = rest
+                    .as_ref()
+                    .map(|r| match r {
+                        wire::CallableRestPlanV1::Discard => Ok::<_, ArtifactError>(native::SequenceRestResolution::Discard),
+                        wire::CallableRestPlanV1::Capture { remainder_type, pattern } => Ok(native::SequenceRestResolution::Capture {
+                            remainder_type: self.knowledge(remainder_type)?,
+                            pattern: {
+                                let p = self.pattern(pattern)?;
+                                self.allocations.boxed(p).map_err(allocation_error)?
+                            },
+                        }),
+                    })
+                    .transpose()?;
+                native::PatternResolution::Sequence(native::ResolvedSequencePattern {
+                    admitted_owners: native::SequenceOwnerMask(*owners),
+                    prefix: imported_prefix,
+                    rest,
+                })
+            }
+            P::MapV2 { mode, entries } => {
+                let imported_entries = self.map_boxed(entries, |import, entry| {
+                    let child = import.pattern(&entry.child)?;
+                    Ok(native::ResolvedMapEntryPattern {
+                        key: match &entry.key {
+                            wire::CallableMapPatternKeyV2::Symbol { value } => {
+                                native::ResolvedMapKey::Symbol(import.allocations.boxed_str(value).map_err(allocation_error)?)
+                            }
+                            wire::CallableMapPatternKeyV2::String { value } => {
+                                native::ResolvedMapKey::String(import.allocations.boxed_str(value).map_err(allocation_error)?)
+                            }
+                            wire::CallableMapPatternKeyV2::Int { value } => native::ResolvedMapKey::Int(import_wire_bigint(value)),
+                            wire::CallableMapPatternKeyV2::Bool { value } => native::ResolvedMapKey::Bool(*value),
+                        },
+                        child: import.allocations.boxed(child).map_err(allocation_error)?,
+                    })
+                })?;
+                native::PatternResolution::Map(native::ResolvedMapPattern {
+                    mode: match mode {
+                        wire::CallableMapPatternModeV1::ExactEmpty => native::MapPatternMode::ExactEmpty,
+                        wire::CallableMapPatternModeV1::AnyMap => native::MapPatternMode::AnyMap,
+                        wire::CallableMapPatternModeV1::RequiredSubset => native::MapPatternMode::RequiredSubset,
+                    },
+                    entries: imported_entries,
+                })
+            }
+            P::OrV2 { alternatives } => native::PatternResolution::Or(native::ResolvedOrPattern {
+                alternatives: self.map_boxed(alternatives, |import, alt| {
+                    Ok(native::ResolvedOrAlternative {
+                        pattern: import.pattern(&alt.pattern)?,
+                        usefulness: usefulness(&alt.usefulness),
+                    })
+                })?,
+            }),
         })
     }
     fn space(&mut self, space: &wire::CallablePatternSpaceV1) -> Result<native::PatternSpaceSummary, ArtifactError> {
@@ -686,8 +1120,16 @@ impl ProofImport<'_> {
             W::Wildcard => native::CoverageWitness::Wildcard,
             W::Char { value } => native::CoverageWitness::Char(char::from_u32(*value).ok_or_else(|| referential("invalid coverage character"))?),
             W::Opaque { ty } => native::CoverageWitness::Opaque(self.relocation.ty(*ty)?),
-            W::Tuple { elements } => native::CoverageWitness::Tuple(self.map_boxed(elements, |import, witness| import.witness(witness))?),
-            W::List { elements } => native::CoverageWitness::List(self.map_boxed(elements, |import, witness| import.witness(witness))?),
+            W::Tuple { elements } => native::CoverageWitness::Tuple {
+                positional: self.map_boxed(elements, |import, witness| import.witness(witness))?,
+                pos_open: false,
+                labeled: Box::new([]),
+                lab_open: false,
+            },
+            W::List { elements } => native::CoverageWitness::Sequence {
+                elements: self.map_boxed(elements, |import, witness| import.witness(witness))?,
+                open_tail: false,
+            },
             W::Variant { variant, exact_case, fields } => native::CoverageWitness::Variant {
                 variant: import_stable_variant_with_allocation_budget(variant, self.allocations)?,
                 exact_case: self.relocation.ty(*exact_case)?,

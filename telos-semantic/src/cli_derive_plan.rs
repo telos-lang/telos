@@ -485,6 +485,8 @@ impl<'a> PreSemanticScope<'a> {
             Statement::Data(d) => d.name == name,
             Statement::Class(c) => c.name == name,
             Statement::Trait(t) => t.name == name,
+            Statement::TypeDefinition(d) => d.name == name,
+            #[allow(deprecated)]
             Statement::TypeAlias(a) => a.name == name,
             _ => false,
         })
@@ -2203,6 +2205,10 @@ pub fn collect_module_identifiers(program: &Program) -> BTreeSet<String> {
             Statement::Trait(t) => {
                 names.insert(t.name.clone());
             }
+            Statement::TypeDefinition(d) => {
+                names.insert(d.name.clone());
+            }
+            #[allow(deprecated)]
             Statement::TypeAlias(a) => {
                 names.insert(a.name.clone());
             }

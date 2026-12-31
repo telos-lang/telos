@@ -298,6 +298,7 @@ fn record_key_checked(value: bool, at: usize) -> Arc<crate::static_constant::Che
         type_tests: Default::default(),
         match_resolutions: Default::default(),
         pattern_site_resolutions: Default::default(),
+        match_test_resolutions: Default::default(),
         local_proof_graph: Default::default(),
         proof_predicates: Default::default(),
         local_slots: Default::default(),

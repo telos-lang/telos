@@ -65,7 +65,10 @@ fn match_product_model_shape() {
                 equalities: Box::new([]),
                 local_bindings: BTreeMap::new().into(),
                 local_equalities: Box::new([]),
+                selector_refinements: Box::new([]),
             },
+            guard: None,
+            selector_refinement: None,
             usefulness: PatternUsefulness::Useful,
             branch_result: TypeKnowledge::established(TypeId(12), EvidenceOrigin::Flow),
         }]),
@@ -173,7 +176,7 @@ fn match_res_07_contextual_none_resolves_singleton_member() {
 #[test]
 fn match_res_08_ambiguous_contextual_owner_reports_no_arbitrary_candidate() {
     let case = analyze_adt("data Left { Same }\ndata Right { Same }\nclass Test { run(_ value: Left | Right) -> Int { match value { Same => 1 _ => 0 } } }\n");
-    case.assert_diagnostic_primary_contains(telos_semantic::diagnostic::DiagnosticCode::MatchPatternUnresolved, "Same");
+    case.assert_diagnostic_primary_contains(telos_semantic::diagnostic::DiagnosticCode::PatternAmbiguousVariant, "Same");
     let handle = case.only_match();
     let arm = handle.arm(0);
     let PatternResolution::Variant(pattern) = &arm.resolution().pattern else {
@@ -322,7 +325,7 @@ class Test {
 }
 "#,
     );
-    let diagnostic = case.diagnostic(telos_semantic::diagnostic::DiagnosticCode::MatchPatternUnresolved);
+    let diagnostic = case.diagnostic(telos_semantic::diagnostic::DiagnosticCode::PatternAmbiguousVariant);
     assert!(diagnostic.message.contains("ambiguous"), "{diagnostic:?}");
     assert!(diagnostic.message.contains("qualify"), "{diagnostic:?}");
 }

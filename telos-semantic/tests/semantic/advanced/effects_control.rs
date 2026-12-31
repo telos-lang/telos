@@ -49,6 +49,7 @@ fn mock_callable(expressions: BTreeMap<ExpressionId, ExpressionAnalysis>) -> Cal
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
+        match_test_resolutions: Arc::new(Default::default()),
         proof_predicates: Default::default(),
         static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),

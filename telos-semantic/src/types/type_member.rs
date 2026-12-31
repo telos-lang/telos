@@ -791,6 +791,7 @@ pub fn resolve_intrinsic_projection_operation(
     })
 }
 
+#[allow(dead_code)]
 fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
     match store.arena().get_scoped(scoped) {
         ScopedTypeData::Free(ty) => Some(store.kind_of(*ty)),
@@ -805,7 +806,8 @@ fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::Scope
         | ScopedTypeData::PackFromPacks { .. }
         | ScopedTypeData::CallableFromPacks { .. }
         | ScopedTypeData::Surface(_)
-        | ScopedTypeData::RecursiveSurface(_) => Some(KindId::TYPE),
+        | ScopedTypeData::RecursiveSurface(_)
+        | ScopedTypeData::ExactCase { .. } => Some(KindId::TYPE),
         ScopedTypeData::RecordRow(_) => Some(KindId::RECORD_ROW),
         ScopedTypeData::SurfaceRow(_) => Some(KindId::SELECTOR_ROW),
         ScopedTypeData::TypePack(_) | ScopedTypeData::OpenTypePack { .. } | ScopedTypeData::TypePackConcat(_) => Some(KindId::TYPE_PACK),
@@ -832,6 +834,7 @@ fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::Scope
     }
 }
 
+#[allow(dead_code)]
 fn scoped_subject_intrinsic_owner_and_kind(
     store: &mut TypeStore,
     declarations: Option<&DeclarationTypeTable>,
@@ -889,6 +892,7 @@ fn scoped_subject_intrinsic_owner_and_kind(
 /// Validates all substitution-independent invariants (selector agreement, source owner,
 /// operation identity, argument arity, statically knowable argument kinds/domains, and
 /// `result_kind`) while leaving genuinely substitution-dependent facts deferred.
+#[allow(dead_code)]
 pub(crate) fn resolve_scoped_intrinsic_projection_operation(
     store: &mut TypeStore,
     declarations: Option<&DeclarationTypeTable>,

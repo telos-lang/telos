@@ -200,7 +200,7 @@ fn generated_delegation_definition_retains_body_authority_without_analysis() {
         .apply_module_mutations([set_overlay(
             "/typeaud001/delegation-provenance.telos",
             1,
-            "class Counter { mut _count: Int }\nimpl Counter { mut count via _count }\n",
+            "class Counter() { mut _count: Int }\nimpl Counter { mut count via _count }\n",
         )])
         .expect("delegation source should publish");
     assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);

@@ -97,7 +97,7 @@ fn exact_tuple_at_contract_and_lookup_are_not_selector_only() {
     assert_eq!(checked.key(), &BigInt::from(9));
     assert_eq!(checked.slot(), None);
     assert!(matches!(store.get(checked.result()), TypeData::Applied { origin, arguments }
-        if *origin == option_origin && &**arguments == [StaticArgument::Term(store.never())]));
+        if *origin == option_origin && **arguments == [StaticArgument::Term(store.never())]));
 
     // Mixed receiver alternatives must form one Option of the joined payload.
     // A miss in one inhabited alternative cannot erase a hit in another.
@@ -110,7 +110,7 @@ fn exact_tuple_at_contract_and_lookup_are_not_selector_only() {
     assert_eq!(joined.payload(), expected_payload);
     assert_eq!(joined.presence(), Presence::Guaranteed);
     assert!(matches!(store.get(joined.result()), TypeData::Applied { origin, arguments }
-        if *origin == option_origin && &**arguments == [StaticArgument::Term(expected_payload)]));
+        if *origin == option_origin && **arguments == [StaticArgument::Term(expected_payload)]));
     let conditional = store.union(&[unit, alternative]);
     let Observation::Resolved(partial) = contract.form_integer_result(&mut store, conditional, &BigInt::from(0), &mut control).unwrap() else {
         panic!("Unit/Tuple lookup must resolve");

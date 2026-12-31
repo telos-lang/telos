@@ -39,7 +39,6 @@ fn explicit_abstractness_crosses_inheritance_modifiers() {
     let fixture = Fixture::new(
         r#"
 class Plain {}
-abstract class AbstractPlain {}
 base class Open {}
 abstract base class AbstractOpen {}
 sealed base class Closed {}
@@ -48,7 +47,6 @@ abstract sealed base class AbstractClosed {}
     );
     for (name, expected) in [
         ("Plain", false),
-        ("AbstractPlain", true),
         ("Open", false),
         ("AbstractOpen", true),
         ("Closed", false),
@@ -58,6 +56,16 @@ abstract sealed base class AbstractClosed {}
         assert_eq!(effective(&fixture, name), expected, "{name} effective");
         assert_eq!(unresolved(&fixture, name), 0, "{name} has no requirements");
     }
+
+    let parsed = telos_ast::parse("abstract class AbstractPlain {}", 0);
+    assert!(
+        parsed
+            .errors
+            .iter()
+            .any(|error| format!("{error:?}").contains("modifier.abstract_requires_base")),
+        "expected modifier.abstract_requires_base for `abstract` without `base`, got: {:#?}",
+        parsed.errors
+    );
 }
 
 #[test]
@@ -80,11 +88,13 @@ base class Shape {
   area -> Int
   perimeter -> Int
 }
+
 base class Half is Shape {
-  area -> Int { 1 }
+  area -> Int = 1
 }
+
 class Whole is Half {
-  perimeter -> Int { 2 }
+  perimeter -> Int = 2
 }
 "#,
     );
@@ -103,8 +113,9 @@ fn class_side_member_does_not_discharge_an_instance_requirement() {
 base class Shape {
   area -> Int
 }
+
 class Wrong is Shape {
-  Self.area -> Int { 1 }
+  Self.area -> Int = 1
 }
 "#,
     );
@@ -122,7 +133,9 @@ fn runtime_metadata_flag_projects_the_canonical_effective_fact() {
 base class Shape {
   area -> Int
 }
+
 abstract base class Marker {}
+
 class Concrete is Marker {}
 "#,
     );
@@ -183,8 +196,9 @@ class Leaf is Mid {
 }
 
 #[test]
-fn a_single_arm_override_does_not_discharge_a_typed_route_requirement() {
-    // A lone arm is a plain entry; a plain entry never discharges a route arm.
+fn a_single_arm_override_discharges_only_its_matching_typed_route_arm() {
+    // A single-arm override of an inherited typed route is composed as a
+    // route contribution (commit 22c8a5525), discharging only its own arm.
     let fixture = Fixture::new(
         r#"
 base class Shape {
@@ -192,11 +206,22 @@ base class Shape {
   scale(_ factor: String) -> Int
 }
 class Single is Shape {
-  scale(_ factor: Int) -> Int { 1 }
+  scale(_ factor: Int) -> Int = 1
 }
 "#,
     );
-    assert_eq!(unresolved(&fixture, "Single"), 2);
+    assert_eq!(unresolved(&fixture, "Single"), 1);
+    let remaining = fixture
+        .analysis
+        .snapshot
+        .class_instantiation
+        .get(&fixture.decl("Single"))
+        .expect("Single product")
+        .unresolved
+        .iter()
+        .map(|requirement| requirement.callable.local.0)
+        .collect::<Vec<_>>();
+    assert_eq!(remaining, vec![1], "only the String arm remains unresolved");
     assert!(effective(&fixture, "Single"));
 }
 
@@ -209,9 +234,9 @@ fn callable_metadata_publishes_exact_rest_lane_declared_return_and_static_contra
     let fixture = Fixture::new(
         r#"
 class Api {
-  const Self.fixed() -> Int { 1 }
-  gather(***rest: Dynamic) -> Int { 1 }
-  plain(_ value: Int) -> Int { value }
+  const Self.fixed() -> Int = 1
+  gather(***rest: Dynamic) -> Int = 1
+  plain(_ value: Int) -> Int = value
 }
 "#,
     );
@@ -245,4 +270,130 @@ class Api {
         RestModeRef::Complete,
         "the exact lane is no longer collapsed to Named"
     );
+}
+
+#[test]
+fn primary_header_defaults_omission_explicit_underscore_and_labeled_order_check_cleanly() {
+    let fixture = Fixture::new(
+        r#"
+class Request(
+  _ id: Int = 10,
+  mut attempts: Int = 0,
+  tag: String = "init",
+)
+
+fn demo() -> Int {
+  let a = Request()
+  let b = Request(42)
+  let c = Request(_, attempts: 3)
+  let d = Request(tag: "ok", attempts: 2)
+  let e = Request(9, attempts: _, tag: "z")
+  e.attempts = 7
+  a.id + b.id + c.attempts + d.attempts + e.attempts
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+}
+
+#[test]
+fn primary_header_rejects_required_positional_after_defaulted_positional() {
+    let fixture = Fixture::new(
+        r#"
+class Bad(_ a: Int = 1, _ b: Int)
+"#,
+    );
+    let diags = fixture.diagnostics(telos_semantic::diagnostic::DiagnosticCode::ArgumentMismatch);
+    assert!(
+        !diags.is_empty(),
+        "required positional after defaulted positional must violate DATA-ORDERED-POSITIONAL-DEFAULT-SUFFIX"
+    );
+}
+
+#[test]
+fn primary_header_rejects_underscore_for_required_parameter() {
+    let fixture = Fixture::new(
+        r#"
+class Req(_ a: Int, b: Int = 2)
+fn demo() -> Req = Req(_, b: 3)
+"#,
+    );
+    let diags = fixture.diagnostics(telos_semantic::diagnostic::DiagnosticCode::ArgumentMismatch);
+    assert!(!diags.is_empty(), "explicit `_` on required parameter must be rejected");
+}
+
+#[test]
+fn primary_header_rule_b_rejects_self_before_super_and_allows_body_default_with_self_and_let() {
+    let bad = Fixture::new(
+        r#"
+class BadSelf(_ a: Int = 1, _ b: Int = self.a)
+"#,
+    );
+    let self_diags = bad.diagnostics(telos_semantic::diagnostic::DiagnosticCode::HeaderSelfBeforeSuper);
+    assert!(
+        !self_diags.is_empty(),
+        "header default referencing `self` must emit class.header_self_before_super"
+    );
+
+    let bad_super = Fixture::new(
+        r#"
+base class Parent(_ x: Int)
+class MissingSuper(_ y: Int) is Parent
+"#,
+    );
+    let super_diags = bad_super.diagnostics(telos_semantic::diagnostic::DiagnosticCode::HeaderSuperRequired);
+    assert!(
+        !super_diags.is_empty(),
+        "primary-header subclass omitting `(...)` on initialized parent must emit class.header_super_required"
+    );
+
+    let good = Fixture::new(
+        r#"
+base class Base(_ start: Int)
+class Child(
+  let _ seed: Int = 10,
+  _ bonus: Int = seed + 5,
+) is Base(bonus) {
+  total: Int = self.start + self.bonus + seed
+}
+
+fn demo() -> Int {
+  let c = Child()
+  c.total
+}
+"#,
+    );
+    good.assert_no_error_diagnostics();
+}
+
+#[test]
+fn primary_header_super_forwarding_preserves_parent_defaultability_and_via_backing_and_setter() {
+    let fixture = Fixture::new(
+        r#"
+base class Entity(
+  _ id: Int,
+  tag: String = "default",
+)
+
+class User(
+  ***super,
+  mut name: String,
+  private mut state via _connectionState: Int = 1,
+  internal endpoint via _: String = "local",
+) is Entity(***super) {
+  bump() -> Int {
+    _connectionState = _connectionState + 1
+    self.state = self.state + 1
+    _connectionState
+  }
+}
+
+fn demo() -> Int {
+  let u = User(7, name: "ada")
+  u.name = "grace"
+  u.bump()
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
 }

@@ -77,6 +77,9 @@ impl ModuleReferenceContribution {
         }
         for site in structure.sites.values() {
             match &site.kind {
+                crate::source_index::SourceSiteKind::Callable(id) => {
+                    defs.entry(SemanticTargetId::Callable(id.clone())).or_default().push(site.id.clone());
+                }
                 crate::source_index::SourceSiteKind::Variant(id) => {
                     defs.entry(SemanticTargetId::Variant(id.clone())).or_default().push(site.id.clone());
                 }
@@ -167,7 +170,31 @@ impl ModuleReferenceContribution {
             }
         }
 
-        let convert = |map: BTreeMap<SemanticTargetId, Vec<SourceSiteId>>| {
+        // Deduplicate sites that resolve to the exact same source range for a
+        // given target (e.g. a baseline AST occurrence and a formal expression
+        // site attached at the same span) without discarding distinct ranges.
+        let mut site_ranges = BTreeMap::<SourceSiteId, telos_common::range::SourceRange>::new();
+        for occurrence in occurrences {
+            site_ranges.entry(occurrence.site.clone()).or_insert(occurrence.range);
+        }
+        for site in structure.sites.values() {
+            site_ranges.entry(site.id.clone()).or_insert(site.range);
+        }
+        let convert_refs = |map: BTreeMap<SemanticTargetId, Vec<SourceSiteId>>| {
+            map.into_iter()
+                .map(|(target, mut sites)| {
+                    sites.sort();
+                    sites.dedup();
+                    let mut seen_ranges = std::collections::BTreeSet::new();
+                    sites.retain(|site| match site_ranges.get(site) {
+                        Some(range) => seen_ranges.insert(*range),
+                        None => true,
+                    });
+                    (target, Arc::from(sites.into_boxed_slice()))
+                })
+                .collect()
+        };
+        let convert_defs = |map: BTreeMap<SemanticTargetId, Vec<SourceSiteId>>| {
             map.into_iter()
                 .map(|(target, mut sites)| {
                     sites.sort();
@@ -178,9 +205,9 @@ impl ModuleReferenceContribution {
         };
 
         Self {
-            definitions: convert(defs),
-            lexical_references: convert(lexical),
-            semantic_references: convert(semantic),
+            definitions: convert_defs(defs),
+            lexical_references: convert_refs(lexical),
+            semantic_references: convert_refs(semantic),
         }
     }
 

@@ -515,6 +515,12 @@ fn analyze_static_expression_with_demands_at(
         .filter(|(key, _)| initializer_range.contains_range(&key.range))
         .map(|(key, res)| (*key, res.clone()))
         .collect();
+    let match_test_resolutions: crate::match_semantics::MatchTestResolutionIndex = context
+        .match_test_resolutions
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expr, res)| (*expr, res.clone()))
+        .collect();
     let proof_predicates: crate::checker::proof_predicate::ProofPredicateResolutionIndex = context
         .proof_predicates
         .iter()
@@ -553,7 +559,13 @@ fn analyze_static_expression_with_demands_at(
     dependencies.sort();
     dependencies.dedup();
 
-    let proofs = freeze_static_owner_proofs(&mut context, &match_resolutions, &pattern_site_resolutions, initializer.range());
+    let proofs = freeze_static_owner_proofs(
+        &mut context,
+        &match_resolutions,
+        &pattern_site_resolutions,
+        &match_test_resolutions,
+        initializer.range(),
+    );
     let diagnostics = Arc::from(context.diagnostics[diagnostic_start..].to_vec().into_boxed_slice());
     let checked = crate::static_constant::CheckedStaticExpression {
         root: initializer.clone(),
@@ -570,6 +582,7 @@ fn analyze_static_expression_with_demands_at(
         type_tests: Arc::new(type_tests),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
+        match_test_resolutions: Arc::new(proofs.match_tests),
         local_proof_graph: Arc::new(proofs.graph),
         proof_predicates: Arc::new(proof_predicates),
         local_slots: Arc::new(local_slots),
@@ -594,9 +607,10 @@ fn freeze_static_owner_proofs(
     context: &mut CheckingContext<'_>,
     matches: &crate::match_semantics::MatchResolutionIndex,
     sites: &crate::match_semantics::PatternSiteResolutionIndex,
+    match_tests: &crate::match_semantics::MatchTestResolutionIndex,
     range: SourceRange,
 ) -> crate::types::proof::FrozenCallableProofs {
-    match crate::types::proof::freeze_callable_proofs(&context.rigids, context.store, matches, sites) {
+    match crate::types::proof::freeze_callable_proofs(&context.rigids, context.store, matches, sites, match_tests) {
         Ok(proofs) => proofs,
         Err(error) => {
             context.diagnostics.push(SemanticDiagnostic::error_in(
@@ -609,6 +623,7 @@ fn freeze_static_owner_proofs(
                 graph: Default::default(),
                 matches: Default::default(),
                 sites: Default::default(),
+                match_tests: Default::default(),
             }
         }
     }
@@ -772,17 +787,32 @@ fn analyze_static_body_inner(
                     );
                 }
             }
-            StaticValueDomain::ValueType(expected_type) if typed.expression_id.is_none() => {
-                let application = context.apply_knowledge_against_type(
-                    &typed.knowledge,
-                    expected_type,
-                    DiagnosticCode::TypeMismatch,
-                    "static definition body result does not match its declared value type",
-                    result_range,
-                );
+            StaticValueDomain::ValueType(expected_type) => {
+                let application = if let Some(expr_id) = typed.expression_id {
+                    context.apply_knowledge_against_type_owned(
+                        &typed.knowledge,
+                        expected_type,
+                        DiagnosticCode::TypeMismatch,
+                        "static definition body result does not match its declared value type",
+                        result_range,
+                        expr_id,
+                    )
+                } else {
+                    context.apply_knowledge_against_type(
+                        &typed.knowledge,
+                        expected_type,
+                        DiagnosticCode::TypeMismatch,
+                        "static definition body result does not match its declared value type",
+                        result_range,
+                    )
+                };
+                if application.outcome.is_refuted()
+                    && let Some(expr_id) = typed.expression_id
+                {
+                    context.checked_static_constructions.remove(&expr_id);
+                }
                 apply_relation_status(typed, application.status);
             }
-            StaticValueDomain::ValueType(_) => {}
         }
         context.sync_expression_outcome(typed);
     } else if let StaticValueDomain::Kind(expected_kind) = definition.signature.result_domain
@@ -878,7 +908,13 @@ fn analyze_static_body_inner(
         .filter(|(key, _)| body_range.contains_range(&key.range))
         .map(|(key, resolution)| (*key, resolution.clone()))
         .collect();
-    let proofs = freeze_static_owner_proofs(&mut context, &match_resolutions, &pattern_site_resolutions, body_range);
+    let match_test_resolutions: crate::match_semantics::MatchTestResolutionIndex = context
+        .match_test_resolutions
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
+        .collect();
+    let proofs = freeze_static_owner_proofs(&mut context, &match_resolutions, &pattern_site_resolutions, &match_test_resolutions, body_range);
     let callable_reference_resolutions = context
         .callable_reference_resolutions
         .iter()
@@ -970,6 +1006,7 @@ fn analyze_static_body_inner(
         type_tests: Arc::new(type_tests),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
+        match_test_resolutions: Arc::new(proofs.match_tests),
         local_proof_graph: Arc::new(proofs.graph),
         static_iteration_lanes: Arc::new(static_iteration_lanes),
         static_iteration_products: Arc::new(static_iteration_products),
@@ -1176,11 +1213,20 @@ mod tests {
                     )),
                 }]
                 .into_boxed_slice(),
+                proof: Default::default(),
+                dynamic_checked_boundary: false,
+                negative_refinement: None,
                 usefulness: PatternUsefulness::Useful,
             },
         )]
         .into();
-        let proofs = freeze_static_owner_proofs(&mut context, &MatchResolutionIndex::new(), &sites, range);
+        let proofs = freeze_static_owner_proofs(
+            &mut context,
+            &MatchResolutionIndex::new(),
+            &sites,
+            &crate::match_semantics::MatchTestResolutionIndex::new(),
+            range,
+        );
         (proofs, context.diagnostics)
     }
 
@@ -1225,6 +1271,7 @@ mod tests {
             type_tests: Default::default(),
             match_resolutions: Arc::new(proofs.matches),
             pattern_site_resolutions: Arc::new(proofs.sites),
+            match_test_resolutions: Arc::new(proofs.match_tests),
             local_proof_graph: Arc::new(proofs.graph),
             proof_predicates: Default::default(),
             local_slots: Default::default(),
@@ -1261,6 +1308,7 @@ mod tests {
             type_tests: expression.type_tests.clone(),
             match_resolutions: expression.match_resolutions.clone(),
             pattern_site_resolutions: expression.pattern_site_resolutions.clone(),
+            match_test_resolutions: expression.match_test_resolutions.clone(),
             local_proof_graph: expression.local_proof_graph.clone(),
             static_iteration_lanes: Default::default(),
             static_iteration_products: Default::default(),

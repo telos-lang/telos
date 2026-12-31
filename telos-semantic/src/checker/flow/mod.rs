@@ -9,7 +9,7 @@ pub mod worklist;
 pub use graph::{FlowEdge, FlowEdgeKind, FlowGraph, FlowNode, FlowNodeKind};
 pub use predicate::{
     FlowPredicate, PredicateAuthority, PredicateEntry, TrustedFlowPredicate, extract_flow_proof_facts, extract_proof_facts, extract_trusted_predicate,
-    open_proof_predicate_ranges,
+    open_proof_predicate_ranges, refine_flow_for_condition,
 };
 pub use state::{
     BindingReadSafety, FactSet, FieldContractValidity, FieldInitialization, FieldState, FlowInvariantFailure, FlowState, InitializationState,

@@ -31,10 +31,13 @@ pub type FrozenCaseInstantiation = CaseInstantiation<ProofRigidOrdinal, ProofSco
 pub type FrozenPatternResolution = PatternResolution<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
 pub type FrozenMatchResolution = MatchResolution<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
 pub type FrozenMatchArmResolution = MatchArmResolution<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
+pub type FrozenMatchGuardResolution = MatchGuardResolution<ProofRigidOrdinal, ProofFieldKey>;
+pub type FrozenMatchTestResolution = MatchTestResolution<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
 pub type FrozenBranchProof = BranchProofEnvironment<ProofRigidOrdinal, ProofFieldKey>;
 pub type FrozenPatternBinding = PatternBindingResolution<ProofRigidOrdinal, ProofFieldKey>;
 pub type FrozenMatchResolutionIndex = MatchResolutionIndex<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
 pub type FrozenPatternSiteResolutionIndex = PatternSiteResolutionIndex<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
+pub type FrozenMatchTestResolutionIndex = MatchTestResolutionIndex<ProofRigidOrdinal, ProofScopeOrdinal, ProofFieldKey>;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CallableProofScope {
@@ -106,6 +109,7 @@ pub struct FrozenCallableProofs {
     pub graph: CallableProofGraph,
     pub matches: FrozenMatchResolutionIndex,
     pub sites: FrozenPatternSiteResolutionIndex,
+    pub match_tests: FrozenMatchTestResolutionIndex,
 }
 
 /// Freeze only retained semantic occurrences, never arena allocation history.
@@ -114,6 +118,7 @@ pub(crate) fn freeze_callable_proofs(
     store: &TypeStore,
     matches: &MatchResolutionIndex,
     sites: &PatternSiteResolutionIndex,
+    match_tests: &MatchTestResolutionIndex,
 ) -> Result<FrozenCallableProofs, ProofPublicationError> {
     let mut freezer = ProofFreezer {
         arena,
@@ -134,6 +139,8 @@ pub(crate) fn freeze_callable_proofs(
                 residual_after: arm.residual_after.clone(),
                 bindings: freezer.bindings(&arm.bindings)?,
                 proof: freezer.proof(&arm.proof, None)?,
+                guard: arm.guard.as_ref().map(|g| freezer.guard(g, None)).transpose()?,
+                selector_refinement: arm.selector_refinement.clone(),
                 usefulness: arm.usefulness,
                 branch_result: arm.branch_result.clone(),
             });
@@ -164,7 +171,30 @@ pub(crate) fn freeze_callable_proofs(
                     subject: site.subject.clone(),
                     pattern: freezer.pattern(&site.pattern, None)?,
                     bindings: freezer.bindings(&site.bindings)?,
+                    proof: freezer.proof(&site.proof, None)?,
                     usefulness: site.usefulness,
+                    dynamic_checked_boundary: site.dynamic_checked_boundary,
+                    negative_refinement: site.negative_refinement,
+                },
+            )
+            .expect("new publication map is mutable");
+    }
+    let mut frozen_match_tests = FrozenMatchTestResolutionIndex::new();
+    for (expression, test) in match_tests {
+        frozen_match_tests
+            .insert_source(
+                *expression,
+                MatchTestResolution {
+                    expression: test.expression,
+                    source_range: test.source_range,
+                    subject_expression: test.subject_expression,
+                    subject: test.subject.clone(),
+                    negated: test.negated,
+                    pattern: freezer.pattern(&test.pattern, None)?,
+                    classification: test.classification,
+                    blocked: test.blocked.clone(),
+                    positive_refinement: test.positive_refinement,
+                    negative_refinement: test.negative_refinement,
                 },
             )
             .expect("new publication map is mutable");
@@ -174,6 +204,7 @@ pub(crate) fn freeze_callable_proofs(
         graph: freezer.graph,
         matches: frozen_matches,
         sites: frozen_sites,
+        match_tests: frozen_match_tests,
     })
 }
 
@@ -274,12 +305,7 @@ impl ProofFreezer<'_> {
                     .iter()
                     .map(|field| {
                         Ok(LocalRecordField {
-                            key: match &field.key {
-                                crate::field_key::FieldKey::Symbol(value) => ProofFieldKey::Symbol(value.as_ref().into()),
-                                crate::field_key::FieldKey::String(value) => ProofFieldKey::String(value.as_ref().into()),
-                                crate::field_key::FieldKey::Int(value) => ProofFieldKey::Int(value.to_string().into()),
-                                crate::field_key::FieldKey::Bool(value) => ProofFieldKey::Bool(*value),
-                            },
+                            key: self.field_key(&field.key),
                             ty: self.local(&field.ty, scope)?,
                         })
                     })
@@ -330,6 +356,27 @@ impl ProofFreezer<'_> {
         })
     }
 
+    fn field_key(&self, key: &crate::field_key::FieldKey) -> ProofFieldKey {
+        match key {
+            crate::field_key::FieldKey::Symbol(value) => ProofFieldKey::Symbol(value.as_ref().into()),
+            crate::field_key::FieldKey::String(value) => ProofFieldKey::String(value.as_ref().into()),
+            crate::field_key::FieldKey::Int(value) => ProofFieldKey::Int(value.to_string().into()),
+            crate::field_key::FieldKey::Bool(value) => ProofFieldKey::Bool(*value),
+        }
+    }
+
+    fn guard(&mut self, guard: &MatchGuardResolution, scope: Option<RigidScopeId>) -> Result<FrozenMatchGuardResolution, ProofPublicationError> {
+        Ok(MatchGuardResolution {
+            expression: guard.expression,
+            range: guard.range,
+            condition_knowledge: guard.condition_knowledge.clone(),
+            classification: guard.classification,
+            proof: self.proof(&guard.proof, scope)?,
+            invalidates_opaque_flow: guard.invalidates_opaque_flow,
+            mutated_outer_bindings: guard.mutated_outer_bindings.clone(),
+        })
+    }
+
     fn proof(&mut self, proof: &BranchProofEnvironment, scope: Option<RigidScopeId>) -> Result<FrozenBranchProof, ProofPublicationError> {
         Ok(BranchProofEnvironment {
             bindings: proof.bindings.clone(),
@@ -344,6 +391,7 @@ impl ProofFreezer<'_> {
                 .iter()
                 .map(|constraint| self.constraint(constraint, scope))
                 .collect::<Result<_, _>>()?,
+            selector_refinements: proof.selector_refinements.clone(),
         })
     }
 
@@ -405,13 +453,22 @@ impl ProofFreezer<'_> {
     fn pattern(&mut self, pattern: &PatternResolution, enclosing: Option<RigidScopeId>) -> Result<FrozenPatternResolution, ProofPublicationError> {
         Ok(match pattern {
             PatternResolution::Wildcard => PatternResolution::Wildcard,
-            PatternResolution::Char(value) => PatternResolution::Char(*value),
+            PatternResolution::Literal(lit) => PatternResolution::Literal(lit.clone()),
+            PatternResolution::Range(range) => PatternResolution::Range(range.clone()),
+            PatternResolution::Selector(sel) => PatternResolution::Selector(sel.clone()),
+            PatternResolution::SelectorPattern(sp) => PatternResolution::SelectorPattern(sp.clone()),
             PatternResolution::Binding { binding, name, knowledge } => PatternResolution::Binding {
                 binding: *binding,
                 name: name.clone(),
                 knowledge: knowledge.clone(),
             },
-            PatternResolution::TypeTest(pattern) => PatternResolution::TypeTest(pattern.clone()),
+            PatternResolution::TypeTest(tt) => PatternResolution::TypeTest(ResolvedTypeTestPattern {
+                subject_type: tt.subject_type,
+                target: tt.target.clone(),
+                classification: tt.classification.clone(),
+                narrowed_subject: tt.narrowed_subject.clone(),
+                inner: Box::new(self.pattern(&tt.inner, enclosing)?),
+            }),
             PatternResolution::Variant(variant) => {
                 // Register candidate openings in stable identity order, preserving the checked candidate sequence.
                 let mut ordered = variant.candidates.iter().collect::<Vec<_>>();
@@ -452,17 +509,29 @@ impl ProofFreezer<'_> {
                 })
             }
             PatternResolution::Or(or) => PatternResolution::Or(ResolvedOrPattern {
-                alternatives: self.patterns(&or.alternatives, enclosing)?,
+                alternatives: or
+                    .alternatives
+                    .iter()
+                    .map(|alt| {
+                        Ok(ResolvedOrAlternative {
+                            pattern: self.pattern(&alt.pattern, enclosing)?,
+                            usefulness: alt.usefulness,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, ProofPublicationError>>()?
+                    .into_boxed_slice(),
             }),
-            PatternResolution::Product(product) => PatternResolution::Product(crate::match_semantics::ResolvedProductPattern {
+            PatternResolution::Product(product) => PatternResolution::Product(ResolvedProductPattern {
                 owner: product.owner.clone(),
                 ty: product.ty,
+                membership: product.membership.clone(),
+                has_rest: product.has_rest,
                 blocked: product.blocked.clone(),
                 fields: product
                     .fields
                     .iter()
                     .map(|field| {
-                        Ok(crate::match_semantics::ResolvedProductField {
+                        Ok(ResolvedProductField {
                             component: field.component.clone(),
                             coordinate: field.coordinate.clone(),
                             ty: field.ty,
@@ -472,36 +541,109 @@ impl ProofFreezer<'_> {
                     .collect::<Result<Vec<_>, ProofPublicationError>>()?
                     .into_boxed_slice(),
             }),
-            PatternResolution::Tuple(elements) => PatternResolution::Tuple(
-                elements
+            PatternResolution::Tuple(tuple) => PatternResolution::Tuple(ResolvedTuplePattern {
+                positional: tuple
+                    .positional
                     .iter()
                     .map(|entry| {
-                        Ok(crate::match_semantics::ResolvedTuplePatternEntry {
-                            coordinate: entry.coordinate.clone(),
+                        Ok(ResolvedTuplePositionalEntry {
+                            index: entry.index,
                             component_index: entry.component_index,
                             child: self.pattern(&entry.child, enclosing)?,
                         })
                     })
                     .collect::<Result<Vec<_>, ProofPublicationError>>()?
                     .into_boxed_slice(),
-            ),
-            PatternResolution::List(list) => PatternResolution::List(ResolvedListPattern {
-                prefix: self.patterns(&list.prefix, enclosing)?,
-                rest: list.rest.as_ref().map(|rest| self.pattern(rest, enclosing).map(Box::new)).transpose()?,
+                positional_rest: tuple
+                    .positional_rest
+                    .as_ref()
+                    .map(|rest| match rest {
+                        TupleRestResolution::Discard => Ok(TupleRestResolution::Discard),
+                        TupleRestResolution::Capture { remainder_type, pattern } => Ok(TupleRestResolution::Capture {
+                            remainder_type: remainder_type.clone(),
+                            pattern: Box::new(self.pattern(pattern, enclosing)?),
+                        }),
+                    })
+                    .transpose()?,
+                labeled: tuple
+                    .labeled
+                    .iter()
+                    .map(|entry| {
+                        Ok(ResolvedTupleLabeledEntry {
+                            labeled_index: entry.labeled_index,
+                            label: entry.label.clone(),
+                            component_index: entry.component_index,
+                            child: self.pattern(&entry.child, enclosing)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, ProofPublicationError>>()?
+                    .into_boxed_slice(),
+                labeled_rest: tuple
+                    .labeled_rest
+                    .as_ref()
+                    .map(|rest| match rest {
+                        TupleRestResolution::Discard => Ok(TupleRestResolution::Discard),
+                        TupleRestResolution::Capture { remainder_type, pattern } => Ok(TupleRestResolution::Capture {
+                            remainder_type: remainder_type.clone(),
+                            pattern: Box::new(self.pattern(pattern, enclosing)?),
+                        }),
+                    })
+                    .transpose()?,
+                complete_rest: tuple
+                    .complete_rest
+                    .as_ref()
+                    .map(|rest| match rest {
+                        TupleRestResolution::Discard => Ok(TupleRestResolution::Discard),
+                        TupleRestResolution::Capture { remainder_type, pattern } => Ok(TupleRestResolution::Capture {
+                            remainder_type: remainder_type.clone(),
+                            pattern: Box::new(self.pattern(pattern, enclosing)?),
+                        }),
+                    })
+                    .transpose()?,
             }),
-            PatternResolution::Record(fields) => PatternResolution::Record(
-                fields
+            PatternResolution::Sequence(seq) => PatternResolution::Sequence(ResolvedSequencePattern {
+                admitted_owners: seq.admitted_owners,
+                prefix: self.patterns(&seq.prefix, enclosing)?,
+                rest: seq
+                    .rest
+                    .as_ref()
+                    .map(|rest| match rest {
+                        SequenceRestResolution::Discard => Ok(SequenceRestResolution::Discard),
+                        SequenceRestResolution::Capture { remainder_type, pattern } => Ok(SequenceRestResolution::Capture {
+                            remainder_type: remainder_type.clone(),
+                            pattern: Box::new(self.pattern(pattern, enclosing)?),
+                        }),
+                    })
+                    .transpose()?,
+            }),
+            PatternResolution::Record(rec) => PatternResolution::Record(ResolvedRecordPattern {
+                fields: rec
+                    .fields
                     .iter()
                     .map(|field| {
                         Ok(ResolvedRecordFieldPattern {
-                            label: field.label.clone(),
+                            key: self.field_key(&field.key),
+                            field_type: field.field_type.clone(),
                             child: Box::new(self.pattern(&field.child, enclosing)?),
                         })
                     })
-                    .collect::<Result<_, _>>()?,
-            ),
-            PatternResolution::Map(entries) => PatternResolution::Map(
-                entries
+                    .collect::<Result<Vec<_>, ProofPublicationError>>()?
+                    .into_boxed_slice(),
+                rest: rec
+                    .rest
+                    .as_ref()
+                    .map(|rest| match rest {
+                        RecordRestResolution::Discard => Ok(RecordRestResolution::Discard),
+                        RecordRestResolution::Capture { remainder_type, pattern } => Ok(RecordRestResolution::Capture {
+                            remainder_type: remainder_type.clone(),
+                            pattern: Box::new(self.pattern(pattern, enclosing)?),
+                        }),
+                    })
+                    .transpose()?,
+            }),
+            PatternResolution::Map(map) => PatternResolution::Map(ResolvedMapPattern {
+                entries: map
+                    .entries
                     .iter()
                     .map(|entry| {
                         Ok(ResolvedMapEntryPattern {
@@ -509,8 +651,10 @@ impl ProofFreezer<'_> {
                             child: Box::new(self.pattern(&entry.child, enclosing)?),
                         })
                     })
-                    .collect::<Result<_, _>>()?,
-            ),
+                    .collect::<Result<Vec<_>, ProofPublicationError>>()?
+                    .into_boxed_slice(),
+                mode: map.mode,
+            }),
         })
     }
 
@@ -589,11 +733,21 @@ class Eval { eval<T>(_ value: Outer<T>) -> Int { match value { Outer::Wrap(Inner
                     local_type: Some(LocalType::Union(vec![LocalType::Rigid(first), LocalType::Rigid(second)].into_boxed_slice())),
                 }]
                 .into_boxed_slice(),
+                proof: BranchProofEnvironment::default(),
                 usefulness: PatternUsefulness::Useful,
+                dynamic_checked_boundary: false,
+                negative_refinement: None,
             },
         )]
         .into();
-        freeze_callable_proofs(&arena, &TypeStore::new(), &MatchResolutionIndex::new(), &sites).unwrap()
+        freeze_callable_proofs(
+            &arena,
+            &TypeStore::new(),
+            &MatchResolutionIndex::new(),
+            &sites,
+            &MatchTestResolutionIndex::new(),
+        )
+        .unwrap()
     }
 
     #[test]

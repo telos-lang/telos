@@ -406,6 +406,30 @@ impl SemanticDb {
             .is_some_and(|deps| deps.iter().any(|edge| !self.dependency_matches(edge)))
     }
 
+    /// Returns true if `key` has any recorded dependency edge whose stored
+    /// product fingerprint no longer matches the observed fingerprint, is
+    /// missing/not-ready, or is marked `dirty_current`. Unlike
+    /// `has_stale_dependency_edge`, this does not treat unvisited demand-driven
+    /// dependencies from unchanged modules as stale merely because they have
+    /// not yet been revalidated at the current revision.
+    pub(crate) fn has_changed_or_dirty_dependency_edge(&self, key: &QueryKey) -> bool {
+        self.index.dependencies_of(key).is_some_and(|deps| {
+            deps.iter().any(|edge| {
+                if self.dirty_current.contains(&edge.dependency) {
+                    return true;
+                }
+                if let Some(state) = self.query_states.get(&edge.dependency) {
+                    if !state.is_ready() {
+                        return true;
+                    }
+                    state.product_fingerprint() != Some(edge.observed_fingerprint)
+                } else {
+                    self.canonical.as_ref().and_then(|canonical| canonical.dependency_fingerprint(&edge.dependency)) != Some(edge.observed_fingerprint)
+                }
+            })
+        })
+    }
+
     pub fn workspace(&self) -> WorkspaceId {
         self.workspace
     }
@@ -1267,6 +1291,7 @@ impl SemanticDb {
     /// This deliberately shares the live-publication validator: an explicitly
     /// current empty product is valid negative evidence, while missing or
     /// noncurrent authority yields a stale observation with `current: None`.
+    #[allow(dead_code)]
     pub(crate) fn validate_observations_for_acquisition(
         &self,
         dependent: &QueryKey,

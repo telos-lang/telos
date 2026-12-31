@@ -995,6 +995,7 @@ pub(crate) fn project_field_signature(signature: &FieldSemanticSignature) -> Typ
     signature.declared_type.to_knowledge()
 }
 
+#[allow(dead_code)]
 pub(crate) fn semantic_signature_for_syntax(
     ctx: &mut CheckingContext<'_>,
     owner: &CallableOwnerId,
@@ -1012,6 +1013,7 @@ pub(crate) fn semantic_signature_for_syntax(
     semantic_signature_for_syntax_with_resolver(ctx, owner, &declaration_resolver, syntax, declared_side)
 }
 
+#[allow(dead_code)]
 pub(crate) fn semantic_signature_for_syntax_with_resolver(
     ctx: &mut CheckingContext<'_>,
     owner: &CallableOwnerId,
@@ -1029,6 +1031,7 @@ pub(crate) fn semantic_signature_for_syntax_with_resolver(
 /// The impl's parameters are distinct from the target declaration's, so the
 /// declaration owner's constraints alone cannot bound an impl parameter; the
 /// impl evidence is layered under the member's formation site.
+#[allow(dead_code)]
 pub(crate) fn semantic_signature_for_impl_member_syntax(
     ctx: &mut CheckingContext<'_>,
     owner: &CallableOwnerId,
@@ -1081,6 +1084,7 @@ pub(crate) fn semantic_signature_for_impl_member_syntax_as(
 /// existing signature product still carries a declaration owner for receiver
 /// and presentation projections. Keeping that input explicit prevents the
 /// conformance owner from being mistaken for a lexical declaration owner.
+#[allow(dead_code)]
 pub(crate) fn semantic_signature_for_syntax_with_owner(
     ctx: &mut CheckingContext<'_>,
     owner: &CallableOwnerId,
@@ -1456,7 +1460,17 @@ fn contract_for_callable_syntax(
                         &member_site,
                         UnknownReason::NoTypeEvidence,
                     );
-                    let result = value_semantic.declared_type.clone();
+                    let result = if index.return_annotation.is_some() {
+                        annotation_fact(
+                            ctx,
+                            &index_resolver,
+                            &member_site,
+                            index.return_annotation.as_ref(),
+                            UnknownReason::NoTypeEvidence,
+                        )
+                    } else {
+                        value_semantic.declared_type.clone()
+                    };
                     parameters.push(value_semantic);
                     result
                 }
@@ -1746,6 +1760,7 @@ pub(crate) fn semantic_contract_for_member(
     )
 }
 
+#[allow(dead_code)]
 pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<CallableSemanticSignature> {
     semantic_contract_for_member(ctx, owner, member).map(|contract| contract.to_initial_effective_signature())
 }

@@ -1838,7 +1838,7 @@ fn callable_static_tuple_key_demand_replays_on_constant_edit_only_for_its_body()
             tuple
                 .elements
                 .iter()
-                .any(|element| element.label.as_deref().is_some_and(|label| label != ""))
+                .any(|element| element.label.as_deref().is_some_and(|label| !label.is_empty()))
                 .then_some(ty)
         })
     };

@@ -1,6 +1,9 @@
 pub(crate) mod domain;
 pub(crate) mod inhabitation;
+pub(crate) mod intervals;
 pub(crate) mod pattern;
+pub(crate) mod record_domain;
+pub(crate) mod selector_domain;
 pub(crate) mod subject;
 pub(crate) mod usefulness;
 

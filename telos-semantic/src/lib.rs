@@ -151,7 +151,8 @@ pub use dispatch::{
 };
 pub use editor::{
     EditorMember, EditorMemberTarget, EditorSemanticQuery, EditorTypeHint, EditorTypeHintKind, NativeCallablePresentation, PartialCallPattern,
-    ReceiverAlternative, ReceiverMode, ReferenceDomain, RenameTargetView, ResolvedReceiver, SemanticDefinitionLocation, VisibleSymbol,
+    ReceiverAlternative, ReceiverMode, ReferenceDomain, RenameTargetView, ResolvedReceiver, RouteArmPresentation, RouteDispatchStatus, RouteDispatchView,
+    RouteHoverView, SemanticDefinitionLocation, SignatureCandidate, VisibleSymbol,
 };
 pub use effects::{
     EffectAtom, EffectKnowledge, EffectOpaqueReason, EffectSet, adapt_effect_atom, adapt_effect_spec, infer_interprocedural_effects_scc,

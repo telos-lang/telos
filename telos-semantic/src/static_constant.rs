@@ -78,6 +78,7 @@ pub struct CheckedStaticExpression {
     pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,
     pub pattern_site_resolutions: Arc<crate::types::proof::FrozenPatternSiteResolutionIndex>,
+    pub match_test_resolutions: Arc<crate::types::proof::FrozenMatchTestResolutionIndex>,
     /// Owner-local definitions for every frozen rigid referenced by these proofs.
     pub local_proof_graph: Arc<crate::types::proof::CallableProofGraph>,
     pub proof_predicates: Arc<crate::checker::proof_predicate::ProofPredicateResolutionIndex>,

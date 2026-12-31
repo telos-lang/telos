@@ -552,6 +552,10 @@ impl DeclarationSurface {
         self.surface(side).get_callable_id(selector)
     }
 
+    pub fn get_callable_visibility(&self, side: DispatchSide, selector: &Selector) -> Option<MemberVisibility> {
+        self.surface(side).callable_visibility.get(selector).copied()
+    }
+
     /// Publishes the canonical stored-property product under its source name.
     pub fn add_stored_property(&mut self, product: StoredPropertyProduct) {
         self.surface_mut(product.side)

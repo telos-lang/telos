@@ -392,3 +392,155 @@ class Evaluator {
         assert!(incremental_payload.alpha_equivalent(cold_payload));
     }
 }
+
+#[test]
+fn conformance_witness_associated_equality_roundtrips_through_query_image_without_contract_drift() {
+    let module = ModuleId::universe_root();
+    let source = r#"
+trait Iterate {
+  type Item
+}
+
+trait Collect {
+  type Item
+  Self.collect<I>(_ source: I) -> Self where I |= Iterate<Item = Self::Item>
+}
+
+class Map<K, V> {
+  init Self() {}
+}
+
+impl<K, V> Collect for Map<K, V> {
+  type Item = (key: K, value: V)
+  Self.collect<I>(_ source: I) -> Map<K, V> where I |= Iterate<Item = Self::Item> {
+    Map<K, V>()
+  }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    let first = session
+        .update(single_module_input(module.clone(), source, 1))
+        .expect("initial semantic update should succeed");
+    assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
+
+    let collect_selector =
+        telos_common::selector::Selector::method("collect", [telos_common::selector::SelectorSlot::Positional]).expect("collect(_) selector");
+    let (_collect_callable, collect_sig) = first
+        .snapshot
+        .callable_signatures
+        .iter()
+        .find(|(cid, _)| cid.conformance_owner().is_some() && cid.selector == collect_selector && cid.side == DispatchSide::Class)
+        .expect("Collect::collect(_) witness signature");
+
+    // Verify exported GenericSignature round-trip preserves exact equality (including
+    // Equivalent orientation and constraint_shapes), which publish_rebuilt_conformance_signature
+    // relies on when reusing an artifact-loaded CallableDefinition on incremental resume.
+    let generics = collect_sig.generics.as_ref().expect("Collect::collect(_) generic signature");
+    let projects = telos_modules::ProjectUniverse::new();
+    let limits = telos_compiler_artifact::ValidationLimits::default();
+    let mut export_ctx = telos_semantic::types::store::artifact::TypeExportContext::new(
+        &first.snapshot.store,
+        telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects),
+    );
+    let lineage = export_ctx.expected_lineage();
+    let owner = telos_compiler_artifact::semantic::type_store::StableOwnerRef::Declaration(
+        telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(
+            &DeclarationId::new(module.clone(), "Map".into()),
+            export_ctx.identity_context(),
+        ),
+    );
+    let mut subkey = 0u32;
+    for &param in generics.parameters.iter() {
+        subkey += 1;
+        export_ctx
+            .register_parameter_root(
+                lineage,
+                telos_compiler_artifact::semantic::type_store::CanonicalTypeRootKey {
+                    family_tag: telos_compiler_artifact::semantic::type_store::CanonicalRootFamilyTag::DeclarationShell,
+                    owner: owner.clone(),
+                    product_subkey: subkey,
+                },
+                param,
+            )
+            .expect("register parameter root");
+    }
+    let mut register_ty = |ctx: &mut telos_semantic::types::store::artifact::TypeExportContext<'_>, ty| {
+        subkey += 1;
+        ctx.register_type_root(
+            lineage,
+            telos_compiler_artifact::semantic::type_store::CanonicalTypeRootKey {
+                family_tag: telos_compiler_artifact::semantic::type_store::CanonicalRootFamilyTag::DeclarationShell,
+                owner: owner.clone(),
+                product_subkey: subkey,
+            },
+            ty,
+        )
+        .expect("register type root");
+    };
+    for constraint in &generics.constraints {
+        match constraint {
+            telos_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref } => {
+                if let telos_semantic::types::TypeTerm::Canonical(ty) = subject {
+                    register_ty(&mut export_ctx, *ty);
+                }
+                for &arg in trait_ref.arguments.iter() {
+                    register_ty(&mut export_ctx, arg);
+                }
+            }
+            telos_semantic::types::parameter::GenericConstraint::Equivalent { left, right } => {
+                if let telos_semantic::types::TypeTerm::Canonical(ty) = left {
+                    register_ty(&mut export_ctx, *ty);
+                }
+                if let telos_semantic::types::TypeTerm::Canonical(ty) = right {
+                    register_ty(&mut export_ctx, *ty);
+                }
+            }
+            telos_semantic::types::parameter::GenericConstraint::Subtype { lower, upper } => {
+                if let telos_semantic::types::TypeTerm::Canonical(ty) = lower {
+                    register_ty(&mut export_ctx, *ty);
+                }
+                if let telos_semantic::types::TypeTerm::Canonical(ty) = upper {
+                    register_ty(&mut export_ctx, *ty);
+                }
+            }
+        }
+    }
+    export_ctx
+        .close_graph(&first.snapshot.store, &limits)
+        .expect("type graph closure should succeed");
+    let exported = telos_semantic::artifact::export::export_generic_signature(generics, &export_ctx).expect("generic signature export should succeed");
+    assert_eq!(
+        exported.constraint_shapes.as_slice(),
+        &*generics.constraint_shapes,
+        "live normalized constraint_shapes must match exported canonical constraint_shapes"
+    );
+    let graph = export_ctx
+        .project_graph(&first.snapshot.store, &limits)
+        .expect("type graph projection should succeed");
+    let (import_store, relocation) = telos_semantic::types::store::TypeStore::import_type_graph(&graph, &limits).expect("type graph import should succeed");
+    let imported =
+        telos_semantic::artifact::import::import_generic_signature(&exported, &relocation, &import_store).expect("generic signature import should succeed");
+    assert_eq!(
+        imported.constraint_shapes, generics.constraint_shapes,
+        "imported constraint_shapes must match live normalized conformance witness constraint_shapes"
+    );
+    assert_eq!(
+        imported.constraints.len(),
+        generics.constraints.len(),
+        "imported constraint count must match live normalized conformance witness"
+    );
+    for (imp, live) in imported.constraints.iter().zip(generics.constraints.iter()) {
+        assert_eq!(
+            std::mem::discriminant(imp),
+            std::mem::discriminant(live),
+            "imported constraint variant order must match live normalized conformance witness"
+        );
+    }
+
+    // Also verify incremental revision update on the same module succeeds cleanly.
+    let edited = format!("{source}\n// incremental edit\n");
+    let second = session
+        .update(single_module_input(module, &edited, 2))
+        .expect("incremental semantic update should succeed");
+    assert!(!second.snapshot.has_errors(), "diagnostics: {:?}", second.snapshot.diagnostics);
+}

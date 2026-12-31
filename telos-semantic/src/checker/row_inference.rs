@@ -381,6 +381,7 @@ impl<'a> StableRowLackCollector<'a> {
         match self.store.arena().get_scoped(scoped).clone() {
             ScopedTypeData::Bound { .. } => {}
             ScopedTypeData::Free(ty) => self.visit_type(ty),
+            ScopedTypeData::ExactCase { enum_type, .. } => self.visit_scoped_type(enum_type),
             ScopedTypeData::Applied { origin, arguments } => {
                 self.visit_scoped_type(origin);
                 for argument in arguments.iter().copied() {

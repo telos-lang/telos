@@ -123,6 +123,27 @@ impl FieldLifecycleTable {
 /// Checks default initializers and produces constructor-entry field seeds.
 pub(crate) fn default_field_seeds(ctx: &mut CheckingContext<'_>, class_def: &ClassDef) -> FieldLifecycleTable {
     let owner = DeclarationId::new(ctx.current_module.clone(), class_def.name.clone().into());
+    let old_class = ctx.current_class.replace(owner.clone());
+    let mut header_scope_pushed = false;
+    if let Some(primary_header) = &class_def.primary_header {
+        let parent_resolver = ctx.resolver.clone();
+        let instance_resolver = crate::types::annotation::ScopedTypeResolver {
+            parent: &parent_resolver,
+            type_parameters: super::declaration_signature::declaration_type_level_bindings_for_side(ctx, &owner, DispatchSide::Instance),
+        };
+        ctx.push_scope();
+        header_scope_pushed = true;
+        for entry in &primary_header.entries {
+            let (name, ty, range) = match entry {
+                telos_ast::ast::ClassHeaderEntrySyntax::RawField { name, ty, range, .. }
+                | telos_ast::ast::ClassHeaderEntrySyntax::StoredProperty { name, ty, range, .. }
+                | telos_ast::ast::ClassHeaderEntrySyntax::LetParam { name, ty, range, .. } => (name.as_str(), ty, *range),
+                _ => continue,
+            };
+            let declared = ctx.resolve_type_annotation(&instance_resolver, ty).0;
+            ctx.bind_callable_parameter(name.to_string(), declared, range);
+        }
+    }
     let mut table = FieldLifecycleTable::default();
     for member in &class_def.members {
         let ClassMember::Field(field) = member else { continue };
@@ -133,7 +154,7 @@ pub(crate) fn default_field_seeds(ctx: &mut CheckingContext<'_>, class_def: &Cla
             continue;
         };
         let (read_knowledge, initialization, validity, causal_invalidity) = if let Some(default) = &field.default {
-            let initializer = super::expression::synthesize_typed_expr(ctx, default);
+            let initializer = super::declaration::analyze_field_default(ctx, default, &contract);
             let application = ctx.apply_assignability(
                 &initializer.knowledge,
                 &contract,
@@ -169,6 +190,10 @@ pub(crate) fn default_field_seeds(ctx: &mut CheckingContext<'_>, class_def: &Cla
             },
         );
     }
+    if header_scope_pushed {
+        ctx.pop_scope();
+    }
+    ctx.current_class = old_class;
     table
 }
 

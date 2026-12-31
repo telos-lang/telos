@@ -243,7 +243,7 @@ fn record_call_contributions(product: &mut AdvisoryFlowProduct, context: &Adviso
 
 fn bind_pattern(pattern: &Pattern, fact: &AdvisoryFact, context: &AdvisoryFlowContext<'_>, product: &mut AdvisoryFlowProduct) {
     match pattern {
-        Pattern::Name { range, .. } | Pattern::TypeTest { name_range: range, .. } => {
+        Pattern::Name { range, .. } => {
             if let Some(binding) = context.scope_index.binding_for_declaration(*range) {
                 let value = fact
                     .clone()
@@ -251,30 +251,49 @@ fn bind_pattern(pattern: &Pattern, fact: &AdvisoryFact, context: &AdvisoryFlowCo
                 product.bindings.insert(binding.declaration_site.clone(), value);
             }
         }
-        Pattern::Tuple { entries, .. } => {
-            let mut positional_index = 0usize;
-            for entry in entries {
-                match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
-                        bind_pattern(pattern, &fact.at_index(positional_index), context, product);
-                        positional_index += 1;
-                    }
-                    telos_ast::ast::TuplePatternEntry::Labeled { pattern, label, .. } => {
-                        let _ = label;
-                        bind_pattern(pattern, &AdvisoryFact::unknown(), context, product);
-                    }
-                }
+        Pattern::TypeTest { inner, .. } => {
+            bind_pattern(inner, fact, context, product);
+        }
+        Pattern::Tuple {
+            positionals,
+            positional_rest,
+            labeled,
+            labeled_rest,
+            complete_rest,
+            ..
+        } => {
+            for (positional_index, pattern) in positionals.iter().enumerate() {
+                bind_pattern(pattern, &fact.at_index(positional_index), context, product);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                bind_pattern(pattern, &fact.rest_shape(), context, product);
+            }
+            for entry in labeled {
+                bind_pattern(&entry.pattern, &AdvisoryFact::unknown(), context, product);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                bind_pattern(pattern, &AdvisoryFact::unknown(), context, product);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                bind_pattern(pattern, &AdvisoryFact::unknown(), context, product);
             }
         }
         Pattern::List { elements, rest, .. } => {
             for (index, element) in elements.iter().enumerate() {
                 bind_pattern(element, &fact.at_index(index), context, product);
             }
-            if let Some(rest) = rest {
-                bind_pattern(rest, &fact.rest_shape(), context, product);
+            if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                bind_pattern(pattern, &fact.rest_shape(), context, product);
             }
         }
-        Pattern::Wildcard { .. } | Pattern::Char { .. } => {}
+        Pattern::Wildcard { .. }
+        | Pattern::Bool { .. }
+        | Pattern::Char { .. }
+        | Pattern::Int { .. }
+        | Pattern::String { .. }
+        | Pattern::Symbol { .. }
+        | Pattern::Selector { .. }
+        | Pattern::Range { .. } => {}
         Pattern::Or { alternatives, .. } => {
             for alt in alternatives {
                 bind_pattern(alt, fact, context, product);

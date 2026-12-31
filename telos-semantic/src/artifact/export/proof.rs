@@ -13,6 +13,7 @@ pub(super) fn export_callable_proofs(
         Option<wire::CallableProofGraphV1>,
         Vec<wire::CallableMatchResolutionV1>,
         Vec<wire::CallablePatternSiteResolutionV1>,
+        wire::CallableMatchTestTableV1,
     ),
     ArtifactError,
 > {
@@ -96,6 +97,45 @@ pub(super) fn export_callable_proofs(
                             proof: export.proof(&arm.proof)?,
                             usefulness: usefulness(arm.usefulness),
                             branch_result: export_type_knowledge(&arm.branch_result, types)?,
+                            guard: wire::CallableMatchGuardFieldV1(
+                                arm.guard
+                                    .as_ref()
+                                    .map(|guard| {
+                                        Ok::<_, ArtifactError>(wire::CallableMatchGuardV1 {
+                                            guard_expr: guard
+                                                .expression
+                                                .map(|expr| {
+                                                    ordinals
+                                                        .expressions
+                                                        .get(&expr)
+                                                        .copied()
+                                                        .ok_or_else(|| referential("callable match guard expression is absent from its owner"))
+                                                })
+                                                .transpose()?,
+                                            range: span(guard.range)?,
+                                            condition_knowledge: export_type_knowledge(&guard.condition_knowledge, types)?,
+                                            disposition: match guard.classification {
+                                                native::GuardClassification::ProvenTrue => wire::CallableGuardDispositionV1::ProvenTrue,
+                                                native::GuardClassification::ProvenFalse => wire::CallableGuardDispositionV1::ProvenFalse,
+                                                native::GuardClassification::RuntimeDependent => wire::CallableGuardDispositionV1::RuntimeDependent,
+                                            },
+                                            proof: export.proof(&guard.proof)?,
+                                            invalidates_opaque_flow: guard.invalidates_opaque_flow,
+                                            mutated_outer_bindings: guard
+                                                .mutated_outer_bindings
+                                                .iter()
+                                                .map(|binding| {
+                                                    ordinals
+                                                        .bindings
+                                                        .get(binding)
+                                                        .copied()
+                                                        .ok_or_else(|| referential("guard mutated binding is absent from its owner"))
+                                                })
+                                                .collect::<Result<_, _>>()?,
+                                        })
+                                    })
+                                    .transpose()?,
+                            ),
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
@@ -132,10 +172,96 @@ pub(super) fn export_callable_proofs(
                 pattern: export.pattern(&site.pattern)?,
                 bindings: export.bindings(&site.bindings)?,
                 usefulness: usefulness(site.usefulness),
+                checked_dynamic_boundary: wire::CallableDynamicBoundaryFlagV1(site.dynamic_checked_boundary),
             })
         })
         .collect::<Result<_, ArtifactError>>()?;
-    Ok((graph, matches, sites))
+    let match_tests = analysis
+        .match_test_resolutions
+        .iter()
+        .map(|(expr, test)| {
+            if expr != &test.expression {
+                return Err(referential("callable match test expression disagrees with its index key"));
+            }
+            Ok(wire::CallableMatchTestResolutionV1 {
+                expression: *ordinals
+                    .expressions
+                    .get(expr)
+                    .ok_or_else(|| referential("callable match test expression is absent from its owner"))?,
+                range: span(test.source_range)?,
+                subject_expression: test
+                    .subject_expression
+                    .map(|subject| {
+                        ordinals
+                            .expressions
+                            .get(&subject)
+                            .copied()
+                            .ok_or_else(|| referential("callable match test subject is absent from its owner"))
+                    })
+                    .transpose()?,
+                subject: export_type_knowledge(&test.subject, types)?,
+                negated: test.negated,
+                pattern: export.pattern(&test.pattern)?,
+                classification: match test.classification {
+                    native::MatchTestClassification::AlwaysTrue => wire::CallableMatchTestClassificationV1::AlwaysTrue,
+                    native::MatchTestClassification::AlwaysFalse => wire::CallableMatchTestClassificationV1::AlwaysFalse,
+                    native::MatchTestClassification::RuntimeDependent => wire::CallableMatchTestClassificationV1::RuntimeDependent,
+                    native::MatchTestClassification::Blocked => wire::CallableMatchTestClassificationV1::Blocked,
+                },
+                blocked: test.blocked.as_ref().map(|reason| export_callable_block_reason(reason, types)).transpose()?,
+                positive_refinement: test.positive_refinement.map(|ty| types.ty(ty)).transpose()?,
+                negative_refinement: test.negative_refinement.map(|ty| types.ty(ty)).transpose()?,
+            })
+        })
+        .collect::<Result<Vec<_>, ArtifactError>>()?;
+    Ok((graph, matches, sites, wire::CallableMatchTestTableV1(match_tests)))
+}
+
+fn export_wire_bigint(value: &crate::scalar::StaticInt) -> wire::WireBigIntV1 {
+    match value {
+        crate::scalar::StaticInt::Small(n) => {
+            let negative = *n < 0;
+            let mag = n.unsigned_abs();
+            let bytes = mag.to_be_bytes();
+            let first = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len());
+            wire::WireBigIntV1 {
+                negative,
+                magnitude: bytes[first..].to_vec(),
+            }
+        }
+        crate::scalar::StaticInt::Large(big) => {
+            let (sign, magnitude) = big.to_bytes_be();
+            wire::WireBigIntV1 {
+                negative: sign == num_bigint::Sign::Minus,
+                magnitude,
+            }
+        }
+    }
+}
+
+fn export_selector_pattern_v2(pattern: &telos_common::selector::SelectorPattern) -> wire::SelectorPatternSpecV2 {
+    use telos_common::selector::{SelectorBasePattern, SelectorKindPattern};
+    wire::SelectorPatternSpecV2 {
+        base: match &pattern.base {
+            SelectorBasePattern::Named(name) => wire::SelectorBasePatternV1::Named {
+                name: name.clone().into_boxed_str(),
+            },
+            SelectorBasePattern::Subscript => wire::SelectorBasePatternV1::Subscript,
+            SelectorBasePattern::Any => wire::SelectorBasePatternV1::Any,
+        },
+        kind: match pattern.kind {
+            SelectorKindPattern::Any => wire::SelectorKindPatternV1::Any,
+            SelectorKindPattern::AnyNamed => wire::SelectorKindPatternV1::AnyNamed,
+            SelectorKindPattern::NamedAccessors => wire::SelectorKindPatternV1::NamedAccessors,
+            SelectorKindPattern::AnySubscript => wire::SelectorKindPatternV1::AnySubscript,
+            SelectorKindPattern::Exact(kind) => wire::SelectorKindPatternV1::Exact {
+                kind: export_selector_kind(kind),
+            },
+        },
+        prefix: pattern.prefix.iter().map(export_selector_slot).collect(),
+        suffix: pattern.suffix.iter().map(export_selector_slot).collect(),
+        has_gap: pattern.has_gap,
+    }
 }
 
 fn span(range: telos_common::range::SourceRange) -> Result<telos_compiler_artifact::module_world::SpanV1, ArtifactError> {
@@ -425,7 +551,37 @@ impl ProofExport<'_, '_> {
         use native::PatternResolution as P;
         Ok(match pattern {
             P::Wildcard => wire::CallablePatternV1::Wildcard,
-            P::Char(value) => wire::CallablePatternV1::Char { value: *value as u32 },
+            P::Literal(native::ResolvedLiteralPattern::Char(value)) => wire::CallablePatternV1::Char { value: *value as u32 },
+            P::Literal(native::ResolvedLiteralPattern::Bool(value)) => wire::CallablePatternV1::Bool { value: *value },
+            P::Literal(native::ResolvedLiteralPattern::Int(value)) => wire::CallablePatternV1::Int {
+                value: export_wire_bigint(value),
+            },
+            P::Literal(native::ResolvedLiteralPattern::String(value)) => wire::CallablePatternV1::String { value: value.clone() },
+            P::Literal(native::ResolvedLiteralPattern::Symbol(value)) => wire::CallablePatternV1::Symbol { value: value.clone() },
+            P::Literal(native::ResolvedLiteralPattern::Unit) => wire::CallablePatternV1::Unit,
+            P::Range(native::ResolvedRangePattern::Int { start, end, inclusive }) => wire::CallablePatternV1::IntRange {
+                lower: start.as_ref().map(export_wire_bigint),
+                upper: end.as_ref().map(export_wire_bigint),
+                inclusive_upper: *inclusive,
+            },
+            P::Range(native::ResolvedRangePattern::Char { start, end, inclusive }) => {
+                let min_scalar = start.map_or(0u32, |c| c as u32);
+                let max_scalar = match end {
+                    None => 0x10_FFFF,
+                    Some(c) if *inclusive => *c as u32,
+                    Some(c) => {
+                        let code = *c as u32;
+                        if code == 0xE000 { 0xD7FF } else { code.saturating_sub(1) }
+                    }
+                };
+                wire::CallablePatternV1::CharRange { min_scalar, max_scalar }
+            }
+            P::Selector(selector) => wire::CallablePatternV1::ExactSelector {
+                selector: export_exact_selector(selector),
+            },
+            P::SelectorPattern(pattern) => wire::CallablePatternV1::SelectorPattern {
+                pattern: export_selector_pattern_v2(pattern),
+            },
             P::Binding { binding, name, knowledge } => wire::CallablePatternV1::Binding {
                 binding: *self
                     .bindings
@@ -476,7 +632,11 @@ impl ProofExport<'_, '_> {
                             if !self.allow_runtime_carrier {
                                 return Err(referential("runtime-carrier type pattern is not permitted in a static definition"));
                             }
-                            if *bound != pattern.target_type {
+                            let target_ty = match pattern.target {
+                                crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => ty,
+                                crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { upper_bound, .. } => upper_bound,
+                            };
+                            if *bound != target_ty {
                                 return Err(referential("runtime-carrier type-pattern bound disagrees with target type"));
                             }
                             wire::CallableTypeTestClassificationV1::RuntimeCarrier {
@@ -491,16 +651,34 @@ impl ProofExport<'_, '_> {
                         }
                     }),
                 };
-                wire::CallablePatternV1::TypeTest {
-                    binding: *self
-                        .bindings
-                        .get(&pattern.binding)
-                        .ok_or_else(|| referential("type-pattern binding is absent from its owner"))?,
-                    name: pattern.name.clone(),
-                    knowledge: export_type_knowledge(&pattern.knowledge, self.types)?,
-                    subject_type: self.types.ty(pattern.subject_type)?,
-                    target_type: self.types.ty(pattern.target_type)?,
-                    classification,
+                let target_ty = match pattern.target {
+                    crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => ty,
+                    crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { upper_bound, .. } => upper_bound,
+                };
+                if let (Some(subject_ty), P::Binding { binding, name, knowledge }) = (pattern.subject_type, pattern.inner.as_ref()) {
+                    wire::CallablePatternV1::TypeTest {
+                        binding: *self
+                            .bindings
+                            .get(binding)
+                            .ok_or_else(|| referential("type-pattern binding is absent from its owner"))?,
+                        name: name.clone(),
+                        knowledge: export_type_knowledge(knowledge, self.types)?,
+                        subject_type: self.types.ty(subject_ty)?,
+                        target_type: self.types.ty(target_ty)?,
+                        classification,
+                    }
+                } else {
+                    wire::CallablePatternV1::GeneralTypeTest {
+                        inner: Box::new(self.pattern(&pattern.inner)?),
+                        subject_type: pattern.subject_type.map(|ty| self.types.ty(ty)).transpose()?,
+                        target_type: match pattern.target {
+                            crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => Some(self.types.ty(ty)?),
+                            crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { .. } => None,
+                        },
+                        target_carrier_expr: None,
+                        narrowed_subject: export_type_knowledge(&pattern.narrowed_subject, self.types)?,
+                        classification,
+                    }
                 }
             }
             P::Variant(variant) => wire::CallablePatternV1::Variant {
@@ -590,66 +768,109 @@ impl ProofExport<'_, '_> {
                     })
                     .collect::<Result<_, ArtifactError>>()?,
             },
-            P::Or(or) => wire::CallablePatternV1::Or {
-                alternatives: or.alternatives.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,
-            },
-            P::Tuple(elements)
-                if elements.iter().enumerate().all(|(index, entry)| {
-                    matches!(&entry.coordinate, native::TuplePatternCoordinate::Positional { index: coordinate_index } if *coordinate_index == index)
-                        && entry.component_index == Some(index)
-                }) =>
-            {
-                wire::CallablePatternV1::Tuple {
-                    elements: elements.iter().map(|entry| self.pattern(&entry.child)).collect::<Result<_, _>>()?,
+            P::Or(or) => {
+                if or.alternatives.iter().all(|alt| alt.usefulness == native::PatternUsefulness::Useful) {
+                    wire::CallablePatternV1::Or {
+                        alternatives: or.alternatives.iter().map(|alt| self.pattern(&alt.pattern)).collect::<Result<_, _>>()?,
+                    }
+                } else {
+                    wire::CallablePatternV1::OrV2 {
+                        alternatives: or
+                            .alternatives
+                            .iter()
+                            .map(|alt| {
+                                Ok(wire::CallableOrAlternativeV1 {
+                                    pattern: self.pattern(&alt.pattern)?,
+                                    usefulness: usefulness(alt.usefulness),
+                                })
+                            })
+                            .collect::<Result<_, ArtifactError>>()?,
+                    }
                 }
             }
-            P::Tuple(elements) => wire::CallablePatternV1::TupleCoordinates {
-                entries: elements
-                    .iter()
-                    .map(|entry| {
-                        Ok(wire::CallableTuplePatternEntryV1 {
-                            coordinate: match &entry.coordinate {
-                                native::TuplePatternCoordinate::Positional { index } => wire::CallableTuplePatternCoordinateV1::Positional {
-                                    index: u32::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows artifact index"))?,
-                                },
-                                native::TuplePatternCoordinate::Labeled { label } => wire::CallableTuplePatternCoordinateV1::Labeled { label: label.clone() },
-                            },
-                            component_index: entry
-                                .component_index
-                                .map(u32::try_from)
-                                .transpose()
-                                .map_err(|_| referential("tuple pattern component index overflows artifact index"))?,
-                            child: Box::new(self.pattern(&entry.child)?),
-                        })
-                    })
-                    .collect::<Result<_, ArtifactError>>()?,
+            P::Tuple(tuple)
+                if tuple.labeled.is_empty()
+                    && tuple.positional_rest.is_none()
+                    && tuple.labeled_rest.is_none()
+                    && tuple
+                        .positional
+                        .iter()
+                        .enumerate()
+                        .all(|(index, entry)| entry.index == index && entry.component_index == Some(index)) =>
+            {
+                wire::CallablePatternV1::Tuple {
+                    elements: tuple.positional.iter().map(|entry| self.pattern(&entry.child)).collect::<Result<_, _>>()?,
+                }
+            }
+            P::Tuple(tuple) => {
+                let mut entries = Vec::with_capacity(tuple.positional.len() + tuple.labeled.len());
+                for entry in tuple.positional.iter() {
+                    entries.push(wire::CallableTuplePatternEntryV1 {
+                        coordinate: wire::CallableTuplePatternCoordinateV1::Positional {
+                            index: u32::try_from(entry.index).map_err(|_| referential("tuple pattern positional coordinate overflows artifact index"))?,
+                        },
+                        component_index: entry
+                            .component_index
+                            .map(u32::try_from)
+                            .transpose()
+                            .map_err(|_| referential("tuple pattern component index overflows artifact index"))?,
+                        child: Box::new(self.pattern(&entry.child)?),
+                    });
+                }
+                for entry in tuple.labeled.iter() {
+                    entries.push(wire::CallableTuplePatternEntryV1 {
+                        coordinate: wire::CallableTuplePatternCoordinateV1::Labeled { label: entry.label.clone() },
+                        component_index: entry
+                            .component_index
+                            .map(u32::try_from)
+                            .transpose()
+                            .map_err(|_| referential("tuple pattern component index overflows artifact index"))?,
+                        child: Box::new(self.pattern(&entry.child)?),
+                    });
+                }
+                wire::CallablePatternV1::TupleCoordinates { entries }
+            }
+            P::Sequence(seq) => wire::CallablePatternV1::List {
+                prefix: seq.prefix.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,
+                rest: match seq.rest.as_ref() {
+                    Some(native::SequenceRestResolution::Capture { pattern, .. }) => Some(Box::new(self.pattern(pattern)?)),
+                    Some(native::SequenceRestResolution::Discard) => Some(Box::new(wire::CallablePatternV1::Wildcard)),
+                    None => None,
+                },
             },
-            P::List(list) => wire::CallablePatternV1::List {
-                prefix: list.prefix.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,
-                rest: list.rest.as_ref().map(|rest| self.pattern(rest).map(Box::new)).transpose()?,
-            },
-            P::Record(fields) => wire::CallablePatternV1::Record {
-                fields: fields
+            P::Record(rec) => wire::CallablePatternV1::Record {
+                fields: rec
+                    .fields
                     .iter()
                     .map(|field| {
+                        let label: Box<str> = match &field.key {
+                            crate::types::proof::ProofFieldKey::Symbol(s)
+                            | crate::types::proof::ProofFieldKey::String(s)
+                            | crate::types::proof::ProofFieldKey::Int(s) => s.clone(),
+                            crate::types::proof::ProofFieldKey::Bool(b) => if *b { "true" } else { "false" }.into(),
+                        };
                         Ok(wire::CallableRecordPatternV1 {
-                            label: field.label.clone(),
+                            label,
                             child: Box::new(self.pattern(&field.child)?),
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
             },
-            P::Map(entries) => wire::CallablePatternV1::Map {
-                entries: entries
+            P::Map(map) => wire::CallablePatternV1::Map {
+                entries: map
+                    .entries
                     .iter()
                     .map(|entry| {
                         Ok(wire::CallableMapPatternV1 {
                             key: match &entry.key {
-                                telos_ast::ast::MapPatternKey::Symbol(value) => wire::CallableMapPatternKeyV1::Symbol { value: value.clone().into() },
-                                telos_ast::ast::MapPatternKey::String(value) => wire::CallableMapPatternKeyV1::String { value: value.clone().into() },
-                                telos_ast::ast::MapPatternKey::Int { digits, radix } => wire::CallableMapPatternKeyV1::Int {
-                                    digits: digits.clone().into(),
-                                    radix: *radix,
+                                native::ResolvedMapKey::Symbol(value) => wire::CallableMapPatternKeyV1::Symbol { value: value.clone() },
+                                native::ResolvedMapKey::String(value) => wire::CallableMapPatternKeyV1::String { value: value.clone() },
+                                native::ResolvedMapKey::Int(value) => wire::CallableMapPatternKeyV1::Int {
+                                    digits: value.to_string().into_boxed_str(),
+                                    radix: 10,
+                                },
+                                native::ResolvedMapKey::Bool(value) => wire::CallableMapPatternKeyV1::Symbol {
+                                    value: if *value { "true" } else { "false" }.into(),
                                 },
                             },
                             child: Box::new(self.pattern(&entry.child)?),
@@ -680,6 +901,16 @@ impl ProofExport<'_, '_> {
                 exact_case: self.types.ty(*exact_case)?,
                 fields: fields.iter().map(|space| self.space(space)).collect::<Result<_, _>>()?,
             },
+            S::Bool(_)
+            | S::CharRange { .. }
+            | S::Int(_)
+            | S::IntRange { .. }
+            | S::Selector(_)
+            | S::SelectorPattern(_)
+            | S::Product { .. }
+            | S::Record { .. }
+            | S::MapEmpty
+            | S::MapNonEmpty => wire::CallablePatternSpaceV1::Empty,
         })
     }
     fn witness(&mut self, witness: &native::CoverageWitness) -> Result<wire::CallableCoverageWitnessV1, ArtifactError> {
@@ -688,10 +919,10 @@ impl ProofExport<'_, '_> {
             W::Wildcard => wire::CallableCoverageWitnessV1::Wildcard,
             W::Char(value) => wire::CallableCoverageWitnessV1::Char { value: *value as u32 },
             W::Opaque(ty) => wire::CallableCoverageWitnessV1::Opaque { ty: self.types.ty(*ty)? },
-            W::Tuple(elements) => wire::CallableCoverageWitnessV1::Tuple {
-                elements: elements.iter().map(|witness| self.witness(witness)).collect::<Result<_, _>>()?,
+            W::Tuple { positional, .. } => wire::CallableCoverageWitnessV1::Tuple {
+                elements: positional.iter().map(|witness| self.witness(witness)).collect::<Result<_, _>>()?,
             },
-            W::List(elements) => wire::CallableCoverageWitnessV1::List {
+            W::Sequence { elements, .. } => wire::CallableCoverageWitnessV1::List {
                 elements: elements.iter().map(|witness| self.witness(witness)).collect::<Result<_, _>>()?,
             },
             W::Variant { variant, exact_case, fields } => wire::CallableCoverageWitnessV1::Variant {
@@ -699,6 +930,17 @@ impl ProofExport<'_, '_> {
                 exact_case: self.types.ty(*exact_case)?,
                 fields: fields.iter().map(|witness| self.witness(witness)).collect::<Result<_, _>>()?,
             },
+            W::Bool(_)
+            | W::CharRange { .. }
+            | W::Int(_)
+            | W::IntRange { .. }
+            | W::Selector(_)
+            | W::SelectorPattern(_)
+            | W::Product { .. }
+            | W::Record { .. }
+            | W::MapEmpty
+            | W::MapNonEmpty
+            | W::TypeTest { .. } => wire::CallableCoverageWitnessV1::Wildcard,
         })
     }
 }
@@ -752,11 +994,21 @@ mod tests {
                         source: range,
                     }]
                     .into_boxed_slice(),
+                    proof: native::BranchProofEnvironment::default(),
                     usefulness: native::PatternUsefulness::Useful,
+                    dynamic_checked_boundary: false,
+                    negative_refinement: None,
                 },
             )]
             .into();
-            let proofs = crate::types::proof::freeze_callable_proofs(&arena, &store, &native::MatchResolutionIndex::new(), &sites).unwrap();
+            let proofs = crate::types::proof::freeze_callable_proofs(
+                &arena,
+                &store,
+                &native::MatchResolutionIndex::new(),
+                &sites,
+                &native::MatchTestResolutionIndex::new(),
+            )
+            .unwrap();
             let mut analysis = super::super::callable_analysis_status_tests::empty_callable_analysis(callable.clone());
             analysis
                 .bindings
@@ -872,15 +1124,38 @@ class Test {
         let native::PatternResolution::TypeTest(restored_pattern) = &restored_match.arms[0].pattern else {
             panic!("restored type pattern")
         };
-        assert_eq!(source_pattern.name, restored_pattern.name);
-        assert_eq!(source_pattern.binding, restored_pattern.binding);
+        match (source_pattern.inner.as_ref(), restored_pattern.inner.as_ref()) {
+            (
+                native::PatternResolution::Binding {
+                    binding: src_binding,
+                    name: src_name,
+                    knowledge: src_knowledge,
+                },
+                native::PatternResolution::Binding {
+                    binding: dst_binding,
+                    name: dst_name,
+                    knowledge: dst_knowledge,
+                },
+            ) => {
+                assert_eq!(src_binding, dst_binding);
+                assert_eq!(src_name, dst_name);
+                let src_ty = src_knowledge.ty().expect("source inner binding type");
+                let dst_ty = dst_knowledge.ty().expect("restored inner binding type");
+                assert_eq!(relocation.ty(types.ty(src_ty).unwrap()).unwrap(), dst_ty);
+            }
+            (src, dst) => panic!("expected inner binding pattern, got {src:?} vs {dst:?}"),
+        }
         assert_eq!(source_pattern.classification, restored_pattern.classification);
+        let (
+            crate::checker::type_test::CheckedMembershipTarget::StaticType(src_target),
+            crate::checker::type_test::CheckedMembershipTarget::StaticType(dst_target),
+        ) = (&source_pattern.target, &restored_pattern.target)
+        else {
+            panic!("expected static target types");
+        };
+        assert_eq!(relocation.ty(types.ty(*src_target).unwrap()).unwrap(), *dst_target);
         assert_eq!(
-            relocation.ty(types.ty(source_pattern.target_type).unwrap()).unwrap(),
-            restored_pattern.target_type
-        );
-        assert_eq!(
-            relocation.ty(types.ty(source_pattern.subject_type).unwrap()).unwrap(),
+            source_pattern.subject_type.map(|t| relocation.ty(types.ty(t).unwrap()).unwrap()),
             restored_pattern.subject_type
         );
 
@@ -922,7 +1197,7 @@ class Test {
             panic!("expected wire type pattern")
         };
         *classification = Ok(wire::CallableTypeTestClassificationV1::Reified {
-            target: types.ty(source_pattern.subject_type).unwrap(),
+            target: types.ty(source_pattern.subject_type.unwrap()).unwrap(),
             viewer: match &record.callable.owner {
                 telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => owner.module.clone(),
                 _ => panic!("expected declaration-owned callable"),

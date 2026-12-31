@@ -50,6 +50,7 @@ impl ImportedCallableAuthority {
     }
 
     /// Enumerates reconstructed declaration contracts in canonical callable order.
+    #[allow(dead_code)]
     pub(crate) fn contracts(&self) -> impl Iterator<Item = (&CallableId, &CallableDeclarationContract)> {
         self.contracts.iter().map(|(id, contract)| (id, contract.as_ref()))
     }

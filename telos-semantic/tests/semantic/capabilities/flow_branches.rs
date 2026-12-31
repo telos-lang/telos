@@ -220,7 +220,7 @@ class Probe {
     if (value is Int) {
       return value
     } else {
-      throw value
+      throw Error("not an Int")
     }
   }
 }

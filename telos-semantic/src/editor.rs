@@ -18,6 +18,62 @@ use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
 
+/// Dispatch classification for a typed route hover.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RouteDispatchView {
+    /// One arm is selected statically.
+    Static,
+    /// Multiple arms remain viable and require residual runtime dispatch.
+    Residual,
+    /// Cursor sits directly on one declaration arm.
+    DeclarationArm,
+    /// Multiple distinct selectors share a base name.
+    SelectorOverloads,
+}
+
+/// Dispatch status of one signature candidate inside an active call site.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RouteDispatchStatus {
+    /// Statically selected arm/callable.
+    Selected,
+    /// Candidate arm requiring residual dispatch.
+    CandidateResidual,
+    /// Candidate eliminated by written labels/arity.
+    Eliminated,
+}
+
+/// Protocol-neutral summary of one arm inside a typed route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteArmPresentation {
+    pub index: usize,
+    pub signature_text: String,
+    pub return_type: String,
+    pub predicates: Vec<String>,
+    pub is_final: bool,
+    pub is_intrinsic: bool,
+    pub declaration_range: Option<SourceRange>,
+}
+
+/// Protocol-neutral hover view over a typed route entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteHoverView {
+    pub domain_name: String,
+    pub selector_encoded: String,
+    pub discriminating_slots: Vec<u16>,
+    pub dispatch: RouteDispatchView,
+    pub arms: Vec<RouteArmPresentation>,
+    pub sibling_selectors: Vec<String>,
+}
+
+/// One ranked signature candidate for a call site.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SignatureCandidate {
+    pub callable: CallableId,
+    pub route_arm_index: Option<usize>,
+    pub dispatch_status: RouteDispatchStatus,
+    pub match_rank: u32,
+}
+
 /// Dispatch side used while resolving an editor receiver.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReceiverMode {
@@ -398,6 +454,39 @@ impl<'a> EditorSemanticQuery<'a> {
                 .then(|| SemanticDefinitionLocation::Module(module.clone()))
                 .into_iter()
                 .collect(),
+            SemanticTargetId::Callable(callable) => {
+                let sites = self.definition_sites(target);
+                if !sites.is_empty() {
+                    return sites.iter().cloned().map(SemanticDefinitionLocation::SourceSite).collect();
+                }
+                if let Some(product) = self.snapshot.constructor_initializations.get(callable)
+                    && product.origin == crate::signature::ConstructorOrigin::SourceInitializer
+                {
+                    let initializer_target = SemanticTargetId::Callable(product.initializer.clone());
+                    return self
+                        .definition_sites(&initializer_target)
+                        .iter()
+                        .cloned()
+                        .map(SemanticDefinitionLocation::SourceSite)
+                        .collect();
+                }
+                if let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner
+                    && callable.side == DispatchSide::Instance
+                    && callable.selector.kind == telos_common::selector::SelectorKind::Getter
+                    && let Some(getter_name) = callable.selector.name()
+                    && let Some(data_info) = self.snapshot.data_semantics.get(owner)
+                    && let Some(component) = data_info.components.iter().find(|c| c.is_projectable() && c.local_name.as_ref() == getter_name)
+                {
+                    let component_target = SemanticTargetId::DataComponent(component.id.clone());
+                    return self
+                        .definition_sites(&component_target)
+                        .iter()
+                        .cloned()
+                        .map(SemanticDefinitionLocation::SourceSite)
+                        .collect();
+                }
+                Vec::new()
+            }
             _ => self
                 .definition_sites(target)
                 .iter()
@@ -566,6 +655,57 @@ impl<'a> EditorSemanticQuery<'a> {
         (!alternatives.is_empty()).then(|| ResolvedReceiver {
             alternatives: Arc::from(alternatives.into_boxed_slice()),
         })
+    }
+
+    /// Resolves a receiver range to a target module when the receiver denotes
+    /// an imported module alias or `currentModule`.
+    pub fn resolve_module_receiver_at(&self, module: &ModuleId, range: SourceRange) -> Option<ModuleId> {
+        let source = self.snapshot.source_index.module(module)?;
+        let occurrence_site = self.snapshot.occurrence_at(module, range.start).map(|view| view.occurrence.site.clone());
+        let expression_site = self
+            .snapshot
+            .source_index
+            .expression_site_at(module, range.end.saturating_sub(1))
+            .or_else(|| self.snapshot.source_index.expression_site_at(module, range.start))
+            .map(|site| site.id.clone());
+        for site in [expression_site.as_ref(), occurrence_site.as_ref()].into_iter().flatten() {
+            if let Some(target) = self.snapshot.source_index.target_for(site) {
+                match target {
+                    SemanticTargetId::Module(target_module) => return Some(target_module.clone()),
+                    SemanticTargetId::Binding(binding_site) => {
+                        if let Some(origin) = self
+                            .snapshot
+                            .source_index
+                            .module_for_site(binding_site)
+                            .and_then(|m| m.structure.import_origin(binding_site))
+                            && let SemanticTargetId::Module(target_module) = &origin.remote_target
+                        {
+                            return Some(target_module.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(ValueShape::Module(target_module)) = self.formal_shape_for_site(site) {
+                return Some(target_module);
+            }
+            if let Some(fact) = self.snapshot.advisory_fact(site)
+                && let ValueShape::Module(target_module) = &fact.shape
+            {
+                return Some(target_module.clone());
+            }
+        }
+        for occurrence in source
+            .occurrences
+            .all()
+            .iter()
+            .filter(|occurrence| range.start <= occurrence.range.start && occurrence.range.end <= range.end)
+        {
+            if let Some(SemanticTargetId::Module(target_module)) = self.snapshot.source_index.target_for(&occurrence.site) {
+                return Some(target_module.clone());
+            }
+        }
+        None
     }
 
     fn receiver_for_source_site(&self, module: &ModuleId, site: &Option<SourceSiteId>) -> Option<ResolvedReceiver> {
@@ -789,7 +929,7 @@ impl<'a> EditorSemanticQuery<'a> {
         if side == crate::identity::DispatchSide::Class && !matches!(self.snapshot.store.get(receiver_type), TypeData::Applied { .. }) {
             return Vec::new();
         }
-        let mut store = self.snapshot.store.as_ref().clone();
+        let mut store = self.snapshot.store.fork_query_overlay();
         let ambient_constraints = access
             .enclosing_callable
             .as_ref()
@@ -826,8 +966,8 @@ impl<'a> EditorSemanticQuery<'a> {
         let Some(receiver_type) = alternative.receiver_type else {
             return Vec::new();
         };
-        let store = self.snapshot.store.as_ref().clone();
-        let Some(target_family) = target_family_for_receiver(&store, receiver_type) else {
+        let store = self.snapshot.store.as_ref();
+        let Some(target_family) = target_family_for_receiver(store, receiver_type) else {
             return Vec::new();
         };
         let selectors = self
@@ -838,9 +978,12 @@ impl<'a> EditorSemanticQuery<'a> {
             .filter(|key| key.target_family == target_family && key.side == side)
             .map(|key| key.selector.clone())
             .collect::<BTreeSet<_>>();
+        let mut query_store = self.snapshot.store.fork_query_overlay();
         let mut members = Vec::new();
         for selector in selectors {
-            let resolution = self.snapshot.resolve_trait_evidenced_candidates(receiver_type, &selector, side);
+            let resolution = self
+                .snapshot
+                .resolve_trait_evidenced_candidates_in(&mut query_store, receiver_type, &selector, side);
             let selections = match resolution {
                 TraitDispatchResolution::Found(selection) => vec![selection],
                 // Preserve every candidate for editor consumers. The LSP may
@@ -984,6 +1127,161 @@ impl<'a> EditorSemanticQuery<'a> {
         candidates.sort();
         candidates.dedup();
         candidates
+    }
+
+    /// Projects a canonical typed route into a protocol-neutral hover view for
+    /// `target` when `target` belongs to a multi-arm entry in `module_routes`.
+    pub fn route_hover_at(&self, _module: &ModuleId, _offset: usize, target: &SemanticTargetId) -> Option<RouteHoverView> {
+        let SemanticTargetId::Callable(callable) = target else {
+            return None;
+        };
+        let entry = crate::identity::DispatchEntryId::new(callable.owner.clone(), callable.selector.clone(), callable.side);
+        let route = self.snapshot.module_routes.get(&entry)?;
+        let presenter = TypePresenter::new(&self.snapshot.store);
+        let selector_encoded = entry.selector.encode();
+        let domain_name = entry
+            .owner
+            .try_declaration()
+            .map_or_else(|| entry.owner.module().path.to_string(), |d| d.name.to_string());
+        let mut sibling_selectors = self
+            .snapshot
+            .module_routes
+            .keys()
+            .filter(|other| {
+                other.owner == entry.owner && other.side == entry.side && other.selector != entry.selector && other.selector.base == entry.selector.base
+            })
+            .map(|other| other.selector.encode())
+            .collect::<Vec<_>>();
+        sibling_selectors.sort();
+        sibling_selectors.dedup();
+
+        let arms = route
+            .arms
+            .iter()
+            .enumerate()
+            .map(|(index, arm)| {
+                let params = arm
+                    .signature
+                    .parameters
+                    .iter()
+                    .map(|p| {
+                        let ty_text = presenter.present_knowledge(&p.ty).text();
+                        match &p.external_label {
+                            Some(label) => format!("{label}: {ty_text}"),
+                            None => format!("_: {ty_text}"),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let head = match &arm.signature.selector.base {
+                    SelectorBase::Named(name) => name.as_str(),
+                    SelectorBase::Subscript => "[]",
+                };
+                let return_type = presenter.present_knowledge(&arm.result).text();
+                let predicates = arm
+                    .predicates
+                    .iter()
+                    .map(|pred| match pred {
+                        crate::routes::RouteSlotPredicate::Always => "Any".to_string(),
+                        crate::routes::RouteSlotPredicate::NominalAncestry { first, rest } => {
+                            let mut names = vec![first.name.to_string()];
+                            names.extend(rest.iter().map(|d| d.name.to_string()));
+                            names.join(" | ")
+                        }
+                    })
+                    .collect();
+                RouteArmPresentation {
+                    index,
+                    signature_text: format!("{head}({params}) -> {return_type}"),
+                    return_type,
+                    predicates,
+                    is_final: arm.is_final,
+                    is_intrinsic: arm.is_intrinsic,
+                    declaration_range: arm.provenance.declaration_range,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let dispatch = if arms.len() <= 1 {
+            RouteDispatchView::Static
+        } else {
+            RouteDispatchView::Residual
+        };
+
+        Some(RouteHoverView {
+            domain_name,
+            selector_encoded,
+            discriminating_slots: route.discriminating_slots.to_vec(),
+            dispatch,
+            arms,
+            sibling_selectors,
+        })
+    }
+
+    /// Computes ranked signature candidates for a call site using written
+    /// argument labels and canonical receiver dispatch.
+    pub fn signature_candidates_for_call(
+        &self,
+        _module: &ModuleId,
+        receiver: Option<&ResolvedReceiver>,
+        base_name: &str,
+        typed_labels: &[Option<&str>],
+        access: &AccessContext,
+    ) -> Vec<SignatureCandidate> {
+        let Some(receiver) = receiver else {
+            return Vec::new();
+        };
+        let written_slots = typed_labels
+            .iter()
+            .map(|label| match label {
+                Some(name) => SelectorSlot::Label((*name).to_string()),
+                None => SelectorSlot::Positional,
+            })
+            .collect::<Vec<_>>();
+        let pattern = PartialCallPattern {
+            base: SelectorBase::Named(base_name.to_string()),
+            kind: SelectorKind::Method,
+            written_slots: written_slots.into(),
+        };
+        let exact = self.callable_candidates(receiver, &pattern, access);
+        let mut out = exact
+            .into_iter()
+            .enumerate()
+            .map(|(rank, callable)| {
+                let entry = crate::identity::DispatchEntryId::new(callable.owner.clone(), callable.selector.clone(), callable.side);
+                let arm_count = self.snapshot.module_routes.get(&entry).map_or(0, |r| r.arms.len());
+                SignatureCandidate {
+                    callable,
+                    route_arm_index: (arm_count > 1).then_some(0),
+                    dispatch_status: if arm_count > 1 {
+                        RouteDispatchStatus::CandidateResidual
+                    } else {
+                        RouteDispatchStatus::Selected
+                    },
+                    match_rank: rank as u32,
+                }
+            })
+            .collect::<Vec<_>>();
+        if out.is_empty() {
+            // Widen to any overload sharing the same base name so overload pickers stay informative.
+            let wide_pattern = PartialCallPattern {
+                base: SelectorBase::Named(base_name.to_string()),
+                kind: SelectorKind::Method,
+                written_slots: Vec::new().into(),
+            };
+            out = self
+                .callable_candidates(receiver, &wide_pattern, access)
+                .into_iter()
+                .enumerate()
+                .map(|(rank, callable)| SignatureCandidate {
+                    callable,
+                    route_arm_index: None,
+                    dispatch_status: RouteDispatchStatus::Eliminated,
+                    match_rank: 100 + rank as u32,
+                })
+                .collect();
+        }
+        out
     }
 
     /// Returns compiler-owned lexical/module/prelude symbols visible at a source position.

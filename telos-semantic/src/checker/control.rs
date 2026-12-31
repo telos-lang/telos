@@ -221,11 +221,7 @@ pub(crate) fn analyze_condition_split_with_typed(ctx: &mut CheckingContext<'_>, 
         ConditionTruth::AlwaysFalse => FlowState::unreachable(),
         _ => {
             ctx.flow = before.clone();
-            if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(ctx, condition, &condition_typed, true) {
-                ctx.apply_flow_predicate(&predicate);
-            }
-            let proof_facts = crate::checker::flow::extract_flow_proof_facts(ctx, condition, true);
-            ctx.flow.proofs.extend(&proof_facts);
+            crate::checker::flow::refine_flow_for_condition(ctx, condition, &condition_typed, true);
             ctx.flow.clone()
         }
     };
@@ -234,11 +230,7 @@ pub(crate) fn analyze_condition_split_with_typed(ctx: &mut CheckingContext<'_>, 
         ConditionTruth::AlwaysTrue => FlowState::unreachable(),
         _ => {
             ctx.flow = before.clone();
-            if let Some(predicate) = crate::checker::flow::extract_trusted_predicate(ctx, condition, &condition_typed, false) {
-                ctx.apply_flow_predicate(&predicate);
-            }
-            let proof_facts = crate::checker::flow::extract_flow_proof_facts(ctx, condition, false);
-            ctx.flow.proofs.extend(&proof_facts);
+            crate::checker::flow::refine_flow_for_condition(ctx, condition, &condition_typed, false);
             ctx.flow.clone()
         }
     };
@@ -502,24 +494,37 @@ pub(crate) fn join_branch_results(
     };
 
     let mut normal_values = Vec::new();
+    let mut normal_fresh = Vec::new();
     if let Some(val) = &then_result.value {
         if then_normal {
             normal_values.push(val.knowledge.clone());
+            normal_fresh.push(val.fresh_exact_case);
         }
     }
     if let Some(val) = &else_result.value {
         if else_normal {
             normal_values.push(val.knowledge.clone());
+            normal_fresh.push(val.fresh_exact_case);
         }
     }
 
+    let preserve_exact = super::typed_expr::expected_preserves_exact_case(ctx.store, expected);
     let knowledge = if normal_values.is_empty() {
         TypeKnowledge::established(ctx.store.never(), EvidenceOrigin::Flow)
     } else {
+        super::associated::specialize_underconstrained_exact_cases(ctx, &mut normal_values);
+        if !preserve_exact {
+            for (value, is_fresh) in normal_values.iter_mut().zip(normal_fresh.iter().copied()) {
+                if is_fresh {
+                    *value = value.clone().map_type(|ty| super::typed_expr::widen_exact_case_type(ctx.store, ty));
+                }
+            }
+        }
         join_type_knowledge(ctx.store, normal_values)
     };
+    let result_fresh = preserve_exact && !normal_fresh.is_empty() && normal_fresh.iter().all(|&f| f);
 
-    let mut typed = TypedExpression::new(knowledge.clone());
+    let mut typed = TypedExpression::new(knowledge.clone()).with_fresh_exact_case(result_fresh);
     if let Some(status) = join_status {
         typed.status = status;
     }

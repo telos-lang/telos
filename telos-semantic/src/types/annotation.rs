@@ -1419,6 +1419,241 @@ fn resolve_associated_static_domain_form(
     Some(TypeFormResolution::Ready(store.associated_static_domain_form(domain)))
 }
 
+fn validate_exact_enum_case_variant(
+    _store: &mut TypeStore,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    owner_decl: &DeclarationId,
+    enum_info: &crate::enum_semantics::EnumInfo,
+    owner_display: &str,
+    variant_name: &str,
+    generic_arguments: &[TypeAnnotation],
+    payload_shape: Option<&telos_ast::ast::ExactCasePayloadSyntax>,
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> Result<crate::identity::VariantId, TypeFormationInvalid> {
+    if !generic_arguments.is_empty() {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::AnnotationUnsupported,
+            format!(
+                "variant-local generic arguments cannot be supplied in exact-case type `{owner_display}::{variant_name}<...>`; omit `<...>` to denote the existential exact case"
+            ),
+            range,
+        ));
+        return Err(TypeFormationInvalid::Syntax);
+    }
+    let selector = telos_ast::selector::selector_from_exact_case_target(variant_name, payload_shape);
+    let variant_id = crate::identity::VariantId::new(owner_decl.clone(), selector);
+    if resolver.resolve_variant_info(&variant_id).is_none() {
+        let matching_shapes: Vec<String> = enum_info
+            .variants
+            .iter()
+            .filter(|v| matches!(&v.selector.base, telos_common::selector::SelectorBase::Named(name) if name == variant_name))
+            .map(|v| format!("`{owner_display}::{}`", v.selector.encode()))
+            .collect();
+        let message = if matching_shapes.is_empty() {
+            format!("enum `{}` has no variant `{variant_name}`", owner_decl.name)
+        } else {
+            format!(
+                "variant `{variant_name}` on `{}` requires exact selector shape {}",
+                owner_decl.name,
+                matching_shapes.join(" or ")
+            )
+        };
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::AnnotationUnresolved,
+            message,
+            range,
+        ));
+        return Err(TypeFormationInvalid::Syntax);
+    }
+    Ok(variant_id)
+}
+
+fn resolve_exact_enum_case_type_form(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    enum_target: &TypeAnnotation,
+    variant_name: &str,
+    generic_arguments: &[TypeAnnotation],
+    payload_shape: Option<&telos_ast::ast::ExactCasePayloadSyntax>,
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> Option<TypeFormResolution> {
+    let mut probe_diagnostics = Vec::new();
+    let owner_resolution = resolve_type_form(store, declarations, resolver, site, enum_target, &mut probe_diagnostics);
+    let owner_form = match owner_resolution {
+        TypeFormResolution::Ready(ty) => ty,
+        other => {
+            if payload_shape.is_some() || !generic_arguments.is_empty() {
+                diagnostics.extend(probe_diagnostics);
+                return Some(other);
+            }
+            return None;
+        }
+    };
+    let owner_decl = store.nominal_origin_declaration(owner_form).cloned()?;
+    let enum_info = resolver.resolve_enum_info(&owner_decl)?;
+    let has_variant_named = enum_info
+        .variants
+        .iter()
+        .any(|variant| matches!(&variant.selector.base, telos_common::selector::SelectorBase::Named(name) if name == variant_name));
+    if !has_variant_named && payload_shape.is_none() && generic_arguments.is_empty() {
+        return None;
+    }
+
+    let owner_kind = store.kind_of(owner_form);
+    if owner_kind != KindId::TYPE {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::KindExpectedType,
+            format!("generic enum `{}` requires type arguments before `::{variant_name}`", owner_decl.name),
+            enum_target.range,
+        ));
+        return Some(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: owner_kind }));
+    }
+
+    let owner_display = store.format_type(owner_form);
+    let variant_id = match validate_exact_enum_case_variant(
+        store,
+        resolver,
+        site,
+        &owner_decl,
+        &enum_info,
+        &owner_display,
+        variant_name,
+        generic_arguments,
+        payload_shape,
+        range,
+        diagnostics,
+    ) {
+        Ok(id) => id,
+        Err(invalid) => return Some(TypeFormResolution::Invalid(invalid)),
+    };
+    if let Some(variant_info) = resolver.resolve_variant_info(&variant_id) {
+        let proof = crate::checker::gadt_proof::solve_gadt_branch_proof(store, &crate::types::fits::NoHierarchy, &owner_decl, &variant_info, owner_form);
+        if matches!(proof, crate::checker::gadt_proof::GadtProofResult::Refuted) {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::AssociatedGadtOwnerConflict,
+                format!("GADT variant `{}` cannot inhabit `{owner_display}`", variant_id.selector.encode()),
+                range,
+            ));
+            return Some(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+        }
+    }
+    match store.exact_case_type(&variant_id, owner_form) {
+        Ok(exact_ty) => Some(TypeFormResolution::Ready(exact_ty)),
+        Err(_) => {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::AnnotationUnresolved,
+                format!("invalid exact-case type `{owner_display}::{}`", variant_id.selector.encode()),
+                range,
+            ));
+            Some(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax))
+        }
+    }
+}
+
+fn lower_scoped_exact_enum_case_type_form(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    binders: &mut ScopedBinderStack,
+    enum_target: &TypeAnnotation,
+    variant_name: &str,
+    generic_arguments: &[TypeAnnotation],
+    payload_shape: Option<&telos_ast::ast::ExactCasePayloadSyntax>,
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> Option<TypeFormationOutcome<crate::types::id::ScopedTypeId>> {
+    let origin_annotation = match &enum_target.expr {
+        TypeAnnotationExpr::Application { origin, .. } => origin.as_ref(),
+        _ => enum_target,
+    };
+    let mut probe_diagnostics = Vec::new();
+    let origin_form = match resolve_type_form(store, declarations, resolver, site, origin_annotation, &mut probe_diagnostics) {
+        TypeFormResolution::Ready(ty) => ty,
+        _ => return None,
+    };
+    let owner_decl = store.nominal_origin_declaration(origin_form).cloned()?;
+    let enum_info = resolver.resolve_enum_info(&owner_decl)?;
+    let has_variant_named = enum_info
+        .variants
+        .iter()
+        .any(|variant| matches!(&variant.selector.base, telos_common::selector::SelectorBase::Named(name) if name == variant_name));
+    if !has_variant_named && payload_shape.is_none() && generic_arguments.is_empty() {
+        return None;
+    }
+
+    let owner_display = owner_decl.name.to_string();
+    let variant_id = match validate_exact_enum_case_variant(
+        store,
+        resolver,
+        site,
+        &owner_decl,
+        &enum_info,
+        &owner_display,
+        variant_name,
+        generic_arguments,
+        payload_shape,
+        range,
+        diagnostics,
+    ) {
+        Ok(id) => id,
+        Err(invalid) => return Some(TypeFormationOutcome::Invalid(invalid)),
+    };
+
+    let enum_scoped = match lower_scoped_type_form(store, declarations, resolver, site, binders, enum_target, diagnostics) {
+        TypeFormationOutcome::Ready(scoped) => scoped,
+        other => return Some(other),
+    };
+    if let ScopedTypeData::Free(owner_form) = store.arena().get_scoped(enum_scoped).clone() {
+        let owner_kind = store.kind_of(owner_form);
+        if owner_kind != KindId::TYPE {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::KindExpectedType,
+                format!("generic enum `{}` requires type arguments before `::{variant_name}`", owner_decl.name),
+                enum_target.range,
+            ));
+            return Some(TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: owner_kind }));
+        }
+        if let Some(variant_info) = resolver.resolve_variant_info(&variant_id) {
+            let proof = crate::checker::gadt_proof::solve_gadt_branch_proof(store, &crate::types::fits::NoHierarchy, &owner_decl, &variant_info, owner_form);
+            if matches!(proof, crate::checker::gadt_proof::GadtProofResult::Refuted) {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    site.module.clone(),
+                    DiagnosticCode::AssociatedGadtOwnerConflict,
+                    format!(
+                        "GADT variant `{}` cannot inhabit `{}`",
+                        variant_id.selector.encode(),
+                        store.format_type(owner_form)
+                    ),
+                    range,
+                ));
+                return Some(TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax));
+            }
+        }
+        return match store.exact_case_type(&variant_id, owner_form) {
+            Ok(exact_ty) => Some(TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::Free(exact_ty)))),
+            Err(_) => Some(TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax)),
+        };
+    }
+
+    let variant_type_id = store.intern_variant_identity(variant_id);
+    Some(TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::ExactCase {
+        variant: variant_type_id,
+        enum_type: enum_scoped,
+    })))
+}
+
 fn resolve_const_enum_singleton_value_argument(
     store: &mut TypeStore,
     declarations: &DeclarationTypeTable,
@@ -2481,6 +2716,7 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
                 KindResolution::Ready(binder.kind)
             }),
         ScopedTypeData::Free(ty) => KindResolution::Ready(store.kind_of(ty)),
+        ScopedTypeData::ExactCase { .. } => KindResolution::Ready(KindId::TYPE),
         ScopedTypeData::Applied { origin, arguments } => {
             let origin_kind = scoped_ready_or_propagate!(scoped_kind(store, origin, binders));
             let mut argument_kinds = Vec::with_capacity(arguments.len());
@@ -3977,6 +4213,21 @@ fn lower_scoped_type_form(
                     let ty = scoped_ready_or_propagate!(result);
                     return TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::Free(ty)));
                 }
+            }
+            if let Some(lowered) = lower_scoped_exact_enum_case_type_form(
+                store,
+                declarations,
+                resolver,
+                site,
+                binders,
+                enum_target,
+                variant_name,
+                generic_arguments,
+                payload_shape.as_ref(),
+                *range,
+                diagnostics,
+            ) {
+                return lowered;
             }
             if generic_arguments.is_empty() && payload_shape.is_none() {
                 let res = resolve_associated_type_projection(
@@ -6248,6 +6499,20 @@ pub fn resolve_type_form(
                     return result;
                 }
             }
+            if let Some(result) = resolve_exact_enum_case_type_form(
+                store,
+                declarations,
+                resolver,
+                site,
+                enum_target,
+                variant_name,
+                generic_arguments,
+                payload_shape.as_ref(),
+                *range,
+                diagnostics,
+            ) {
+                return result;
+            }
             if generic_arguments.is_empty() && payload_shape.is_none() {
                 return resolve_associated_type_projection(
                     store,
@@ -7209,7 +7474,7 @@ fn resolve_type_member_projection(
 
     let proj_ty = store.type_member_projection(projection, kind);
 
-    let mut budget = crate::types::outcome::QueryBudget::new(10000);
+    let mut budget = crate::types::outcome::QueryBudget::default();
     let cancel = crate::types::outcome::CancellationToken::new();
     let empty_hier = crate::types::relation::MapTypeHierarchy::new();
     let conformance_index = crate::impls::ConformanceIndex::new();

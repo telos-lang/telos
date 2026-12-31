@@ -10,6 +10,43 @@ pub(crate) fn universe_module(components: &[&str]) -> ModuleId {
     ModuleId::universe(ModulePath::from_components(components))
 }
 
+pub fn native_universe_module_id(path: &str) -> Result<telos_modules::ModuleId, String> {
+    let components = path
+        .split('.')
+        .map(telos_modules::ModuleComponent::from_identifier)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("invalid native module path '{path}': {error}"))?;
+    Ok(telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(components)))
+}
+
+/// Identity of a native default selected by a trait witness.
+pub fn trait_default_callable(key: telos_native_meta::NativeTraitDefaultKey) -> Result<crate::identity::CallableId, String> {
+    let owner = telos_modules::DeclarationId::new(native_universe_module_id(key.module_path)?, key.trait_name.into());
+    let selector = telos_common::selector::Selector::try_decode_exact(key.selector)
+        .map_err(|error| format!("invalid native trait selector '{}': {error:?}", key.selector))?;
+    Ok(crate::identity::CallableId::new(owner, selector, crate::identity::DispatchSide::Instance))
+}
+
+/// The registered Error trait, which takes no type arguments.
+pub fn registered_error_trait() -> crate::traits::TraitRef {
+    let raise = trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).expect("registered Error requirement must be canonical");
+    crate::traits::TraitRef::new(raise.declaration_owner().clone(), [])
+}
+
+/// The implicit send has its own site, spanning the entire throw statement.
+/// Both analysis and lowering use this shape to identify the ordinary send.
+pub fn throw_expression(object: telos_ast::ast::Expr, range: telos_common::range::SourceRange) -> telos_ast::ast::Expr {
+    telos_ast::ast::Expr::MethodCall(Box::new(telos_ast::ast::MethodCallExpr {
+        object,
+        method: "raise".to_string(),
+        method_range: None,
+        args: Vec::new(),
+        type_arguments: None,
+        invocation_authority: Default::default(),
+        range,
+    }))
+}
+
 /// Returns declaration identity owned by canonical Universe source module.
 pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
     DeclarationId::new(universe_module(key.source_path()), key.name().into())
@@ -204,6 +241,7 @@ pub struct CoreDeclarationIds {
     pub string: DeclarationId,
     pub char_: DeclarationId,
     pub symbol: DeclarationId,
+    pub selector: DeclarationId,
     pub number: DeclarationId,
     pub list: DeclarationId,
     pub array: DeclarationId,
@@ -232,6 +270,9 @@ pub struct CoreDeclarationIds {
     /// Structured runtime type-check error and its site sum.
     pub type_error: DeclarationId,
     pub type_check_site: DeclarationId,
+    pub utf8_error: DeclarationId,
+    pub selector_syntax_error: DeclarationId,
+    pub selector_formation_error: DeclarationId,
 }
 
 impl Default for CoreDeclarationIds {
@@ -248,6 +289,7 @@ impl Default for CoreDeclarationIds {
             string: universe_declaration(UniverseKey::String),
             char_: universe_declaration(UniverseKey::Char),
             symbol: universe_declaration(UniverseKey::Symbol),
+            selector: universe_declaration(UniverseKey::Selector),
             number: universe_declaration(UniverseKey::Number),
             list: universe_declaration(UniverseKey::List),
             array: universe_declaration(UniverseKey::Array),
@@ -274,6 +316,9 @@ impl Default for CoreDeclarationIds {
             unimplemented: DeclarationId::new(universe_module(&["diagnostic", "unimplemented"]), "Unimplemented".into()),
             type_error: DeclarationId::new(universe_module(&["diagnostic", "type_error"]), "TypeError".into()),
             type_check_site: DeclarationId::new(universe_module(&["diagnostic", "type_error"]), "TypeCheckSite".into()),
+            utf8_error: DeclarationId::new(universe_module(&["text", "errors"]), "Utf8Error".into()),
+            selector_syntax_error: DeclarationId::new(universe_module(&["selector"]), "SelectorSyntaxError".into()),
+            selector_formation_error: DeclarationId::new(universe_module(&["selector"]), "SelectorFormationError".into()),
         }
     }
 }
@@ -451,6 +496,8 @@ pub struct DispatchUniverseIds {
     pub mapped_arm_of: DeclarationId,
     /// VM-constructed transformation capability `Transformation`.
     pub transformation: DeclarationId,
+    /// VM-constructed typed-interception capability `Invocation`.
+    pub invocation: DeclarationId,
     /// Canonical ordinary typed-interception handler trait.
     ///
     /// This trait is user-implementable and therefore is not a sealed
@@ -487,6 +534,7 @@ impl DispatchUniverseIds {
             intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
             mapped_arm_of: DeclarationId::new(module.clone(), "MappedArmOf".into()),
             transformation: DeclarationId::new(module.clone(), "Transformation".into()),
+            invocation: DeclarationId::new(module.clone(), "Invocation".into()),
             interceptor: DeclarationId::new(module.clone(), "Intercept".into()),
             transformer: DeclarationId::new(module, "TransformSend".into()),
         }

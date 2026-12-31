@@ -60,6 +60,10 @@ pub struct TypedExpression {
     pub binding_read_safety: Option<crate::checker::flow::BindingReadSafety>,
     /// Branch proof facts consumed during analysis of this expression.
     pub proof_dependencies: crate::proof_fact::ProofDependencySet,
+    /// Checker-local marker for fresh variant construction `ExactCase` types
+    /// that widen to their enclosing sum at unannotated inference boundaries.
+    /// Never enters `TypeStore` or persisted metadata.
+    pub(crate) fresh_exact_case: bool,
 }
 
 impl TypedExpression {
@@ -125,6 +129,7 @@ impl TypedExpression {
             publication_dependencies: Default::default(),
             binding_read_safety: None,
             proof_dependencies: Default::default(),
+            fresh_exact_case: false,
         }
     }
 
@@ -156,6 +161,7 @@ impl TypedExpression {
             publication_dependencies: Default::default(),
             binding_read_safety: None,
             proof_dependencies: Default::default(),
+            fresh_exact_case: false,
         }
     }
 
@@ -187,6 +193,7 @@ impl TypedExpression {
             publication_dependencies: Default::default(),
             binding_read_safety: None,
             proof_dependencies: Default::default(),
+            fresh_exact_case: false,
         }
     }
 
@@ -215,6 +222,7 @@ impl TypedExpression {
             publication_dependencies: Default::default(),
             binding_read_safety: None,
             proof_dependencies: Default::default(),
+            fresh_exact_case: false,
         }
     }
 
@@ -243,6 +251,7 @@ impl TypedExpression {
             publication_dependencies: Default::default(),
             binding_read_safety: None,
             proof_dependencies: Default::default(),
+            fresh_exact_case: false,
         }
     }
 
@@ -298,6 +307,11 @@ impl TypedExpression {
         self
     }
 
+    pub(crate) fn with_fresh_exact_case(mut self, fresh: bool) -> Self {
+        self.fresh_exact_case = fresh;
+        self
+    }
+
     pub fn ty(&self) -> Option<TypeId> {
         self.knowledge.ty()
     }
@@ -340,4 +354,132 @@ impl From<crate::checker::analysis::ExpressionAnalysis> for TypedExpression {
         expr.binding_read_safety = analysis.binding_read_safety;
         expr
     }
+}
+
+/// Returns whether `expected` explicitly preserves an `ExactCase` type
+/// (directly, inside a union/intersection, or as a query-local
+/// `InferenceTerm::ExactCase`).
+pub(crate) fn expected_preserves_exact_case(store: &crate::types::store::TypeStore, expected: &crate::checker::expected::ExpectedType) -> bool {
+    use crate::checker::expected::ExpectedType;
+    use crate::types::store::TypeData;
+    fn type_preserves(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
+        match store.get(ty) {
+            TypeData::ExactCase { .. } => true,
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| type_preserves(store, m)),
+            _ => false,
+        }
+    }
+    fn term_preserves(store: &crate::types::store::TypeStore, term: &InferenceTerm) -> bool {
+        match term {
+            InferenceTerm::ExactCase { .. } => true,
+            InferenceTerm::Canonical(ty) => type_preserves(store, *ty),
+            InferenceTerm::Union(members) => members.iter().any(|m| term_preserves(store, m)),
+            _ => false,
+        }
+    }
+    match expected {
+        ExpectedType::None => false,
+        ExpectedType::Proper { ty, .. } => type_preserves(store, *ty),
+        ExpectedType::Inference { term, .. } => term_preserves(store, term),
+    }
+}
+
+/// Returns whether `expected` asks for a callable or singleton-family getter
+/// whose return/value type preserves `ExactCase` (used by `&Variant` callable
+/// references).
+pub(crate) fn expected_callable_or_family_preserves_exact_case(
+    store: &crate::types::store::TypeStore,
+    expected: &crate::checker::expected::ExpectedType,
+) -> bool {
+    use crate::checker::expected::ExpectedType;
+    use crate::types::store::TypeData;
+    fn type_preserves(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
+        match store.get(ty) {
+            TypeData::ExactCase { .. } => true,
+            TypeData::Callable(callable) => type_preserves(store, callable.return_type),
+            TypeData::Family(family_id) => store.get_family(*family_id).members.iter().any(|m| type_preserves(store, m.ty)),
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| type_preserves(store, m)),
+            _ => false,
+        }
+    }
+    fn term_preserves(store: &crate::types::store::TypeStore, term: &InferenceTerm) -> bool {
+        match term {
+            InferenceTerm::ExactCase { .. } => true,
+            InferenceTerm::Canonical(ty) => type_preserves(store, *ty),
+            InferenceTerm::Callable(callable) => term_preserves(store, &callable.return_type),
+            InferenceTerm::Union(members) => members.iter().any(|m| term_preserves(store, m)),
+            _ => false,
+        }
+    }
+    match expected {
+        ExpectedType::None => false,
+        ExpectedType::Proper { ty, .. } => type_preserves(store, *ty),
+        ExpectedType::Inference { term, .. } => term_preserves(store, term),
+    }
+}
+
+/// Widens a `TypeData::ExactCase` to its enclosing sum type.
+pub(crate) fn widen_exact_case_type(store: &mut crate::types::store::TypeStore, ty: TypeId) -> TypeId {
+    use crate::types::store::TypeData;
+    match store.get(ty).clone() {
+        TypeData::ExactCase { mut enum_type, .. } => {
+            while let TypeData::ExactCase { enum_type: inner, .. } = store.get(enum_type) {
+                enum_type = *inner;
+            }
+            enum_type
+        }
+        _ => ty,
+    }
+}
+
+/// Widens `ExactCase` in callable/family wrapper types produced by `&Variant`.
+pub(crate) fn widen_exact_case_callable_or_family(store: &mut crate::types::store::TypeStore, ty: TypeId) -> TypeId {
+    use crate::types::store::TypeData;
+    match store.get(ty).clone() {
+        TypeData::ExactCase { .. } => widen_exact_case_type(store, ty),
+        TypeData::Callable(callable) => {
+            let new_ret = widen_exact_case_type(store, callable.return_type);
+            if new_ret == callable.return_type {
+                ty
+            } else {
+                store.callable(crate::types::store::CallableType {
+                    parameters: callable.parameters,
+                    return_type: new_ret,
+                })
+            }
+        }
+        TypeData::Family(family_id) => {
+            let family = store.get_family(family_id).clone();
+            let mut changed = false;
+            let members: Vec<_> = family
+                .members
+                .iter()
+                .map(|m| {
+                    let widened = widen_exact_case_callable_or_family(store, m.ty);
+                    if widened != m.ty {
+                        changed = true;
+                    }
+                    let mut next = m.clone();
+                    next.ty = widened;
+                    next
+                })
+                .collect();
+            if changed { store.family_type(members).unwrap_or(ty) } else { ty }
+        }
+        _ => ty,
+    }
+}
+
+/// Widens fresh `ExactCase` knowledge to its enclosing sum unless `expected`
+/// explicitly preserves `ExactCase`.
+pub(crate) fn widen_fresh_exact_case_knowledge(
+    store: &mut crate::types::store::TypeStore,
+    knowledge: &TypeKnowledge,
+    fresh: bool,
+    expected: &crate::checker::expected::ExpectedType,
+) -> TypeKnowledge {
+    if !fresh || expected_preserves_exact_case(store, expected) {
+        return knowledge.clone();
+    }
+    knowledge.clone().map_type(|ty| widen_exact_case_type(store, ty))
 }

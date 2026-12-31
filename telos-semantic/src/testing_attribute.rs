@@ -301,38 +301,35 @@ pub const PROPERTY_ATTRIBUTE_NAME: &str = "property";
 /// Project identities authorized to supply compiler-known testing registrations.
 ///
 /// The declaration path is not authority by itself: source packages can legally
-/// contain modules and declarations with the same spelling as testkit or
-/// Hypothesis. Source semantic analysis resolves the actual package projects
-/// once and requires both that project identity and the expected declaration
+/// contain modules and declarations with the same spelling as `universe.testing`
+/// or Hypothesis. Core testing declarations are owned by the builtin
+/// [`telos_modules::ProjectIdentity::Universe`]; Hypothesis declarations require both the
+/// resolved canonical Hypothesis project identity and the expected declaration
 /// path/name.
 #[derive(Clone, Debug, Default)]
 pub struct TestingPackageAuthority {
-    testkit_projects: BTreeSet<telos_modules::ProjectIdentity>,
     hypothesis_projects: BTreeSet<telos_modules::ProjectIdentity>,
 }
 
 impl TestingPackageAuthority {
     pub fn from_projects(projects: &telos_modules::ProjectUniverse) -> Self {
         let mut authority = Self::default();
-        for project_id in projects.testing_framework_projects(telos_modules::TestingFrameworkPackage::Testkit) {
-            authority.testkit_projects.insert(telos_modules::ProjectIdentity::Resolved(project_id));
-        }
         for project_id in projects.testing_framework_projects(telos_modules::TestingFrameworkPackage::Hypothesis) {
             authority.hypothesis_projects.insert(telos_modules::ProjectIdentity::Resolved(project_id));
         }
         authority
     }
 
-    fn owns_testkit(&self, declaration: &DeclarationId) -> bool {
-        self.testkit_projects.contains(&declaration.module.project)
+    fn owns_universe_testing(&self, declaration: &DeclarationId) -> bool {
+        declaration.module.project.is_universe()
     }
 
     fn owns_hypothesis(&self, declaration: &DeclarationId) -> bool {
         self.hypothesis_projects.contains(&declaration.module.project)
     }
 
-    fn testkit_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
-        self.owns_testkit(declaration) && declaration_path(declaration) == module && declaration.name.as_ref() == name
+    fn universe_testing_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
+        self.owns_universe_testing(declaration) && declaration_path(declaration) == module && declaration.name.as_ref() == name
     }
 
     fn hypothesis_declaration(&self, declaration: &DeclarationId, module: &str, name: &str) -> bool {
@@ -340,26 +337,23 @@ impl TestingPackageAuthority {
     }
 }
 
-/// Project-relative module of testkit that declares the `test` marker.
-const TEST_MARKER_MODULE: &str = "registration";
+/// Universe-relative module path declaring the `@test`, `@example`, and `@bench` markers.
+const TEST_MARKER_MODULE: &str = "testing/registration";
 const PROPERTY_MARKER_MODULE: &str = "property/property";
 
-/// Whether `declaration` is testkit's `@test` marker type.
+/// Whether `declaration` has the spelling of `universe.testing`'s `@test` marker type.
 pub fn is_test_marker(declaration: &DeclarationId) -> bool {
-    let components = declaration.module.path.components();
-    declaration.name.as_ref() == TEST_ATTRIBUTE_NAME && components.len() == 1 && components[0].as_str() == TEST_MARKER_MODULE
+    declaration.name.as_ref() == TEST_ATTRIBUTE_NAME && declaration_path(declaration) == TEST_MARKER_MODULE
 }
 
-/// Whether `declaration` is testkit's standalone `@example` marker type.
+/// Whether `declaration` has the spelling of `universe.testing`'s standalone `@example` marker type.
 pub fn is_example_marker(declaration: &DeclarationId) -> bool {
-    let components = declaration.module.path.components();
-    declaration.name.as_ref() == EXAMPLE_ATTRIBUTE_NAME && components.len() == 1 && components[0].as_str() == TEST_MARKER_MODULE
+    declaration.name.as_ref() == EXAMPLE_ATTRIBUTE_NAME && declaration_path(declaration) == TEST_MARKER_MODULE
 }
 
-/// Whether `declaration` is testkit's `@bench` marker type.
+/// Whether `declaration` has the spelling of `universe.testing`'s `@bench` marker type.
 pub fn is_bench_marker(declaration: &DeclarationId) -> bool {
-    let components = declaration.module.path.components();
-    declaration.name.as_ref() == BENCH_ATTRIBUTE_NAME && components.len() == 1 && components[0].as_str() == TEST_MARKER_MODULE
+    declaration.name.as_ref() == BENCH_ATTRIBUTE_NAME && declaration_path(declaration) == TEST_MARKER_MODULE
 }
 
 /// Whether `declaration` is Hypothesis' library-defined `@property` marker.
@@ -369,15 +363,15 @@ pub fn is_property_marker(declaration: &DeclarationId) -> bool {
 }
 
 pub fn is_test_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
-    authority.testkit_declaration(declaration, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME)
+    authority.universe_testing_declaration(declaration, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME)
 }
 
 pub fn is_example_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
-    authority.testkit_declaration(declaration, TEST_MARKER_MODULE, EXAMPLE_ATTRIBUTE_NAME)
+    authority.universe_testing_declaration(declaration, TEST_MARKER_MODULE, EXAMPLE_ATTRIBUTE_NAME)
 }
 
 pub fn is_bench_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
-    authority.testkit_declaration(declaration, TEST_MARKER_MODULE, BENCH_ATTRIBUTE_NAME)
+    authority.universe_testing_declaration(declaration, TEST_MARKER_MODULE, BENCH_ATTRIBUTE_NAME)
 }
 
 pub fn is_property_marker_authorized(authority: &TestingPackageAuthority, declaration: &DeclarationId) -> bool {
@@ -401,14 +395,10 @@ mod testing_authority_tests {
 
     #[test]
     fn project_identity_is_required_for_testing_marker_authority() {
-        let trusted = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(101));
         let shadow = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(102));
-        let authority = TestingPackageAuthority {
-            testkit_projects: [trusted].into_iter().collect(),
-            hypothesis_projects: BTreeSet::new(),
-        };
+        let authority = TestingPackageAuthority::default();
 
-        let canonical = declaration(trusted, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
+        let canonical = declaration(ProjectIdentity::Universe, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
         let spoof = declaration(shadow, TEST_MARKER_MODULE, TEST_ATTRIBUTE_NAME);
 
         assert!(
@@ -424,7 +414,6 @@ mod testing_authority_tests {
         let trusted = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(201));
         let shadow = ProjectIdentity::Resolved(ResolvedProjectId::from_raw(202));
         let authority = TestingPackageAuthority {
-            testkit_projects: BTreeSet::new(),
             hypothesis_projects: [trusted].into_iter().collect(),
         };
 
@@ -504,13 +493,13 @@ fn registration_key_kind_authorized(
     key: StaticValueRef,
 ) -> Option<TestingRegistrationKeyKind> {
     let owner = registration_key_owner(values, key)?;
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Test));
     }
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, EXAMPLE_REGISTRATION_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, EXAMPLE_REGISTRATION_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Example));
     }
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, BENCH_REGISTRATION_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, BENCH_REGISTRATION_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Bench));
     }
     if authority.hypothesis_declaration(owner, PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) {
@@ -525,16 +514,16 @@ fn registration_key_kind_authorized(
     if authority.hypothesis_declaration(owner, PROPERTY_MARKER_MODULE, PROPERTY_STRATEGY_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::PropertyStrategy);
     }
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_TAG_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, TEST_TAG_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Tag);
     }
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_TIMEOUT_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, TEST_TIMEOUT_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Timeout);
     }
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_ISOLATION_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, TEST_ISOLATION_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Isolation);
     }
-    if authority.testkit_declaration(owner, TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) {
+    if authority.universe_testing_declaration(owner, TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) {
         return Some(TestingRegistrationKeyKind::Skip);
     }
     None
@@ -675,7 +664,7 @@ fn metadata_owner_matches(
     if hypothesis {
         authority.hypothesis_declaration(&data.owner, module, name)
     } else {
-        authority.testkit_declaration(&data.owner, module, name)
+        authority.universe_testing_declaration(&data.owner, module, name)
     }
 }
 
@@ -720,7 +709,7 @@ fn isolation_from_metadata_authorized(
     };
     let variant = values.get_variant(*variant_id).ok()?;
     authority
-        .testkit_declaration(&variant.variant.owner, TEST_MARKER_MODULE, TEST_ISOLATION_NAME)
+        .universe_testing_declaration(&variant.variant.owner, TEST_MARKER_MODULE, TEST_ISOLATION_NAME)
         .then(|| isolation_from_metadata(values, metadata))
         .flatten()
 }
@@ -2082,7 +2071,7 @@ mod tests {
             )
         };
         let duration_owner = owner(&["time", "duration"], "Duration");
-        let metadata_owner = owner(&["registration"], "TestTimeoutMetadata");
+        let metadata_owner = owner(&["testing", "registration"], "TestTimeoutMetadata");
         let mut types = TypeStore::new();
         let duration_type = types.nominal_type(duration_owner.clone());
         let metadata_type = types.nominal_type(metadata_owner.clone());
@@ -2205,11 +2194,11 @@ mod tests {
     #[test]
     fn testing_package_authority_rejects_descriptive_spoofs_and_requires_canonical_identity() {
         let temp = tempfile::tempdir().unwrap();
-        let spoof = temp.path().join("testkit");
-        std::fs::create_dir_all(spoof.join("src")).unwrap();
+        let spoof = temp.path().join("universe_spoof");
+        std::fs::create_dir_all(spoof.join("src/testing")).unwrap();
         std::fs::write(
             spoof.join("Archon.toml"),
-            "[package]\nname = \"testkit\"\nnamespace = \"testkit\"\nversion = \"0.1.0\"\n\n[lib]\n",
+            "[package]\nname = \"universe_spoof\"\nnamespace = \"universe_spoof\"\nversion = \"0.1.0\"\n\n[lib]\n",
         )
         .unwrap();
         std::fs::write(spoof.join("src/.telos"), "").unwrap();
@@ -2220,28 +2209,28 @@ mod tests {
         let spoof_decl = DeclarationId::new(
             ModuleId::resolved(
                 spoof_id,
-                telos_modules::ModulePath::from_components(vec![telos_modules::ModuleComponent::from_identifier("registration").unwrap()]),
+                telos_modules::ModulePath::from_components(vec![
+                    telos_modules::ModuleComponent::from_identifier("testing").unwrap(),
+                    telos_modules::ModuleComponent::from_identifier("registration").unwrap(),
+                ]),
             ),
             TEST_ATTRIBUTE_NAME.into(),
         );
         assert!(
             !is_test_marker_authorized(&authority, &spoof_decl),
-            "arbitrary manifest named testkit must not gain compiler testing authority"
+            "arbitrary manifest named universe must not gain compiler testing authority"
         );
 
-        let canonical_testkit = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit");
-        if canonical_testkit.join("Archon.toml").is_file() {
-            let mut canonical_universe = telos_modules::ProjectUniverse::new();
-            let canonical_id = canonical_universe.load_root(canonical_testkit.join("Archon.toml")).unwrap();
-            let canonical_authority = TestingPackageAuthority::from_projects(&canonical_universe);
-            let canonical_decl = DeclarationId::new(
-                ModuleId::resolved(
-                    canonical_id,
-                    telos_modules::ModulePath::from_components(vec![telos_modules::ModuleComponent::from_identifier("registration").unwrap()]),
-                ),
-                TEST_ATTRIBUTE_NAME.into(),
-            );
-            assert!(is_test_marker_authorized(&canonical_authority, &canonical_decl));
-        }
+        let canonical_decl = DeclarationId::new(
+            ModuleId {
+                project: telos_modules::ProjectIdentity::Universe,
+                path: telos_modules::ModulePath::from_components(vec![
+                    telos_modules::ModuleComponent::from_identifier("testing").unwrap(),
+                    telos_modules::ModuleComponent::from_identifier("registration").unwrap(),
+                ]),
+            },
+            TEST_ATTRIBUTE_NAME.into(),
+        );
+        assert!(is_test_marker_authorized(&authority, &canonical_decl));
     }
 }

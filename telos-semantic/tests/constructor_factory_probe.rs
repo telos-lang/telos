@@ -90,7 +90,7 @@ fn empty_class_uses_generated_primary_call_instead_of_class_new() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
-class Person {}
+class Person() {}
 
 const person = Person()
 const personExplicit = Person.call()
@@ -123,8 +123,8 @@ class Probe {
     let factory = CallableId::new(person.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert_eq!(
         snapshot.constructor_initializations.get(&factory).map(|product| product.origin),
-        Some(telos_semantic::ConstructorOrigin::DefaultOnly),
-        "empty classes receive a canonical zero-argument primary construction product"
+        Some(telos_semantic::ConstructorOrigin::PrimaryHeader),
+        "primary-header classes receive a canonical zero-argument primary construction product"
     );
     let factory_signature = snapshot.callable_signatures.get(&factory).expect("canonical empty-class factory signature");
     assert!(factory_signature.is_constructor(), "generated primary factory retains constructor authority");
@@ -282,7 +282,7 @@ fn resolved_module_empty_class_publishes_its_own_primary_call_product() {
     let module = ModuleId::synthetic(telos_modules::SyntheticProjectIdAllocator.allocate(), ModulePath::root());
     let source: Arc<str> = Arc::from(
         r#"
-class Person {}
+class Person() {}
 
 class Probe {
   make() -> Person {
@@ -304,7 +304,7 @@ class Probe {
     let default_call = CallableId::new(person.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert_eq!(
         snapshot.constructor_initializations.get(&default_call).map(|product| product.origin),
-        Some(telos_semantic::ConstructorOrigin::DefaultOnly)
+        Some(telos_semantic::ConstructorOrigin::PrimaryHeader)
     );
 
     let make_analysis = snapshot.callable_analyses.get(&make).expect("Probe.make body analysis");
@@ -444,7 +444,7 @@ base class Animal {
   speak() -> Unit {}
 }
 
-class Dog is Animal {}
+class Dog() is Animal {}
 
 const dog = Dog()
 dog.speak()

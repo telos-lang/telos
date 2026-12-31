@@ -94,7 +94,7 @@ class Child is ParentThing {
 fn subclass_constructor_can_chain_to_parent_default_only_path() {
     let f = Fixture::new(
         r#"
-base class ParentDefaults {
+base class ParentDefaults() {
   _base: Int = 1
 }
 
@@ -136,6 +136,26 @@ class Child is ParentThing {
 }
 
 #[test]
+fn subclass_constructor_rejects_super_call_for_constructorless_base() {
+    let f = Fixture::new(
+        r#"
+base class StatelessBase {
+  hello() -> Int { 1 }
+}
+
+class Child is StatelessBase {
+  init Self() {
+    super()
+  }
+}
+"#,
+    );
+    let child = f.callable("Child", "init call", DispatchSide::Instance);
+    assert_eq!(child.constructor_super_initializer, None);
+    f.assert_diagnostic(telos_semantic::diagnostic::DiagnosticCode::ConstructorSuperInvalid, 1);
+}
+
+#[test]
 fn default_initializer_establishes_instance_field_lifecycle_read() {
     let f = Fixture::new(
         r#"
@@ -147,6 +167,42 @@ class Counter {
     );
     let read = f.callable("Counter", "read", DispatchSide::Instance);
     f.assert_expression_established(f.expression(read, "_value"), f.ty("Int"));
+}
+
+#[test]
+fn contextual_field_default_preserves_checked_tuple_construction() {
+    let f = Fixture::new(
+        r#"
+trait Cursor {
+  type Item
+  next -> Option<Self::Item>
+}
+
+class Pair<I, J>(_left: I, _right: J) where I |= Cursor, J |= Cursor {
+  mut _pending: Option<<I as Cursor>::Item> = Option::None
+
+  next -> Option<(left: Option<<I as Cursor>::Item>, right: Option<<J as Cursor>::Item>)> {
+    if _pending.isNone { _pending = _left.next }
+    let right = _right.next
+    let left = _pending
+    _pending = Option::None
+    Option::Some((left: left, right: right))
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let next = f.callable("Pair", "next", DispatchSide::Instance);
+    let pending = f.expression(next, "_pending");
+    assert!(pending.knowledge.ty().is_some(), "{pending:?}");
+    assert_eq!(pending.causal_invalidity, telos_semantic::checker::causal::CausalInvalidity::Clean);
+    let pair = f.expression(next, "(left: left, right: right)");
+    let construction = next
+        .tuple_constructions
+        .values()
+        .find(|item| item.source_range == pair.range)
+        .expect("checked pair");
+    assert_eq!(construction.contributions.len(), 2);
 }
 
 #[test]
@@ -396,7 +452,7 @@ class ListSource<T> {
 fn immutable_field_write_outside_constructor_is_rejected_and_mutable_reassignment_remains_valid() {
     let immutable = Fixture::new(
         r#"
-class Cell {
+class Cell() {
   _value: Int = 0
   update() -> Unit { _value = 1 }
 }
@@ -406,7 +462,7 @@ class Cell {
 
     let mutable = Fixture::new(
         r#"
-class Cell {
+class Cell() {
   mut _value: Int = 0
   update() -> Unit { _value = _value + 1 }
 }
@@ -776,24 +832,22 @@ class Source {
 
     let defaults_owner = f.decl("Defaults");
     let default_factory = telos_semantic::CallableId::new(defaults_owner, Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
-    let default_only = table.get(&default_factory).expect("default-only path");
-    assert_eq!(default_only.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
-    assert_eq!(
-        default_only.default_fields.iter().map(|field| field.name.as_ref()).collect::<Vec<_>>(),
-        ["_first", "_second"]
+    assert!(
+        table.get(&default_factory).is_none(),
+        "default-only constructors are retired for ordinary classes"
     );
 
     let empty_factory = telos_semantic::CallableId::new(f.decl("Empty"), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
-    let empty = table.get(&empty_factory).expect("zero-field classes retain normal zero-argument construction");
-    assert_eq!(empty.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
-    assert!(empty.default_fields.is_empty());
+    assert!(
+        table.get(&empty_factory).is_none(),
+        "empty classes without an explicit constructor do not synthesize a default-only path"
+    );
 
     let mutable_factory = telos_semantic::CallableId::new(f.decl("MutableOnly"), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
-    let mutable_only = table
-        .get(&mutable_factory)
-        .expect("mutable unset storage does not require a constructor argument");
-    assert_eq!(mutable_only.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
-    assert!(mutable_only.default_fields.is_empty());
+    assert!(
+        table.get(&mutable_factory).is_none(),
+        "mutable-only classes without an explicit constructor do not synthesize a default-only path"
+    );
 
     let required_factory = telos_semantic::CallableId::new(f.decl("Required"), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert!(

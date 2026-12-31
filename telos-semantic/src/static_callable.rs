@@ -239,6 +239,22 @@ impl StaticCallableProgramTable {
         }
         table
     }
+
+    /// Copy-on-write variant of [`Self::build`] that avoids cloning `values`
+    /// when every lowered literal is already interned.
+    pub fn build_cow<'s>(
+        bodies: impl IntoIterator<Item = (&'s CallableAnalysis, CallableBodySyntax<'s>)>,
+        is_static_constant: &dyn Fn(&SymbolId) -> bool,
+        is_static_algebraic: &dyn Fn(&crate::identity::DeclarationId) -> bool,
+        values: &mut Arc<StaticValueStore>,
+    ) -> Self {
+        let mut table = Self::default();
+        for (analysis, syntax) in bodies {
+            let lowering = lower_callable_with_sink(analysis, syntax, is_static_constant, is_static_algebraic, StaticValueSink::Cow(values));
+            table.insert(analysis.callable.clone(), lowering);
+        }
+        table
+    }
 }
 
 /// Source syntax of one callable body.
@@ -322,12 +338,72 @@ fn add_initializer<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'
 }
 
 /// Lowers one checked callable body.
+enum StaticValueSink<'a> {
+    Mut(&'a mut StaticValueStore),
+    Cow(&'a mut Arc<StaticValueStore>),
+}
+
+impl StaticValueSink<'_> {
+    fn intern_bool(&mut self, value: bool) -> crate::static_value::StaticValueRef {
+        match self {
+            Self::Mut(store) => store.intern_bool(value),
+            Self::Cow(arc) => arc.lookup_bool(value).unwrap_or_else(|| Arc::make_mut(arc).intern_bool(value)),
+        }
+    }
+
+    fn intern_char(&mut self, value: char) -> crate::static_value::StaticValueRef {
+        match self {
+            Self::Mut(store) => store.intern_char(value),
+            Self::Cow(arc) => arc.lookup_char(value).unwrap_or_else(|| Arc::make_mut(arc).intern_char(value)),
+        }
+    }
+
+    fn intern_int(&mut self, value: num_bigint::BigInt) -> crate::static_value::StaticValueRef {
+        match self {
+            Self::Mut(store) => store.intern_int(value),
+            Self::Cow(arc) => arc.lookup_int(value.clone()).unwrap_or_else(|| Arc::make_mut(arc).intern_int(value)),
+        }
+    }
+
+    fn intern_float(&mut self, value: crate::static_value::StaticFloat) -> crate::static_value::StaticValueRef {
+        match self {
+            Self::Mut(store) => store.intern_float(value),
+            Self::Cow(arc) => arc.lookup_float(value).unwrap_or_else(|| Arc::make_mut(arc).intern_float(value)),
+        }
+    }
+
+    fn intern_string(&mut self, value: &str) -> crate::static_value::StaticValueRef {
+        match self {
+            Self::Mut(store) => store.intern_string(value),
+            Self::Cow(arc) => arc.lookup_string(value).unwrap_or_else(|| Arc::make_mut(arc).intern_string(value)),
+        }
+    }
+
+    fn intern_symbol(&mut self, spelling: impl AsRef<str>) -> crate::static_value::StaticValueRef {
+        let spelling = spelling.as_ref();
+        match self {
+            Self::Mut(store) => store.intern_symbol(spelling),
+            Self::Cow(arc) => arc.lookup_symbol(spelling).unwrap_or_else(|| Arc::make_mut(arc).intern_symbol(spelling)),
+        }
+    }
+}
+
 pub fn lower_callable(
     analysis: &CallableAnalysis,
     syntax: CallableBodySyntax<'_>,
     is_static_constant: &dyn Fn(&SymbolId) -> bool,
     is_static_algebraic: &dyn Fn(&crate::identity::DeclarationId) -> bool,
     values: &mut StaticValueStore,
+) -> StaticCallableLowering {
+    lower_callable_with_sink(analysis, syntax, is_static_constant, is_static_algebraic, StaticValueSink::Mut(values))
+}
+
+fn lower_callable_with_sink(
+    analysis: &CallableAnalysis,
+    syntax: CallableBodySyntax<'_>,
+    is_static_constant: &dyn Fn(&SymbolId) -> bool,
+    is_static_algebraic: &dyn Fn(&crate::identity::DeclarationId) -> bool,
+    values: StaticValueSink<'_>,
 ) -> StaticCallableLowering {
     let block = |range: SourceRange, reason: StaticBlockReason| {
         StaticCallableLowering::Blocked(StaticBlock {
@@ -365,7 +441,7 @@ struct Lowerer<'a> {
     analysis: &'a CallableAnalysis,
     is_static_constant: &'a dyn Fn(&SymbolId) -> bool,
     is_static_algebraic: &'a dyn Fn(&crate::identity::DeclarationId) -> bool,
-    values: &'a mut StaticValueStore,
+    values: StaticValueSink<'a>,
     by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>>,
     expression_ordinals: BTreeMap<ExpressionId, usize>,
     parameters: BTreeMap<BindingId, u32>,
@@ -383,7 +459,7 @@ impl<'a> Lowerer<'a> {
         analysis: &'a CallableAnalysis,
         is_static_constant: &'a dyn Fn(&SymbolId) -> bool,
         is_static_algebraic: &'a dyn Fn(&crate::identity::DeclarationId) -> bool,
-        values: &'a mut StaticValueStore,
+        values: StaticValueSink<'a>,
     ) -> Self {
         let mut by_range: BTreeMap<(usize, usize), Vec<&'a ExpressionAnalysis>> = BTreeMap::new();
         for expression in analysis.expressions.values() {
@@ -771,7 +847,7 @@ impl<'a> Lowerer<'a> {
                     let family = receiver.ok_or((call.range, StaticBlockReason::MissingAuthority))?;
                     return self
                         .lower_family_activation(call.range, family, arguments)
-                        .unwrap_or_else(|| Err((call.range, StaticBlockReason::MissingAuthority)));
+                        .unwrap_or(Err((call.range, StaticBlockReason::MissingAuthority)));
                 }
                 let implicit = receiver.is_none();
                 self.lower_call_at(call.range, None, receiver.or(implicit.then_some(OperationalNode::ReadReceiver)), arguments)
@@ -1650,14 +1726,20 @@ pub fn static_ineligibility(
 pub(crate) fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindings: &mut Vec<BindingId>) {
     use crate::match_semantics::PatternResolution;
     match pattern {
-        PatternResolution::Wildcard | PatternResolution::Char(_) => {}
-        PatternResolution::Map(entries) => {
-            for entry in entries.iter() {
+        PatternResolution::Wildcard
+        | PatternResolution::Literal(_)
+        | PatternResolution::Range(_)
+        | PatternResolution::Selector(_)
+        | PatternResolution::SelectorPattern(_) => {}
+        PatternResolution::Map(map) => {
+            for entry in map.entries.iter() {
                 collect_pattern_bindings(&entry.child, bindings);
             }
         }
         PatternResolution::Binding { binding, .. } => bindings.push(*binding),
-        PatternResolution::TypeTest(pattern) => bindings.push(pattern.binding),
+        PatternResolution::TypeTest(tt) => {
+            collect_pattern_bindings(&tt.inner, bindings);
+        }
         PatternResolution::Variant(variant) => {
             for candidate in variant.candidates.iter() {
                 for field in candidate.fields.iter() {
@@ -1667,7 +1749,7 @@ pub(crate) fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindin
         }
         PatternResolution::Or(or) => {
             for alternative in or.alternatives.iter() {
-                collect_pattern_bindings(alternative, bindings);
+                collect_pattern_bindings(&alternative.pattern, bindings);
             }
         }
         PatternResolution::Product(product) => {
@@ -1675,22 +1757,37 @@ pub(crate) fn collect_pattern_bindings(pattern: &FrozenPatternResolution, bindin
                 collect_pattern_bindings(&field.child, bindings);
             }
         }
-        PatternResolution::Tuple(elements) => {
-            for element in elements.iter() {
+        PatternResolution::Tuple(tuple) => {
+            for element in tuple.positional.iter() {
                 collect_pattern_bindings(&element.child, bindings);
             }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.positional_rest.as_ref() {
+                collect_pattern_bindings(pattern, bindings);
+            }
+            for element in tuple.labeled.iter() {
+                collect_pattern_bindings(&element.child, bindings);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.labeled_rest.as_ref() {
+                collect_pattern_bindings(pattern, bindings);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.complete_rest.as_ref() {
+                collect_pattern_bindings(pattern, bindings);
+            }
         }
-        PatternResolution::List(list) => {
-            for element in list.prefix.iter() {
+        PatternResolution::Sequence(seq) => {
+            for element in seq.prefix.iter() {
                 collect_pattern_bindings(element, bindings);
             }
-            if let Some(rest) = &list.rest {
-                collect_pattern_bindings(rest, bindings);
+            if let Some(crate::match_semantics::SequenceRestResolution::Capture { pattern, .. }) = seq.rest.as_ref() {
+                collect_pattern_bindings(pattern, bindings);
             }
         }
-        PatternResolution::Record(fields) => {
-            for field in fields.iter() {
+        PatternResolution::Record(rec) => {
+            for field in rec.fields.iter() {
                 collect_pattern_bindings(&field.child, bindings);
+            }
+            if let Some(crate::match_semantics::RecordRestResolution::Capture { pattern, .. }) = rec.rest.as_ref() {
+                collect_pattern_bindings(pattern, bindings);
             }
         }
     }
@@ -1729,6 +1826,7 @@ fn expr_construct(expr: &Expr) -> &'static str {
         Expr::Block(_) => "a closure",
         Expr::Field { .. } => "a class field",
         Expr::SuperVar { .. } => "`super`",
+        Expr::CatchAllTarget { .. } => "a catch-all target",
         Expr::CurrentModule { .. } => "a module value",
         Expr::SetProperty(_) | Expr::SetIndex(_) => "mutation",
         Expr::Index(_) => "subscripting",

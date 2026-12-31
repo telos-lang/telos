@@ -1065,6 +1065,10 @@ impl<'identity> ExportIds<'identity> {
                 row: self.scoped_surface_row_out(row)?,
             },
             ScopedTypeData::SurfaceSelf(binder) => ScopedTypeV1::SurfaceSelf { binder: *binder },
+            ScopedTypeData::ExactCase { variant, enum_type } => ScopedTypeV1::ExactCase {
+                variant: self.variant(*variant)?,
+                enum_type: self.scoped(*enum_type)?,
+            },
             ScopedTypeData::Lambda(lambda) => ScopedTypeV1::Lambda { lambda: self.lambda(*lambda)? },
         })
     }
@@ -1775,6 +1779,10 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                         self.visit_scoped(value.ty)?;
                     }
                 }
+                ScopedTypeData::ExactCase { variant, enum_type } => {
+                    self.visit_variant(variant)?;
+                    self.visit_scoped(enum_type)?;
+                }
                 ScopedTypeData::Record(values) => {
                     for value in values.iter() {
                         self.visit_scoped(value.ty)?;
@@ -2003,10 +2011,12 @@ fn pattern_argument_out(pattern: &SelectorPattern) -> SelectorPatternArgumentV1 
     };
     SelectorPatternArgumentV1 {
         base: match &pattern.base {
-            SelectorBase::Named(name) => TypeMemberSelectorV1::Named { name: name.clone() },
-            SelectorBase::Subscript => TypeMemberSelectorV1::Subscript,
+            telos_common::selector::SelectorBasePattern::Named(name) => TypeMemberSelectorV1::Named { name: name.clone() },
+            telos_common::selector::SelectorBasePattern::Subscript => TypeMemberSelectorV1::Subscript,
+            telos_common::selector::SelectorBasePattern::Any => TypeMemberSelectorV1::Named { name: "_".to_string() },
         },
         kind: match &pattern.kind {
+            SelectorKindPattern::Any => SelectorKindPatternV1::AnyNamed,
             SelectorKindPattern::AnyNamed => SelectorKindPatternV1::AnyNamed,
             SelectorKindPattern::NamedAccessors => SelectorKindPatternV1::NamedAccessors,
             SelectorKindPattern::AnySubscript => SelectorKindPatternV1::AnySubscript,
@@ -2056,14 +2066,14 @@ pub(crate) fn pattern_argument_in(pattern: &SelectorPatternArgumentV1, allocatio
         }
         let selector = Selector::new(base, exact_kind, prefix).map_err(|_| invalid("invalid exact selector pattern"))?;
         return Ok(SelectorPattern {
-            base: selector.base,
+            base: selector.base.into(),
             kind: SelectorKindPattern::Exact(selector.kind),
             prefix: selector.slots,
             suffix,
             has_gap: false,
         });
     }
-    SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid("invalid selector pattern argument"))
+    SelectorPattern::new(base.into(), kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid("invalid selector pattern argument"))
 }
 fn operation_out(value: &FamilyOperationShape) -> OperationV1 {
     OperationV1 {
@@ -3977,6 +3987,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             ScopedTypeV1::SurfaceRow { row } => ScopedTypeData::SurfaceRow(Box::new(self.scoped_surface_row_in(row)?)),
             ScopedTypeV1::RecursiveSurface { row } => ScopedTypeData::RecursiveSurface(Box::new(self.scoped_surface_row_in(row)?)),
             ScopedTypeV1::SurfaceSelf { binder } => ScopedTypeData::SurfaceSelf(*binder),
+            ScopedTypeV1::ExactCase { variant, enum_type } => ScopedTypeData::ExactCase {
+                variant: self.variant(*variant)?,
+                enum_type: self.scoped(*enum_type)?,
+            },
             ScopedTypeV1::Lambda { lambda } => ScopedTypeData::Lambda(self.lambda(*lambda)?),
         };
         Ok(self.finish_scoped(id, data))
@@ -5273,6 +5287,7 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
             match arena.get_scoped(id) {
                 ScopedTypeData::Bound { depth, index } => self.bound(*depth, *index, context)?,
                 ScopedTypeData::Free(_) => {}
+                ScopedTypeData::ExactCase { enum_type, .. } => self.walk(*enum_type, context, next)?,
                 ScopedTypeData::Applied { origin, arguments } => {
                     self.walk(*origin, context, next)?;
                     for value in arguments {

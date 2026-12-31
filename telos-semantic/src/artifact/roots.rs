@@ -701,12 +701,24 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
     fn pattern_resolution<R, S, K>(&mut self, pattern: &crate::match_semantics::PatternResolution<R, S, K>) -> Result<(), ArtifactError> {
         use crate::match_semantics::PatternResolution;
         match pattern {
-            PatternResolution::Wildcard | PatternResolution::Char(_) => Ok(()),
+            PatternResolution::Wildcard
+            | PatternResolution::Literal(_)
+            | PatternResolution::Range(_)
+            | PatternResolution::Selector(_)
+            | PatternResolution::SelectorPattern(_) => Ok(()),
             PatternResolution::Binding { knowledge, .. } => self.knowledge(knowledge),
             PatternResolution::TypeTest(pattern) => {
-                self.knowledge(&pattern.knowledge)?;
-                self.ty(pattern.subject_type)?;
-                self.ty(pattern.target_type)?;
+                if let Some(subject_type) = pattern.subject_type {
+                    self.ty(subject_type)?;
+                }
+                self.knowledge(&pattern.narrowed_subject)?;
+                match pattern.target {
+                    crate::checker::type_test::CheckedMembershipTarget::StaticType(ty) => self.ty(ty)?,
+                    crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { carrier_type, upper_bound, .. } => {
+                        self.ty(carrier_type)?;
+                        self.ty(upper_bound)?;
+                    }
+                }
                 match &pattern.classification {
                     Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
                         target,
@@ -731,6 +743,7 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                     Err(reason) => self.block_reason(reason)?,
                     _ => {}
                 }
+                self.pattern_resolution(&pattern.inner)?;
                 Ok(())
             }
             PatternResolution::Variant(variant) => {
@@ -755,7 +768,7 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
             }
             PatternResolution::Or(or_pattern) => {
                 for alternative in or_pattern.alternatives.iter() {
-                    self.pattern_resolution(alternative)?;
+                    self.pattern_resolution(&alternative.pattern)?;
                 }
                 Ok(())
             }
@@ -770,29 +783,50 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 Ok(())
             }
-            PatternResolution::Tuple(items) => {
-                for item in items.iter() {
+            PatternResolution::Tuple(tuple) => {
+                for item in tuple.positional.iter() {
                     self.pattern_resolution(&item.child)?;
                 }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) = tuple.positional_rest.as_ref() {
+                    self.knowledge(remainder_type)?;
+                    self.pattern_resolution(pattern)?;
+                }
+                for item in tuple.labeled.iter() {
+                    self.pattern_resolution(&item.child)?;
+                }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) = tuple.labeled_rest.as_ref() {
+                    self.knowledge(remainder_type)?;
+                    self.pattern_resolution(pattern)?;
+                }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) = tuple.complete_rest.as_ref() {
+                    self.knowledge(remainder_type)?;
+                    self.pattern_resolution(pattern)?;
+                }
                 Ok(())
             }
-            PatternResolution::List(list) => {
-                for item in list.prefix.iter() {
+            PatternResolution::Sequence(seq) => {
+                for item in seq.prefix.iter() {
                     self.pattern_resolution(item)?;
                 }
-                if let Some(rest) = &list.rest {
-                    self.pattern_resolution(rest)?;
+                if let Some(crate::match_semantics::SequenceRestResolution::Capture { remainder_type, pattern }) = seq.rest.as_ref() {
+                    self.knowledge(remainder_type)?;
+                    self.pattern_resolution(pattern)?;
                 }
                 Ok(())
             }
-            PatternResolution::Record(fields) => {
-                for field in fields.iter() {
+            PatternResolution::Record(rec) => {
+                for field in rec.fields.iter() {
+                    self.knowledge(&field.field_type)?;
                     self.pattern_resolution(&field.child)?;
                 }
+                if let Some(crate::match_semantics::RecordRestResolution::Capture { remainder_type, pattern }) = rec.rest.as_ref() {
+                    self.knowledge(remainder_type)?;
+                    self.pattern_resolution(pattern)?;
+                }
                 Ok(())
             }
-            PatternResolution::Map(entries) => {
-                for entry in entries.iter() {
+            PatternResolution::Map(map) => {
+                for entry in map.entries.iter() {
                     self.pattern_resolution(&entry.child)?;
                 }
                 Ok(())
@@ -922,14 +956,37 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 Ok(())
             }
+            PatternSpaceSummary::Product { ty, fields, .. } => {
+                self.ty(*ty)?;
+                for (_, field) in fields.iter() {
+                    self.pattern_space(field)?;
+                }
+                Ok(())
+            }
             PatternSpaceSummary::Tuple(items) => {
                 for item in items.iter() {
                     self.pattern_space(item)?;
                 }
                 Ok(())
             }
+            PatternSpaceSummary::Record { fields, .. } => {
+                for (_, field) in fields.iter() {
+                    self.pattern_space(field)?;
+                }
+                Ok(())
+            }
             PatternSpaceSummary::Blocked(reason) => self.block_reason(reason),
-            PatternSpaceSummary::Empty | PatternSpaceSummary::Char(_) | PatternSpaceSummary::List => Ok(()),
+            PatternSpaceSummary::Empty
+            | PatternSpaceSummary::Bool(_)
+            | PatternSpaceSummary::Char(_)
+            | PatternSpaceSummary::CharRange { .. }
+            | PatternSpaceSummary::Int(_)
+            | PatternSpaceSummary::IntRange { .. }
+            | PatternSpaceSummary::Selector(_)
+            | PatternSpaceSummary::SelectorPattern(_)
+            | PatternSpaceSummary::List
+            | PatternSpaceSummary::MapEmpty
+            | PatternSpaceSummary::MapNonEmpty => Ok(()),
         }
     }
     fn exhaustiveness(&mut self, result: &crate::match_semantics::ExhaustivenessResult) -> Result<(), ArtifactError> {
@@ -955,13 +1012,48 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 Ok(())
             }
-            CoverageWitness::Tuple(items) => {
-                for item in items.iter() {
+            CoverageWitness::Product { ty, fields, .. } => {
+                self.ty(*ty)?;
+                for (_, field) in fields.iter() {
+                    self.coverage_witness(field)?;
+                }
+                Ok(())
+            }
+            CoverageWitness::Tuple { positional, labeled, .. } => {
+                for item in positional.iter() {
+                    self.coverage_witness(item)?;
+                }
+                for (_, item) in labeled.iter() {
                     self.coverage_witness(item)?;
                 }
                 Ok(())
             }
-            CoverageWitness::Char(_) | CoverageWitness::List(_) | CoverageWitness::Wildcard => Ok(()),
+            CoverageWitness::Record { fields, .. } => {
+                for (_, item) in fields.iter() {
+                    self.coverage_witness(item)?;
+                }
+                Ok(())
+            }
+            CoverageWitness::Sequence { elements, .. } => {
+                for item in elements.iter() {
+                    self.coverage_witness(item)?;
+                }
+                Ok(())
+            }
+            CoverageWitness::TypeTest { target, inner } => {
+                self.ty(*target)?;
+                self.coverage_witness(inner)
+            }
+            CoverageWitness::Bool(_)
+            | CoverageWitness::Char(_)
+            | CoverageWitness::CharRange { .. }
+            | CoverageWitness::Int(_)
+            | CoverageWitness::IntRange { .. }
+            | CoverageWitness::Selector(_)
+            | CoverageWitness::SelectorPattern(_)
+            | CoverageWitness::MapEmpty
+            | CoverageWitness::MapNonEmpty
+            | CoverageWitness::Wildcard => Ok(()),
         }
     }
     fn explanation_step(&mut self, step: &crate::explain::node::ExplanationStep) -> Result<(), ArtifactError> {
@@ -2301,6 +2393,7 @@ mod tests {
             known_invalid_positional_expansions: Arc::new(Default::default()),
             sequence_literals: Arc::new(Default::default()),
             tuple_constructions: Arc::new(Default::default()),
+            match_test_resolutions: Arc::new(Default::default()),
             associated_resolutions: Arc::new(Default::default()),
             callable_reference_resolutions: Arc::new(Default::default()),
             family_applications: Arc::new(Default::default()),
@@ -2517,6 +2610,8 @@ mod tests {
                         residual_after: PatternSpaceSummary::Empty,
                         bindings: Box::new([]),
                         proof: Default::default(),
+                        guard: None,
+                        selector_refinement: None,
                         usefulness: crate::match_semantics::PatternUsefulness::Useful,
                         branch_result: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
                     }]
@@ -3457,6 +3552,8 @@ mod tests {
                         residual_after: PatternSpaceSummary::Opaque(residual),
                         bindings: Box::new([]),
                         proof: BranchProofEnvironment::default(),
+                        guard: None,
+                        selector_refinement: None,
                         usefulness: PatternUsefulness::Useful,
                         branch_result: TypeKnowledge::established(branch, EvidenceOrigin::PatternDecomposition),
                     }]
@@ -3488,6 +3585,9 @@ mod tests {
                         source: SourceRange { start: 11, end: 12 },
                     }]
                     .into_boxed_slice(),
+                    proof: Default::default(),
+                    dynamic_checked_boundary: false,
+                    negative_refinement: None,
                     usefulness: PatternUsefulness::Useful,
                 },
             )]

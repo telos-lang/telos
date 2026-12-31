@@ -338,18 +338,20 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 }
                 MemberProjectionArgument::Kinded(TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))) => {
                     hash.write_u8(4);
-                    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorSlot};
+                    use telos_common::selector::{SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorSlot};
                     match &pattern.base {
-                        SelectorBase::Named(name) => {
+                        SelectorBasePattern::Named(name) => {
                             hash.write_u8(0);
                             hash.write_str(name);
                         }
-                        SelectorBase::Subscript => hash.write_u8(1),
+                        SelectorBasePattern::Subscript => hash.write_u8(1),
+                        SelectorBasePattern::Any => hash.write_u8(2),
                     }
                     match &pattern.kind {
                         SelectorKindPattern::AnyNamed => hash.write_u8(0),
                         SelectorKindPattern::NamedAccessors => hash.write_u8(1),
                         SelectorKindPattern::AnySubscript => hash.write_u8(2),
+                        SelectorKindPattern::Any => hash.write_u8(4),
                         SelectorKindPattern::Exact(kind) => {
                             hash.write_u8(3);
                             hash.write_u8(match kind {

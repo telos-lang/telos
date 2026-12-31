@@ -193,6 +193,8 @@ impl StaticConstantDemandDriver<'_> {
                     self.associated_families,
                     self.deferred_static_definitions,
                     module,
+                    self.budget,
+                    self.cancel,
                 );
                 let checked = crate::checker::static_body::check_static_expression(context, site.expression, None, &catalog, &discovery_states, intrinsics);
                 match checked {
@@ -234,6 +236,8 @@ impl StaticConstantDemandDriver<'_> {
                     self.associated_families,
                     self.deferred_static_definitions,
                     module,
+                    self.budget,
+                    self.cancel,
                 );
                 let checked = crate::checker::static_body::check_static_expression(context, site.expression, None, &catalog, &checked_states, intrinsics);
                 match checked {
@@ -306,6 +310,8 @@ impl StaticConstantDemandDriver<'_> {
                 self.associated_families,
                 self.deferred_static_definitions,
                 id.module(),
+                self.budget,
+                self.cancel,
             );
             context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(crate::identity::DeclarationId::new(
                 id.module().clone(),
@@ -441,6 +447,8 @@ impl StaticConstantDemandDriver<'_> {
                 self.associated_families,
                 self.deferred_static_definitions,
                 id.module(),
+                self.budget,
+                self.cancel,
             );
             context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(crate::identity::DeclarationId::new(
                 id.module().clone(),
@@ -780,6 +788,8 @@ impl StaticConstantDemandDriver<'_> {
                 self.associated_families,
                 self.deferred_static_definitions,
                 &id.module,
+                self.budget,
+                self.cancel,
             );
             context.attach_callable_signatures(self.callable_signatures);
             let checked = Arc::new(crate::checker::static_body::analyze_static_body_with_module_bindings(
@@ -942,6 +952,8 @@ impl StaticConstantDemandDriver<'_> {
                     self.associated_families,
                     self.deferred_static_definitions,
                     id.module(),
+                    self.budget,
+                    self.cancel,
                 );
                 crate::checker::static_body::analyze_static_constant_initializer(
                     context,
@@ -1051,8 +1063,18 @@ fn demand_checking_context<'a>(
     associated_families: &'a crate::associated::AssociatedFamilyTable,
     deferred_static_definitions: &'a BTreeSet<crate::identity::DeclarationId>,
     module: &ModuleId,
+    budget: QueryBudget,
+    cancel: &CancellationToken,
 ) -> CheckingContext<'a> {
-    let mut context = CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, dispatch, module.clone());
+    let mut context = CheckingContext::new_with_dispatch_ref_and_control(
+        store,
+        hierarchy,
+        resolver,
+        declarations,
+        dispatch,
+        module.clone(),
+        crate::checker::context::CheckerControl::new(budget, cancel),
+    );
     context.set_caller_package(topology.owning_package(module));
     context.set_access_topology(topology);
     context.attach_field_signatures(field_signatures);

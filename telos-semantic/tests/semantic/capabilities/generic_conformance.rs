@@ -920,6 +920,119 @@ class Forwarder {
 }
 
 #[test]
+fn class_method_forwards_its_declaration_bound_alongside_local_bounds() {
+    use telos_semantic::checker::analysis::GenericCallConformanceSource;
+
+    let fixture = Fixture::new(
+        r#"
+trait Printable { print -> String }
+trait Marker {}
+
+class Helper {
+  Self.show<T>(_ value: T) -> String where T |= Printable { value.print }
+}
+
+class Box<T |= Printable> {
+  Self.render<U>(_ value: T, _ tag: U) -> String where U |= Marker {
+    Helper.show(value)
+  }
+}
+"#,
+    );
+    let render = fixture.callable("Box", "render", DispatchSide::Class);
+    let snapshot = &fixture.analysis.snapshot;
+    let owner = snapshot.declarations.generic_signature(&fixture.decl("Box")).unwrap();
+    let call = render.expressions.values().find_map(|expr| expr.call_specialization.as_ref()).unwrap();
+    assert_eq!(call.conformances.len(), 1);
+    let GenericCallConformanceSource::Forwarded { caller_conformance } = &call.conformances[0].source else {
+        panic!("expected the class declaration's Printable evidence");
+    };
+    assert_eq!(caller_conformance.trait_ref.declaration, fixture.decl("Printable"));
+    let TypeTerm::Canonical(subject) = caller_conformance.subject else {
+        panic!("forwarding must retain the declaration parameter");
+    };
+    assert!(matches!(snapshot.store.get(subject), TypeData::Parameter(id) if *id == owner.parameters[0]));
+}
+
+#[test]
+fn projected_bound_header_uses_only_the_proven_item_type() {
+    use telos_semantic::checker::analysis::GenericCallConformanceSource;
+    use telos_semantic::generic_evidence::{
+        GenericConformanceEvidence, GenericEvidenceEnvironment, HeaderWitnessEntrySource, HeaderWitnessMaterializationError,
+    };
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::substitution::TypeSubstitution;
+
+    let fixture = Fixture::new(
+        r#"
+trait Source { type Item }
+trait Readable { text -> String }
+trait Key where Self |= Readable {}
+class A {}
+class B {}
+class First {}
+class Other {}
+impl Source for First { type Item = A }
+impl Source for Other { type Item = B }
+impl Readable for A { text -> String = "A" }
+impl Readable for B { text -> String = "B" }
+impl Key for A {}
+impl Key for B {}
+class Probe {
+  Self.checked<I>(_ items: I) -> I where I |= Source, <I as Source>::Item |= Key { items }
+  Self.first(_ value: First) -> First = Probe.checked(value)
+  Self.other(_ value: Other) -> Other = Probe.checked(value)
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let checked = fixture.callable("Probe", "checked", DispatchSide::Class);
+    let generics = snapshot.callable_signatures.get(&checked.callable).unwrap().generics.as_ref().unwrap();
+    let callee = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let binding = |method| {
+        let caller = fixture.callable("Probe", method, DispatchSide::Class);
+        let call = caller.expressions.values().find_map(|expr| expr.call_specialization.as_ref()).unwrap();
+        let binding = call
+            .conformances
+            .iter()
+            .find(|entry| entry.callee_conformance.trait_ref.declaration == fixture.decl("Key"))
+            .unwrap();
+        let GenericCallConformanceSource::Exact { evidence } = &binding.source else {
+            panic!("expected a concrete key");
+        };
+        (binding.callee_conformance.clone(), GenericConformanceEvidence::Exact(evidence.clone()))
+    };
+    let (projection, proof) = binding("first");
+    assert_ne!(projection, proof.key());
+    let mut substitution = TypeSubstitution::new();
+    substitution.bind(generics.parameters[0], fixture.ty("First"));
+    let plan = |evidence| {
+        callee
+            .plan_header_witness_entry_with_source_evidence(
+                &GenericEvidenceEnvironment::empty(),
+                &substitution,
+                &std::collections::BTreeMap::from([(projection.clone(), evidence)]),
+                snapshot,
+                &mut snapshot.store.as_ref().clone(),
+                &mut QueryBudget::default(),
+                &CancellationToken::new(),
+            )
+            .map_err(Box::new)
+    };
+    let checked_plan = plan(proof).unwrap();
+    assert_eq!(checked_plan.entries().len(), 1);
+    let HeaderWitnessEntrySource::Evidenced(witness) = &checked_plan.entries()[0].source else {
+        panic!("expected a checked prerequisite");
+    };
+    assert_eq!(witness.prerequisite.key().subject, TypeTerm::Canonical(fixture.ty("A")));
+    assert!(matches!(
+        plan(binding("other").1).map_err(|error| *error),
+        Err(HeaderWitnessMaterializationError::SourceMismatch)
+    ));
+}
+
+#[test]
 fn trait_default_method_forwards_evidence_to_bounded_constructor() {
     use telos_semantic::checker::analysis::GenericCallConformanceSource;
     use telos_semantic::diagnostic::DiagnosticCode;

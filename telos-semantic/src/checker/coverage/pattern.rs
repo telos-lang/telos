@@ -11,15 +11,25 @@ pub(crate) enum CoveragePattern {
     Wildcard,
     Impossible,
     Blocked(crate::types::outcome::BlockReason),
+    Bool(bool),
     Char(char),
+    CharRange(super::intervals::CharInterval),
+    Int(num_bigint::BigInt),
+    IntRange(super::intervals::IntInterval),
+    String(Box<str>),
+    Symbol(Box<str>),
+    Selector(telos_common::selector::Selector),
+    SelectorPattern(telos_common::selector::SelectorPattern),
     TypePredicate {
         target: TypeId,
+        inner: CoveragePatternId,
     },
-    /// Runtime-selected membership predicate (`name is target` where `target: TestOf<B>`).
+    /// Runtime-selected membership predicate (`P is target` where `target: TestOf<B>`).
     /// Upper-bounded by `bound` for impossibility (`Subject & B == Never`) and prior-coverage
     /// redundancy, but never treated as covering `bound` or making a match exhaustive.
     BoundedTypePredicate {
         bound: TypeId,
+        inner: CoveragePatternId,
     },
 
     Variant {
@@ -31,6 +41,14 @@ pub(crate) enum CoveragePattern {
     Or(Box<[CoveragePatternId]>),
 
     Tuple(Box<[(usize, CoveragePatternId)]>),
+    /// Tuple pattern with a positional (`*`), labeled (`**`), or complete (`***`) rest.
+    TupleOpen(Box<[(usize, CoveragePatternId)]>),
+    /// Tuple pattern preserving ordered positional/labeled lanes when matching union-of-tuples subjects.
+    TupleLabeled {
+        positional: Box<[CoveragePatternId]>,
+        labeled: Box<[(Box<str>, CoveragePatternId)]>,
+        open: bool,
+    },
     Product {
         ty: TypeId,
         fields: Box<[(usize, CoveragePatternId)]>,
@@ -41,7 +59,20 @@ pub(crate) enum CoveragePattern {
         rest: Option<CoveragePatternId>,
     },
 
+    Record {
+        fields: Box<[(crate::field_key::FieldKey, CoveragePatternId)]>,
+        rest: Option<Option<CoveragePatternId>>,
+    },
+
+    MapEmpty,
+    MapAny,
+    MapSubset {
+        entries: Box<[CoveragePatternId]>,
+    },
+
+    #[allow(dead_code)]
     RecordPredicate,
+    #[allow(dead_code)]
     MapPredicate,
 }
 

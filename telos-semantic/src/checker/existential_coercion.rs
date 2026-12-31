@@ -16,6 +16,7 @@
 use super::context::CheckingContext;
 use crate::checker::analysis_map::AnalysisMap;
 use crate::generic_evidence::{GenericConformanceKey, GenericConformanceProof};
+use crate::traits::TraitRef;
 use crate::types::id::TypeId;
 use crate::types::outcome::RelationOutcome;
 use crate::types::parameter::TypeTerm;
@@ -31,6 +32,10 @@ pub enum ExistentialCoercionKind {
     /// A value of `any Child` is widened to `any Parent`, where `Parent` is an
     /// instantiated supertrait of `Child`.
     Upcast,
+    /// A `Dynamic` value crosses into `any Tr`. Nothing static supports the
+    /// conformance, so the runtime must prove it for the actual receiver and
+    /// select that receiver's witness, or reject the value.
+    Checked,
 }
 
 /// Checked conversion of one value into an existential type.
@@ -38,7 +43,8 @@ pub enum ExistentialCoercionKind {
 pub struct ExistentialCoercionAnalysis {
     /// Source span of the converted value; core lowering attaches by this range.
     pub source_range: SourceRange,
-    /// Static type of the value before conversion.
+    /// Static type of the value before conversion. A checked conversion has no
+    /// static subject and records `Any`, which carries no conformance claim.
     pub subject_type: TypeId,
     /// The `any Tr` type the value is converted into.
     pub target_type: TypeId,
@@ -67,12 +73,8 @@ impl CheckingContext<'_> {
         if matches!(self.store.get(actual), TypeData::Existential { .. } | TypeData::Never) {
             return None;
         }
-        let Some(view) = self.conformance_semantics else {
-            return None;
-        };
-        let Some(surface) = view.trait_surfaces.get(&trait_ref.declaration) else {
-            return None;
-        };
+        let view = self.conformance_semantics?;
+        let surface = view.trait_surfaces.get(&trait_ref.declaration)?;
         if !crate::traits::existential_dispatchability(surface, self.store, &associated).is_empty() {
             return None;
         }
@@ -108,6 +110,16 @@ impl CheckingContext<'_> {
             return;
         };
         let kind = match self.store.get(actual) {
+            // A checked opening already supplies evidence for every supertrait.
+            // Replacing it would leave the value without any witness.
+            TypeData::Existential { .. }
+                if self
+                    .existential_coercions
+                    .get(&range)
+                    .is_some_and(|coercion| coercion.kind == ExistentialCoercionKind::Checked) =>
+            {
+                return;
+            }
             TypeData::Existential { .. } => ExistentialCoercionKind::Upcast,
             TypeData::Never => return,
             _ => ExistentialCoercionKind::Pack,
@@ -138,6 +150,69 @@ impl CheckingContext<'_> {
                 kind,
             },
         );
+    }
+
+    /// Opens a `Dynamic` value at `any trait_ref`, recording the runtime
+    /// obligation at `range`. Returns the existential type, or `None` when the
+    /// trait has no published dispatchable surface.
+    ///
+    /// The value's own knowledge stays `Dynamic`. Only the consumer that asked
+    /// for the conversion may rely on the returned type, because the check runs
+    /// exactly where the record is attached.
+    pub(crate) fn record_checked_existential_opening(&mut self, trait_ref: TraitRef, range: SourceRange) -> Option<TypeId> {
+        let target_type = self.store.existential(trait_ref, []);
+        self.checked_existential_trait(target_type)?;
+        let subject_type = self.store.any();
+        let _ = self.existential_coercions.insert_source(
+            range,
+            ExistentialCoercionAnalysis {
+                source_range: range,
+                subject_type,
+                target_type,
+                kind: ExistentialCoercionKind::Checked,
+            },
+        );
+        Some(target_type)
+    }
+
+    /// The trait of `ty` when a runtime check can open a value at it: an
+    /// unapplied `any Tr` without associated bindings whose surface dispatches.
+    /// Portable openings name only the trait declaration, so no other
+    /// existential could be checked faithfully after loading.
+    pub(crate) fn checked_existential_trait(&self, ty: TypeId) -> Option<TraitRef> {
+        let TypeData::Existential { trait_ref, associated } = self.store.get(ty) else {
+            return None;
+        };
+        if !trait_ref.arguments.is_empty() || !associated.is_empty() {
+            return None;
+        }
+        let surface = self.conformance_semantics?.trait_surfaces.get(&trait_ref.declaration)?;
+        crate::traits::existential_dispatchability(surface, self.store, &[])
+            .is_empty()
+            .then(|| trait_ref.clone())
+    }
+
+    /// Opens a binding read whose `any Tr` type came from a type test.
+    ///
+    /// The test decided membership but left the stored value unpacked, so each
+    /// read must supply the witness its type promises. A value that is already
+    /// packed keeps its own witness, which makes a redundant opening harmless.
+    pub(crate) fn open_narrowed_existential_read(
+        &mut self,
+        binding: crate::identity::BindingId,
+        knowledge: &crate::types::evidence::TypeKnowledge,
+        range: SourceRange,
+    ) {
+        let crate::types::evidence::TypeKnowledge::Known(evidence) = knowledge else { return };
+        let target = evidence.ty();
+        let narrowed = evidence.origin() == crate::types::evidence::EvidenceOrigin::Flow
+            || self
+                .flow
+                .facts
+                .contains(&crate::checker::flow::FlowPredicate::IsInstance { binding, target });
+        if narrowed && let Some(trait_ref) = self.checked_existential_trait(target) {
+            self.record_checked_existential_opening(trait_ref, range);
+        }
     }
 
     /// Records the conversion when `relation` proved `actual` assignable to

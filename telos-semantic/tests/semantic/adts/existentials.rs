@@ -138,12 +138,10 @@ class Eval {
     });
     assert!(matches!(fixture.analysis.snapshot.store.get(exact_case), TypeData::ExactCase { .. }));
     let value_binding = fixture.binding(eval, "value");
+    let contract_ty = value_binding.contract.as_ref().expect("value binding contract").ty;
     assert!(
-        matches!(
-            value_binding.current.ty().map(|ty| fixture.analysis.snapshot.store.get(ty)),
-            Some(TypeData::ExactCase { .. })
-        ),
-        "value binding: {value_binding:#?}"
+        matches!(fixture.analysis.snapshot.store.get(contract_ty), TypeData::Applied { .. }),
+        "unannotated binding contract must widen fresh Expr::Pack(1) to Expr<Int>: {value_binding:#?}"
     );
 
     let resolution = eval.match_resolutions.values().next().expect("exact-case match resolution");

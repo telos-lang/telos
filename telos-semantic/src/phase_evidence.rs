@@ -648,7 +648,7 @@ fn add_pattern_requirements<R, S, K>(
         }
         PatternResolution::Or(resolved) => {
             for alternative in resolved.alternatives.iter() {
-                add_pattern_requirements(importer, range, alternative, prelude, requirements, complete);
+                add_pattern_requirements(importer, range, &alternative.pattern, prelude, requirements, complete);
             }
         }
         PatternResolution::Product(product) => {
@@ -664,38 +664,58 @@ fn add_pattern_requirements<R, S, K>(
                 add_pattern_requirements(importer, range, &field.child, prelude, requirements, complete);
             }
         }
-        PatternResolution::Tuple(items) => {
+        PatternResolution::Tuple(tuple) => {
             add_pattern_class_requirement(importer, "Tuple", range, prelude, requirements, complete);
             add_pattern_class_requirement(importer, "Error", range, prelude, requirements, complete);
-            for item in items.iter() {
+            for item in tuple.positional.iter() {
                 add_pattern_requirements(importer, range, &item.child, prelude, requirements, complete);
             }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.positional_rest.as_ref() {
+                add_pattern_requirements(importer, range, pattern, prelude, requirements, complete);
+            }
+            for item in tuple.labeled.iter() {
+                add_pattern_requirements(importer, range, &item.child, prelude, requirements, complete);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.labeled_rest.as_ref() {
+                add_pattern_requirements(importer, range, pattern, prelude, requirements, complete);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.complete_rest.as_ref() {
+                add_pattern_requirements(importer, range, pattern, prelude, requirements, complete);
+            }
         }
-        PatternResolution::List(list) => {
+        PatternResolution::Sequence(seq) => {
             add_pattern_class_requirement(importer, "List", range, prelude, requirements, complete);
             add_pattern_class_requirement(importer, "Error", range, prelude, requirements, complete);
-            for item in list.prefix.iter() {
+            for item in seq.prefix.iter() {
                 add_pattern_requirements(importer, range, item, prelude, requirements, complete);
             }
-            if let Some(rest) = list.rest.as_deref() {
-                add_pattern_requirements(importer, range, rest, prelude, requirements, complete);
+            if let Some(crate::match_semantics::SequenceRestResolution::Capture { pattern, .. }) = seq.rest.as_ref() {
+                add_pattern_requirements(importer, range, pattern, prelude, requirements, complete);
             }
         }
-        PatternResolution::Record(fields) => {
+        PatternResolution::Record(rec) => {
             add_pattern_class_requirement(importer, "Record", range, prelude, requirements, complete);
             add_pattern_class_requirement(importer, "Error", range, prelude, requirements, complete);
-            for field in fields.iter() {
+            for field in rec.fields.iter() {
                 add_pattern_requirements(importer, range, &field.child, prelude, requirements, complete);
             }
+            if let Some(crate::match_semantics::RecordRestResolution::Capture { pattern, .. }) = rec.rest.as_ref() {
+                add_pattern_requirements(importer, range, pattern, prelude, requirements, complete);
+            }
         }
-        PatternResolution::Map(entries) => {
+        PatternResolution::Map(map) => {
             add_pattern_class_requirement(importer, "Map", range, prelude, requirements, complete);
             add_pattern_class_requirement(importer, "Error", range, prelude, requirements, complete);
-            for entry in entries.iter() {
+            for entry in map.entries.iter() {
                 add_pattern_requirements(importer, range, &entry.child, prelude, requirements, complete);
             }
         }
-        PatternResolution::Wildcard | PatternResolution::Char(_) | PatternResolution::Binding { .. } => {}
+        PatternResolution::Wildcard
+        | PatternResolution::Literal(_)
+        | PatternResolution::Range(_)
+        | PatternResolution::Selector(_)
+        | PatternResolution::SelectorPattern(_)
+        | PatternResolution::Binding { .. } => {}
     }
 }
 
@@ -933,6 +953,10 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
             collect_attribute_expr_roots(&expr.subject, roots, complete);
             collect_type_annotation_roots(&expr.target, roots);
         }
+        Expr::MatchTest(expr) => {
+            collect_attribute_expr_roots(&expr.subject, roots, complete);
+            *complete = false;
+        }
         Expr::Match(expr) => {
             *complete = false;
             collect_attribute_expr_roots(&expr.value, roots, complete);
@@ -944,7 +968,7 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
                 }
             }
         }
-        Expr::CurrentModule { .. } => *complete = false,
+        Expr::CurrentModule { .. } | Expr::CatchAllTarget { .. } => *complete = false,
         Expr::Char { .. }
         | Expr::Int { .. }
         | Expr::Float { .. }
@@ -1229,6 +1253,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                 scan_expr(&expr.candidates, function_depth, loop_depths, traps);
             }
             Expr::TypeTest(expr) => scan_expr(&expr.subject, function_depth, loop_depths, traps),
+            Expr::MatchTest(expr) => scan_expr(&expr.subject, function_depth, loop_depths, traps),
             Expr::Match(expr) => {
                 scan_expr(&expr.value, function_depth, loop_depths, traps);
                 for arm in &expr.arms {
@@ -1252,7 +1277,8 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
             | Expr::Symbol(_)
             | Expr::Ellipsis { .. }
             | Expr::TypeForm(_)
-            | Expr::CurrentModule { .. } => {}
+            | Expr::CurrentModule { .. }
+            | Expr::CatchAllTarget { .. } => {}
         }
     }
 
@@ -1275,13 +1301,29 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
     use telos_ast::ast::Pattern;
 
     match pattern {
-        Pattern::Tuple { entries, .. } => {
+        Pattern::Tuple {
+            positionals,
+            positional_rest,
+            labeled,
+            labeled_rest,
+            complete_rest,
+            ..
+        } => {
             roots.extend(["Tuple".to_owned(), "Error".to_owned()]);
-            for entry in entries {
-                let child = match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
-                };
+            for child in positionals {
                 collect_pattern_syntax_roots(child, roots);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                collect_pattern_syntax_roots(pattern, roots);
+            }
+            for entry in labeled {
+                collect_pattern_syntax_roots(&entry.pattern, roots);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                collect_pattern_syntax_roots(pattern, roots);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                collect_pattern_syntax_roots(pattern, roots);
             }
         }
         Pattern::List { elements, rest, .. } => {
@@ -1289,8 +1331,8 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
             for element in elements {
                 collect_pattern_syntax_roots(element, roots);
             }
-            if let Some(rest) = rest {
-                collect_pattern_syntax_roots(rest, roots);
+            if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                collect_pattern_syntax_roots(pattern, roots);
             }
         }
         Pattern::Record { entries, rest, .. } => {
@@ -1298,8 +1340,8 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
             for entry in entries {
                 collect_pattern_syntax_roots(&entry.pattern, roots);
             }
-            if let Some(rest) = rest {
-                collect_pattern_syntax_roots(rest, roots);
+            if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern, .. }) = rest {
+                collect_pattern_syntax_roots(pattern, roots);
             }
         }
         Pattern::Map { entries, .. } => {
@@ -1308,6 +1350,7 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
                 collect_pattern_syntax_roots(&entry.pattern, roots);
             }
         }
+        Pattern::Bool { .. } | Pattern::Int { .. } | Pattern::String { .. } | Pattern::Symbol { .. } | Pattern::Selector { .. } | Pattern::Range { .. } => {}
         Pattern::QualifiedProduct { shape, .. } => collect_pattern_syntax_roots(shape, roots),
         Pattern::Variant(variant) => {
             if let telos_ast::ast::VariantPatternMode::ExactCall { arguments } | telos_ast::ast::VariantPatternMode::CallablePattern { prefix: arguments, .. } =
@@ -1629,46 +1672,88 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
     is_complete: bool,
     execution_mode: crate::attribute_analysis::AttributeExecutionMode,
 ) -> (BTreeMap<ModuleId, ModuleImportPhaseProduct>, Vec<RuntimeDependencyRequirement>) {
+    compute_module_import_phase_products_incremental(
+        semantic_linked,
+        sources,
+        source_index,
+        callable_analyses,
+        attribute_analyses,
+        type_store,
+        static_constants,
+        is_complete,
+        execution_mode,
+        None,
+    )
+}
+
+pub fn compute_module_import_phase_products_incremental(
+    semantic_linked: &SemanticLinkedProgram,
+    sources: &BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
+    source_index: &SourceSemanticIndex,
+    callable_analyses: &dyn CallableAnalysisCollection,
+    attribute_analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
+    type_store: Option<&TypeStore>,
+    static_constants: Option<&StaticConstantTable>,
+    is_complete: bool,
+    execution_mode: crate::attribute_analysis::AttributeExecutionMode,
+    incremental: Option<(
+        &std::collections::BTreeSet<ModuleId>,
+        &telos_modules::authority::ModuleAuthorityMap<ModuleId, ModuleImportPhaseProduct>,
+        &[RuntimeDependencyRequirement],
+    )>,
+) -> (BTreeMap<ModuleId, ModuleImportPhaseProduct>, Vec<RuntimeDependencyRequirement>) {
     let mut products = BTreeMap::new();
     let mut generated_requirements = Vec::new();
     let prelude = PreludeTypeMap::shared_canonical_universe();
 
-    for (module_id, sem_mod) in &semantic_linked.modules {
-        let mut observed_uses: BTreeMap<SourceImportBindingId, DependencyPhase> = BTreeMap::new();
-        let mut module_complete = is_complete;
+    // Pre-aggregate body-level and attribute-level phase evidence in a single pass
+    // keyed by module, avoiding O(|modules| * |callables|) re-scans.
+    let mut per_module_observed_uses: HashMap<ModuleId, BTreeMap<SourceImportBindingId, DependencyPhase>> = HashMap::new();
+    let mut per_module_generated_requirements: HashMap<ModuleId, Vec<RuntimeDependencyRequirement>> = HashMap::new();
+    let mut per_module_incomplete: std::collections::HashSet<ModuleId> = std::collections::HashSet::new();
 
-        // 1. Whole-module imports and direct re-exports are always Runtime (§9.2).
-        for binding in sem_mod.imports.bindings.values() {
-            match binding.kind {
-                ReferenceKind::WholeModuleImport | ReferenceKind::ReExport => {
-                    observed_uses.insert(binding.id.clone(), DependencyPhase::Runtime);
-                }
-                _ => {}
-            }
+    // Attribute expressions are semantically checked in every mode, but
+    // stripped contracts and invariants do not contribute executable
+    // reads. Retain their import observations as interface-only so a
+    // complete mode-specific product does not mistake them for unused
+    // selective imports (which remain Runtime by the P4 conservative
+    // rule). Any emitted body use below still joins to Runtime.
+    for product in attribute_analyses.values().filter(|product| !product.id.context.is_emitted_in(execution_mode)) {
+        let mod_id = product.id.module();
+        if !semantic_linked.modules.contains_key(mod_id) {
+            continue;
         }
-
-        // Attribute expressions are semantically checked in every mode, but
-        // stripped contracts and invariants do not contribute executable
-        // reads. Retain their import observations as interface-only so a
-        // complete mode-specific product does not mistake them for unused
-        // selective imports (which remain Runtime by the P4 conservative
-        // rule). Any emitted body use below still joins to Runtime.
-        for product in attribute_analyses
-            .values()
-            .filter(|product| !product.id.context.is_emitted_in(execution_mode))
-            .filter(|product| product.id.module() == module_id)
+        if let Some((dirty, prev_products, _)) = incremental
+            && !dirty.contains(mod_id)
+            && prev_products.contains_key(mod_id)
         {
-            for import_id in product.analysis.observed_import_phases.keys() {
-                observed_uses
-                    .entry(import_id.clone())
-                    .and_modify(|phase| *phase = phase.join(DependencyPhase::InterfaceOnly))
-                    .or_insert(DependencyPhase::InterfaceOnly);
-            }
+            continue;
         }
+        let observed_uses = per_module_observed_uses.entry(mod_id.clone()).or_default();
+        for import_id in product.analysis.observed_import_phases.keys() {
+            observed_uses
+                .entry(import_id.clone())
+                .and_modify(|phase| *phase = phase.join(DependencyPhase::InterfaceOnly))
+                .or_insert(DependencyPhase::InterfaceOnly);
+        }
+    }
 
-        // 2. Body-level uses: expressions, calls, and local type annotations.
-        let mut process_analysis = |analysis_module: &ModuleId, analysis: &CallableAnalysis| {
-            if analysis_module == module_id {
+    // 2. Body-level uses: expressions, calls, and local type annotations.
+    {
+        let mut process_analysis = |module_id: &ModuleId, analysis: &CallableAnalysis| {
+            if !semantic_linked.modules.contains_key(module_id) {
+                return;
+            }
+            if let Some((dirty, prev_products, _)) = incremental
+                && !dirty.contains(module_id)
+                && prev_products.contains_key(module_id)
+            {
+                return;
+            }
+            let observed_uses = per_module_observed_uses.entry(module_id.clone()).or_default();
+            let mut generated_requirements = per_module_generated_requirements.remove(module_id).unwrap_or_default();
+            let mut module_complete = !per_module_incomplete.contains(module_id);
+            {
                 for (import_id, phase) in analysis.observed_import_phases.as_ref() {
                     observed_uses.entry(import_id.clone()).and_modify(|p| *p = p.join(*phase)).or_insert(*phase);
                 }
@@ -1973,10 +2058,46 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     }
                 }
             }
+            if !generated_requirements.is_empty() {
+                per_module_generated_requirements.insert(module_id.clone(), generated_requirements);
+            }
+            if !module_complete {
+                per_module_incomplete.insert(module_id.clone());
+            }
         };
         callable_analyses.for_each_analysis(&mut |analysis| process_analysis(analysis.callable.module(), analysis));
         for product in attribute_analyses.values().filter(|product| product.id.context.is_emitted_in(execution_mode)) {
             process_analysis(product.id.module(), product.analysis.as_ref());
+        }
+    }
+
+    for (module_id, sem_mod) in &semantic_linked.modules {
+        if let Some((dirty, prev_products, prev_reqs)) = incremental
+            && !dirty.contains(module_id)
+            && let Some(prev_product) = prev_products.get(module_id)
+        {
+            products.insert(module_id.clone(), prev_product.clone());
+            generated_requirements.extend(prev_reqs.iter().filter(|req| &req.importer == module_id).cloned());
+            continue;
+        }
+        let mut observed_uses: BTreeMap<SourceImportBindingId, DependencyPhase> = per_module_observed_uses.remove(module_id).unwrap_or_default();
+        let mut module_complete = is_complete && !per_module_incomplete.contains(module_id);
+        if let Some(mod_reqs) = per_module_generated_requirements.remove(module_id) {
+            for req in mod_reqs {
+                if req.provenance.producer != RuntimeRequirementProducer::DeclarationRead || !generated_requirements.contains(&req) {
+                    generated_requirements.push(req);
+                }
+            }
+        }
+
+        // 1. Whole-module imports and direct re-exports are always Runtime (§9.2).
+        for binding in sem_mod.imports.bindings.values() {
+            match binding.kind {
+                ReferenceKind::WholeModuleImport | ReferenceKind::ReExport => {
+                    observed_uses.insert(binding.id.clone(), DependencyPhase::Runtime);
+                }
+                _ => {}
+            }
         }
 
         // 3. Module-level declarations: superclasses (Runtime + generated req),

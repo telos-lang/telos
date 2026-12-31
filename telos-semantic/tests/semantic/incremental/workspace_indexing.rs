@@ -1434,3 +1434,25 @@ fn nested_associated_variant_calls_keep_distinct_targets() {
     assert!(case_targets.contains(&&a_case), "missing A::Case target in {case_targets:?}");
     assert!(case_targets.contains(&&b_case), "missing B::Case target in {case_targets:?}");
 }
+
+#[test]
+fn nested_constructor_call_keeps_its_formal_target_inside_a_method_call() {
+    let mut session = SemanticWorkspaceSession::new();
+    let module = module("nested");
+    let source = "class Cat { init Self() {} }\nclass Service {\n  init Self() {}\n  consume(_ value: Dynamic) -> Dynamic { value }\n}\nlet result = Service().consume(Cat())\n";
+    let publication = session.update(single_module_input(module.clone(), source, 1)).unwrap();
+    assert!(!publication.snapshot.has_errors(), "diagnostics: {:?}", publication.snapshot.diagnostics);
+    let shard = publication.snapshot.source_index().module(&module).unwrap();
+    let expected = SemanticTargetId::Callable(CallableId::new(
+        DeclarationId::new(module.clone(), "Cat".into()),
+        Selector::method("call", []).unwrap(),
+        DispatchSide::Class,
+    ));
+    let inner = shard
+        .occurrences
+        .all()
+        .iter()
+        .find(|occurrence| &source[occurrence.range.start..occurrence.range.end] == "Cat()" && matches!(occurrence.owner, SourceOwner::Callable(_)))
+        .expect("formal constructor expression");
+    assert_eq!(shard.occurrences.target_for(&inner.site), Some(&expected));
+}

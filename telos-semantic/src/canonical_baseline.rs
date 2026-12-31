@@ -63,21 +63,43 @@ static CANONICAL_UNIVERSE_SEMANTIC_BASELINE: OnceLock<CanonicalUniverseSemanticB
 
 fn canonical_source_class_supertype_template(
     store: &mut TypeStore,
+    base_declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
     declaration: &DeclarationId,
     class_def: &telos_ast::ast::ClassDef,
     superclass: &DeclarationId,
 ) -> Option<GenericSupertypeTemplate> {
     let annotation = class_def.superclass.as_ref()?;
-    assert!(
-        matches!(&annotation.expr, telos_ast::ast::TypeAnnotationExpr::Reference(_)),
-        "canonical Universe class {declaration:?} has an applied or non-nominal superclass; generic template support must be reconciled before baselining it"
-    );
-    // All current explicit Universe superclass forms are nominal references.
-    // The resolved parent identity comes from the shared source hierarchy
-    // resolver; GenericSupertypeTemplate remains the canonical owner-relative
-    // representation, including when the child itself has generic parameters.
-    let supertype = store.nominal_type(superclass.clone());
-    Some(GenericSupertypeTemplate::from_type(store, declaration.clone(), supertype))
+    let type_params_map = if let Some(sig) = base_declarations.get(declaration).and_then(|info| info.generic_signature.as_ref()) {
+        let mut map = std::collections::HashMap::new();
+        for &param_id in sig.parameters.iter() {
+            let name = store.type_parameter(param_id).name.to_string();
+            let binding = crate::types::annotation::type_level_binding_for_parameter(store, param_id);
+            map.insert(name, binding);
+        }
+        map
+    } else {
+        std::collections::HashMap::new()
+    };
+    let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: resolver,
+        type_parameters: type_params_map,
+    };
+    let formation_site = crate::types::annotation::TypeFormationSite::member(declaration.module.clone(), declaration.clone(), DispatchSide::Instance);
+    let mut diags = Vec::new();
+    let super_ty = match crate::types::annotation::resolve_type_form(store, base_declarations, &scoped_resolver, &formation_site, annotation, &mut diags) {
+        crate::types::annotation::TypeFormResolution::Ready(ty) if store.kind_of(ty) == KindId::TYPE => ty,
+        _ if matches!(&annotation.expr, telos_ast::ast::TypeAnnotationExpr::Reference(_)) => {
+            // Preserve the narrow native-meta prelude fallback for bare
+            // nominal edges (`Value is Any`, `Object is Any`) whose root may
+            // not be exposed as an explicit import in the linked program.
+            store.nominal_type(superclass.clone())
+        }
+        other => {
+            panic!("canonical Universe class {declaration:?} has unresolvable superclass template {annotation:?}: {other:?} (diags: {diags:?})");
+        }
+    };
+    Some(GenericSupertypeTemplate::from_type(store, declaration.clone(), super_ty))
 }
 
 /// Returns the process-shared canonical semantic Universe baseline, building it on first access.
@@ -462,9 +484,52 @@ impl CanonicalUniverseSemanticBaseline {
         // implementation attachment and native-only relations; add each
         // source-authored class edge from the same canonical resolver used by
         // workspace HierarchyEdge queries before publishing inherited class
-        // surfaces. The current source census has 68 explicit `is` clauses,
-        // none with applied generic parents. Type-form resolution below also
-        // preserves templates for generic classes and future applied forms.
+        // Resolve source generic where-clause headers BEFORE superclass
+        // template resolution, so applied and associated-projection parents
+        // (e.g. `SequentialIter<S> is IndexedCursor<S, <S as SequentialSource>::Element>
+        // where S |= SequentialSource`) see finalized declaration-owned binders.
+        for node in provider.nodes() {
+            let path = telos_modules::ModulePath::from_components(
+                node.path
+                    .iter()
+                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                    .collect::<Vec<_>>(),
+            );
+            let module_id = telos_modules::ModuleId::universe(path);
+            let parsed = provider
+                .load_parsed(&module_id)
+                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            for stmt in &parsed.program.statements {
+                let Statement::Class(class_def) = stmt else { continue };
+                let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                if !class_def.generic_parameters.is_empty() && class_def.where_clause.is_some() {
+                    if let Some(mut info) = base_declarations.get(&declaration).cloned() {
+                        let formation_site =
+                            crate::types::annotation::TypeFormationSite::member(module_id.clone(), declaration.clone(), DispatchSide::Instance);
+                        let mut header_diags = Vec::new();
+                        if let crate::types::annotation::TypeFormationOutcome::Ready(signature) = crate::types::annotation::resolve_generic_signature(
+                            &mut store,
+                            &base_declarations,
+                            &resolver,
+                            &formation_site,
+                            TypeParameterOwner::Declaration(declaration.clone()),
+                            crate::types::annotation::GenericBinderSite::NominalDeclaration,
+                            &class_def.generic_parameters,
+                            class_def.where_clause.as_ref(),
+                            &mut header_diags,
+                        ) {
+                            info.generic_binder_header = Some(GenericBinderHeader::from_signature(&store, &signature));
+                            info.generic_signature = Some(signature);
+                            base_declarations.replace_authoritative(info);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Preserve canonical superclass hierarchy edges and generic supertype
+        // templates (including applied generic parents and projected associated
+        // types) for declarations owned by the native core surface.
         for node in provider.nodes() {
             let path = telos_modules::ModulePath::from_components(
                 node.path
@@ -518,7 +583,8 @@ impl CanonicalUniverseSemanticBaseline {
                     base_hierarchy.insert(declaration.clone(), super_decl.clone());
                 }
                 if let Some(super_decl) = source_super_decl.as_ref()
-                    && let Some(template) = canonical_source_class_supertype_template(&mut store, &declaration, class_def, super_decl)
+                    && let Some(template) =
+                        canonical_source_class_supertype_template(&mut store, &base_declarations, &resolver, &declaration, class_def, super_decl)
                 {
                     let mut info = base_declarations
                         .get(&declaration)
@@ -527,47 +593,6 @@ impl CanonicalUniverseSemanticBaseline {
                     info.supertype_template = Some(template.clone());
                     base_declarations.replace_authoritative(info);
                     base_hierarchy.insert_template(template);
-                }
-            }
-        }
-
-        // Resolve source generic where-clause headers before algebraic and
-        // type-member formation, preserving their declaration-owned binders.
-        for node in provider.nodes() {
-            let path = telos_modules::ModulePath::from_components(
-                node.path
-                    .iter()
-                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
-                    .collect::<Vec<_>>(),
-            );
-            let module_id = telos_modules::ModuleId::universe(path);
-            let parsed = provider
-                .load_parsed(&module_id)
-                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
-            for stmt in &parsed.program.statements {
-                let Statement::Class(class_def) = stmt else { continue };
-                let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
-                if !class_def.generic_parameters.is_empty() && class_def.where_clause.is_some() {
-                    if let Some(mut info) = base_declarations.get(&declaration).cloned() {
-                        let formation_site =
-                            crate::types::annotation::TypeFormationSite::member(module_id.clone(), declaration.clone(), DispatchSide::Instance);
-                        let mut header_diags = Vec::new();
-                        if let crate::types::annotation::TypeFormationOutcome::Ready(signature) = crate::types::annotation::resolve_generic_signature(
-                            &mut store,
-                            &base_declarations,
-                            &resolver,
-                            &formation_site,
-                            TypeParameterOwner::Declaration(declaration.clone()),
-                            crate::types::annotation::GenericBinderSite::NominalDeclaration,
-                            &class_def.generic_parameters,
-                            class_def.where_clause.as_ref(),
-                            &mut header_diags,
-                        ) {
-                            info.generic_binder_header = Some(GenericBinderHeader::from_signature(&store, &signature));
-                            info.generic_signature = Some(signature);
-                            base_declarations.replace_authoritative(info);
-                        }
-                    }
                 }
             }
         }

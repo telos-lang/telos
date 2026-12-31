@@ -1319,7 +1319,12 @@ impl InferenceSession {
         proof
     }
 
-    pub fn projected_parameters_for_term(&self, term: &InferenceTerm, parameters: &HashMap<TypeParameterId, InferenceTerm>) -> Vec<TypeParameterId> {
+    pub fn projected_parameters_for_term(
+        &self,
+        store: &TypeStore,
+        term: &InferenceTerm,
+        parameters: &HashMap<TypeParameterId, InferenceTerm>,
+    ) -> Vec<TypeParameterId> {
         let variables = self.term_variables(term);
         let mut result: Vec<_> = parameters
             .iter()
@@ -1328,7 +1333,12 @@ impl InferenceSession {
                 _ => None,
             })
             .collect();
-        result.sort_by_key(|parameter| parameter.index());
+        // Sort by canonical owner + declaration index, not session-local
+        // arena order, so cold and incremental explanation graphs stay identical.
+        result.sort_by_key(|parameter| {
+            let data = store.type_parameter(*parameter);
+            (&data.owner, data.index)
+        });
         result
     }
 
@@ -1886,6 +1896,274 @@ impl InferenceSession {
         }
     }
 
+    /// Converts a canonical argument `TypeId` into an `InferenceTerm`,
+    /// instantiating any unbound declaration-owned generic parameters carried
+    /// by an underconstrained `ExactCase` as fresh inference variables in
+    /// `frame`.
+    ///
+    /// Soundness invariant: lexically in-scope generic parameters (from any
+    /// enclosing callable, class, impl, trait, or enum declaration) are NEVER
+    /// replaced with inference variables.
+    pub fn type_id_to_inference_for_argument(
+        &mut self,
+        ty: TypeId,
+        frame: InferenceFrameId,
+        subst: &HashMap<TypeParameterId, InferenceTerm>,
+        is_decl_param_in_scope: &impl Fn(TypeParameterId, &DeclarationId) -> bool,
+        store: &TypeStore,
+    ) -> InferenceTerm {
+        self.type_id_to_inference_for_argument_with_rows(ty, frame, subst, &HashMap::new(), is_decl_param_in_scope, store)
+    }
+
+    /// Row-aware counterpart to [`Self::type_id_to_inference_for_argument`].
+    pub fn type_id_to_inference_for_argument_with_rows(
+        &mut self,
+        ty: TypeId,
+        frame: InferenceFrameId,
+        subst: &HashMap<TypeParameterId, InferenceTerm>,
+        row_subst: &HashMap<TypeParameterId, RecordRowVarId>,
+        is_decl_param_in_scope: &impl Fn(TypeParameterId, &DeclarationId) -> bool,
+        store: &TypeStore,
+    ) -> InferenceTerm {
+        if !Self::type_has_unbound_exact_case(ty, subst, row_subst, is_decl_param_in_scope, store) {
+            return self.type_id_to_inference_with_rows(ty, subst, row_subst, store);
+        }
+        match store.get(ty) {
+            TypeData::ExactCase { variant, enum_type } => {
+                let enum_decl = store.variant_identity(*variant).owner.clone();
+                let owner_params = store.type_parameters_for_owner(&crate::types::parameter::TypeParameterOwner::Declaration(enum_decl.clone()));
+                let mut local_subst: Option<HashMap<TypeParameterId, InferenceTerm>> = None;
+                for param in owner_params {
+                    if subst.contains_key(&param)
+                        || row_subst.contains_key(&param)
+                        || is_decl_param_in_scope(param, &enum_decl)
+                        || !super::associated::type_contains_parameter_matching(store, *enum_type, &|p| p == param)
+                    {
+                        continue;
+                    }
+                    let kind = store.type_parameter(param).kind;
+                    if kind == KindId::RECORD_ROW {
+                        continue;
+                    }
+                    let var = self.fresh_variable_in_frame(frame, kind);
+                    local_subst.get_or_insert_with(|| subst.clone()).insert(param, InferenceTerm::Var(var));
+                }
+                let active_subst = local_subst.as_ref().unwrap_or(subst);
+                let enum_term = self.type_id_to_inference_for_argument_with_rows(*enum_type, frame, active_subst, row_subst, is_decl_param_in_scope, store);
+                InferenceTerm::ExactCase {
+                    variant: *variant,
+                    enum_type: Box::new(enum_term),
+                }
+            }
+            TypeData::Applied { origin, arguments } => {
+                let orig_term = self.type_id_to_inference_for_argument_with_rows(*origin, frame, subst, row_subst, is_decl_param_in_scope, store);
+                let arg_terms = arguments
+                    .iter()
+                    .map(|argument| self.static_argument_to_inference_for_argument(argument, frame, subst, row_subst, is_decl_param_in_scope, store))
+                    .collect::<Vec<_>>();
+                InferenceTerm::Applied {
+                    origin: Box::new(orig_term),
+                    arguments: arg_terms.into_boxed_slice(),
+                }
+            }
+            TypeData::Union(members) => InferenceTerm::Union(
+                members
+                    .iter()
+                    .map(|&m| self.type_id_to_inference_for_argument_with_rows(m, frame, subst, row_subst, is_decl_param_in_scope, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            ),
+            TypeData::Intersection(members) => InferenceTerm::Intersection(
+                members
+                    .iter()
+                    .map(|&m| self.type_id_to_inference_for_argument_with_rows(m, frame, subst, row_subst, is_decl_param_in_scope, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            ),
+            TypeData::Tuple(shape) => InferenceTerm::Tuple(InferenceTupleShape::from_canonical(shape, |inner| {
+                self.type_id_to_inference_for_argument_with_rows(inner, frame, subst, row_subst, is_decl_param_in_scope, store)
+            })),
+            TypeData::Callable(callable) => InferenceTerm::Callable(InferenceCallable {
+                parameters: callable
+                    .parameters
+                    .iter()
+                    .map(|p| InferenceCallableParameter {
+                        label: p.label.clone(),
+                        term: self.type_id_to_inference_for_argument_with_rows(p.ty, frame, subst, row_subst, is_decl_param_in_scope, store),
+                        rest: p.rest,
+                        rest_value: p.rest_value,
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                return_type: Box::new(self.type_id_to_inference_for_argument_with_rows(
+                    callable.return_type,
+                    frame,
+                    subst,
+                    row_subst,
+                    is_decl_param_in_scope,
+                    store,
+                )),
+            }),
+            TypeData::Record(row_id) => {
+                let row = store.record_row(*row_id);
+                InferenceTerm::Record(InferenceRecord {
+                    fields: row
+                        .fields
+                        .iter()
+                        .map(|field| InferenceRecordField {
+                            key: field.key.clone(),
+                            term: self.type_id_to_inference_for_argument_with_rows(field.ty, frame, subst, row_subst, is_decl_param_in_scope, store),
+                        })
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                    tail: match row.tail {
+                        RecordRowTail::Closed => InferenceRecordTail::Closed,
+                        RecordRowTail::Parameter(parameter) => row_subst
+                            .get(&parameter)
+                            .copied()
+                            .map_or(InferenceRecordTail::Parameter(parameter), InferenceRecordTail::Var),
+                        RecordRowTail::Projection(proj) => InferenceRecordTail::Projection(proj),
+                        RecordRowTail::Anonymous(rem) => {
+                            InferenceRecordTail::Anonymous(Box::new(rem.map(|inner| {
+                                self.type_id_to_inference_for_argument_with_rows(inner, frame, subst, row_subst, is_decl_param_in_scope, store)
+                            })))
+                        }
+                    },
+                })
+            }
+            TypeData::Family(family_id) => InferenceTerm::Family(
+                store
+                    .get_family(*family_id)
+                    .members
+                    .iter()
+                    .map(|member| InferenceFamilyMember {
+                        operation: member.operation.clone(),
+                        member_kind: member.member_kind,
+                        term: self.type_id_to_inference_for_argument_with_rows(member.ty, frame, subst, row_subst, is_decl_param_in_scope, store),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            ),
+            _ => self.type_id_to_inference_with_rows(ty, subst, row_subst, store),
+        }
+    }
+
+    fn static_argument_to_inference_for_argument(
+        &mut self,
+        argument: &crate::types::store::StaticArgument,
+        frame: InferenceFrameId,
+        subst: &HashMap<TypeParameterId, InferenceTerm>,
+        row_subst: &HashMap<TypeParameterId, RecordRowVarId>,
+        is_decl_param_in_scope: &impl Fn(TypeParameterId, &DeclarationId) -> bool,
+        store: &TypeStore,
+    ) -> InferenceStaticArgument {
+        match argument {
+            crate::types::store::StaticArgument::Term(ty) => {
+                InferenceStaticArgument::Term(self.type_id_to_inference_for_argument_with_rows(*ty, frame, subst, row_subst, is_decl_param_in_scope, store))
+            }
+            crate::types::store::StaticArgument::RecordRow(row_id) => {
+                let row = store.record_row(*row_id);
+                InferenceStaticArgument::RecordRow(InferenceRecord {
+                    fields: row
+                        .fields
+                        .iter()
+                        .map(|field| InferenceRecordField {
+                            key: field.key.clone(),
+                            term: self.type_id_to_inference_for_argument_with_rows(field.ty, frame, subst, row_subst, is_decl_param_in_scope, store),
+                        })
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                    tail: match row.tail {
+                        RecordRowTail::Closed => InferenceRecordTail::Closed,
+                        RecordRowTail::Parameter(parameter) => row_subst
+                            .get(&parameter)
+                            .copied()
+                            .map_or(InferenceRecordTail::Parameter(parameter), InferenceRecordTail::Var),
+                        RecordRowTail::Projection(proj) => InferenceRecordTail::Projection(proj),
+                        RecordRowTail::Anonymous(rem) => {
+                            InferenceRecordTail::Anonymous(Box::new(rem.map(|inner| {
+                                self.type_id_to_inference_for_argument_with_rows(inner, frame, subst, row_subst, is_decl_param_in_scope, store)
+                            })))
+                        }
+                    },
+                })
+            }
+            crate::types::store::StaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
+            crate::types::store::StaticArgument::Value(value) => InferenceStaticArgument::Value(*value),
+        }
+    }
+
+    pub(crate) fn type_has_unbound_exact_case(
+        ty: TypeId,
+        subst: &HashMap<TypeParameterId, InferenceTerm>,
+        row_subst: &HashMap<TypeParameterId, RecordRowVarId>,
+        is_decl_param_in_scope: &impl Fn(TypeParameterId, &DeclarationId) -> bool,
+        store: &TypeStore,
+    ) -> bool {
+        fn static_arg_has(
+            arg: &crate::types::store::StaticArgument,
+            subst: &HashMap<TypeParameterId, InferenceTerm>,
+            row_subst: &HashMap<TypeParameterId, RecordRowVarId>,
+            is_decl_param_in_scope: &impl Fn(TypeParameterId, &DeclarationId) -> bool,
+            store: &TypeStore,
+        ) -> bool {
+            match arg {
+                crate::types::store::StaticArgument::Term(t) => {
+                    InferenceSession::type_has_unbound_exact_case(*t, subst, row_subst, is_decl_param_in_scope, store)
+                }
+                crate::types::store::StaticArgument::RecordRow(row_id) => store
+                    .record_row(*row_id)
+                    .fields
+                    .iter()
+                    .any(|f| InferenceSession::type_has_unbound_exact_case(f.ty, subst, row_subst, is_decl_param_in_scope, store)),
+                crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => false,
+            }
+        }
+        match store.get(ty) {
+            TypeData::ExactCase { variant, enum_type } => {
+                let enum_decl = store.variant_identity(*variant).owner.clone();
+                let owner_params = store.type_parameters_for_owner(&crate::types::parameter::TypeParameterOwner::Declaration(enum_decl.clone()));
+                owner_params.iter().any(|&param| {
+                    !subst.contains_key(&param)
+                        && !row_subst.contains_key(&param)
+                        && !is_decl_param_in_scope(param, &enum_decl)
+                        && super::associated::type_contains_parameter_matching(store, *enum_type, &|p| p == param)
+                }) || Self::type_has_unbound_exact_case(*enum_type, subst, row_subst, is_decl_param_in_scope, store)
+            }
+            TypeData::Applied { origin, arguments } => {
+                Self::type_has_unbound_exact_case(*origin, subst, row_subst, is_decl_param_in_scope, store)
+                    || arguments.iter().any(|arg| static_arg_has(arg, subst, row_subst, is_decl_param_in_scope, store))
+            }
+            TypeData::Union(members) | TypeData::Intersection(members) => members
+                .iter()
+                .any(|&m| Self::type_has_unbound_exact_case(m, subst, row_subst, is_decl_param_in_scope, store)),
+            TypeData::Tuple(shape) => shape
+                .elements
+                .iter()
+                .any(|elem| Self::type_has_unbound_exact_case(elem.ty, subst, row_subst, is_decl_param_in_scope, store)),
+            TypeData::Callable(callable) => {
+                callable
+                    .parameters
+                    .iter()
+                    .any(|p| Self::type_has_unbound_exact_case(p.ty, subst, row_subst, is_decl_param_in_scope, store))
+                    || Self::type_has_unbound_exact_case(callable.return_type, subst, row_subst, is_decl_param_in_scope, store)
+            }
+            TypeData::Record(row_id) => static_arg_has(
+                &crate::types::store::StaticArgument::RecordRow(*row_id),
+                subst,
+                row_subst,
+                is_decl_param_in_scope,
+                store,
+            ),
+            TypeData::Family(family_id) => store
+                .get_family(*family_id)
+                .members
+                .iter()
+                .any(|m| Self::type_has_unbound_exact_case(m.ty, subst, row_subst, is_decl_param_in_scope, store)),
+            _ => false,
+        }
+    }
+
     fn type_member_projection_to_inference(
         &self,
         projection: &TypeLevelProjection,
@@ -2347,6 +2625,10 @@ impl InferenceSession {
         match store.arena().get_scoped(scoped).clone() {
             ScopedTypeData::Bound { depth: bound_depth, index } => (bound_depth == depth).then(|| arguments.get(index as usize).cloned()).flatten(),
             ScopedTypeData::Free(ty) => Some(self.type_id_to_inference(ty, &HashMap::new(), store)),
+            ScopedTypeData::ExactCase { variant, enum_type } => Some(InferenceTerm::ExactCase {
+                variant,
+                enum_type: Box::new(self.scoped_to_inference(enum_type, depth, arguments, store)?),
+            }),
             ScopedTypeData::Applied {
                 origin,
                 arguments: nested_arguments,
@@ -5504,9 +5786,10 @@ impl InferenceSession {
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
-            (InferenceTerm::ExactCase { enum_type, .. }, other) | (other, InferenceTerm::ExactCase { enum_type, .. }) => {
-                self.unify_terms(enum_type, other, store)
-            }
+            (InferenceTerm::ExactCase { .. }, _) | (_, InferenceTerm::ExactCase { .. }) => Err(InferenceFailureReason::StructuralMismatch {
+                left: Box::new(left.clone()),
+                right: Box::new(right.clone()),
+            }),
             (InferenceTerm::Callable(left_callable), InferenceTerm::Callable(right_callable)) => {
                 if left_callable.parameters.len() != right_callable.parameters.len() {
                     return Err(InferenceFailureReason::StructuralMismatch {
@@ -6046,7 +6329,56 @@ impl InferenceSession {
                 let term = self.type_id_to_inference(*ty, &HashMap::new(), store);
                 self.subtype_terms(sub, &term, store, hier, control)
             }
-            (InferenceTerm::ExactCase { enum_type, .. }, sup) => self.subtype_terms(enum_type, sup, store, hier, control),
+            (InferenceTerm::ExactCase { variant: v1, enum_type: e1 }, InferenceTerm::ExactCase { variant: v2, enum_type: e2 }) => {
+                if v1 != v2 {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(sub.clone()),
+                        right: Box::new(sup.clone()),
+                    }));
+                }
+                self.subtype_terms(e1, e2, store, hier, control)
+            }
+            (InferenceTerm::Canonical(sub_ty), InferenceTerm::ExactCase { variant, enum_type }) => match store.get(*sub_ty).clone() {
+                TypeData::Never => Ok(SolveEffect::Unchanged),
+                TypeData::ExactCase {
+                    variant: sub_var,
+                    enum_type: sub_enum,
+                } if sub_var == *variant => self.subtype_terms(&InferenceTerm::Canonical(sub_enum), enum_type, store, hier, control),
+                _ => Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                    left: Box::new(sub.clone()),
+                    right: Box::new(sup.clone()),
+                })),
+            },
+            (InferenceTerm::ExactCase { variant, enum_type }, InferenceTerm::Canonical(sup_ty)) => match store.get(*sup_ty).clone() {
+                TypeData::ExactCase {
+                    variant: sup_var,
+                    enum_type: sup_enum,
+                } => {
+                    if *variant != sup_var {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                            left: Box::new(sub.clone()),
+                            right: Box::new(sup.clone()),
+                        }));
+                    }
+                    self.subtype_terms(enum_type, &InferenceTerm::Canonical(sup_enum), store, hier, control)
+                }
+                _ => self.subtype_terms(enum_type, sup, store, hier, control),
+            },
+            (InferenceTerm::ExactCase { enum_type, .. }, sup) if !matches!(sup, InferenceTerm::Var(_)) => {
+                self.subtype_terms(enum_type, sup, store, hier, control)
+            }
+            (
+                InferenceTerm::Applied { .. }
+                | InferenceTerm::Callable(_)
+                | InferenceTerm::Tuple(_)
+                | InferenceTerm::Record(_)
+                | InferenceTerm::StaticData { .. }
+                | InferenceTerm::StaticApplication { .. },
+                InferenceTerm::ExactCase { .. },
+            ) => Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                left: Box::new(sub.clone()),
+                right: Box::new(sup.clone()),
+            })),
             (InferenceTerm::Var(sub_var), InferenceTerm::Var(sup_var)) => {
                 let sub_rep = self.find_var(*sub_var);
                 let sup_rep = self.find_var(*sup_var);
@@ -7376,7 +7708,7 @@ mod tests {
     fn inference_relation_projection_requires_definitive_negative_evidence() {
         use crate::types::evidence::UnknownReason;
         use crate::types::outcome::{BlockReason, BudgetKind, BudgetReport, DynamicBoundaryObligation, RelationFailure, RelationOutcome};
-        let mut store = TypeStore::new();
+        let store = TypeStore::new();
         let actual = store.unit();
         let expected = store.never();
         let classify = InferenceSession::classify_subtype_outcome;

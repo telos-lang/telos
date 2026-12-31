@@ -86,14 +86,14 @@ fn import_selector_pattern_argument(
         }
         let selector = Selector::new(base, kind, prefix).map_err(|_| invalid())?;
         return Ok(SelectorPattern {
-            base: selector.base,
+            base: selector.base.into(),
             kind: SelectorKindPattern::Exact(selector.kind),
             prefix: selector.slots,
             suffix,
             has_gap: false,
         });
     }
-    SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid())
+    SelectorPattern::new(base.into(), kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid())
 }
 
 pub struct SemanticMetadataImporter<'a> {
@@ -277,6 +277,22 @@ impl<'a> SemanticMetadataImporter<'a> {
                 let row_data = self.resolve_surface_row(row)?;
                 let row_id = self.types.intern_surface_row(row_data);
                 self.types.recursive_surface(row_id)
+            }
+            TypeNode::Existential { trait_application, associated } => {
+                let declaration = resolve_stable_declaration(&trait_application.declaration, self.projects)
+                    .ok_or_else(|| MetadataExportError::StaticValue("unknown existential trait declaration".into()))?;
+                let arguments = trait_application
+                    .arguments
+                    .iter()
+                    .map(|&arg| self.resolve_type(arg))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut bindings = Vec::with_capacity(associated.len());
+                for binding in associated {
+                    // Validation establishes owner equality and strict requirement order.
+                    let requirement = crate::traits::AssociatedTypeRequirementId::new(declaration.clone(), binding.requirement.index);
+                    bindings.push((requirement, self.resolve_type(binding.ty)?));
+                }
+                self.types.existential(crate::traits::TraitRef::new(declaration, arguments), bindings)
             }
             TypeNode::SurfaceSelf(depth) => self.types.surface_self(*depth),
             TypeNode::ExactCase { variant, enum_type } => {

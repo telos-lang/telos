@@ -171,15 +171,62 @@ impl<'a> DiscoveryControl<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CancellationError;
 
+/// Canonical default step allowance for one semantic query or callable analysis.
+///
+/// Empirically calibrated across real Telos packages (`telos-semantic` max
+/// 42,613 steps; `weave` 20,022; `corpus::iteration_protocols` 18,654; `cli` /
+/// `toml` 13,126) to give >20x headroom on generic-heavy workloads while
+/// keeping pathological queries bounded.
+pub const DEFAULT_QUERY_MAX_STEPS: u64 = 1_000_000;
+/// Canonical default relation-pair expansion cap for one subtype query.
+pub const DEFAULT_QUERY_MAX_RELATION_PAIRS: u32 = 1_000;
+/// Canonical default fixed-point iteration cap for one SCC / convergence round.
+///
+/// Real packages require up to ~254 SCC rounds (`telos-semantic`); 1,000 gives
+/// ~4x headroom while bounding non-convergent fixed points.
+pub const DEFAULT_QUERY_MAX_SCC_ITERATIONS: u32 = 1_000;
+/// Canonical default structural recursion depth cap for types, proofs, and
+/// projection normalization.
+pub const DEFAULT_QUERY_MAX_TYPE_DEPTH: u16 = 128;
+/// Canonical default cap on diagnostic explanation notes per relation failure.
+pub const DEFAULT_QUERY_MAX_DIAGNOSTIC_NOTES: u16 = 32;
+/// Canonical default cap on static residual nodes created per query.
+pub const DEFAULT_QUERY_MAX_RESIDUAL_NODES: u32 = 10_000;
+
 impl Default for QueryBudget {
     fn default() -> Self {
+        Self::compiler_default()
+    }
+}
+
+impl QueryBudget {
+    /// Canonical default budget for ordinary compiler, package, and standalone
+    /// semantic workspace analysis.
+    pub const fn compiler_default() -> Self {
+        Self::new(DEFAULT_QUERY_MAX_STEPS)
+    }
+
+    /// Canonical default budget for interactive editor / LSP workspace
+    /// analysis. Interactive responsiveness is additionally governed by
+    /// latest-wins [`CancellationToken`] polling.
+    pub const fn interactive_default() -> Self {
+        Self::compiler_default()
+    }
+
+    /// Canonical default budget for artifact validation and relocated-image
+    /// verification over potentially untrusted inputs.
+    pub const fn artifact_validation_default() -> Self {
+        Self::new(DEFAULT_QUERY_MAX_STEPS)
+    }
+
+    pub const fn new(max_steps: u64) -> Self {
         Self {
-            max_steps: 10_000,
-            max_relation_pairs: 1_000,
-            max_scc_iterations: 100,
-            max_type_depth: 128,
-            max_diagnostic_notes: 32,
-            max_residual_nodes: 10_000,
+            max_steps,
+            max_relation_pairs: DEFAULT_QUERY_MAX_RELATION_PAIRS,
+            max_scc_iterations: DEFAULT_QUERY_MAX_SCC_ITERATIONS,
+            max_type_depth: DEFAULT_QUERY_MAX_TYPE_DEPTH,
+            max_diagnostic_notes: DEFAULT_QUERY_MAX_DIAGNOSTIC_NOTES,
+            max_residual_nodes: DEFAULT_QUERY_MAX_RESIDUAL_NODES,
             steps_taken: 0,
             pairs_checked: 0,
             scc_iterations_taken: 0,
@@ -187,23 +234,11 @@ impl Default for QueryBudget {
             activity_epoch: 0,
         }
     }
-}
 
-impl QueryBudget {
-    pub const fn new(max_steps: u64) -> Self {
-        Self {
-            max_steps,
-            max_relation_pairs: 1_000,
-            max_scc_iterations: 100,
-            max_type_depth: 128,
-            max_diagnostic_notes: 32,
-            max_residual_nodes: 10_000,
-            steps_taken: 0,
-            pairs_checked: 0,
-            scc_iterations_taken: 0,
-            residual_nodes_created: 0,
-            activity_epoch: 0,
-        }
+    /// Returns a copy of this budget policy with its step cap replaced.
+    pub const fn with_max_steps(mut self, max_steps: u64) -> Self {
+        self.max_steps = max_steps;
+        self
     }
 
     /// Returns the activity serial while it can still prove that no query
@@ -620,5 +655,27 @@ mod budget_activity_tests {
         assert_eq!(budget.activity_marker(), None);
         budget.charge_step().unwrap();
         assert_eq!(budget.activity_marker(), None);
+    }
+
+    #[test]
+    fn canonical_query_budget_profiles_share_verified_defaults() {
+        let default = QueryBudget::default();
+        assert_eq!(default, QueryBudget::compiler_default());
+        assert_eq!(default, QueryBudget::interactive_default());
+        assert_eq!(default, QueryBudget::artifact_validation_default());
+        assert_eq!(default.max_steps, DEFAULT_QUERY_MAX_STEPS);
+        assert_eq!(default.max_steps, 1_000_000);
+        assert_eq!(default.max_relation_pairs, DEFAULT_QUERY_MAX_RELATION_PAIRS);
+        assert_eq!(default.max_scc_iterations, DEFAULT_QUERY_MAX_SCC_ITERATIONS);
+        assert_eq!(default.max_scc_iterations, 1_000);
+        assert_eq!(default.max_type_depth, DEFAULT_QUERY_MAX_TYPE_DEPTH);
+        assert_eq!(default.max_diagnostic_notes, DEFAULT_QUERY_MAX_DIAGNOSTIC_NOTES);
+        assert_eq!(default.max_residual_nodes, DEFAULT_QUERY_MAX_RESIDUAL_NODES);
+
+        let custom = QueryBudget::compiler_default().with_max_steps(42);
+        assert_eq!(custom.max_steps, 42);
+        assert_eq!(custom.max_scc_iterations, DEFAULT_QUERY_MAX_SCC_ITERATIONS);
+        assert_eq!(custom.max_relation_pairs, DEFAULT_QUERY_MAX_RELATION_PAIRS);
+        assert_eq!(QueryBudget::new(42), custom);
     }
 }

@@ -943,7 +943,7 @@ mod tests {
         let subtype_of_int = apply_unary(&mut types, builtins.subtype_of.clone(), int_type);
         let meta_int = apply_unary(&mut types, builtins.meta.clone(), int_type);
 
-        let carrier = values.intern_test_carrier_imported(int_type, &mut types).expect("carrier interns");
+        let carrier = values.intern_test_carrier_imported(int_type, &types).expect("carrier interns");
         let plain = values.intern_type(int_type, &types).expect("plain type interns");
 
         assert_eq!(

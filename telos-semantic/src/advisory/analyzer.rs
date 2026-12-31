@@ -415,6 +415,10 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
             let _ = analyze_expr(&test.subject, context);
             literal(context, context.builtins.boolean.clone(), range)
         }
+        Expr::MatchTest(test) => {
+            let _ = analyze_expr(&test.subject, context);
+            literal(context, context.builtins.boolean.clone(), range)
+        }
         Expr::ComparisonChain(chain) => {
             for operand in &chain.operands {
                 let _ = analyze_expr(operand, context);
@@ -483,7 +487,7 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
             }
             unknown_at(context, range)
         }
-        Expr::SuperVar { .. } | Expr::Ellipsis { .. } | Expr::TypeForm(_) | Expr::CurrentModule { .. } => unknown_at(context, range),
+        Expr::SuperVar { .. } | Expr::Ellipsis { .. } | Expr::TypeForm(_) | Expr::CurrentModule { .. } | Expr::CatchAllTarget { .. } => unknown_at(context, range),
     }
 }
 
@@ -693,11 +697,15 @@ fn product_label(label: &ProductLabel) -> String {
         | ProductLabel::Static {
             symbol: SymbolLiteralKind::Selector { name, .. },
             ..
-        }
-        | ProductLabel::Static {
-            symbol: SymbolLiteralKind::Pattern(telos_ast::ast::SelectorPatternSyntax { base: name, .. }),
-            ..
         } => name.clone(),
+        ProductLabel::Static {
+            symbol: SymbolLiteralKind::Pattern(pattern),
+            ..
+        } => match &pattern.base {
+            telos_ast::ast::SelectorPatternBaseSyntax::Named(name) => name.clone(),
+            telos_ast::ast::SelectorPatternBaseSyntax::Subscript => "[]".to_string(),
+            telos_ast::ast::SelectorPatternBaseSyntax::Wildcard => "_".to_string(),
+        },
         ProductLabel::Static {
             symbol: SymbolLiteralKind::Subscript { .. },
             ..

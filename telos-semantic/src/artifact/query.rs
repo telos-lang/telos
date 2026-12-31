@@ -8,8 +8,9 @@ use crate::db::key::QueryKey;
 use crate::db::product::{CallableDeclarationContractProduct, CallableSignatureProduct, DeclarationSurfaceProduct, SemanticProduct};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKind};
 use crate::snapshot::SemanticSnapshot;
+use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_compiler_artifact::ArtifactError;
 use telos_compiler_artifact::error::QueryImageError;
@@ -22,7 +23,14 @@ use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableF
 
 const QUERY_RECONSTRUCTION_CENSUS_PHASES: usize = 6;
 const QUERY_KIND_CENSUS_KINDS: [QueryKind; QueryKind::ALL.len()] = QueryKind::ALL;
-static QUERY_RECONSTRUCTION_CENSUS_ACTIVE: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static QUERY_RECONSTRUCTION_CENSUS_ACTIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+#[inline]
+fn is_query_census_active() -> bool {
+    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.with(Cell::get)
+}
 static QUERY_RECONSTRUCTION_CENSUS_OBSERVED: [AtomicUsize; QUERY_RECONSTRUCTION_CENSUS_PHASES] = [
     AtomicUsize::new(0),
     AtomicUsize::new(0),
@@ -111,7 +119,7 @@ pub struct QueryReconstructionCensus {
 
 #[doc(hidden)]
 pub fn reset_query_reconstruction_census() {
-    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.store(false, Ordering::Relaxed);
+    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.with(|active| active.set(false));
     for row in QUERY_RECONSTRUCTION_CENSUS_OBSERVED
         .iter()
         .chain(QUERY_RECONSTRUCTION_CENSUS_LEDGER.iter())
@@ -127,12 +135,12 @@ pub fn reset_query_reconstruction_census() {
     }
     QUERY_PRODUCT_BUFFER_OBSERVED.store(0, Ordering::Relaxed);
     QUERY_PRODUCT_BUFFER_LEDGER.store(0, Ordering::Relaxed);
-    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.store(true, Ordering::Relaxed);
+    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.with(|active| active.set(true));
 }
 
 #[doc(hidden)]
 pub fn take_query_reconstruction_census() -> QueryReconstructionCensus {
-    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.store(false, Ordering::Relaxed);
+    QUERY_RECONSTRUCTION_CENSUS_ACTIVE.with(|active| active.set(false));
     let row = |index: usize| QueryReconstructionCensusRow {
         allocator_before: QUERY_RECONSTRUCTION_CENSUS_ALLOCATOR_BEFORE[index].load(Ordering::Relaxed),
         allocator_after: QUERY_RECONSTRUCTION_CENSUS_ALLOCATOR_AFTER[index].load(Ordering::Relaxed),
@@ -168,7 +176,7 @@ pub fn take_query_reconstruction_census() -> QueryReconstructionCensus {
 }
 
 fn census_checkpoint(allocations: &AllocationBudget) -> (Option<usize>, usize) {
-    if QUERY_RECONSTRUCTION_CENSUS_ACTIVE.load(Ordering::Relaxed) {
+    if is_query_census_active() {
         (telos_type_meta::allocation::current_observed_bytes(), allocations.requested())
     } else {
         (None, allocations.requested())
@@ -176,7 +184,7 @@ fn census_checkpoint(allocations: &AllocationBudget) -> (Option<usize>, usize) {
 }
 
 fn record_census_phase(phase: usize, before: (Option<usize>, usize), allocations: &AllocationBudget) {
-    if !QUERY_RECONSTRUCTION_CENSUS_ACTIVE.load(Ordering::Relaxed) {
+    if !is_query_census_active() {
         return;
     }
     let observed_after = telos_type_meta::allocation::current_observed_bytes();
@@ -192,7 +200,7 @@ fn record_census_phase(phase: usize, before: (Option<usize>, usize), allocations
 }
 
 fn record_product_kind_census(kind: QueryKind, before: (Option<usize>, usize), allocations: &AllocationBudget) {
-    if !QUERY_RECONSTRUCTION_CENSUS_ACTIVE.load(Ordering::Relaxed) {
+    if !is_query_census_active() {
         return;
     }
     let Some(index) = QUERY_KIND_CENSUS_KINDS.iter().position(|candidate| *candidate == kind) else {
@@ -1032,7 +1040,7 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
     let mut live_products = allocations
         .vector::<(Option<(Arc<SemanticProduct>, InputFingerprint)>, ProductFingerprint)>(all_keys.len())
         .map_err(allocation_error)?;
-    if QUERY_RECONSTRUCTION_CENSUS_ACTIVE.load(Ordering::Relaxed) {
+    if is_query_census_active() {
         if let (Some(start), Some(end)) = (product_buffer_start.0, telos_type_meta::allocation::current_observed_bytes()) {
             QUERY_PRODUCT_BUFFER_OBSERVED.fetch_add(end - start, Ordering::Relaxed);
         }
@@ -1435,7 +1443,7 @@ fn reconstruct_query_image_inner(
     let mut roots = allocations
         .vector::<(QueryKey, Arc<SemanticProduct>, ProductFingerprint, InputFingerprint)>(image.supported_roots.len())
         .map_err(allocation_error)?;
-    if QUERY_RECONSTRUCTION_CENSUS_ACTIVE.load(Ordering::Relaxed) {
+    if is_query_census_active() {
         if let (Some(start), Some(end)) = (product_buffer_start.0, telos_type_meta::allocation::current_observed_bytes()) {
             QUERY_PRODUCT_BUFFER_OBSERVED.fetch_add(end - start, Ordering::Relaxed);
         }

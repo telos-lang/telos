@@ -1309,13 +1309,15 @@ impl Secret::Item(_, secret: _) {
     const reveal -> Int = _secret
     const visible -> Int = _value
 }
-const item = Secret::Item(7, secret: 1000)
+const item: Secret::Item(_, secret: _) = Secret::Item(7, secret: 1000)
 const hidden = item.reveal
 const visible = item.visible
+const inlineHidden = Secret::Item(7, secret: 1000).reveal
 "#,
     );
     assert_eq!(reduced(&fixture, "hidden"), "1000");
     assert_eq!(reduced(&fixture, "visible"), "7");
+    assert_eq!(reduced(&fixture, "inlineHidden"), "1000");
 }
 
 #[test]

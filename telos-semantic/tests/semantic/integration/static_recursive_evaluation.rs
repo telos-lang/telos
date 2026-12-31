@@ -434,11 +434,46 @@ fn exact_applications_are_memoized_but_distinct_arguments_are_not() {
 #[test]
 fn query_dependent_static_applications_are_not_memoized() {
     let fixture = fixture();
+    let mut single_store = Arc::clone(&fixture.analysis.snapshot.store);
+    let mut single_budget = QueryBudget::default();
+    let (single_outcome, _) = evaluate_with_static_limits(
+        &fixture,
+        "SubtypeFalse",
+        &mut single_budget,
+        &mut StaticValueStore::new(),
+        Arc::make_mut(&mut single_store),
+        StaticEvalLimits::default(),
+    );
+    assert!(
+        matches!(single_outcome, StaticEvalOutcome::Reduced(_)),
+        "single query succeeds: {single_outcome:?}"
+    );
+    let single_steps = single_budget.steps_taken;
+    assert!(single_steps > 0, "subtype query must charge cumulative query steps");
+
+    let mut unconstrained_store = Arc::clone(&fixture.analysis.snapshot.store);
+    let mut unconstrained_budget = QueryBudget::default();
+    let (unconstrained_outcome, unconstrained_metrics) = evaluate_with_static_limits(
+        &fixture,
+        "RepeatedQuery",
+        &mut unconstrained_budget,
+        &mut StaticValueStore::new(),
+        Arc::make_mut(&mut unconstrained_store),
+        StaticEvalLimits::default(),
+    );
+    assert!(
+        matches!(unconstrained_outcome, StaticEvalOutcome::Reduced(_)),
+        "unconstrained repeated query succeeds: {unconstrained_outcome:?}"
+    );
+    assert_eq!(unconstrained_metrics.memo_hits, 0, "query-dependent scopes are not eligible for memo reuse");
+    assert!(
+        unconstrained_budget.steps_taken >= single_steps * 2,
+        "repeated query must execute both subtype queries ({} < 2 * {single_steps})",
+        unconstrained_budget.steps_taken
+    );
+
     let mut session_store = Arc::clone(&fixture.analysis.snapshot.store);
-    let mut query_budget = QueryBudget {
-        max_relation_pairs: 1,
-        ..QueryBudget::default()
-    };
+    let mut query_budget = QueryBudget::new(single_steps);
     let (outcome, metrics) = evaluate_with_static_limits(
         &fixture,
         "RepeatedQuery",
@@ -452,9 +487,9 @@ fn query_dependent_static_applications_are_not_memoized() {
         matches!(
             &outcome,
             StaticEvalOutcome::BudgetExceeded(report)
-                if report.kind() == telos_semantic::types::outcome::BudgetKind::RelationPairs
+                if report.kind() == telos_semantic::types::outcome::BudgetKind::Steps
         ),
-        "the repeated subtype query must spend the relation budget again instead of hitting a memo: {outcome:?}"
+        "the repeated subtype query must spend the query step budget again instead of hitting a memo: {outcome:?}"
     );
     assert_eq!(metrics.memo_hits, 0, "query-dependent scopes are not eligible for memo reuse");
 }

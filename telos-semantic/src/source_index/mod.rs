@@ -107,6 +107,7 @@ pub struct CallableSourceAttachment {
     pub formal_bindings: BTreeMap<BindingId, SourceSiteId>,
     pub formal_expressions: BTreeMap<ExpressionId, SourceSiteId>,
     pub exact_targets: BTreeMap<SourceSiteId, SemanticTargetId>,
+    pub pattern_variant_targets: Arc<[(telos_common::range::SourceRange, crate::identity::VariantId)]>,
 }
 
 impl CallableSourceAttachment {
@@ -130,7 +131,7 @@ impl CallableSourceAttachment {
         scopes: &SourceScopeIndex,
         analysis: &CallableAnalysis,
     ) -> (Self, Vec<SourceAttachmentError>) {
-        Self::from_analysis_with_source_owner(callable, &SourceOwner::Callable(source_callable.clone()), scopes, analysis, None, None)
+        Self::from_analysis_with_source_owner(callable, &SourceOwner::Callable(source_callable.clone()), scopes, analysis, None, None, None)
     }
 
     fn from_analysis_with_source_owner(
@@ -140,6 +141,7 @@ impl CallableSourceAttachment {
         analysis: &CallableAnalysis,
         constructor_initializations: Option<&crate::signature::ConstructorInitializationTable>,
         ambiguous_constructor_initializers: Option<&std::collections::BTreeSet<CallableId>>,
+        store: Option<&crate::types::TypeStore>,
     ) -> (Self, Vec<SourceAttachmentError>) {
         let mut formal_bindings = BTreeMap::new();
         let mut incidents = Vec::new();
@@ -355,8 +357,41 @@ impl CallableSourceAttachment {
                     exact_targets.insert(site.id.clone(), target);
                 }
             }
+            if !exact_targets.contains_key(&site.id) {
+                let denotation_target = match expression.denotation.as_ref() {
+                    Some(crate::types::SemanticDenotation::TypeForm(ty)) => store
+                        .and_then(|s| s.nominal_origin_declaration(*ty))
+                        .map(|declaration| SemanticTargetId::Declaration(declaration.clone())),
+                    Some(crate::types::SemanticDenotation::ModuleDescriptor(module)) => Some(SemanticTargetId::Module(module.clone())),
+                    Some(crate::types::SemanticDenotation::StaticDomain(domain_id)) => store.and_then(|s| match s.static_domain(*domain_id)? {
+                        crate::types::store::StaticDomainData::Nominal { declaration } => Some(SemanticTargetId::StaticDomain(
+                            crate::identity::StaticDomainDeclarationId::Nominal(declaration.clone()),
+                        )),
+                        crate::types::store::StaticDomainData::Associated { declaration, .. } => Some(SemanticTargetId::StaticDomain(
+                            crate::identity::StaticDomainDeclarationId::Associated(declaration.clone()),
+                        )),
+                        crate::types::store::StaticDomainData::ConstInt => None,
+                    }),
+                    _ => None,
+                };
+                if let Some(target) = denotation_target {
+                    exact_targets.insert(site.id.clone(), target);
+                }
+            }
             formal_expressions.insert(expression.id, site.id.clone());
             expression_sites.push(site);
+        }
+        let mut pattern_variant_targets = Vec::new();
+        for match_res in analysis.match_resolutions.values() {
+            let Some(match_range) = analysis.expressions.get(&match_res.expression).map(|expr| expr.range) else {
+                continue;
+            };
+            for arm in match_res.arms.iter() {
+                collect_pattern_variant_targets(&arm.pattern, match_range, &mut pattern_variant_targets);
+            }
+        }
+        for site_res in analysis.pattern_site_resolutions.values() {
+            collect_pattern_variant_targets(&site_res.pattern, site_res.range, &mut pattern_variant_targets);
         }
         for site in formal_bindings.values() {
             exact_targets.insert(site.clone(), SemanticTargetId::Binding(site.clone()));
@@ -368,6 +403,7 @@ impl CallableSourceAttachment {
                 formal_bindings,
                 formal_expressions,
                 exact_targets,
+                pattern_variant_targets: Arc::from(pattern_variant_targets),
             },
             incidents,
         )
@@ -407,8 +443,10 @@ pub struct ModuleSourceIndex {
     pub expression_sites: Arc<[SourceSite]>,
     expression_intervals: RangeIndex<usize>,
     pub attachments: BTreeMap<CallableId, Arc<CallableSourceAttachment>>,
+    site_to_formal: Arc<[(SourceSiteId, crate::presentation::FormalFactRef)]>,
     reference_contribution: Arc<ModuleReferenceContribution>,
     workspace_symbols: Arc<[WorkspaceSymbolEntry]>,
+    cached_fingerprints: std::sync::OnceLock<SourceIndexFingerprints>,
 }
 
 impl ModuleSourceIndex {
@@ -423,6 +461,7 @@ impl ModuleSourceIndex {
         analyses: &[&CallableAnalysis],
         constructor_initializations: &crate::signature::ConstructorInitializationTable,
         ambiguous_constructor_initializers: &std::collections::BTreeSet<CallableId>,
+        store: Option<&crate::types::TypeStore>,
     ) -> (Self, Vec<SourceAttachmentError>) {
         let occurrences = OccurrenceIndex::from_program_with_context(&mut structure, &program.program, context);
         let mut attachments = BTreeMap::new();
@@ -439,6 +478,7 @@ impl ModuleSourceIndex {
                 analysis,
                 Some(constructor_initializations),
                 Some(ambiguous_constructor_initializers),
+                store,
             );
             attachments.insert(analysis.callable.clone(), Arc::new(attachment));
             incidents.append(&mut attachment_incidents);
@@ -477,36 +517,52 @@ impl ModuleSourceIndex {
             }
             exact_targets.extend(attachment.exact_targets.clone());
         }
-        let mut formal_targets = attachments
-            .values()
-            .flat_map(|attachment| {
-                attachment.exact_targets.iter().filter_map(|(formal_site, target)| {
-                    attachment
-                        .expression_sites
-                        .iter()
-                        .find(|site| &site.id == formal_site)
-                        .map(|formal_source| (formal_source, target))
-                })
-            })
-            .collect::<Vec<_>>();
+        let mut formal_targets = Vec::new();
+        for attachment in attachments.values() {
+            if attachment.exact_targets.is_empty() {
+                continue;
+            }
+            let site_by_id: std::collections::HashMap<&crate::identity::SourceSiteId, &SourceSite> =
+                attachment.expression_sites.iter().map(|site| (&site.id, site)).collect();
+            for (formal_site, target) in &attachment.exact_targets {
+                if let Some(&formal_source) = site_by_id.get(formal_site) {
+                    formal_targets.push((formal_source, target));
+                }
+            }
+        }
         // Process innermost formal expressions first so nested member lookups
         // (e.g., `A::Case(B::Case)`) claim their own member tokens before outer
         // expressions scan the enclosing range.
         formal_targets.sort_by_key(|(formal_source, _)| formal_source.range.end.saturating_sub(formal_source.range.start));
 
+        // Index occurrences by start offset once so range containment queries
+        // run in O(log N + k) instead of scanning all occurrences per target.
+        let mut occ_by_start: Vec<usize> = (0..all.len()).collect();
+        occ_by_start.sort_by_key(|&idx| all[idx].range.start);
+
         for (formal_source, target) in formal_targets {
+            let start_pos = occ_by_start.partition_point(|&idx| all[idx].range.start < formal_source.range.start);
             if matches!(target, SemanticTargetId::DataComponent(_)) {
-                let candidates = all
-                    .iter()
-                    .filter(|occurrence| {
-                        occurrence.kind == OccurrenceKind::Field
-                            && occurrence.role == OccurrenceRole::Read
-                            && formal_source.range.start <= occurrence.range.start
-                            && occurrence.range.end == formal_source.range.end
-                            && occurrence.range != formal_source.range
-                    })
-                    .collect::<Vec<_>>();
-                if let [occurrence] = candidates.as_slice() {
+                let mut unique: Option<&SemanticOccurrence> = None;
+                let mut multiple = false;
+                for &idx in &occ_by_start[start_pos..] {
+                    let occurrence = &all[idx];
+                    if occurrence.range.start > formal_source.range.end {
+                        break;
+                    }
+                    if occurrence.kind == OccurrenceKind::Field
+                        && occurrence.role == OccurrenceRole::Read
+                        && occurrence.range.end == formal_source.range.end
+                        && occurrence.range != formal_source.range
+                    {
+                        if unique.is_some() {
+                            multiple = true;
+                            break;
+                        }
+                        unique = Some(occurrence);
+                    }
+                }
+                if !multiple && let Some(occurrence) = unique {
                     exact_targets.insert(occurrence.site.clone(), target.clone());
                 }
             } else if let Some(name) = match target {
@@ -515,9 +571,12 @@ impl ModuleSourceIndex {
                 SemanticTargetId::Variant(variant) => variant.selector.name(),
                 _ => None,
             } {
-                for occurrence in &all {
+                for &idx in &occ_by_start[start_pos..] {
+                    let occurrence = &all[idx];
+                    if occurrence.range.start > formal_source.range.end {
+                        break;
+                    }
                     if occurrence.kind == OccurrenceKind::Member
-                        && formal_source.range.start <= occurrence.range.start
                         && occurrence.range.end <= formal_source.range.end
                         && !exact_targets.contains_key(&occurrence.site)
                         && matches!(&occurrence.hint, Some(crate::source_index::occurrence::OccurrenceHint::Name(occurrence_name)) if occurrence_name.as_ref() == name)
@@ -525,18 +584,72 @@ impl ModuleSourceIndex {
                         exact_targets.insert(occurrence.site.clone(), target.clone());
                     }
                 }
-            } else {
-                for occurrence in &all {
-                    if occurrence.role == OccurrenceRole::Call
-                        && formal_source.range.start <= occurrence.range.start
-                        && occurrence.range.end <= formal_source.range.end
-                        && !(occurrence.kind == OccurrenceKind::Binding && exact_targets.contains_key(&occurrence.site))
-                    {
+            } else if matches!(target, SemanticTargetId::Declaration(_) | SemanticTargetId::Module(_)) {
+                for &idx in &occ_by_start[start_pos..] {
+                    let occurrence = &all[idx];
+                    if occurrence.range.start > formal_source.range.start {
+                        break;
+                    }
+                    if occurrence.kind == OccurrenceKind::Binding && occurrence.range == formal_source.range && !exact_targets.contains_key(&occurrence.site) {
                         exact_targets.insert(occurrence.site.clone(), target.clone());
                     }
                 }
+            } else {
+                for &idx in &occ_by_start[start_pos..] {
+                    let occurrence = &all[idx];
+                    if occurrence.range.start > formal_source.range.end {
+                        break;
+                    }
+                    if occurrence.role == OccurrenceRole::Call && occurrence.range.end <= formal_source.range.end {
+                        // Preserve attached call identities and tokens already claimed by an inner call.
+                        exact_targets.entry(occurrence.site.clone()).or_insert_with(|| target.clone());
+                    }
+                }
                 if matches!(target, SemanticTargetId::Callable(_)) {
-                    for occurrence in &all {
+                    let mut getter_unique: Option<&SemanticOccurrence> = None;
+                    let mut getter_multiple = false;
+                    let mut setter_unique: Option<&SemanticOccurrence> = None;
+                    let mut setter_multiple = false;
+                    for &idx in &occ_by_start[start_pos..] {
+                        let occurrence = &all[idx];
+                        if occurrence.range.start > formal_source.range.end {
+                            break;
+                        }
+                        if occurrence.kind == OccurrenceKind::Field {
+                            if occurrence.role == OccurrenceRole::Read
+                                && occurrence.range.end == formal_source.range.end
+                                && occurrence.range != formal_source.range
+                                && !exact_targets.contains_key(&occurrence.site)
+                            {
+                                if getter_unique.is_some() {
+                                    getter_multiple = true;
+                                } else {
+                                    getter_unique = Some(occurrence);
+                                }
+                            } else if occurrence.role == OccurrenceRole::Write
+                                && occurrence.range.end <= formal_source.range.end
+                                && !exact_targets.contains_key(&occurrence.site)
+                            {
+                                if setter_unique.is_some() {
+                                    setter_multiple = true;
+                                } else {
+                                    setter_unique = Some(occurrence);
+                                }
+                            }
+                        }
+                    }
+                    if !getter_multiple && let Some(occurrence) = getter_unique {
+                        exact_targets.insert(occurrence.site.clone(), target.clone());
+                    }
+                    if !setter_multiple && let Some(occurrence) = setter_unique {
+                        exact_targets.insert(occurrence.site.clone(), target.clone());
+                    }
+
+                    for &idx in &occ_by_start[start_pos..] {
+                        let occurrence = &all[idx];
+                        if occurrence.range.start > formal_source.range.start {
+                            break;
+                        }
                         if occurrence.kind != OccurrenceKind::Binding || occurrence.role != OccurrenceRole::Read || occurrence.range != formal_source.range {
                             continue;
                         }
@@ -560,6 +673,32 @@ impl ModuleSourceIndex {
                 }
             }
         }
+        let mut pattern_variant_targets = attachments
+            .values()
+            .flat_map(|attachment| attachment.pattern_variant_targets.iter().cloned())
+            .collect::<Vec<_>>();
+        pattern_variant_targets.sort_by_key(|(range, _)| range.end.saturating_sub(range.start));
+        for (pattern_range, variant) in pattern_variant_targets {
+            let Some(name) = variant.selector.name().map(str::to_owned) else {
+                continue;
+            };
+            let target = SemanticTargetId::Variant(variant);
+            let start_pos = occ_by_start.partition_point(|&idx| all[idx].range.start < pattern_range.start);
+            for &idx in &occ_by_start[start_pos..] {
+                let occurrence = &all[idx];
+                if occurrence.range.start > pattern_range.end {
+                    break;
+                }
+                if occurrence.kind == OccurrenceKind::Member
+                    && occurrence.role == OccurrenceRole::Reference
+                    && occurrence.range.end <= pattern_range.end
+                    && !exact_targets.contains_key(&occurrence.site)
+                    && matches!(&occurrence.hint, Some(crate::source_index::occurrence::OccurrenceHint::Name(occurrence_name)) if occurrence_name.as_ref() == name.as_str())
+                {
+                    exact_targets.insert(occurrence.site.clone(), target.clone());
+                }
+            }
+        }
         let occurrences = OccurrenceIndex::new(all, exact_targets);
         let (expression_sites, expression_intervals) = expression_products(&structure, &attachments);
         let reference_contribution = Arc::new(ModuleReferenceContribution::from_module_index(
@@ -569,6 +708,7 @@ impl ModuleSourceIndex {
             &attachments,
         ));
         let workspace_symbols = build_module_workspace_symbols(&structure);
+        let site_to_formal = build_site_to_formal(&attachments);
         Self {
             structure: Arc::new(structure),
             baseline_occurrences: Arc::new(baseline_occurrences),
@@ -576,8 +716,10 @@ impl ModuleSourceIndex {
             expression_sites,
             expression_intervals,
             attachments,
+            site_to_formal,
             reference_contribution,
             workspace_symbols,
+            cached_fingerprints: std::sync::OnceLock::new(),
         }
     }
 
@@ -590,6 +732,7 @@ impl ModuleSourceIndex {
             &attachments,
         ));
         let workspace_symbols = build_module_workspace_symbols(&structure);
+        let site_to_formal = build_site_to_formal(&attachments);
         let occurrences = Arc::new(occurrences);
         Self {
             structure: Arc::new(structure),
@@ -598,9 +741,17 @@ impl ModuleSourceIndex {
             expression_sites,
             expression_intervals,
             attachments,
+            site_to_formal,
             reference_contribution,
             workspace_symbols,
+            cached_fingerprints: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Returns the formal fact attached to `site` in `O(log N)` time.
+    pub fn formal_fact_for_site(&self, site: &SourceSiteId) -> Option<crate::presentation::FormalFactRef> {
+        let index = self.site_to_formal.binary_search_by(|(candidate, _)| candidate.cmp(site)).ok()?;
+        Some(self.site_to_formal[index].1.clone())
     }
 
     /// Returns the innermost compiler-owned AST expression site at `offset`.
@@ -616,6 +767,114 @@ impl ModuleSourceIndex {
     /// Returns this module's workspace symbol entries.
     pub fn workspace_symbols(&self) -> &[WorkspaceSymbolEntry] {
         &self.workspace_symbols
+    }
+}
+
+fn build_site_to_formal(attachments: &BTreeMap<CallableId, Arc<CallableSourceAttachment>>) -> Arc<[(SourceSiteId, crate::presentation::FormalFactRef)]> {
+    let mut entries = Vec::new();
+    for attachment in attachments.values() {
+        for (expression, site) in &attachment.formal_expressions {
+            entries.push((
+                site.clone(),
+                crate::presentation::FormalFactRef::Expression {
+                    callable: attachment.callable.clone(),
+                    expression: *expression,
+                },
+            ));
+        }
+        for (binding, site) in &attachment.formal_bindings {
+            entries.push((
+                site.clone(),
+                crate::presentation::FormalFactRef::Binding {
+                    callable: attachment.callable.clone(),
+                    binding: *binding,
+                },
+            ));
+        }
+    }
+    // Preserve expression precedence over binding if a site appears in both maps.
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    entries.dedup_by(|left, right| left.0 == right.0);
+    Arc::from(entries)
+}
+
+fn collect_pattern_variant_targets<R, S, K>(
+    pattern: &crate::match_semantics::PatternResolution<R, S, K>,
+    range: telos_common::range::SourceRange,
+    out: &mut Vec<(telos_common::range::SourceRange, crate::identity::VariantId)>,
+) {
+    match pattern {
+        crate::match_semantics::PatternResolution::Wildcard
+        | crate::match_semantics::PatternResolution::Literal(_)
+        | crate::match_semantics::PatternResolution::Range(_)
+        | crate::match_semantics::PatternResolution::Selector(_)
+        | crate::match_semantics::PatternResolution::SelectorPattern(_)
+        | crate::match_semantics::PatternResolution::Binding { .. } => {}
+        crate::match_semantics::PatternResolution::TypeTest(tt) => {
+            collect_pattern_variant_targets(&tt.inner, range, out);
+        }
+        crate::match_semantics::PatternResolution::Variant(variant) => {
+            if let [single] = variant.candidates.as_ref() {
+                out.push((range, single.variant.clone()));
+            } else if let Some(first) = variant.candidates.first()
+                && variant.candidates.iter().all(|c| c.variant == first.variant)
+            {
+                out.push((range, first.variant.clone()));
+            }
+            for candidate in variant.candidates.iter() {
+                for field in candidate.fields.iter() {
+                    collect_pattern_variant_targets(&field.child, range, out);
+                }
+            }
+        }
+        crate::match_semantics::PatternResolution::Product(product) => {
+            for field in product.fields.iter() {
+                collect_pattern_variant_targets(&field.child, range, out);
+            }
+        }
+        crate::match_semantics::PatternResolution::Or(or_pat) => {
+            for alt in or_pat.alternatives.iter() {
+                collect_pattern_variant_targets(&alt.pattern, range, out);
+            }
+        }
+        crate::match_semantics::PatternResolution::Tuple(tuple) => {
+            for entry in tuple.positional.iter() {
+                collect_pattern_variant_targets(&entry.child, range, out);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.positional_rest.as_ref() {
+                collect_pattern_variant_targets(pattern, range, out);
+            }
+            for entry in tuple.labeled.iter() {
+                collect_pattern_variant_targets(&entry.child, range, out);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.labeled_rest.as_ref() {
+                collect_pattern_variant_targets(pattern, range, out);
+            }
+            if let Some(crate::match_semantics::TupleRestResolution::Capture { pattern, .. }) = tuple.complete_rest.as_ref() {
+                collect_pattern_variant_targets(pattern, range, out);
+            }
+        }
+        crate::match_semantics::PatternResolution::Sequence(seq) => {
+            for elem in seq.prefix.iter() {
+                collect_pattern_variant_targets(elem, range, out);
+            }
+            if let Some(crate::match_semantics::SequenceRestResolution::Capture { pattern, .. }) = seq.rest.as_ref() {
+                collect_pattern_variant_targets(pattern, range, out);
+            }
+        }
+        crate::match_semantics::PatternResolution::Record(rec) => {
+            for field in rec.fields.iter() {
+                collect_pattern_variant_targets(&field.child, range, out);
+            }
+            if let Some(crate::match_semantics::RecordRestResolution::Capture { pattern, .. }) = rec.rest.as_ref() {
+                collect_pattern_variant_targets(pattern, range, out);
+            }
+        }
+        crate::match_semantics::PatternResolution::Map(map) => {
+            for entry in map.entries.iter() {
+                collect_pattern_variant_targets(&entry.child, range, out);
+            }
+        }
     }
 }
 
@@ -788,15 +1047,25 @@ fn expression_products(
     structure: &SourceScopeIndex,
     attachments: &BTreeMap<CallableId, Arc<CallableSourceAttachment>>,
 ) -> (Arc<[SourceSite]>, RangeIndex<usize>) {
-    let mut sites = structure
-        .sites
-        .values()
-        .filter(|site| matches!(site.kind, SourceSiteKind::Expression))
-        .cloned()
-        .collect::<Vec<_>>();
-    sites.extend(attachments.values().flat_map(|attachment| attachment.expression_sites.iter().cloned()));
-    sites.sort_by(|left, right| (left.range.start, left.range.len(), &left.id).cmp(&(right.range.start, right.range.len(), &right.id)));
-    let intervals = RangeIndex::new(sites.iter().enumerate().map(|(index, site)| RangeEntry::new(site.range, index, 0)));
+    let mut sites = Vec::new();
+    for attachment in attachments.values() {
+        for site in attachment.expression_sites.iter() {
+            sites.push((site.clone(), 0u8));
+        }
+    }
+    for site in structure.sites.values().filter(|site| matches!(site.kind, SourceSiteKind::Expression)) {
+        sites.push((site.clone(), 1u8));
+    }
+    sites.sort_by(|(left, left_priority), (right, right_priority)| {
+        (left.range.start, left.range.len(), *left_priority, &left.id).cmp(&(right.range.start, right.range.len(), *right_priority, &right.id))
+    });
+    let intervals = RangeIndex::new(
+        sites
+            .iter()
+            .enumerate()
+            .map(|(index, (site, priority))| RangeEntry::new(site.range, index, *priority)),
+    );
+    let sites = sites.into_iter().map(|(site, _)| site).collect::<Vec<_>>();
     (Arc::from(sites), intervals)
 }
 
@@ -849,40 +1118,42 @@ impl ModuleSourceIndex {
     }
 
     pub fn fingerprints(&self) -> SourceIndexFingerprints {
-        let presentation = self.fingerprint();
-        let mut hasher = StableHasher::new();
-        self.structure.module.hash(&mut hasher);
-        for binding in self.structure.bindings.values() {
-            binding.name.hash(&mut hasher);
-            binding.kind.hash(&mut hasher);
-            binding.mutable.hash(&mut hasher);
-            binding.redeclaration_of.is_some().hash(&mut hasher);
-        }
-        self.structure.receiver_kinds.hash(&mut hasher);
-        self.structure.import_origins.hash(&mut hasher);
-        for (index, occurrence) in self.occurrences.all().iter().enumerate() {
-            index.hash(&mut hasher);
-            occurrence.kind.hash(&mut hasher);
-            occurrence.role.hash(&mut hasher);
-            occurrence.hint.hash(&mut hasher);
-            self.occurrences.target_for(&occurrence.site).hash(&mut hasher);
-        }
-        for (callable, attachment) in &self.attachments {
-            callable.hash(&mut hasher);
-            for binding in attachment.formal_bindings.keys() {
-                binding.hash(&mut hasher);
+        *self.cached_fingerprints.get_or_init(|| {
+            let presentation = self.fingerprint();
+            let mut hasher = StableHasher::new();
+            self.structure.module.hash(&mut hasher);
+            for binding in self.structure.bindings.values() {
+                binding.name.hash(&mut hasher);
+                binding.kind.hash(&mut hasher);
+                binding.mutable.hash(&mut hasher);
+                binding.redeclaration_of.is_some().hash(&mut hasher);
             }
-            for expression in attachment.formal_expressions.keys() {
-                expression.hash(&mut hasher);
+            self.structure.receiver_kinds.hash(&mut hasher);
+            self.structure.import_origins.hash(&mut hasher);
+            for (index, occurrence) in self.occurrences.all().iter().enumerate() {
+                index.hash(&mut hasher);
+                occurrence.kind.hash(&mut hasher);
+                occurrence.role.hash(&mut hasher);
+                occurrence.hint.hash(&mut hasher);
+                self.occurrences.target_for(&occurrence.site).hash(&mut hasher);
             }
-            for target in attachment.exact_targets.values() {
-                target.hash(&mut hasher);
+            for (callable, attachment) in &self.attachments {
+                callable.hash(&mut hasher);
+                for binding in attachment.formal_bindings.keys() {
+                    binding.hash(&mut hasher);
+                }
+                for expression in attachment.formal_expressions.keys() {
+                    expression.hash(&mut hasher);
+                }
+                for target in attachment.exact_targets.values() {
+                    target.hash(&mut hasher);
+                }
             }
-        }
-        SourceIndexFingerprints {
-            semantic: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())),
-            presentation,
-        }
+            SourceIndexFingerprints {
+                semantic: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())),
+                presentation,
+            }
+        })
     }
 }
 
@@ -1114,8 +1385,15 @@ impl SourceSemanticIndex {
             self.replace_module_incidents(module.clone(), [error.clone()]);
             return Err(Box::new(error));
         };
-        let (attachment, incidents) =
-            CallableSourceAttachment::from_analysis_with_source_owner(analysis.callable.clone(), source_owner, &module_index.structure, analysis, None, None);
+        let (attachment, incidents) = CallableSourceAttachment::from_analysis_with_source_owner(
+            analysis.callable.clone(),
+            source_owner,
+            &module_index.structure,
+            analysis,
+            None,
+            None,
+            None,
+        );
         let mut attachments = module_index.attachments.clone();
         attachments.insert(analysis.callable.clone(), Arc::new(attachment));
         let updated_shard = Arc::new(ModuleSourceIndex::from_structure_and_attachments(
@@ -1377,6 +1655,7 @@ mod tests {
                 known_invalid_positional_expansions: Arc::new(AnalysisMap::new()),
                 sequence_literals: Arc::new(AnalysisMap::new()),
                 tuple_constructions: Arc::new(AnalysisMap::new()),
+                match_test_resolutions: Arc::new(AnalysisMap::new()),
                 associated_resolutions: Arc::new(AnalysisMap::new()),
                 callable_reference_resolutions: Arc::new(AnalysisMap::new()),
                 family_applications: Arc::new(AnalysisMap::new()),

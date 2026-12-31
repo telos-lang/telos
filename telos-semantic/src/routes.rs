@@ -387,6 +387,7 @@ impl RouteRelationEnv<'_> {
     }
 
     /// Pointwise order of two equal-shape domains.
+    #[allow(clippy::result_unit_err)]
     pub fn domain_order(&mut self, left: &RouteDomainId, right: &RouteDomainId) -> Result<DomainOrder, ()> {
         if left.binder != right.binder
             || left.parameters.len() != right.parameters.len()

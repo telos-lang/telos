@@ -85,8 +85,8 @@ pub(crate) fn reconstruct_constructor_initializations(
             0 => ConstructorOrigin::SourceInitializer,
             1 => ConstructorOrigin::DerivedFields,
             2 => ConstructorOrigin::DataPrimary,
-            3 => ConstructorOrigin::DefaultOnly,
-            _ => return Err(invalid("constructor initialization origin tag is invalid")),
+            4 => ConstructorOrigin::PrimaryHeader,
+            _ => return Err(invalid("constructor initialization origin tag is invalid or retired")),
         };
 
         let mut default_fields = allocations.vector::<FieldId>(record.default_fields.len()).map_err(ArtifactError::Allocation)?;
@@ -120,6 +120,19 @@ pub(crate) fn reconstruct_constructor_initializations(
             });
         }
 
+        let mut defaulted_parameters = allocations
+            .vector::<u32>(record.defaulted_parameters.len())
+            .map_err(ArtifactError::Allocation)?;
+        for &param_idx in &record.defaulted_parameters {
+            if param_idx as usize >= factory_signature.parameters.len() {
+                return Err(invalid("constructor defaulted parameter index references an absent factory parameter"));
+            }
+            if defaulted_parameters.last().is_some_and(|&prev| prev >= param_idx) {
+                return Err(invalid("constructor defaulted parameter indices must be strictly ascending"));
+            }
+            defaulted_parameters.push(param_idx);
+        }
+
         let product = ConstructorInitializationProduct {
             factory: factory.clone(),
             initializer,
@@ -127,6 +140,7 @@ pub(crate) fn reconstruct_constructor_initializations(
             field_input_fingerprint: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(record.field_input_fingerprint.0)),
             default_fields: allocations.boxed_slice(default_fields).map_err(ArtifactError::Allocation)?,
             parameter_fields: allocations.boxed_slice(parameter_fields).map_err(ArtifactError::Allocation)?,
+            defaulted_parameters: allocations.boxed_slice(defaulted_parameters).map_err(ArtifactError::Allocation)?,
         };
         products.push((factory, product));
     }

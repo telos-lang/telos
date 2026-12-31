@@ -198,6 +198,20 @@ pub(crate) fn validate_runtime_attribute_conformance(
     let marker = attribute_trait_declaration();
     let mut dependencies = analysis.semantic_dependencies.to_vec();
     dependencies.push(SemanticDependency::TraitSurface(marker.clone()));
+    if id.attribute_name.as_ref() == "suite" && !matches!(id.owner, AttributeOwnerId::Module(_)) {
+        let mut diagnostics = analysis.diagnostics.to_vec();
+        diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+            id.module().clone(),
+            crate::diagnostic::DiagnosticCode::AttributeIllegalTarget,
+            "`suite` is a module-level attribute; write `@!suite(\"name\")` in the module header",
+            analysis.body_range,
+        ));
+        analysis.diagnostics = diagnostics.into();
+        dependencies.sort();
+        dependencies.dedup();
+        analysis.semantic_dependencies = dependencies.into();
+        return;
+    }
     let result_type = analysis.exits.normal_returns.last().and_then(|result| result.publication_knowledge().ty());
     let evidence = result_type.zip(conformance).and_then(|(target, conformance)| {
         match crate::impls::resolve_conformance_evidence_with_surfaces(
@@ -267,7 +281,7 @@ pub enum AttributedMemberKind {
 }
 
 /// Source-level shape of the declaration carrying an attribute, captured so
-/// attribute-specific static checks (such as testkit's `@test`) need no second
+/// attribute-specific static checks (such as `universe.testing`'s `@test`) need no second
 /// walk over the syntax tree.
 #[derive(Clone, Debug)]
 pub struct AttributedMember {

@@ -167,7 +167,7 @@ impl PortableObservedQueryKey {
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-struct PortableSemanticObservation {
+pub(super) struct PortableSemanticObservation {
     dependency: PortableObservedQueryKey,
     fingerprint: PortableProductFingerprint,
 }

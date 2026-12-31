@@ -222,9 +222,12 @@ impl<'a> Relocation<'a> {
     fn pattern<R, S, K>(self, pattern: &mut PatternResolution<R, S, K>) -> Option<()> {
         use PatternResolution::*;
         match pattern {
-            Wildcard | Char(_) => {}
+            Wildcard | Literal(_) | Range(_) | Selector(_) | SelectorPattern(_) => {}
             Binding { knowledge, .. } => self.knowledge(knowledge)?,
-            TypeTest(pattern) => self.knowledge(&mut pattern.knowledge)?,
+            TypeTest(pattern) => {
+                self.knowledge(&mut pattern.narrowed_subject)?;
+                self.pattern(&mut pattern.inner)?;
+            }
             Variant(variant) => {
                 for candidate in variant.candidates.iter_mut() {
                     for field in candidate.fields.iter_mut() {
@@ -235,7 +238,7 @@ impl<'a> Relocation<'a> {
             }
             Or(or) => {
                 for alternative in or.alternatives.iter_mut() {
-                    self.pattern(alternative)?;
+                    self.pattern(&mut alternative.pattern)?;
                 }
             }
             Product(product) => {
@@ -243,26 +246,47 @@ impl<'a> Relocation<'a> {
                     self.pattern(&mut field.child)?;
                 }
             }
-            Tuple(entries) => {
-                for entry in entries.iter_mut() {
+            Tuple(tuple) => {
+                for entry in tuple.positional.iter_mut() {
                     self.pattern(&mut entry.child)?;
                 }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) = &mut tuple.positional_rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern)?;
+                }
+                for entry in tuple.labeled.iter_mut() {
+                    self.pattern(&mut entry.child)?;
+                }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) = &mut tuple.labeled_rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern)?;
+                }
+                if let Some(crate::match_semantics::TupleRestResolution::Capture { remainder_type, pattern }) = &mut tuple.complete_rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern)?;
+                }
             }
-            List(list) => {
-                for entry in list.prefix.iter_mut() {
+            Sequence(seq) => {
+                for entry in seq.prefix.iter_mut() {
                     self.pattern(entry)?;
                 }
-                if let Some(rest) = &mut list.rest {
-                    self.pattern(rest)?;
+                if let Some(crate::match_semantics::SequenceRestResolution::Capture { remainder_type, pattern }) = &mut seq.rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern)?;
                 }
             }
-            Record(fields) => {
-                for field in fields.iter_mut() {
+            Record(rec) => {
+                for field in rec.fields.iter_mut() {
+                    self.knowledge(&mut field.field_type)?;
                     self.pattern(&mut field.child)?;
                 }
+                if let Some(crate::match_semantics::RecordRestResolution::Capture { remainder_type, pattern }) = &mut rec.rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern)?;
+                }
             }
-            Map(entries) => {
-                for entry in entries.iter_mut() {
+            Map(map) => {
+                for entry in map.entries.iter_mut() {
                     self.pattern(&mut entry.child)?;
                 }
             }
@@ -455,6 +479,7 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         family_applications: _,
         match_resolutions,
         pattern_site_resolutions,
+        match_test_resolutions,
         local_proof_graph: _,
         flow_graph,
         entry_flow,
@@ -469,14 +494,12 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         constructor_super_initializer,
         dependency_fingerprint: _,
         status,
-        observed_import_phases,
+        observed_import_phases: _,
     } = &mut refreshed;
     if body_source_owner.is_some()
         || !status.is_complete()
         || !static_applications.is_empty()
         || !internal_incidents.is_empty()
-        || !for_iteration_lanes.is_empty()
-        || !positional_expansions.is_empty()
         || callable_reference_resolutions.values().any(|resolution| {
             use crate::checker::associated::CallableReferenceResolutionKind;
             match &resolution.kind {
@@ -486,7 +509,6 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
                     .any(|member| member.conditional_capability.is_some() || member.trait_dispatch.is_some()),
             }
         })
-        || !observed_import_phases.is_empty()
         // A result-binding row depends on its producer's checked call
         // transfer. Relocation currently rejects such expression products,
         // so reject the row as well and let the caller recompute the body.
@@ -523,6 +545,14 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
     }
     *bindings = current_bindings;
 
+    *for_iteration_lanes = Arc::new(map_index(for_iteration_lanes, |id, mut lane| {
+        lane.source_range = relocation.range(lane.source_range)?;
+        Some((id, lane))
+    })?);
+    *positional_expansions = Arc::new(map_index(positional_expansions, |id, mut expansion| {
+        expansion.source_range = relocation.range(expansion.source_range)?;
+        Some((id, expansion))
+    })?);
     *known_invalid_positional_expansions = Arc::new(map_index(known_invalid_positional_expansions, |id, mut expansion| {
         expansion.source_range = relocation.range(expansion.source_range)?;
         Some((id, expansion))
@@ -588,6 +618,11 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
             relocation.pattern_binding(binding)?;
         }
         Some((PatternSiteKey::new(key.kind, resolution.range), resolution))
+    })?);
+    *match_test_resolutions = Arc::new(map_index(match_test_resolutions, |id, mut resolution| {
+        relocation.knowledge(&mut resolution.subject)?;
+        relocation.pattern(&mut resolution.pattern)?;
+        Some((id, resolution))
     })?);
     if let Some(initializer) = constructor_super_initializer {
         initializer.call_range = relocation.range(initializer.call_range)?;

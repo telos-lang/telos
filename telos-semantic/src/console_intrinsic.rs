@@ -244,8 +244,9 @@ pub enum FormatSign {
 }
 
 /// Presentation type inside an interpolation format specifier.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Default)]
 pub enum FormatType {
+    #[default]
     Default,
     Debug,
     LowerHex,
@@ -267,12 +268,6 @@ pub struct FormatSpec {
     pub width: Option<u32>,
     pub precision: Option<u32>,
     pub fmt_type: FormatType,
-}
-
-impl Default for FormatType {
-    fn default() -> Self {
-        Self::Default
-    }
 }
 
 impl FormatSpec {

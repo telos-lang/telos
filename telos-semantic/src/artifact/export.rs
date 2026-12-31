@@ -2646,7 +2646,7 @@ impl CallableAnalysisOrdinalMap {
             return Err(referential("canonical callable analysis cannot contain internal incidents"));
         }
         let local_ordinals = callable_analysis_identity_ordinals(callable, analysis)?;
-        for (id, expression) in &analysis.expressions {
+        for (_id, expression) in &analysis.expressions {
             if expression.call.is_some() {
                 return Err(referential("call-resolution handle has no canonical artifact owner"));
             }
@@ -3364,6 +3364,7 @@ fn export_callable_analysis_record(
             kind: match coercion.kind {
                 crate::checker::existential_coercion::ExistentialCoercionKind::Pack => wire::CallableExistentialCoercionKindV1::Pack,
                 crate::checker::existential_coercion::ExistentialCoercionKind::Upcast => wire::CallableExistentialCoercionKindV1::Upcast,
+                crate::checker::existential_coercion::ExistentialCoercionKind::Checked => wire::CallableExistentialCoercionKindV1::Checked,
             },
         });
     }
@@ -3824,7 +3825,7 @@ fn export_callable_analysis_record(
             })
         })
         .transpose()?;
-    let (local_proof_graph, match_resolutions, pattern_site_resolutions) = proof::export_callable_proofs(analysis, &ordinals, types)?;
+    let (local_proof_graph, match_resolutions, pattern_site_resolutions, match_test_resolutions) = proof::export_callable_proofs(analysis, &ordinals, types)?;
     Ok(CallableAnalysisRecordV1 {
         callable: to_stable_callable_with_context(callable_id, types.identity_context()),
         body_source_owner: analysis.body_source_owner.as_ref().map(|owner| match owner {
@@ -3885,6 +3886,7 @@ fn export_callable_analysis_record(
             .map(|value| to_stable_callable_with_context(value, types.identity_context()))
             .collect(),
         semantic_dependencies: export_ordered_semantic_dependencies(&analysis.semantic_dependencies, types)?,
+        match_test_resolutions,
     })
 }
 
@@ -4901,8 +4903,13 @@ pub(crate) fn export_exact_selector(selector: &telos_common::selector::Selector)
 pub(crate) fn export_selector_pattern(pattern: &telos_common::selector::SelectorPattern) -> SelectorPatternSpecV1 {
     use telos_common::selector::SelectorKindPattern as Native;
     SelectorPatternSpecV1 {
-        base: export_associated_selector(&pattern.base),
+        base: match &pattern.base {
+            telos_common::selector::SelectorBasePattern::Named(name) => export_associated_selector(&telos_common::selector::SelectorBase::Named(name.clone())),
+            telos_common::selector::SelectorBasePattern::Subscript => export_associated_selector(&telos_common::selector::SelectorBase::Subscript),
+            telos_common::selector::SelectorBasePattern::Any => export_associated_selector(&telos_common::selector::SelectorBase::Named("_".to_string())),
+        },
         kind: match pattern.kind {
+            Native::Any => SelectorKindPatternV1::Any,
             Native::AnyNamed => SelectorKindPatternV1::AnyNamed,
             Native::NamedAccessors => SelectorKindPatternV1::NamedAccessors,
             Native::AnySubscript => SelectorKindPatternV1::AnySubscript,
@@ -6360,7 +6367,7 @@ fn export_semantic_world_base(
             crate::signature::ConstructorOrigin::SourceInitializer => 0,
             crate::signature::ConstructorOrigin::DerivedFields => 1,
             crate::signature::ConstructorOrigin::DataPrimary => 2,
-            crate::signature::ConstructorOrigin::DefaultOnly => 3,
+            crate::signature::ConstructorOrigin::PrimaryHeader => 4,
         };
         let field_input_fingerprint = telos_type_meta::fingerprint::Fingerprint128(*product.field_input_fingerprint.fingerprint().as_bytes());
         let default_fields = product.default_fields.iter().map(|f| f.name.clone()).collect();
@@ -6383,6 +6390,7 @@ fn export_semantic_world_base(
             field_input_fingerprint,
             default_fields,
             parameter_fields,
+            defaulted_parameters: product.defaulted_parameters.to_vec(),
         });
     }
 
@@ -8346,6 +8354,7 @@ mod callable_analysis_status_tests {
             family_applications: std::sync::Arc::new(Default::default()),
             match_resolutions: std::sync::Arc::new(Default::default()),
             pattern_site_resolutions: std::sync::Arc::new(Default::default()),
+            match_test_resolutions: std::sync::Arc::new(Default::default()),
             local_proof_graph: std::sync::Arc::new(Default::default()),
             flow_graph: std::sync::Arc::new(crate::checker::flow::graph::FlowGraph::default()),
             entry_flow: FlowStateSummary::default(),
@@ -8430,6 +8439,9 @@ mod callable_analysis_status_tests {
                         subject: crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
                         pattern: crate::match_semantics::PatternResolution::Wildcard,
                         bindings: Box::default(),
+                        proof: Default::default(),
+                        dynamic_checked_boundary: false,
+                        negative_refinement: None,
                         usefulness: crate::match_semantics::PatternUsefulness::Useful,
                     },
                 )
@@ -8781,6 +8793,7 @@ mod callable_analysis_status_tests {
             known_invalid_positional_expansions: Arc::new(Default::default()),
             sequence_literals: Arc::new(Default::default()),
             tuple_constructions: Arc::new(Default::default()),
+            match_test_resolutions: Arc::new(Default::default()),
             associated_resolutions: Arc::new(Default::default()),
             callable_reference_resolutions: Arc::new(Default::default()),
             family_applications: Arc::new(Default::default()),
@@ -9854,10 +9867,10 @@ class Keys {
         ]));
         let source: Arc<str> = Arc::from(
             r#"
-class Capture {
+class Capture() {
     capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
 }
-class Probe {
+class Probe() {
     Self.run(_ flag: Bool) -> Unit {
         let result = Capture().capture(0, "text", ready: flag, name: #key)
     }
@@ -10025,7 +10038,9 @@ class Probe {
         assert_eq!(row.contributions.len(), 2);
         assert_eq!(row.contributions[0].kind, W::ExpandPositionals);
         assert_eq!(row.contributions[1].kind, W::ExpandLabels);
-        assert!(SEMANTIC_WORLD_SCHEMA_CURRENT >= SEMANTIC_WORLD_SCHEMA_V73);
+        const {
+            assert!(SEMANTIC_WORLD_SCHEMA_CURRENT >= SEMANTIC_WORLD_SCHEMA_V73);
+        }
         let bytes = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V73).unwrap();
         assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_V73.to_le_bytes());
         assert_eq!(SemanticWorldV4::decode(&bytes, &limits).unwrap(), world);
@@ -10489,9 +10504,7 @@ fn make_dynamic(value: Dynamic) -> Dynamic {
     fn v72_whole_range_constant_authority_roundtrip_and_reject_mutations() {
         use crate::core_surface::tuple_calls::TupleAtSourceKey;
         use telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1;
-        use telos_compiler_artifact::semantic::world::{
-            CallableTupleAtKeyV1 as K, SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V71, SEMANTIC_WORLD_SCHEMA_V72, SemanticWorldV4,
-        };
+        use telos_compiler_artifact::semantic::world::{CallableTupleAtKeyV1 as K, SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V71, SemanticWorldV4};
 
         let module = ModuleId::universe(ModulePath::from_components(vec![
             ModuleComponent::from_identifier("tuple_range_v72_test").unwrap(),
@@ -12360,9 +12373,9 @@ class Compare {
         )
         .unwrap();
 
-        // `Self.run`, plus the implicit default initializer (`init call()`) and its
-        // class-side constructor (`call()`) synthesized for a class with no explicit `init`.
-        assert_eq!(semantic_world.callable_signatures.len(), 3);
+        // `Self.run` only; stateless classes without a primary header or explicit `init`
+        // no longer synthesize an implicit default initializer or class-side `call()`.
+        assert_eq!(semantic_world.callable_signatures.len(), 1);
         assert_eq!(query_image.supported_roots.len(), 1);
         let emitted = format!("{semantic_world:?}{query_image:?}");
         assert!(emitted.contains("Package"), "package-owned rows must use publishing identity");

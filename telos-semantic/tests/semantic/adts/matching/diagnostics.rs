@@ -184,8 +184,8 @@ fn match_diag_02_ambiguous_variant_has_owner_candidates() {
     let case = super::super::support::analyze_adt(
         "data Left { Same }\ndata Right { Same }\nclass Test { run(_ value: Left | Right) -> Dynamic { match value { Same => 1 _ => 0 } } }\n",
     );
-    case.assert_diagnostic_primary_contains(DiagnosticCode::MatchPatternUnresolved, "Same");
-    let diagnostic = case.diagnostic(DiagnosticCode::MatchPatternUnresolved);
+    case.assert_diagnostic_primary_contains(DiagnosticCode::PatternAmbiguousVariant, "Same");
+    let diagnostic = case.diagnostic(DiagnosticCode::PatternAmbiguousVariant);
     assert!(diagnostic.message.contains("Left"));
     assert!(diagnostic.message.contains("Right"));
     let handle = case.only_match();
@@ -302,7 +302,7 @@ fn match_diag_12_impossible_gadt_pattern_explains_contradiction_code() {
     );
     assert!(
         case.diagnostics()
-            .any(|diagnostic| { diagnostic.code == DiagnosticCode::MatchPatternContradictory || diagnostic.code == DiagnosticCode::MatchPatternImpossible })
+            .any(|diagnostic| { diagnostic.code == DiagnosticCode::MatchPatternContradictory || diagnostic.code == DiagnosticCode::MatchUnreachableArm })
     );
 }
 
@@ -310,7 +310,7 @@ fn match_diag_12_impossible_gadt_pattern_explains_contradiction_code() {
 fn match_diag_13_redundant_arm_has_structured_primary_range() {
     let case =
         super::super::support::analyze_adt("data Choice { A B }\nclass Test { run(_ value: Choice) -> Dynamic { match value { _ => 1 Choice::A => 2 } } }\n");
-    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchArmRedundant).len(), 1);
+    assert_eq!(case.diagnostics_for(DiagnosticCode::MatchUnreachableArm).len(), 1);
 }
 
 #[test]

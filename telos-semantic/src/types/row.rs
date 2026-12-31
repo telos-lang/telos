@@ -2,7 +2,7 @@
 
 use super::id::{KindId, TypeId, TypeParameterId};
 use crate::field_key::FieldKey;
-use telos_common::selector::{Selector, SelectorDomainRestriction, SelectorKindPattern, SelectorPattern, SelectorPatternIntersection, SurfaceRestDomain};
+use telos_common::selector::{Selector, SelectorDomainRestriction, SelectorPattern, SelectorPatternIntersection, SurfaceRestDomain};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StructuralMemberPresence {
@@ -838,12 +838,7 @@ impl SurfaceRowData {
 /// overlapping rest pattern requires a representable pattern intersection.
 /// Neither can be approximated safely by copying the original rest entry.
 pub fn pick_surface_fragment(store: &mut super::store::TypeStore, row: &SurfaceRowData, pattern: &SelectorPattern) -> Option<SurfaceRowData> {
-    if !pattern.has_gap
-        && let SelectorKindPattern::Exact(kind) = &pattern.kind
-    {
-        let mut slots = pattern.prefix.to_vec();
-        slots.extend_from_slice(&pattern.suffix);
-        let selector = Selector::new(pattern.base.clone(), *kind, slots.into_boxed_slice()).ok()?;
+    if let Some(selector) = pattern.as_exact_selector() {
         if let Some(entry) = row.find_entry(&selector) {
             // An optional entry alone does not establish the required route.
             if entry.optional || entry.arms.is_empty() {

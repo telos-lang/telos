@@ -239,17 +239,10 @@ fn analyze_callable_body_with_attribute_context(
     // identities through the same resolver overlay used while lowering the
     // signature itself. Declaration parameters form the outer scope and
     // callable parameters shadow them (notably for constructors).
-    let owner_parameters = owner_generic_signature.map(|signature| signature.parameters.to_vec()).unwrap_or_else(|| {
-        if callable.side == crate::identity::DispatchSide::Instance {
-            callable
-                .try_declaration_owner()
-                .and_then(|owner| declarations.generic_signature(owner))
-                .map(|signature| signature.parameters.to_vec())
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        }
-    });
+    // Class-side calls also discharge the declaration domain. Keep its
+    // binders and bounds together in the lexical scope used for forwarding.
+    let owner_sig = owner_generic_signature.or_else(|| callable.try_declaration_owner().and_then(|owner| declarations.generic_signature(owner)));
+    let owner_parameters = owner_sig.into_iter().flat_map(|signature| signature.parameters.iter().copied());
     let callable_parameters = declared_contract
         .and_then(|(_, contract)| contract.generics.as_ref())
         .map(|signature| signature.parameters.to_vec())
@@ -272,7 +265,7 @@ fn analyze_callable_body_with_attribute_context(
     .map(|member| member.domain.clone());
 
     let mut type_parameters = std::collections::HashMap::new();
-    for parameter in owner_parameters.into_iter().chain(callable_parameters) {
+    for parameter in owner_parameters.chain(callable_parameters) {
         let name = store.type_parameter(parameter).name.to_string();
         let binding = type_level_binding_for_parameter(store, parameter);
         type_parameters.insert(name, binding);
@@ -349,13 +342,6 @@ fn analyze_callable_body_with_attribute_context(
         ctx.receiver_value_override = Some(domain.head_type);
     }
 
-    let owner_sig = owner_generic_signature.or_else(|| {
-        if callable.side == crate::identity::DispatchSide::Instance {
-            callable.try_declaration_owner().and_then(|owner| declarations.generic_signature(owner))
-        } else {
-            None
-        }
-    });
     let evidence_result = implicit_trait_receiver_env.transpose().and_then(|receiver| {
         let domain = impl_domain.as_ref().map(|domain| {
             let owner = domain
@@ -651,9 +637,14 @@ fn analyze_callable_body_with_attribute_context(
                     break;
                 }
                 if ctx.flow.is_reachable() && typed.knowledge.ty() != Some(ctx.store.never()) {
+                    let return_knowledge = if ctx.expected_return.is_none() && typed.fresh_exact_case {
+                        typed.knowledge.clone().map_type(|ty| super::typed_expr::widen_exact_case_type(ctx.store, ty))
+                    } else {
+                        typed.knowledge
+                    };
                     let fact = NormalReturnFact {
                         direct_result_dependency: crate::checker::analysis::direct_result_dependency(expr, typed.callable.as_ref()),
-                        knowledge: typed.knowledge,
+                        knowledge: return_knowledge,
                         flow: ctx.current_flow_summary(),
                         status: typed.status,
                         causal_invalidity: typed.causal_invalidity,
@@ -758,9 +749,14 @@ fn analyze_callable_body_with_attribute_context(
             if ctx.control_terminal.is_terminal() {
                 status = ctx.promote_callable_status(status).0;
             } else if ctx.flow.is_reachable() && typed.knowledge.ty() != Some(ctx.store.never()) {
+                let return_knowledge = if ctx.expected_return.is_none() && typed.fresh_exact_case {
+                    typed.knowledge.clone().map_type(|ty| super::typed_expr::widen_exact_case_type(ctx.store, ty))
+                } else {
+                    typed.knowledge
+                };
                 ctx.record_return_exit(NormalReturnFact {
                     direct_result_dependency: crate::checker::analysis::direct_result_dependency(expression, typed.callable.as_ref()),
-                    knowledge: typed.knowledge,
+                    knowledge: return_knowledge,
                     flow: ctx.current_flow_summary(),
                     status: typed.status,
                     causal_invalidity: typed.causal_invalidity,
