@@ -1,0 +1,21 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.ambiguous-variant"
+
+data LeftDir {
+  Idle
+  Go
+}
+
+data RightDir {
+  Idle
+  Stop
+}
+
+fn bad(_ d: LeftDir | RightDir) -> Int {
+  match d {
+    Idle => 0
+    _ => 1
+  }
+}

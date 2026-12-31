@@ -1,0 +1,48 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Unbounded Int range partitions are proven exhaustive without a wildcard arm
+//! and compare arbitrary-precision integers far beyond 64-bit bounds.
+
+fn sign(_ value: Int) -> Int {
+  match value {
+    ..0 => -1
+    0 => 0
+    1.. => 1
+  }
+}
+
+/// @expect -1
+sign(-1)
+
+/// @expect 0
+sign(0)
+
+/// @expect 1
+sign(1)
+
+/// @expect -1
+sign(-999999999999999999999999999999999999)
+
+/// @expect 1
+sign(999999999999999999999999999999999999)
+
+fn classifyHuge(_ value: Int) -> Symbol {
+  match value {
+    ..-1000000000000000000000000000000 => #"tiny"
+    -1000000000000000000000000000000..=1000000000000000000000000000000 => #"middle"
+    1000000000000000000000000000001.. => #"huge"
+  }
+}
+
+/// @expect #"tiny"
+classifyHuge(-1000000000000000000000000000001)
+
+/// @expect #"middle"
+classifyHuge(-1000000000000000000000000000000)
+
+/// @expect #"middle"
+classifyHuge(1000000000000000000000000000000)
+
+/// @expect #"huge"
+classifyHuge(1000000000000000000000000000001)

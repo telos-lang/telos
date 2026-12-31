@@ -687,23 +687,13 @@ class Client {
 }
 
 #[test]
-fn qualified_attribute_canonical_testkit_getter_and_duration_suffix_match_constructors() {
+fn qualified_attribute_canonical_universe_testing_getter_and_duration_suffix_match_constructors() {
     use telos_semantic::testing_attribute::TestIsolation;
 
-    let testkit = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../packages/testkit")
-        .canonicalize()
-        .unwrap();
-    let dependencies = format!(
-        "
-[dependencies]
-testkit = {{ path = {:?} }}
-",
-        testkit
-    );
+    let dependencies = "";
     let analyzed = analyze_source_with_dependencies(
         r#"
-from testkit import test, isolate, timeout, TestIsolation
+from universe.testing import test, isolate, timeout, TestIsolation
 from universe.time import Duration, s(_), ms(_)
 
 @test
@@ -721,7 +711,7 @@ fn directCase() -> Unit {}
 @timeout(500ms)
 fn millisecondsCase() -> Unit {}
 "#,
-        &dependencies,
+        dependencies,
     );
 
     assert_entry_clean(&analyzed);

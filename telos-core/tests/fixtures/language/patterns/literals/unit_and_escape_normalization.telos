@@ -1,0 +1,113 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Exact Unit (`()`), normalized Int (`-0`, `0x0`, `0_0`, beyond-i128),
+//! normalized Char/String Unicode escapes, and quoted Symbol literals (`MATCH-I06`, `MC-LIT-02`, `MC-LIT-03`).
+
+fn matchUnit(_ value: Unit) -> Int {
+  match value {
+    () => 1
+  }
+}
+
+fn matchNormalizedInt(_ value: Int) -> Symbol {
+  match value {
+    0 => #zero
+    0xFF => #hex255
+    1_000_000 => #million
+    -42 => #neg42
+    170141183460469231731687303715884105728 => #aboveI128Max
+    _ => #other
+  }
+}
+
+fn matchNormalizedText(_ value: String) -> Symbol {
+  match value {
+    "\u{61}" => #alpha
+    "line\nbreak" => #multiline
+    "\u{1F642}" => #smile
+    _ => #other
+  }
+}
+
+fn matchNormalizedChar(_ value: Char) -> Symbol {
+  match value {
+    '\u{61}' => #alpha
+    '\u{1F642}' => #smile
+    '\n' => #newline
+    _ => #other
+  }
+}
+
+fn matchQuotedSymbol(_ value: Symbol) -> Int {
+  match value {
+    #"a-b" => 1
+    #"..." => 2
+    #plain => 3
+    _ => 0
+  }
+}
+
+/// @expect 1
+/// @expect.type Int
+matchUnit(())
+
+/// @expect #zero
+/// @expect.type Symbol
+matchNormalizedInt(-0)
+
+/// @expect #zero
+/// @expect.type Symbol
+matchNormalizedInt(0x0)
+
+/// @expect #zero
+/// @expect.type Symbol
+matchNormalizedInt(0_0)
+
+/// @expect #hex255
+/// @expect.type Symbol
+matchNormalizedInt(255)
+
+/// @expect #million
+/// @expect.type Symbol
+matchNormalizedInt(1000000)
+
+/// @expect #neg42
+/// @expect.type Symbol
+matchNormalizedInt(-42)
+
+/// @expect #aboveI128Max
+/// @expect.type Symbol
+matchNormalizedInt(170141183460469231731687303715884105728)
+
+/// @expect #alpha
+/// @expect.type Symbol
+matchNormalizedText("a")
+
+/// @expect #multiline
+/// @expect.type Symbol
+matchNormalizedText("line\nbreak")
+
+/// @expect #smile
+/// @expect.type Symbol
+matchNormalizedText("🙂")
+
+/// @expect #alpha
+/// @expect.type Symbol
+matchNormalizedChar('a')
+
+/// @expect #smile
+/// @expect.type Symbol
+matchNormalizedChar('🙂')
+
+/// @expect 1
+/// @expect.type Int
+matchQuotedSymbol(#"a-b")
+
+/// @expect 2
+/// @expect.type Int
+matchQuotedSymbol(#"...")
+
+/// @expect 3
+/// @expect.type Int
+matchQuotedSymbol(#plain)

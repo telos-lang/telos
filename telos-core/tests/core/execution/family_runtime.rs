@@ -2033,8 +2033,7 @@ let result: Int = restricted(41)
         &[(".telos", "expose .main\n"), ("main.telos", &missing_bound)],
     );
     let error = ProgramCompiler::compile_entry_selection(EntrySelection::Project(invalid))
-        .err()
-        .expect("missing owner Protocol evidence must reject generic restriction");
+        .expect_err("missing owner Protocol evidence must reject generic restriction");
     assert!(format!("{error:?}").contains("does not conform to trait `Protocol`"));
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("generic Family restriction wrapper project compiles");
     let mut vm = crate::vm_support::universe_vm();

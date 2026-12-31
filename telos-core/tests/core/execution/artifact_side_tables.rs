@@ -82,8 +82,8 @@ fn run_from_artifact(name: &str, main: &str) -> (Vec<u8>, ExecutableImageV1, Str
 
 const SURFACE_PROGRAM: &str = r#"
 protocol Measured { area -> Int }
-class Square { area -> Int { 4 } }
-class Rock { weight -> Int { 1 } }
+class Square() { area -> Int { 4 } }
+class Rock() { weight -> Int { 1 } }
 let square: Any = Square()
 let rock: Any = Rock()
 print(square is Measured)
@@ -145,10 +145,7 @@ fn structural_surface_type_test_runs_from_artifact() {
         image.semantic_pools.iter().any(|pool| !pool.type_test_surfaces.is_empty()),
         "the artifact must persist the structural-surface type-test table"
     );
-    assert_eq!(
-        image.compatibility.executable_schema,
-        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V12
-    );
+    assert!(image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V12);
     assert_eq!(output, "true\nfalse\ntrue\n");
 }
 
@@ -202,10 +199,7 @@ let restricted = broad.restrict<IntegerTransfer>()
 print(restricted(42))
 "#,
     );
-    assert_eq!(
-        image.compatibility.executable_schema,
-        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V21
-    );
+    assert!(image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V21);
     assert!(
         image.semantic_pools.iter().any(|pool| !pool.family_restriction_specs.is_empty()),
         "V21 artifact must persist Family restriction scopes"
@@ -507,10 +501,14 @@ from universe.reflect.type_descriptor import TypeDescriptor
 
 const data Currency { USD EUR }
 const data Amount<C: Currency>(_ value: Int)
-fn forward<C: Currency>(_ amount: Amount<C>) -> Amount<C> { return amount }
+
+fn forward<C: Currency>(_ amount: Amount<C>) -> Amount<C> = amount
+
 let usd = Amount<Currency::USD>(7)
 let eur = Amount<Currency::EUR>(7)
+
 let forwarded = forward(usd)
+
 print(usd.value)
 print(TypeDescriptor(of: usd) != TypeDescriptor(of: eur))
 print(TypeDescriptor(of: usd) == TypeDescriptor.reflect<Amount<Currency::USD>>())
@@ -528,9 +526,8 @@ fn variant_construction_specializations_survive_artifact() {
 from universe.reflect.type_descriptor import TypeDescriptor
 
 class Boxed {
-  Self.ok<R>(_ value: R) -> Result<R, Error> {
-    Result<R, Error>::Ok(value)
-  }
+  Self.ok<R>(_ value: R) -> Result<R, Error>
+    = Result<R, Error>::Ok(value)
 }
 
 let opt: Any = Option::Some(1)
@@ -544,9 +541,11 @@ print(ok is Result<Int, Error>)
 print(ok is Result<String, Error>)
 print(err is Result<Int, Error>)
 print(genOk is Result<Int, Error>)
+
 print(TypeDescriptor(of: opt) == TypeDescriptor(of: Option::Some(2)))
 print(TypeDescriptor(of: opt) != TypeDescriptor(of: Option::Some("a")))
 print(TypeDescriptor(of: opt).isSubtype(of: TypeDescriptor.reflect<Option<Int>>(), viewedFrom: __module__))
+
 match TypeDescriptor(of: opt) {
   TypeDescriptor::Variant(sum, sel) => {
     print(sum == TypeDescriptor.reflect<Option<Int>>())
@@ -575,28 +574,24 @@ from universe.reflect.type_descriptor import TypeDescriptor
 from universe.reflect.routes import SurfaceEntry, RestSurfaceEntry
 from universe.selector import Selector
 
-base class Shape {
+abstract base class Shape {
   area -> Int
-  name -> String { "shape" }
+  name -> String = "shape"
 }
-class Circle is Shape {
-  _radius: Int
-  init Self(radius: Int) {
-    super()
-    _radius = radius
-  }
-  radius -> Int { _radius }
-  area -> Int { 3 * _radius * _radius }
-  name -> String { "circle" }
+
+class Circle(radius via _radius: Int) is Shape {
+  name -> String = "circle"
+  area -> Int = 3 * _radius * _radius
 }
-class Accounts {
-  init Self() {}
+
+class Accounts() {
   sum(*values: Int) -> Int { 0 }
 }
 
 let shapeSurface = TypeDescriptor.reflect<Shape>().surface(viewedFrom: __module__)
 let circleSurface = TypeDescriptor(of: Circle(radius: 2)).surface(viewedFrom: __module__)
 let accSurface = TypeDescriptor(of: Accounts()).surface(viewedFrom: __module__)
+
 print(shapeSurface.lookup(Selector.parse("name").unwrap).isSome)
 print(shapeSurface.lookup(Selector.parse("area").unwrap).isSome)
 print(circleSurface.lookup(Selector.parse("radius").unwrap).isSome)
@@ -640,23 +635,23 @@ fn symbolic_and_generic_proxy_survives_multi_package_source_free_loading() {
     let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
     let src_a = r#"
 export type Same<T> = T
-export class Boxed<+T> {
-  _v: T
-  init Self(_ v: T) { _v = v }
-  value -> T { _v }
-}
+
+export class Boxed<+T>(_ value via _v: T)
+
 export protocol Collector {
   exactShadow(_ flag: Bool) -> Int
   collect(*items: Int) -> Int
   ...
 }
-export base class Container<T> {
-  init Self() {}
-  collect(*items: T) -> Int { items.positionalSize }
+
+export base class Container<T>() {
+  collect(*items: T) -> Int = items.positionalSize
 }
-export class ImplTarget {
-  init Self() {}
-  exactShadow(_ flag: Bool) -> Int { if flag { 99 } else { 11 } }
+
+export class ImplTarget() {
+  exactShadow(_ flag: Bool) -> Int
+    = if flag { 99 } else { 11 }
+
   collect(*items: Any) -> Int {
     let twenty: Int = 20
     twenty + items.positionalSize + items.labeledSize
@@ -670,7 +665,7 @@ from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocat
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 
-class Gate {}
+class Gate()
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -678,7 +673,8 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Mapper {}
+
+class Mapper()
 impl<S> TransformSend<S, Same, Boxed> for Mapper {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
@@ -688,20 +684,21 @@ impl<S> TransformSend<S, Same, Boxed> for Mapper {
     Boxed(t.proceed(with: t.arguments))
   }
 }
-class Replacer {}
+
+class Replacer()
 impl<S> Intercept<S> for Replacer {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
-    inv.proceed(with: Pack(1, 2, 3))
+    inv.proceed(with: (1, 2, 3))
   }
 }
 
 let t = ImplTarget()
-let ord = Proxy<Collector>(of: t, via: Gate())
-let rep = Proxy<Collector>(of: t, via: Replacer())
+let ord = Proxy<Collector, _, _>(of: t, via: Gate())
+let rep = Proxy<Collector, _, _>(of: t, via: Replacer())
 let xform = Proxy.transforming<Collector, ImplTarget, Same, Boxed, Mapper>(of: t, via: Mapper())
-let cont = Proxy<Container<Int>::Surface>(of: t, via: Gate())
+let cont = Proxy<Container<Int>::Surface, _, _>(of: t, via: Gate())
 let surf = TypeDescriptor(of: ord).surface(viewedFrom: __module__)
 print(ord.exactShadow(true))
 print(ord.collect(7, 8))
@@ -714,7 +711,7 @@ print(surf.resolve(Selector.parse("collect(bad:_)").unwrap).isNone)
     let pkg_a = create_temp_package_with_deps(scratch.path(), "pkg_a", &[], src_a);
     let art_a = build_full_package_telosc(&pkg_a, &universe, &[], &limits).expect("build pkg_a").bytes;
     let pkg_b = create_temp_package_with_deps(scratch.path(), "pkg_b", &[("pkg_a", &pkg_a)], src_b);
-    let art_b = build_full_package_telosc(&pkg_b, &universe, &[art_a.clone()], &limits)
+    let art_b = build_full_package_telosc(&pkg_b, &universe, std::slice::from_ref(&art_a), &limits)
         .expect("build pkg_b")
         .bytes;
 
@@ -744,48 +741,63 @@ fn tampered_symbolic_proxy_metadata_is_rejected_across_ten_mutations() {
     let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
     let main = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+from universe.callable.dispatch import (
+    CallSite, Intercept, Intercepted, Invocation,
+    TransformSend, Transformation, TransformedSurface, MappedArmOf
+)
 
 type Same<T> = T
-class Boxed<+T> { _v: T; init Self(_ v: T) { _v = v } value -> T { _v } }
+
+class Boxed<+T>(_ value via _v: T)
+
 protocol ExactOnlyProto {
   exactOne(_ flag: Bool) -> Int
 }
-class ExactTarget {
-  init Self() {}
-  exactOne(_ flag: Bool) -> Int { 1 }
+
+class ExactTarget() {
+  exactOne(_ flag: Bool) -> Int = 1
 }
+
 protocol SourceProto {
   exactOne(_ flag: Bool) -> Int
-  finite(*items: *Pack<Int>) -> Int
+  finite(*items: *(*: Int)) -> Int
   openPos(*items: Int) -> Int
   ...
 }
-class ImplTarget {
-  init Self() {}
-  exactOne(_ flag: Bool) -> Int { 1 }
-  finite(*items: Int) -> Int { items.positionalSize }
-  openPos(***items: Any) -> Int { items.positionalSize }
-  targetOnly() -> Int { 77 }
+
+class ImplTarget() {
+  exactOne(_ flag: Bool) -> Int = 1
+  finite(*items: Int) -> Int = items.positionalSize
+  openPos(***items: Any) -> Int = items.positionalSize
+  targetOnly() -> Int = 77
 }
-class Gate {}
+
+class Gate()
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
-  { inv.proceed() }
+  {
+    inv.proceed()
+  }
 }
-class Mapper {}
+
+class Mapper()
 impl<S> TransformSend<S, Same, Boxed> for Mapper {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
           ExposedArm |= Intercepted<TransformedSurface<S, Same, Boxed>>,
           ExposedArm |= MappedArmOf<S, Same, Boxed>
-  { Boxed(t.proceed(with: t.arguments)) }
+  {
+    Boxed(t.proceed(with: t.arguments))
+  }
 }
-class Probe { Self.id<T>(_ x: T) -> T { x } }
 
-let p0 = Proxy<ExactOnlyProto>(of: ExactTarget(), via: Gate())
-let p1 = Proxy<SourceProto>(of: ImplTarget(), via: Gate())
+class Probe {
+  Self.id<T>(_ x: T) -> T = x
+}
+
+let p0 = Proxy<ExactOnlyProto, _, _>(of: ExactTarget(), via: Gate())
+let p1 = Proxy<SourceProto, _, _>(of: ImplTarget(), via: Gate())
 let p2 = Proxy.transforming<SourceProto, ImplTarget, Same, Boxed, Mapper>(of: ImplTarget(), via: Mapper())
 let g = Probe.id<Int>(5)
 print(p0.exactOne(true))
@@ -1007,8 +1019,18 @@ print(g)
             let mut mutated = false;
             for pool in &mut image.semantic_pools {
                 for spec in &mut pool.proxy_creation_specs {
-                    if spec.transform.is_some() {
-                        spec.transform = Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+                    if let Some(ref current) = spec.transform {
+                        let current_id = match current {
+                            PortableRuntimeTypeRecipeV1::Closed { ty } | PortableRuntimeTypeRecipeV1::Template { ty } => ty,
+                        };
+                        let alt = if pool.type_recipes.len() > 1 {
+                            PortableRuntimeTypeRecipeV1::Closed {
+                                ty: PortableTypeRecipeId((current_id.0 + 1) % pool.type_recipes.len() as u32),
+                            }
+                        } else {
+                            PortableRuntimeTypeRecipeV1::Template { ty: *current_id }
+                        };
+                        spec.transform = Some(alt);
                         mutated = true;
                     }
                 }

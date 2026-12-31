@@ -7,7 +7,7 @@
 // while three args miss the fixed selector and use rest-family fallback.
 //
 
-class Adder {
+class Adder() {
   sum(_ a: Int, _ b: Int) -> Int {
     return -1
   }
@@ -30,7 +30,7 @@ let a = Adder()
 // A fixed-prefix positional rest (`format(fmt, *args)`) exercises capture
 // after the fixed prefix. Called with one and three residual arguments.
 
-class Formatter {
+class Formatter() {
   format(_ fmt: String, *args: Any) -> Int {
     return args.size
   }
@@ -45,7 +45,7 @@ f.format("x", "a", "b", "c")
 
 // F.3 lane-aware rest capture: positional, labeled, split, and complete.
 
-class RestLanes {
+class RestLanes() {
   positional(_ fixed: Int, *tail: Any) -> Int {
     return tail.size
   }
@@ -78,8 +78,7 @@ lanes.complete(1, timeout: 2, debug: 3)
 base class ExactParent {
   choose(_ left: Int, _ right: Int) -> Int { return 42 }
 }
-class RestChild is ExactParent {
-  choose(*items: Any) -> Int { return items.size }
+class RestChild() is ExactParent  { choose(*items: Any) -> Int { return items.size }
 }
 /// @expect 42
 /// @expect.type Int
@@ -89,7 +88,7 @@ RestChild().choose(1, 2)
 // at its pre-call depth across many calls in one program.
 //
 
-class Summer {
+class Summer() {
 
   sum(*numbers: Int) -> Int {
     let mut total = 0
@@ -124,7 +123,7 @@ base class ParentRestBoundary is GrandRest {
   chooseTwo(_ left: Int, _ right: Int) -> Int { return 500 }
 }
 
-class ChildRestBoundary is ParentRestBoundary {
+class ChildRestBoundary() is ParentRestBoundary  {
   choose(*items: Int) -> Int {
     if items.size == 2 { return 702 }
     return 700

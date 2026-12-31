@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+
+class Host {
+  init Self() {}
+  matches(_ other: Any) -> Bool = false
+}
+
+fn checkBasic(_ someVal: Option<Int>, _ noneVal: Option<Int>, _ rec: { a: Int, b: Int }) -> Bool {
+  let host = Host()
+  let a = someVal matches Some(_)
+  let b = noneVal matches None
+  let c = noneVal not matches Some(_)
+  let d = host matches is Host
+  let e = host.matches(123)
+  let f = if noneVal matches None { true } else { false }
+  let g = if rec matches { a: 3, b: _ } { true } else { false }
+  a and b and c and d and (not e) and f and g
+}
+
+/// @expect true
+checkBasic(Some(7), None, { a: 3, b: 9 })

@@ -3,7 +3,7 @@
 @!group("functions.module_functions")
 //! Bind an unbound live capability explicitly, not a reflected descriptor.
 
-class Greeter {
+class Greeter() {
   greet(_ name: String) -> String = "Hello, " + name
 }
 let g = Greeter()

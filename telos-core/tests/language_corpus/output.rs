@@ -45,7 +45,7 @@ from universe.text.format import Display
 from universe.text.writer import TextWriter
 class Label { init Self() {} }
 impl Display for Label {
-  format(_ writer: TextWriter) -> Unit { writer.write("nested") }
+  format(_ writer: any TextWriter) -> Unit { writer.write("nested") }
 }
 print(Label())
 "#,

@@ -3841,3 +3841,145 @@ print(Kernel.read({token: 7}))
     loaded.install_into(&mut vm).expect("execute source-denied consumer");
     assert_eq!(captured.bytes(), b"7\n");
 }
+
+#[test]
+fn mc_art_01_full_pattern_matrix_executes_from_source_denied_provider() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "matchprovider",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+data Point(_ x: Int, _ y: Int, _ _secret: Int)
+data Choice {
+    Left(_ value: Int)
+    Right(_ value: Int)
+}
+
+class Matcher {}
+impl Matcher {
+    Self.classifyRange(_ n: Int) -> String {
+        match n {
+            0..10 => "small"
+            10..=20 => "mid"
+            _ => "big"
+        }
+    }
+
+    Self.classifyChar(_ c: Char) -> String {
+        match c {
+            'a'..='z' => "lower"
+            '0'..='9' => "digit"
+            _ => "other"
+        }
+    }
+
+    Self.sumChoice(_ c: Choice) -> Int {
+        match c {
+            Choice::Left(x) | Choice::Right(x) => x
+        }
+    }
+
+    Self.readPointX(_ p: Point) -> Int {
+        match p {
+            Point(x, ...) => x
+        }
+    }
+
+    Self.guardedRecord(_ r: { a: Int, b: Any }) -> String {
+        match r {
+            { a, b } if a > 0 and b is String => "\(a):\(b)"
+            { a, ... } if a == 0 => "zero"
+            _ => "other"
+        }
+    }
+
+    Self.testMatches(_ x: Int) -> Bool {
+        (x matches 1..=5) and (x not matches 3)
+    }
+
+    Self.sumArray(_ xs: Array<Int>) -> Int {
+        match xs {
+            [] => 0
+            [h, *t] => h + Self.sumArray(t)
+        }
+    }
+
+    Self.matchMap(_ m: Map<String, Int>) -> Int {
+        match m {
+            Map {} => 0
+            Map { "k": v, ... } => v
+            _ => -1
+        }
+    }
+
+    Self.tupleForSum(_ pair: (Int, a: Int), _ xs: Array<Int>) -> Int {
+        let (p, a: q) = pair
+        let mut acc = p + q
+        for x in xs {
+            acc = acc + x
+        }
+        acc
+    }
+}
+
+export Point, Choice, Matcher
+"#,
+            ),
+        ],
+    );
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build MC-ART-01 pattern provider");
+    std::fs::remove_dir_all(provider.join("src")).expect("deny provider source");
+
+    let consumer = package(
+        &root,
+        "matchconsumer",
+        &["matchprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from matchprovider.main import Point, Choice, Matcher
+
+let (Choice::Left(v) | Choice::Right(v)) = Choice::Right(9)
+let m = Map<String, Int>().setting(42, for: "k")
+print(Matcher.classifyRange(5))
+print(Matcher.classifyRange(15))
+print(Matcher.classifyChar('m'))
+print(Matcher.sumChoice(Choice::Left(7)) + v)
+print(Matcher.readPointX(Point(11, 22, 99)))
+print(Matcher.guardedRecord({ a: 3, b: "ok" }))
+print(Matcher.testMatches(2))
+print(Matcher.testMatches(3))
+print(Matcher.sumArray([1, 2, 3, 4]))
+print(Matcher.matchMap(m))
+print(Matcher.tupleForSum((1, a: 2), [3, 4]))
+"#,
+            ),
+        ],
+    );
+    let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("compile MC-ART-01 consumer over source-denied provider");
+    std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer source");
+    assert!(!provider.join("src").exists() && !consumer.join("src").exists());
+
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-denied MC-ART-01 package chain");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied MC-ART-01 consumer");
+    assert_eq!(
+        String::from_utf8_lossy(&captured.bytes()),
+        "small\nmid\nlower\n16\n11\n3:ok\ntrue\nfalse\n10\n42\n10\n"
+    );
+}

@@ -8,7 +8,7 @@ base class Animal {
   }
 }
 
-class Dog is Animal {
+class Dog() is Animal  {
   speak() -> String {
     return super.speak() + " Woof";
   }

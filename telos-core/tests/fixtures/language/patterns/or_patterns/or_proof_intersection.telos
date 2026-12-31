@@ -1,0 +1,36 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! Reachable OR-pattern alternatives intersect branch proofs so facts unique
+//! to one branch never leak to the arm body, while common facts remain usable.
+
+data Expr<T> {
+  LitInt(_ value: Int) -> Expr<Int>
+  LitBool(_ value: Bool) -> Expr<Bool>
+  Add(_ left: Expr<Int>, _ right: Expr<Int>) -> Expr<Int>
+}
+
+fn describe(_ expr: Expr<Int>) -> Int {
+  match expr {
+    Expr::LitInt(n) => n
+    Expr::Add(l, r) => describe(l) + describe(r)
+  }
+}
+
+fn classifyAny(_ expr: Expr<Int>) -> Int {
+  match expr {
+    Expr::LitInt(_) | Expr::Add(_, _) => 1
+  }
+}
+
+/// @expect 7
+describe(Expr::LitInt(7))
+
+/// @expect 5
+describe(Expr::Add(Expr::LitInt(2), Expr::LitInt(3)))
+
+/// @expect 1
+classifyAny(Expr::LitInt(0))
+
+/// @expect 1
+classifyAny(Expr::Add(Expr::LitInt(1), Expr::LitInt(2)))

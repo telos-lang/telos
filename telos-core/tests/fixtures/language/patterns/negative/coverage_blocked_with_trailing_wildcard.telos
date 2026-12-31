@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "match.coverage-blocked"
+//! Trailing `_` after a `Blocked` arm must remain `match.coverage-blocked` (`R14`, `MATCH-I16`).
+
+fn bad<N: Int>(_ v: Vector<Int, N>) -> Int {
+  match v {
+    [head, *tail] => head
+    _ => 0
+  }
+}

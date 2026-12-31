@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.empty-range"
+
+fn bad(_ value: Char) -> Int {
+  match value {
+    ..'\u{0}' => 1
+    _ => 0
+  }
+}

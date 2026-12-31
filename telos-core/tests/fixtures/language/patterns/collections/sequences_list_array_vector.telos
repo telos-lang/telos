@@ -1,0 +1,43 @@
+@!test
+@!phase.run
+@!group("patterns.collections")
+//! Sequence patterns match canonical List, Array, and Vector owners without
+//! duck-typing and preserve exact Vector<T, N - k> remainder typing.
+
+fn sumArray(_ xs: Array<Int>) -> Int {
+  match xs {
+    [] => 0
+    [only] => only
+    [head, *tail] => head + sumArray(tail)
+  }
+}
+
+fn headAndTailVec(_ v: Vector<Int, 3>) -> (Int, Vector<Int, 2>) {
+  match v {
+    [head, *tail] => (head, tail)
+  }
+}
+
+fn classifyList(_ xs: List<Int>) -> String {
+  match xs {
+    [] => "empty"
+    [_] => "one"
+    [_, _, ...] => "many"
+  }
+}
+
+/// @expect 0
+/// @expect.type Int
+sumArray([])
+
+/// @expect 6
+/// @expect.type Int
+sumArray([1, 2, 3])
+
+/// @expect "empty"
+/// @expect.type String
+classifyList([])
+
+/// @expect "many"
+/// @expect.type String
+classifyList([1, 2, 3].toList)

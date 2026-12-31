@@ -1,0 +1,73 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Exact Bool literal patterns unify with Bool::True and Bool::False under one
+//! two-value coverage domain and preserve source order.
+
+fn classifyBool(_ value: Bool) -> Int {
+  match value {
+    true => 1
+    false => 0
+  }
+}
+
+fn classifyMixed(_ value: Bool) -> Int {
+  match value {
+    true => 10
+    Bool::False => 20
+  }
+}
+
+fn classifyMixedReversed(_ value: Bool) -> Int {
+  match value {
+    Bool::True => 30
+    false => 40
+  }
+}
+
+fn negateViaMatch(_ value: Bool) -> Bool {
+  match value {
+    true => false
+    false => true
+  }
+}
+
+/// @expect 1
+/// @expect.type Int
+classifyBool(true)
+
+/// @expect 0
+/// @expect.type Int
+classifyBool(false)
+
+/// @expect 10
+/// @expect.type Int
+classifyMixed(true)
+
+/// @expect 20
+/// @expect.type Int
+classifyMixed(false)
+
+/// @expect 30
+/// @expect.type Int
+classifyMixedReversed(true)
+
+/// @expect 40
+/// @expect.type Int
+classifyMixedReversed(false)
+
+/// @expect false
+/// @expect.type Bool
+negateViaMatch(true)
+
+/// @expect true
+/// @expect.type Bool
+negateViaMatch(false)
+
+/// @expect 99
+/// @expect.type Int
+match (true, false) {
+  (false, _) => 1
+  (true, true) => 2
+  (true, false) => 99
+}

@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Integer literal and range patterns match Int values only and never perform
+//! cross-type coercion against Float values.
+
+fn classifyNumber(_ value: Number) -> Symbol {
+  match value {
+    0 => #"int_zero"
+    1 => #"int_one"
+    2..5 => #"int_range"
+    _ => #"other"
+  }
+}
+
+/// @expect #"int_zero"
+classifyNumber(0)
+
+/// @expect #"other"
+classifyNumber(0.0)
+
+/// @expect #"other"
+classifyNumber(-0.0)
+
+/// @expect #"int_one"
+classifyNumber(1)
+
+/// @expect #"other"
+classifyNumber(1.0)
+
+/// @expect #"other"
+classifyNumber(1.5)
+
+/// @expect #"int_range"
+classifyNumber(3)
+
+/// @expect #"other"
+classifyNumber(3.0)

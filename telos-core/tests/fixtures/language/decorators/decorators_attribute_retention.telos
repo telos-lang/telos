@@ -27,7 +27,7 @@ data Tag(label: String)
 impl Attribute for Tag {}
 
 @Author(name: "Ada")
-class Engine {
+class Engine() {
   @Tag(label: "hot")
   run() -> Int { return 42 }
 }

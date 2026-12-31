@@ -1,0 +1,51 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+//! Control-header `matches` / `not matches` disambiguation (`MC-PRED-03`),
+//! binding-free rest patterns (`...`, `*_`, `**_`, `***_`), ranges, ORs, and selectors (`MATCH-I19`).
+
+from universe.selector import Selector
+
+data Account {
+  id: Int
+  name: String
+}
+
+fn checkControlHeaders(
+  _ opt: Option<Int>,
+  _ rec: { a: Int, b: Int },
+  _ acct: Account,
+  _ items: Array<Int>,
+  _ sel: Selector,
+) -> Int {
+  let mut score = 0
+  if opt matches None { score = score + 1 }
+  if rec matches { a: 3, b: _ } { score = score + 2 }
+  if acct matches (Account { id: 1..=10, ... }) { score = score + 4 }
+  if acct matches Account { id: 1..=10, ... } then score = score + 8 else score = score
+  if items matches [0, *_, ] or items matches [1, ...] { score = score + 16 }
+  if sel matches #_=(_) | #[...]=(_) { score = score + 32 }
+  score
+}
+
+fn checkBindingFreeRests(_ t: (Int, Int, k: String, m: Bool), _ r: { a: Int, b: Int }) -> Bool {
+  let p1 = t matches (1, *_, k: "ok", **_)
+  let p2 = t matches (***_)
+  let p3 = r matches { a: 1, **_ }
+  let p4 = [1, 2, 3] not matches []
+  p1 and p2 and p3 and p4
+}
+
+/// @expect 63
+/// @expect.type Int
+checkControlHeaders(
+  None,
+  { a: 3, b: 9 },
+  Account { id: 5, name: "Ada" },
+  [1, 2, 3],
+  Selector.parse("x=(_)").unwrap,
+)
+
+/// @expect true
+/// @expect.type Bool
+checkBindingFreeRests((1, 2, k: "ok", m: true), { a: 1, b: 2 })

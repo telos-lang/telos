@@ -7,7 +7,7 @@
 //! defined, so `m(_,_,_)` correctly reports false — `respondsTo` is an exact
 //! selector match, not an arity-family membership test.
 
-class Overload {
+class Overload() {
   m() -> Int = 0
   m(_ a: Int) -> Int = a
   m(_ a: Int, _ b: Int) -> Int = a + b

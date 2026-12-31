@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+import universe.iteration as iter
+
+let explicit = iter.unfold<Int, Int>(0, |state| {
+  if state >= 3 { return None }
+  Option::Some((value: state * 2, state: state + 1))
+})
+let explicitOk = explicit.next.unwrap == 0 and explicit.next.unwrap == 2 and explicit.next.unwrap == 4 and explicit.next.isNone and explicit.next.isNone
+
+let a = iter.unfold(0, |n| if n >= 3 { None } else { Option::Some((value: n, state: n + 1)) })
+let b = iter.unfold(0, |n| {
+  if n >= 3 { return None }
+  Option::Some((value: n * 10, state: n + 1))
+})
+
+let aOk = a.next.unwrap == 0 and a.next.unwrap == 1 and a.next.unwrap == 2 and a.next.isNone
+let bOk = b.next.unwrap == 0 and b.next.unwrap == 10 and b.next.unwrap == 20 and b.next.isNone
+
+/// @expect true
+explicitOk and aOk and bOk

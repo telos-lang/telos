@@ -1,0 +1,11 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: parse) "pattern.negated-type-test"
+
+fn bad(_ value: Any) -> Int {
+  match value {
+    is not Int => 1
+    _ => 0
+  }
+}

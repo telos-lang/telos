@@ -6,7 +6,7 @@
 //! `<ClassName> class`); a metaclass's own `.class` is `Class` itself.
 //!
 
-class Point {}
+class Point() {}
 let p = Point()
 /// @expect "Point"
 (p.class.name).toString

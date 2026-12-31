@@ -1,0 +1,29 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Closures created inside a failing guard that capture staged pattern bindings
+//! must close upvalues cleanly on rollback without corrupting later arms or loop iterations (`MATCH-I04`, `MATCH-I15`).
+
+fn captureInFailingGuard() -> Int {
+  let saved: Array<() -> Int> = [|| 0, || 0, || 0]
+  let mut idx = 0
+  let mut sum = 0
+  let inputs = [(10, 1), (20, 2), (30, 1)]
+  for pair in inputs {
+    let r = match pair {
+      (x, y) if {
+        saved[idx] = || x + y
+        idx = idx + 1
+        y == 2
+      } => x * 10
+      (a, b) => a + b
+    }
+    sum = sum + r
+  }
+  let capturedSum = saved[0]() + saved[1]() + saved[2]()
+  sum * 1000 + capturedSum
+}
+
+/// @expect 242064
+/// @expect.type Int
+captureInFailingGuard()

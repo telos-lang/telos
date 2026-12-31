@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.guard-always-true"
+
+fn alwaysTrueGuard(_ x: Int) -> Int {
+  match x {
+    n if true => n
+  }
+}

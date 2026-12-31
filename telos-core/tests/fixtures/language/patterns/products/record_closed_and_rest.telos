@@ -1,0 +1,62 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Unordered Record patterns are closed-by-default, partition optional fields,
+//! discard with `...`, and preserve exact remainder typing on `**rest`.
+
+type OnlyA = { a: Int }
+type AAndB = { a: Int, b: Int }
+type ClosedOrOpen = OnlyA | AAndB
+
+fn classifyClosedOrOpen(_ r: ClosedOrOpen) -> String {
+  match r {
+    { a } => "only-a:\(a)"
+    { a, b } => "a-and-b:\(a),\(b)"
+  }
+}
+
+fn classifyOptional(_ user: { id: Int, email?: String }) -> String {
+  match user {
+    { id, email } => "email:\(id):\(email)"
+    { id } => "none:\(id)"
+  }
+}
+
+fn extractRest(_ rec: { a: Int, b: String, c?: Bool }) -> (Int, { b: String, c?: Bool }) {
+  match rec {
+    { a, **rest } => (a, rest)
+  }
+}
+
+fn ignoreExtras(_ rec: { a: Int, b: Int, c: Int }) -> Int {
+  match rec {
+    { b, a, ... } => a + b
+  }
+}
+
+/// @expect "only-a:1"
+/// @expect.type String
+classifyClosedOrOpen({ a: 1 })
+
+/// @expect "a-and-b:1,2"
+/// @expect.type String
+classifyClosedOrOpen({ b: 2, a: 1 })
+
+/// @expect "email:1:a@b"
+/// @expect.type String
+classifyOptional({ id: 1, email: "a@b" })
+
+/// @expect "none:2"
+/// @expect.type String
+classifyOptional({ id: 2 })
+
+/// @expect "1:hi"
+/// @expect.type String
+{
+  let (n, r) = extractRest({ a: 1, b: "hi" })
+  "\(n):\(r.b)"
+}
+
+/// @expect 30
+/// @expect.type Int
+ignoreExtras({ a: 10, b: 20, c: 30 })

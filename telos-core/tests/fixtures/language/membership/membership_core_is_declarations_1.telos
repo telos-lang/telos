@@ -3,7 +3,7 @@
 @!group("membership.core")
 
 base class Animal {}
-class Dog is Animal {}
+class Dog() is Animal  {}
 let mut d = Dog()
 /// @expect true
 /// @expect.type Bool
@@ -22,7 +22,7 @@ d is! in (Animal, String)
 
 class Drawable {}
 
-class Shape {}
+class Shape() {}
 
 let s = Shape()
 /// @expect "false"

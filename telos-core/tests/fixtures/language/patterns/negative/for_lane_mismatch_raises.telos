@@ -1,0 +1,15 @@
+@!test
+@!phase.run
+@!group("patterns.negative")
+//! `for` lane patterns are required-match sites and raise on mismatch rather than filtering (`MC-SITE-02`).
+//! @expect.error(type: RuntimeError) "for pattern did not match iterable value"
+
+fn bad() -> Int {
+  let mut sum = 0
+  for (1, x) in [(1, 10), (2, 20)] {
+    sum = sum + x
+  }
+  sum
+}
+
+bad()

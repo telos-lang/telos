@@ -19,7 +19,7 @@ let corpusRecord = |value: Any| {
   ()
 }
 
-class Recorder {
+class Recorder() {
   doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
     corpusRecord(msg.selector.toString)
     match msg.selector.base {

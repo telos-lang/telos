@@ -1,0 +1,20 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+
+fn testRollback() -> Int {
+  let mut log = 0
+  let scrut = || {
+    log = log + 10
+    2
+  }
+  let res = match scrut() {
+    x if { log = log + 1; x > 10 } => 100
+    x if { log = log + 2; x == 2 } => x * 20
+    _ => -1
+  }
+  res + log
+}
+
+/// @expect 53
+testRollback()

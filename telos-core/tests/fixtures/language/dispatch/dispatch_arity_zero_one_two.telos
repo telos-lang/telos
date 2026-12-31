@@ -2,7 +2,7 @@
 @!phase.run
 @!group("dispatch.messages")
 
-class Overload {
+class Overload() {
   m() -> Int {
     return 0;
   }

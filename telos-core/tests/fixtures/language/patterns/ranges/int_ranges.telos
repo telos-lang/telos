@@ -1,0 +1,63 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Discrete Int range patterns support inclusive, exclusive, and open-ended
+//! intervals including negative bounds and deterministic first-match order.
+
+fn classifyInt(_ value: Int) -> Symbol {
+  match value {
+    ..-10 => #"below_neg_ten"
+    -10..=-1 => #"neg_small"
+    0 => #"zero"
+    1..5 => #"one_to_four"
+    5..=10 => #"five_to_ten"
+    11.. => #"eleven_plus"
+  }
+}
+
+/// @expect #"below_neg_ten"
+classifyInt(-11)
+
+/// @expect #"neg_small"
+classifyInt(-10)
+
+/// @expect #"neg_small"
+classifyInt(-1)
+
+/// @expect #"zero"
+classifyInt(0)
+
+/// @expect #"one_to_four"
+classifyInt(1)
+
+/// @expect #"one_to_four"
+classifyInt(4)
+
+/// @expect #"five_to_ten"
+classifyInt(5)
+
+/// @expect #"five_to_ten"
+classifyInt(10)
+
+/// @expect #"eleven_plus"
+classifyInt(11)
+
+/// @expect #"eleven_plus"
+classifyInt(100000)
+
+fn overlapOrder(_ value: Int) -> Int {
+  match value {
+    0..=10 => 1
+    5..=15 => 2
+    _ => 3
+  }
+}
+
+/// @expect 1
+overlapOrder(5)
+
+/// @expect 2
+overlapOrder(11)
+
+/// @expect 3
+overlapOrder(-1)

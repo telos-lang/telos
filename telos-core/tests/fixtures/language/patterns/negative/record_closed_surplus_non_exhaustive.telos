@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "match.non-exhaustive"
+
+fn bad(_ user: { id: Int, email?: String }) -> Int {
+  match user {
+    { id, email } => id
+  }
+}

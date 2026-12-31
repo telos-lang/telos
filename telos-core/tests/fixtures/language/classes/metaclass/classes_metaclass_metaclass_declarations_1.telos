@@ -11,8 +11,7 @@ base class A {
 }
 base class B is A {
 }
-class C is B {
-}
+class C() is B  {}
 let c = C()
 /// @expect "true"
 (A.hasInstance(c)).toString

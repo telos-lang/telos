@@ -479,9 +479,16 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
         use telos_semantic::match_semantics::PatternResolution;
         let kind = match pattern {
             PatternResolution::Wildcard => "wildcard",
-            PatternResolution::Char(_) => "char",
+            PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::Char(_)) => "char",
+            PatternResolution::Literal(_) => "literal",
+            PatternResolution::Range(_) => "range",
+            PatternResolution::Selector(_) => "selector",
+            PatternResolution::SelectorPattern(_) => "selector_pattern",
             PatternResolution::Binding { .. } => "binding",
-            PatternResolution::TypeTest(_) => "type_test",
+            PatternResolution::TypeTest(tt) => {
+                count_pattern(&tt.inner, counts);
+                "type_test"
+            }
             PatternResolution::Variant(variant) => {
                 for candidate in variant.candidates.iter() {
                     for field in candidate.fields.iter() {
@@ -492,7 +499,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
             }
             PatternResolution::Or(pattern) => {
                 for alternative in pattern.alternatives.iter() {
-                    count_pattern(alternative, counts);
+                    count_pattern(&alternative.pattern, counts);
                 }
                 "or"
             }
@@ -502,29 +509,44 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
                 }
                 "product"
             }
-            PatternResolution::Tuple(items) => {
-                for item in items.iter() {
+            PatternResolution::Tuple(tuple) => {
+                for item in tuple.positional.iter() {
                     count_pattern(&item.child, counts);
+                }
+                if let Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) = &tuple.positional_rest {
+                    count_pattern(pattern, counts);
+                }
+                for item in tuple.labeled.iter() {
+                    count_pattern(&item.child, counts);
+                }
+                if let Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) = &tuple.labeled_rest {
+                    count_pattern(pattern, counts);
+                }
+                if let Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) = &tuple.complete_rest {
+                    count_pattern(pattern, counts);
                 }
                 "tuple"
             }
-            PatternResolution::List(list) => {
-                for item in list.prefix.iter() {
+            PatternResolution::Sequence(seq) => {
+                for item in seq.prefix.iter() {
                     count_pattern(item, counts);
                 }
-                if let Some(rest) = &list.rest {
-                    count_pattern(rest, counts);
+                if let Some(telos_semantic::match_semantics::SequenceRestResolution::Capture { pattern, .. }) = &seq.rest {
+                    count_pattern(pattern, counts);
                 }
                 "list"
             }
-            PatternResolution::Record(fields) => {
-                for field in fields.iter() {
+            PatternResolution::Record(rec) => {
+                for field in rec.fields.iter() {
                     count_pattern(&field.child, counts);
+                }
+                if let Some(telos_semantic::match_semantics::RecordRestResolution::Capture { pattern, .. }) = &rec.rest {
+                    count_pattern(pattern, counts);
                 }
                 "record"
             }
-            PatternResolution::Map(entries) => {
-                for entry in entries.iter() {
+            PatternResolution::Map(map) => {
+                for entry in map.entries.iter() {
                     count_pattern(&entry.child, counts);
                 }
                 "map"
@@ -536,7 +558,13 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
         use telos_semantic::match_semantics::PatternSpaceSummary;
         let kind = match space {
             PatternSpaceSummary::Empty => "empty",
+            PatternSpaceSummary::Bool(_) => "bool",
             PatternSpaceSummary::Char(_) => "char",
+            PatternSpaceSummary::CharRange { .. } => "char_range",
+            PatternSpaceSummary::Int(_) => "int",
+            PatternSpaceSummary::IntRange { .. } => "int_range",
+            PatternSpaceSummary::Selector(_) => "selector",
+            PatternSpaceSummary::SelectorPattern(_) => "selector_pattern",
             PatternSpaceSummary::Blocked(_) => "blocked",
             PatternSpaceSummary::Opaque(_) => "opaque",
             PatternSpaceSummary::Union(items) => {
@@ -551,13 +579,27 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
                 }
                 "variant"
             }
+            PatternSpaceSummary::Product { fields, .. } => {
+                for (_, field) in fields.iter() {
+                    count_space(field, counts);
+                }
+                "product"
+            }
             PatternSpaceSummary::Tuple(items) => {
                 for item in items.iter() {
                     count_space(item, counts);
                 }
                 "tuple"
             }
+            PatternSpaceSummary::Record { fields, .. } => {
+                for (_, field) in fields.iter() {
+                    count_space(field, counts);
+                }
+                "record"
+            }
             PatternSpaceSummary::List => "list",
+            PatternSpaceSummary::MapEmpty => "map_empty",
+            PatternSpaceSummary::MapNonEmpty => "map_non_empty",
         };
         *counts.entry(kind).or_default() += 1;
     }

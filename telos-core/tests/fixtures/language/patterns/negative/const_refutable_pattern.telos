@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "declaration.pattern_refutable"
+
+const 1 = 1

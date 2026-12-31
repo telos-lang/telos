@@ -1,0 +1,58 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! Comprehensive `if let` patterns (nested products, sequences, ORs, type tests,
+//! explicit `: T` annotation) with negative flow refinement in `else` (`MATCH-I20`).
+
+data Opt<T> {
+  None
+  Some(value: T)
+}
+
+fn nestedIfLet(_ payload: { items: Array<Int>, tag: Symbol }) -> Int {
+  if let { items: [head, *tail], tag: #ok | #warn } = payload {
+    head + tail.size
+  } else {
+    -1
+  }
+}
+
+fn typedIfLet(_ value: Any) -> String {
+  if let (a is Int, b is String) = value {
+    "\(a):\(b)"
+  } else {
+    "miss"
+  }
+}
+
+fn elseNegativeRefinement(_ opt: Opt<Int>) -> Int {
+  if let Opt::Some(value: v) = opt {
+    v * 2
+  } else {
+    if opt matches Opt::None then 0 else -99
+  }
+}
+
+/// @expect 12
+/// @expect.type Int
+nestedIfLet({ items: [10, 20, 30], tag: #warn })
+
+/// @expect -1
+/// @expect.type Int
+nestedIfLet({ items: [], tag: #ok })
+
+/// @expect "7:hi"
+/// @expect.type String
+typedIfLet((7, "hi"))
+
+/// @expect "miss"
+/// @expect.type String
+typedIfLet((7, 8))
+
+/// @expect 18
+/// @expect.type Int
+elseNegativeRefinement(Opt::Some(value: 9))
+
+/// @expect 0
+/// @expect.type Int
+elseNegativeRefinement(Opt::None)

@@ -8,7 +8,7 @@ from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
 from universe.selector import Selector
 
-class Proxy3 {
+class Proxy3() {
   doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
     let result = "proxied"
     if result is R {

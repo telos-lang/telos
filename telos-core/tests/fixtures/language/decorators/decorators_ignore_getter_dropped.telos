@@ -11,7 +11,7 @@ let corpusRecord = |value: Any| {
   ()
 }
 
-class Widget {
+class Widget() {
   @ignore label -> String = "SHOULD NEVER RUN"
 }
 

@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.duplicate-binding"
+
+fn bad(_ pair: (Int, Int)) -> Int {
+  match pair {
+    (x, x) => x
+  }
+}

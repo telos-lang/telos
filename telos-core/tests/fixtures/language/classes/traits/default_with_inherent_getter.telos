@@ -7,11 +7,13 @@ trait Named {
   label -> String = "<\(self.name)>"
 }
 
-class User {
+class User() {
   name -> String = "inherent-user"
 }
 impl Named for User {}
-class Caller { run(_ user: User) -> String = user.label }
+class Caller() {
+  run(_ user: User) -> String = user.label
+}
 let result = Caller().run(User())
 
 /// @expect "<inherent-user>"

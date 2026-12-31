@@ -1,0 +1,54 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+//! Explicit disambiguation of `#name` on `Any` and `Symbol | Selector` via
+//! `#name is Symbol` and `#name is Selector`, plus quoted symbol `#"..."` vs `#...` (`MC-SEL-05`, `MATCH-I18`).
+
+from universe.selector import Selector
+
+fn disambiguateAny(_ v: Any) -> Symbol {
+  match v {
+    #name is Symbol => #symName
+    #name is Selector => #selName
+    #"..." is Symbol => #symDots
+    #... => #otherSel
+    _ => #other
+  }
+}
+
+fn disambiguateUnion(_ v: Symbol | Selector) -> Symbol {
+  match v {
+    #ping is Symbol => #symPing
+    #ping is Selector => #selPing
+    is Symbol => #otherSym
+    #... => #otherSel
+  }
+}
+
+/// @expect #symName
+/// @expect.type Symbol
+disambiguateAny(#name)
+
+/// @expect #selName
+/// @expect.type Symbol
+disambiguateAny(Selector.parse("name").unwrap)
+
+/// @expect #symDots
+/// @expect.type Symbol
+disambiguateAny(#"...")
+
+/// @expect #otherSel
+/// @expect.type Symbol
+disambiguateAny(Selector.parse("render(_)").unwrap)
+
+/// @expect #symPing
+/// @expect.type Symbol
+disambiguateUnion(#ping)
+
+/// @expect #selPing
+/// @expect.type Symbol
+disambiguateUnion(Selector.parse("ping").unwrap)
+
+/// @expect #otherSym
+/// @expect.type Symbol
+disambiguateUnion(#pong)

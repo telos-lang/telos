@@ -2,20 +2,24 @@
 @!phase.run
 @!group("values.core")
 //!
-//! @expect.stdout """
-//! <Point>
-//! <Point>
-//! Point
-//! Point
-//! Point.class
-//! Point.class
-//! """
 
-class Point {}
+class Point()
 let p = Point()
-print(p)
-print(p.toString)
-print(Point)
-print(Point.toString)
-print(Point.class)
-print(Point.class.toString)
+
+/// @expect "<Point>"
+p
+
+/// @expect "<Point>"
+p.toString
+
+/// @expect "Point"
+Point
+
+/// @expect "Point"
+Point.toString
+
+/// @expect "Point.class"
+Point.class
+
+/// @expect "Point.class"
+Point.class.toString

@@ -1,19 +1,24 @@
 @!test
 @!phase.run
 @!group("functions.closures")
-//! `return` inside a `for` loop's body unwinds all the way to the enclosing
-//! METHOD activation, not merely out of the loop — the loop's own `break`
-//! machinery is a jump within the same function and is not what fires here;
-//! this is a full non-local return crossing the method boundary. `"after"`
-//! must never print.
+//! Per `EXEC-RETURN-LOCAL` and `CLO-RETURN-LOCAL`, `return` inside a closure
+//! called within a `for` loop exits only that closure activation — it does NOT
+//! unwind the enclosing method. The loop finishes normally and returns `None`,
+//! while the closure call itself yields `n` locally.
 //!
 
-class Scanner {
+class Scanner() {
   firstOver(_ numbers: List<Int>, _ limit: Int) -> Int | Option<Int> {
+    let mut seen: Option<Int> = Option<Int>::None
     for n in numbers {
-      if n > limit { (|| { return n }).call() }
+      if n > limit {
+        if seen.isNone {
+          let matched = (|| { return n; 0 }).call()
+          seen = Option::Some(matched)
+        }
+      }
     }
-    return Option<Int>::None
+    return seen
   }
 }
 let numbers: List<Int> = []
@@ -21,7 +26,7 @@ numbers.append(1)
 numbers.append(5)
 numbers.append(9)
 numbers.append(2)
-/// @expect "5"
+/// @expect "Some(5)"
 (Scanner().firstOver(numbers, 4)).toString
 /// @expect "after"
 ("after").toString

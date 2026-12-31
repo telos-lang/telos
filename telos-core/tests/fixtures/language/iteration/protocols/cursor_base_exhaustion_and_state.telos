@@ -1,0 +1,39 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import Iter, Cursor, StatefulCursor
+
+class ProbeCursor() is Cursor<Int>() {
+  mut calls: Int = 0
+
+  protected pull() -> Option<Int> {
+    calls = calls + 1
+    if calls == 2 { return None }
+    Option::Some(calls)
+  }
+}
+
+impl Iter for ProbeCursor {
+  type Item = Int
+}
+
+class CountingStateCursor() is StatefulCursor<Int, Int>(state: 0) {
+  protected step(_ state: Int) -> Option<(value: Int, state: Int)> {
+    if state == 2 { return None }
+    Option::Some((value: state, state: state + 1))
+  }
+}
+
+impl Iter for CountingStateCursor {
+  type Item = Int
+}
+
+let probe = ProbeCursor()
+let baseOk = probe.next.unwrap == 1 and probe.next.isNone and probe.next.isNone and probe.calls == 2
+
+let stateful = CountingStateCursor()
+let statefulOk = stateful.next.unwrap == 0 and stateful.next.unwrap == 1 and stateful.next.isNone and stateful.next.isNone
+
+/// @expect true
+baseOk and statefulOk

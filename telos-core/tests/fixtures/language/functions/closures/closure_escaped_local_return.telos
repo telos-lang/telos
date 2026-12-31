@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+//! Per `EXEC-RETURN-LOCAL` and `CLO-RETURN-LOCAL`, a closure that contains
+//! `return` may escape its creating method and be invoked after the creating
+//! activation has finished: `return` exits only the closure activation locally.
+
+class Maker() {
+  make() -> () -> Int { return || { return 1 } }
+}
+let escaped = Maker().make()
+/// @expect 1
+/// @expect.type Int
+escaped.call()

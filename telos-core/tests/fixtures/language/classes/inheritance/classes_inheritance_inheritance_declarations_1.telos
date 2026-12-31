@@ -46,7 +46,8 @@ let d = Dog()
 base class Base {
   foo(_ x: Int) -> String { return "Base.foo(" + x.toString + ")" }
 }
-class Sub is Base { foo -> String = "Sub.foo"
+class Sub() is Base  {
+  foo -> String = "Sub.foo"
 }
 let s = Sub()
 /// @expect "Sub.foo"

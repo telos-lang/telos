@@ -1,0 +1,7 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "type.binding.initializer_mismatch"
+
+let s: Option<Int>::Some(_) = Some(15)
+let x: Option<Int>::None = s

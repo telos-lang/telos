@@ -5366,7 +5366,7 @@ Probe.run()
             matches!(&proto.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref() == "constEnd(_)")
         }).expect("constEnd RangeSlice site");
         let proto = &mut hostile.prototypes[pidx];
-        let endpoint = proto.code[ip - 2].clone();
+        let endpoint = proto.code[ip - 2];
         let (old_index, replacement) = match endpoint {
             Op::LoadStaticConstant { operand0 } => {
                 assert!(matches!(&hostile.constants[proto.constants[usize::from(operand0)].0 as usize], ConstantRecipeV1::Symbol { text } if text == "End"));
@@ -6253,4 +6253,81 @@ visit([(value: 3,), (value: 8,)])
         .err()
         .expect("a different receiver must fail validation");
     assert!(format!("{error:?}").contains("Tuple projection authority"), "{error:?}");
+}
+
+#[test]
+fn primary_header_super_forwarding_preserves_parent_defaults_across_artifact_boundary() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+
+    let parent_pkg = package(
+        &root,
+        "entitybase",
+        &[],
+        &[
+            (".telos", "expose .model\nexpose .main\n"),
+            (
+                "model.telos",
+                r#"
+let mut parentCount = 0
+fn nextParentTag() -> String {
+  parentCount = parentCount + 1
+  "p-" + parentCount.toString
+}
+
+export base class Entity(
+  _ id: Int,
+  tag: String = nextParentTag(),
+)
+"#,
+            ),
+            ("main.telos", ""),
+        ],
+    );
+
+    let child_pkg = package(
+        &root,
+        "entitychild",
+        &["entitybase"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from entitybase.model import Entity
+
+class User(
+  ***super,
+  mut name: String,
+) is Entity(***super)
+
+let u1 = User(10, name: "ada")
+let u2 = User(20, tag: "explicit", name: "grace")
+let u3 = User(30, tag: _, name: "alan")
+u1.name = "lovelace"
+print(u1.id.toString + ":" + u1.tag + ":" + u1.name)
+print(u2.id.toString + ":" + u2.tag + ":" + u2.name)
+print(u3.id.toString + ":" + u3.tag + ":" + u3.name)
+"#,
+            ),
+        ],
+    );
+    let parent_bytes = build_full_package_telosc(&parent_pkg, &universe, &[], &limits)
+        .expect("compile entitybase artifact")
+        .bytes;
+    let child_bytes = build_full_package_telosc(&child_pkg, &universe, std::slice::from_ref(&parent_bytes), &limits)
+        .expect("compile entitychild against parent artifact")
+        .bytes;
+    remove_package_source(&root);
+    let child_loaded =
+        load_package_telosc_from_bytes(&child_bytes, &universe, std::slice::from_ref(&parent_bytes), &limits).expect("load entitychild artifact");
+
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    child_loaded.install_into(&mut vm).expect("install entitychild");
+    assert_eq!(captured.bytes(), b"10:p-1:lovelace\n20:explicit:grace\n30:p-2:alan\n");
 }

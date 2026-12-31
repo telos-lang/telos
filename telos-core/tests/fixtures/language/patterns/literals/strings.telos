@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Exact String literal patterns normalize escape sequences and match UTF-8
+//! contents without invoking user equality methods.
+
+fn classifyString(_ value: String) -> Symbol {
+  match value {
+    "" => #"empty"
+    "a" => #"letter_a"
+    "line\none" => #"multiline"
+    "quote\"here" => #"quoted"
+    "slash\\here" => #"slashed"
+    "café" => #"unicode"
+    _ => #"other"
+  }
+}
+
+/// @expect #"empty"
+classifyString("")
+
+/// @expect #"letter_a"
+classifyString("\u{61}")
+
+/// @expect #"multiline"
+classifyString("line\none")
+
+/// @expect #"quoted"
+classifyString("quote\"here")
+
+/// @expect #"slashed"
+classifyString("slash\\here")
+
+/// @expect #"unicode"
+classifyString("caf\u{E9}")
+
+/// @expect #"other"
+classifyString("different")

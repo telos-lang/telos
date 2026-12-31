@@ -1,0 +1,15 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! Pattern bindings staged for a match guard are strictly immutable (`MATCH-I15`).
+//! @expect.diagnostic(phase: semantic) "binding.assign_to_immutable"
+
+fn bad(_ x: Int) -> Int {
+  match x {
+    n if {
+      n = 2
+      n == 2
+    } => n
+    _ => 0
+  }
+}

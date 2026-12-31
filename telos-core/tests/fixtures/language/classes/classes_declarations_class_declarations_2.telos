@@ -33,7 +33,7 @@ Box(42).value
 base class BaseList {}
 class Sub is BaseList {
   mut _tag
-  init Self(_ t) { super(); _tag = t }
+  init Self(_ t) { _tag = t }
   tag -> String = _tag
 }
 

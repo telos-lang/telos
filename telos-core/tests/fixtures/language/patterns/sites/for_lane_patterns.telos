@@ -1,0 +1,16 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! `for` lane patterns route through the canonical pattern lowering pipeline.
+
+fn sumPairs(_ items: Array<(Int, Int)>) -> Int {
+  let mut total = 0
+  for (a, b) in items {
+    total = total + a + b
+  }
+  total
+}
+
+/// @expect 10
+/// @expect.type Int
+sumPairs([(1, 2), (3, 4)])

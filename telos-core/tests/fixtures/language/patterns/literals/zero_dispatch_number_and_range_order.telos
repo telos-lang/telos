@@ -1,0 +1,65 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Compiler-owned scalar and range identity never dispatches user-overridden
+//! `<`, `<=`, `<=>`, `==`, or `!=`, and never coerces Float to Int (`MATCH-I06`, `MC-LIT-01`, `MC-LIT-07`).
+
+class HostileComparable {
+  _v: Int
+  init Self(_ v: Int) { self._v = v }
+  ==(_ other: Any) -> Bool { Error("user == must not run").raise() }
+  !=(_ other: Any) -> Bool { Error("user != must not run").raise() }
+  <(_ other: Any) -> Bool { Error("user < must not run").raise() }
+  <=(_ other: Any) -> Bool { Error("user <= must not run").raise() }
+  <=>(_ other: Any) -> Int { Error("user <=> must not run").raise() }
+}
+
+fn matchRangeNoDispatch(_ value: Any) -> Symbol {
+  match value {
+    0..=10 => #smallInt
+    'a'..='z' => #lowerChar
+    _ => #other
+  }
+}
+
+fn inspectNumber(_ num: Number) -> String {
+  match num {
+    0 => "int-zero"
+    1..=10 => "int-small"
+    n is Int => "int:\(n)"
+    f is Float if f == 0.0 => "float-zero"
+    _ => "float-other"
+  }
+}
+
+/// @expect #other
+/// @expect.type Symbol
+matchRangeNoDispatch(HostileComparable(5))
+
+/// @expect #smallInt
+/// @expect.type Symbol
+matchRangeNoDispatch(5)
+
+/// @expect #lowerChar
+/// @expect.type Symbol
+matchRangeNoDispatch('m')
+
+/// @expect "int-zero"
+/// @expect.type String
+inspectNumber(0)
+
+/// @expect "float-zero"
+/// @expect.type String
+inspectNumber(0.0)
+
+/// @expect "int-small"
+/// @expect.type String
+inspectNumber(1)
+
+/// @expect "float-other"
+/// @expect.type String
+inspectNumber(1.0)
+
+/// @expect "int:42"
+/// @expect.type String
+inspectNumber(42)

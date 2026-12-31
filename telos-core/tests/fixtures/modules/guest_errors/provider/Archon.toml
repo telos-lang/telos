@@ -1,0 +1,6 @@
+[package]
+name = "error_provider"
+namespace = "error_provider"
+version = "0.1.0"
+
+[lib]

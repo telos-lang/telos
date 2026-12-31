@@ -32,7 +32,7 @@ let c = a
 // not duplicated here.
 //
 
-class Widget {
+class Widget() {
     render -> String = "drawn"
 }
 

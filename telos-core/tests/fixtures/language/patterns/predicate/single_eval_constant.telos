@@ -1,0 +1,17 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+
+fn testSingleEval() -> Int {
+  let mut calls = 0
+  let bump = || {
+    calls = calls + 1
+    calls
+  }
+  let r1 = bump() matches _
+  let r2 = bump() not matches _
+  if r1 and (not r2) { calls } else { -1 }
+}
+
+/// @expect 2
+testSingleEval()

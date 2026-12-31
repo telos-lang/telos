@@ -1,0 +1,74 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+//! Recursive boolean composition (`and`, `or`, `not`, `is`, `is not`, `matches`,
+//! `not matches`) with De Morgan inversion and flow refinement (`MATCH-I19`, `MC-PRED-04`).
+
+data Opt<T> {
+  None
+  Some(value: T)
+}
+
+fn deMorganNot(_ opt: Opt<Int>) -> Int {
+  if not (opt matches None) {
+    opt.value
+  } else {
+    -1
+  }
+}
+
+fn shortCircuitOr(_ opt: Opt<Int>) -> Bool {
+  opt matches None or opt.value == 0
+}
+
+fn compoundAnd(_ a: Opt<Int>, _ b: Opt<Int>) -> Int {
+  if a not matches None and b matches Opt::Some(value: _) {
+    a.value + b.value
+  } else {
+    0
+  }
+}
+
+fn mixedIsAndMatches(_ x: Any) -> Int {
+  if x is Opt<Int> and x not matches None and x.value > 0 {
+    x.value
+  } else {
+    0
+  }
+}
+
+/// @expect 12
+/// @expect.type Int
+deMorganNot(Opt::Some(value: 12))
+
+/// @expect -1
+/// @expect.type Int
+deMorganNot(Opt::None)
+
+/// @expect true
+/// @expect.type Bool
+shortCircuitOr(Opt::None)
+
+/// @expect true
+/// @expect.type Bool
+shortCircuitOr(Opt::Some(value: 0))
+
+/// @expect false
+/// @expect.type Bool
+shortCircuitOr(Opt::Some(value: 5))
+
+/// @expect 15
+/// @expect.type Int
+compoundAnd(Opt::Some(value: 6), Opt::Some(value: 9))
+
+/// @expect 0
+/// @expect.type Int
+compoundAnd(Opt::None, Opt::Some(value: 9))
+
+/// @expect 25
+/// @expect.type Int
+mixedIsAndMatches(Opt::Some(value: 25))
+
+/// @expect 0
+/// @expect.type Int
+mixedIsAndMatches("not-opt")

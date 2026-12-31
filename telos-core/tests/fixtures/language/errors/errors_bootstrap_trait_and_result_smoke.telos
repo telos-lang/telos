@@ -1,0 +1,53 @@
+@!test
+@!phase.run
+@!group("errors.core")
+//! Full-Universe smoke fixture for T0241: canonical Error trait, AnyError
+//! existential alias, final Error#raise(), and Result<Int, String> with
+//! qualified Result::Error surviving an import of the Error trait.
+
+from universe.diagnostic.protocol import Error, AnyError, MessageError
+
+fn describeResult(_ value: Result<Int, String>) -> String {
+  match value {
+    Result::Ok(n) => "ok:\(n)"
+    Result::Error(reason) => "err:\(reason)"
+  }
+}
+
+fn genericRaise<E>(_ err: E) -> Never where E |= Error {
+  throw err
+}
+
+fn existentialRaise(_ err: AnyError) -> Never {
+  err.raise()
+}
+
+let okVal: Result<Int, String> = Result::Ok(42)
+let errVal: Result<Int, String> = Result::Error("plain-string")
+let explicitVal = Result<Int, String>::Error("explicit-type-args")
+
+/// @expect "ok:42"
+describeResult(okVal)
+/// @expect "err:plain-string"
+describeResult(errVal)
+/// @expect "err:explicit-type-args"
+describeResult(explicitVal)
+
+let mut genericCaught = ""
+try {
+  genericRaise(MessageError("generic-boom"))
+} on MessageError failure {
+  genericCaught = failure.summary
+}
+/// @expect "generic-boom"
+genericCaught
+
+let mut existentialCaught = ""
+let packed: AnyError = MessageError("packed-boom")
+try {
+  existentialRaise(packed)
+} on MessageError failure {
+  existentialCaught = failure.summary
+}
+/// @expect "packed-boom"
+existentialCaught

@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+fn normalizedZero(_ value: Int) -> Int {
+  match value {
+    0 => 1
+    -0 => 2
+    _ => 3
+  }
+}

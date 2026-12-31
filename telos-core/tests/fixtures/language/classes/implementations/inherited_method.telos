@@ -4,7 +4,7 @@
 
 base class Base {}
 impl Base { greet() -> String { "base" } }
-class Child is Base {}
+class Child() is Base  {}
 let result = Child().greet()
 
 /// @expect "base"

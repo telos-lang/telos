@@ -1,0 +1,49 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import Iterate, SequentialSource, SequentialIter
+import universe.iteration as iter
+
+class TestSource<T>(_items: List<T>) {
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= _items.size { return None }
+    Option::Some(_items[index])
+  }
+}
+
+impl<T> SequentialSource for TestSource<T> {
+  type Element = T
+}
+
+impl<T> Iterate for TestSource<T> {
+  type Item = T
+  type Cursor = SequentialIter<TestSource<T>>
+
+  iter -> SequentialIter<TestSource<T>> = self.sequentialCursor
+}
+
+let items = List<Int>()
+items.append(1)
+let source = TestSource<Int>(items: items)
+let cursor = iter.fromIndex<TestSource<Int>>(source)
+
+let v1 = cursor.next.unwrap == 1
+items.append(2)
+let v2 = cursor.next.unwrap == 2
+let e1 = cursor.next.isNone
+items.append(3)
+let e2 = cursor.next.isNone
+let fresh = source.iter.next.unwrap == 1
+let liveOk = v1 and v2 and e1 and e2 and fresh
+
+let optItems = List<Option<Int>>()
+let absent: Option<Int> = None
+optItems.append(absent)
+let optSource = TestSource<Option<Int>>(items: optItems)
+let optCursor = optSource.iter
+let step: Option<Option<Int>> = optCursor.next
+let optOk = step.isSome and step.unwrap.isNone and optCursor.next.isNone
+
+/// @expect true
+liveOk and optOk

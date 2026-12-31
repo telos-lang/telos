@@ -1,0 +1,51 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! OR patterns over GADTs preserve proofs shared by all reachable alternatives
+//! while intersecting away branch-specific equalities (`MATCH-I14`).
+
+data Term<T> {
+  Zero -> Term<Int>
+  One -> Term<Int>
+  Flag(_ b: Bool) -> Term<Bool>
+  Wrap(_ v: T) -> Term<T>
+}
+
+fn evalCommonInt<T>(_ t: Term<T>) -> Int {
+  match t {
+    Zero | One => 1
+    Flag(b) => if b { 2 } else { 3 }
+    Wrap(_) => 4
+  }
+}
+
+fn unwrapIntTerm(_ t: Term<Int>) -> Int {
+  match t {
+    Zero | One => 0
+    Wrap(n) => n
+  }
+}
+
+/// @expect 1
+/// @expect.type Int
+evalCommonInt(Term<Int>::Zero)
+
+/// @expect 1
+/// @expect.type Int
+evalCommonInt(Term<Int>::One)
+
+/// @expect 2
+/// @expect.type Int
+evalCommonInt(Term<Bool>::Flag(true))
+
+/// @expect 4
+/// @expect.type Int
+evalCommonInt(Term<String>::Wrap("x"))
+
+/// @expect 0
+/// @expect.type Int
+unwrapIntTerm(Term<Int>::One)
+
+/// @expect 88
+/// @expect.type Int
+unwrapIntTerm(Term<Int>::Wrap(88))

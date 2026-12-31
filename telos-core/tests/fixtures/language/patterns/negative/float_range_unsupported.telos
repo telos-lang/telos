@@ -1,0 +1,11 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: parse) "pattern.float-literal-unsupported"
+
+fn bad(_ value: Number) -> Int {
+  match value {
+    0.0..1.0 => 1
+    _ => 0
+  }
+}

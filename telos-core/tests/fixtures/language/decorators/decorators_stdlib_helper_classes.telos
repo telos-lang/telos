@@ -17,10 +17,10 @@ from universe.concurrency import Backoff
 from universe.time import Duration
 from universe.selector import Selector
 
-class TraceName {
+class TraceName() {
   toString -> String = "deposit"
 }
-class Elapsed {}
+class Elapsed() {}
 
 let args = List<Int>()
 args.append(100)

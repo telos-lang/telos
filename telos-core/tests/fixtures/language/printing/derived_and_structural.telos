@@ -12,7 +12,7 @@ data Choice {
 }
 class Label { init Self() {} }
 impl Display for Label {
-  format(_ writer: TextWriter) -> Unit { writer.write("label") }
+  format(_ writer: any TextWriter) -> Unit { writer.write("label") }
 }
 
 //! @expect.stdout(exact: true) """

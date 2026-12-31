@@ -9,7 +9,7 @@ let corpusRecord = |value: Any| {
   ()
 }
 
-class Box {
+class Box() {
   value() -> Int = 12
 }
 class Factory {

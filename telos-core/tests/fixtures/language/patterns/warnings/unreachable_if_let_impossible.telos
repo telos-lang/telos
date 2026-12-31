@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+fn impossibleIfLet(_ s: String) -> Int {
+  if let 1 = s {
+    1
+  } else {
+    0
+  }
+}

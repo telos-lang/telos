@@ -17,7 +17,7 @@ let corpusRecord = |value: Any| {
   ()
 }
 
-class Draft {
+class Draft() {
   @ignore halfFinished(_ x: Dynamic) -> Dynamic {
     corpusRecord("SHOULD NEVER RUN")
     x.someMethodThatDoesNotExistYet()

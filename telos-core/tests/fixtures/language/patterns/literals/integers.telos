@@ -1,0 +1,55 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Exact integer literal patterns support decimal, negative, radix, underscore,
+//! and arbitrary-precision values using mathematical integer equality.
+
+fn classifyInt(_ value: Int) -> Symbol {
+  match value {
+    0 => #"zero"
+    -1 => #"neg_one"
+    0xFF => #"hex_255"
+    0b1010 => #"bin_10"
+    0o755 => #"oct_493"
+    1_000_000 => #"million"
+    999999999999999999999999999999999999 => #"huge_pos"
+    -999999999999999999999999999999999999 => #"huge_neg"
+    _ => #"other"
+  }
+}
+
+/// @expect #"zero"
+classifyInt(0)
+
+/// @expect #"zero"
+classifyInt(-0)
+
+/// @expect #"zero"
+classifyInt(0x0)
+
+/// @expect #"zero"
+classifyInt(0_0)
+
+/// @expect #"neg_one"
+classifyInt(-1)
+
+/// @expect #"hex_255"
+classifyInt(255)
+
+/// @expect #"bin_10"
+classifyInt(10)
+
+/// @expect #"oct_493"
+classifyInt(493)
+
+/// @expect #"million"
+classifyInt(1000000)
+
+/// @expect #"huge_pos"
+classifyInt(999999999999999999999999999999999999)
+
+/// @expect #"huge_neg"
+classifyInt(-999999999999999999999999999999999999)
+
+/// @expect #"other"
+classifyInt(999999999999999999999999999999999998)

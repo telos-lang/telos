@@ -1,0 +1,15 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "declaration.pattern_refutable"
+
+from universe.type import TestOf
+
+base class Shape {
+  init Self() {}
+}
+
+fn bad(_ value: Any, _ test: TestOf<Shape>) -> Shape {
+  let s is test = value
+  s
+}

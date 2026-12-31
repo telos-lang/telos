@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "match.non-exhaustive"
+
+fn bad(_ value: Char) -> Int {
+  match value {
+    'a'..='z' => 1
+  }
+}

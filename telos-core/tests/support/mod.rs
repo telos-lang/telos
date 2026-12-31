@@ -1,3 +1,4 @@
+#![allow(dead_code, clippy::too_many_arguments)]
 //! Shared helpers for the language acceptance corpus (TelosDoc expectations).
 
 use std::collections::BTreeMap;

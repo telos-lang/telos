@@ -6,12 +6,10 @@ from universe.iteration import Iter, Iterate
 
 let observed = List<String>()
 
-class OneCursor {
-  mut _done: Bool
-  init Self() { _done = false }
-
+class OneCursor(mut _done: Bool = false) {
   next -> Option<Option<Int>> {
-    if _done { return Option<Option<Int>>::None }
+    if _done
+      then return Option<Option<Int>>::None
     _done = true
     Option<Option<Int>>::Some(Option<Int>::None)
   }
@@ -21,15 +19,15 @@ impl Iter for OneCursor {
   type Item = Option<Int>
 }
 
-class PullCursor {
-  mut _calls: Int
-  init Self() { _calls = 0 }
+class PullCursor(mut _calls: Int = 0) {
   calls -> Int = _calls
 
   next -> Option<Int> {
-    if _calls >= 2 { return Option<Int>::None }
-    _calls = _calls + 1
-    if _calls == 2 { return Option<Int>::None }
+    if _calls >= 2
+      then return Option<Int>::None
+    _calls += 1
+    if _calls == 2
+      then return Option<Int>::None
     Option<Int>::Some(_calls)
   }
 }
@@ -38,13 +36,10 @@ impl Iter for PullCursor {
   type Item = Int
 }
 
-class CounterCursor {
-  mut _value: Int
-  init Self() { _value = 0 }
-
+class CounterCursor(mut _value: Int = 0) {
   next -> Option<Int> {
     let value = _value
-    _value = _value + 1
+    _value += 1
     Option<Int>::Some(value)
   }
 }
@@ -53,17 +48,15 @@ impl Iter for CounterCursor {
   type Item = Int
 }
 
-class CounterSource {}
+class CounterSource()
+
 impl Iterate for CounterSource {
   type Item = Int
   type Cursor = CounterCursor
   iter -> CounterCursor = CounterCursor()
 }
 
-class SampleCursor {
-  mut _index: Int
-  init Self() { _index = 0 }
-
+class SampleCursor(mut _index: Int = 0) {
   next -> Option<Int> {
     if _index >= 2 { return Option<Int>::None }
     let value = _index + 10
@@ -76,7 +69,7 @@ impl Iter for SampleCursor {
   type Item = Int
 }
 
-class SampleSource {}
+class SampleSource() {}
 impl Iterate for SampleSource {
   type Item = Int
   type Cursor = SampleCursor

@@ -5,7 +5,7 @@
 //! selector (`of()`, rest slots carry no selector slot) to the runtime selector
 //! (`of(*)`), and dispatches like the same method declared in the class body.
 
-class Probe { }
+class Probe() {}
 
 impl Probe {
   Self.of(*xs: Dynamic) -> Int {

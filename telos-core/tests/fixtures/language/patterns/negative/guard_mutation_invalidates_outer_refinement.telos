@@ -1,0 +1,36 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! Guard mutating outer `mut y` invalidates prior flow refinements on `y` in
+//! both the arm body and subsequent arms (`MC-GRD-05`, `MATCH-I15`).
+//! @expect.diagnostic(phase: semantic) "type.call.argument_mismatch"
+
+base class Animal {
+  init Self() {}
+}
+
+class Dog is Animal {
+  init Self() { super() }
+  bark -> String { "woof" }
+}
+
+class Cat is Animal {
+  init Self() { super() }
+}
+
+fn takeDog(_ d: Dog) -> String { d.bark }
+
+fn bad(_ flag: Bool) -> String {
+  let mut y: Animal = Dog()
+  if y is Dog {
+    match flag {
+      true if {
+        y = Cat()
+        true
+      } => takeDog(y)
+      _ => takeDog(y)
+    }
+  } else {
+    "none"
+  }
+}

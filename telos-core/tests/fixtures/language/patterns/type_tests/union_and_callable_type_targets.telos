@@ -1,0 +1,80 @@
+@!test
+@!phase.run
+@!group("patterns.type_tests")
+//! Parenthesized union type targets (`n is (Int | String)`), OR of anonymous type tests
+//! (`is Int | is String`), callable targets (`(Int) -> Int | (String) -> String` vs
+//! `(Int) -> (Int | String)`), and exact-case type targets (`MC-TYPE-02`, `MC-TYPE-03`, `MATCH-I12`, `MATCH-I13`).
+
+fn matchUnionTargets(_ v: Any) -> String {
+  match v {
+    n is (Int | String) => "union:\(n)"
+    is Bool | is Char => "bool-or-char"
+    _ => "other"
+  }
+}
+
+fn matchCallableOr(_ f: ((Int) -> Int) | ((String) -> String)) -> String {
+  match f {
+    g is (Int) -> Int | g is (String) -> String => "matched"
+  }
+}
+
+fn matchCallableUnionReturn(_ v: Any) -> String {
+  match v {
+    f is (Int) -> (Int | String) => "ret:\(f(5))"
+    _ => "not-fn"
+  }
+}
+
+fn matchExactCaseTarget(_ v: Any) -> Int {
+  match v {
+    s is Option<Int>::Some(_) => s.unwrap
+    _ => 0
+  }
+}
+
+fn plusOneUnion(_ n: Int) -> Int | String { n + 1 }
+
+/// @expect "union:7"
+/// @expect.type String
+matchUnionTargets(7)
+
+/// @expect "union:ok"
+/// @expect.type String
+matchUnionTargets("ok")
+
+/// @expect "bool-or-char"
+/// @expect.type String
+matchUnionTargets(true)
+
+/// @expect "bool-or-char"
+/// @expect.type String
+matchUnionTargets('z')
+
+/// @expect "other"
+/// @expect.type String
+matchUnionTargets(())
+
+/// @expect "matched"
+/// @expect.type String
+matchCallableOr(|x: Int| { x + 1 })
+
+/// @expect "matched"
+/// @expect.type String
+matchCallableOr(|s: String| { s })
+
+/// @expect "ret:6"
+/// @expect.type String
+matchCallableUnionReturn(|n: Int| { plusOneUnion(n) })
+
+/// @expect "not-fn"
+/// @expect.type String
+matchCallableUnionReturn(123)
+
+/// @expect 99
+/// @expect.type Int
+matchExactCaseTarget(Option<Int>::Some(99))
+
+/// @expect 0
+/// @expect.type Int
+matchExactCaseTarget(Option<Int>::None)

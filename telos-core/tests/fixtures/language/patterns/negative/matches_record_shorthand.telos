@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "matches.binding-not-allowed"
+
+fn bad(_ rec: { a: Int, b: Int }) -> Bool {
+  rec matches { a: 3, b }
+}

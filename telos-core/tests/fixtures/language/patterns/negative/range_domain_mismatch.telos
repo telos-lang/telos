@@ -1,0 +1,11 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: parse) "pattern.range-domain-mismatch"
+
+fn bad(_ value: Any) -> Int {
+  match value {
+    1..'a' => 1
+    _ => 0
+  }
+}

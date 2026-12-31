@@ -1,0 +1,40 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! Empty `match` over `Never` is exhaustive with type `Never`; diverging arms
+//! contribute `Never` to result type joins (`MATCH-I20`).
+
+fn absurd(_ n: Never) -> Int {
+  match n {}
+}
+
+fn partialDiverge(_ opt: Option<Int>) -> Int {
+  let v: Int = match opt {
+    Some(n) => n
+    None => return -1
+  }
+  v * 10
+}
+
+fn allDiverge(_ flag: Bool) -> Int {
+  let _: Never = match flag {
+    true => return 100
+    false => return 200
+  }
+}
+
+/// @expect 70
+/// @expect.type Int
+partialDiverge(Some(7))
+
+/// @expect -1
+/// @expect.type Int
+partialDiverge(None)
+
+/// @expect 100
+/// @expect.type Int
+allDiverge(true)
+
+/// @expect 200
+/// @expect.type Int
+allDiverge(false)

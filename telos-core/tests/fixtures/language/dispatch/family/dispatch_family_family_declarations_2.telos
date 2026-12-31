@@ -7,8 +7,7 @@
 base class Animal {
   speak() -> String { return "..." }
 }
-class Dog is Animal {
-}
+class Dog() is Animal  {}
 let d = Dog()
 let f = (&Dog#speak()).bind(d)
 /// @expect "..."

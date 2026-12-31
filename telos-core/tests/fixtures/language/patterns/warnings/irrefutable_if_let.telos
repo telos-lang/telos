@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "pattern.irrefutable-if-let"
+
+fn redundant(_ x: Int) -> Int {
+  if let y = x {
+    y
+  } else {
+    0
+  }
+}

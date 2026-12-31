@@ -5,11 +5,11 @@
 //! operand: receiver, binary LHS, prior argument, and prior List element.
 //!
 
-class Adder {
+class Adder() {
   add(_ a: Int, _ b: Int, _ c: Int) -> Int = a + b + c
 }
 
-class Pairer {
+class Pairer() {
   pair(_ left: String, _ right: Int) -> String = "\(left):\(right)"
 }
 

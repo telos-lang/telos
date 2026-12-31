@@ -1,0 +1,13 @@
+@!test
+@!phase.run
+@!group("concurrency.core")
+//! Per `EXEC-RETURN-LOCAL` and `CLO-RETURN-LOCAL`, invoking an escaped closure
+//! containing `return` on a separate `Fiber` exits only that closure locally.
+
+class Maker() {
+  make() -> () -> Int { return || { return 1 } }
+}
+let escaped = Maker().make()
+let f = Fiber(escaped)
+/// @expect 1
+f.call()

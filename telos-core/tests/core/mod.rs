@@ -1,3 +1,4 @@
+#![allow(clippy::result_large_err)]
 //! Unified core integration tests.
 //!
 //! Modules are grouped by semantic responsibility. Runtime tests consume
@@ -117,6 +118,8 @@ mod core_collections;
 mod core_indexed_dict;
 #[path = "collections/interval.rs"]
 mod core_interval;
+#[path = "collections/iteration_constructors.rs"]
+mod core_iteration_constructors;
 #[path = "collections/mutable_bag.rs"]
 mod core_mutable_bag;
 #[path = "collections/ordered_set.rs"]
@@ -129,6 +132,8 @@ mod core_outgoing_packs_completion;
 mod core_persistent_hash;
 #[path = "collections/range_map.rs"]
 mod core_range_map;
+#[path = "collections/retained_order.rs"]
+mod core_retained_order;
 #[path = "collections/slice.rs"]
 mod core_slice;
 #[path = "collections/symbol_selector.rs"]

@@ -1,0 +1,54 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Exact Char literal patterns match Unicode scalar values including escapes
+//! and values adjacent to the surrogate gap.
+
+fn classifyChar(_ value: Char) -> Symbol {
+  match value {
+    'a' => #"letter_a"
+    '\n' => #"newline"
+    '\t' => #"tab"
+    '\'' => #"quote"
+    '\\' => #"backslash"
+    '\u{0}' => #"nul"
+    '\u{D7FF}' => #"before_gap"
+    '\u{E000}' => #"after_gap"
+    '\u{1F600}' => #"emoji"
+    '\u{10FFFF}' => #"max_scalar"
+    _ => #"other"
+  }
+}
+
+/// @expect #"letter_a"
+classifyChar('\u{61}')
+
+/// @expect #"newline"
+classifyChar('\n')
+
+/// @expect #"tab"
+classifyChar('\t')
+
+/// @expect #"quote"
+classifyChar('\'')
+
+/// @expect #"backslash"
+classifyChar('\\')
+
+/// @expect #"nul"
+classifyChar('\u{0}')
+
+/// @expect #"before_gap"
+classifyChar('\u{D7FF}')
+
+/// @expect #"after_gap"
+classifyChar('\u{E000}')
+
+/// @expect #"emoji"
+classifyChar('\u{1F600}')
+
+/// @expect #"max_scalar"
+classifyChar('\u{10FFFF}')
+
+/// @expect #"other"
+classifyChar('z')

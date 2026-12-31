@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! OR-pattern alternatives with matching binding names join differing binding
+//! types using a semantic union.
+
+fn unwrapEither(_ value: Result<Int, String>) -> Int | String {
+  match value {
+    Ok(x) | Error(x) => {
+      /// @expect.type Int | String
+      let joined = x
+      joined
+    }
+  }
+}
+
+/// @expect 42
+unwrapEither(Result::Ok(42))
+
+/// @expect "oops"
+unwrapEither(Result::Error("oops"))

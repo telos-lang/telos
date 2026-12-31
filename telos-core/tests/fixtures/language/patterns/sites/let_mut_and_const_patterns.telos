@@ -1,0 +1,47 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! Unified declaration sites: `let mut` mutability across all leaf bindings,
+//! `const` destructuring (tuples, records, nominal products, irrefutable ORs),
+//! and `let` with explicit `Dynamic` checked shape boundary (`MC-SITE-01`, `MATCH-I20`).
+
+data Point(_ x: Int, _ y: Int)
+
+fn testConstLocal() -> String {
+  const (cA, cB) = (10, 20)
+  const { cTag, **cRest } = { cTag: "v1", extra: 5 }
+  const Point(cX, cY) = Point(3, 4)
+  "\(cA + cB):\(cTag):\(cRest.extra):\(cX + cY)"
+}
+
+fn testLetMut() -> Int {
+  let mut (a, b) = (1, 2)
+  a = a + 10
+  b = b + 20
+  let mut { x, y } = { x: 3, y: 4 }
+  x = x * 2
+  y = y * 3
+  a + b + x + y
+}
+
+fn testDynamicCheckedLet(_ d: Dynamic) -> Int {
+  let (first, second) = d
+  let a: Int = first
+  let b: Int = second
+  a + b
+}
+
+/// @expect "30:v1:5:7"
+/// @expect.type String
+testConstLocal()
+
+/// @expect 51
+/// @expect.type Int
+testLetMut()
+
+/// @expect 13
+/// @expect.type Int
+{
+  let d: Dynamic = (6, 7)
+  testDynamicCheckedLet(d)
+}

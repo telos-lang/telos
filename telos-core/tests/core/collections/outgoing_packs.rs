@@ -87,7 +87,7 @@ class Countdown {
 let receiver = Receiver()
 let fromRange = receiver.collect(*(1..=3))
 let fromUser = receiver.collect(*Countdown.from(n: 2))
-let fromPipeline = receiver.collect(*TakeIter((0..).iter, 2))
+let fromPipeline = receiver.collect(*TakeIter(upstream: (0..).iter, count: 2))
 let result = fromRange * 100 + fromUser * 10 + fromPipeline
 "#,
             "result",

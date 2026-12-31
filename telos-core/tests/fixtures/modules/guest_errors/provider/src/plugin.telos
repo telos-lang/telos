@@ -1,0 +1,18 @@
+from universe.diagnostic.protocol import Error, BaseError, ErrorDetails, AnyError
+from universe.text.format import Display
+
+export class PluginFailure is BaseError {
+  _nativeCode: Int
+
+  init Self(nativeCode code: Int) {
+    super(ErrorDetails("plugin"))
+    _nativeCode = code
+  }
+
+  nativeCode -> Int = _nativeCode
+}
+
+impl Display for PluginFailure {}
+impl Error for PluginFailure {}
+
+export fn asError(_ failure: PluginFailure) -> AnyError { failure }

@@ -4,10 +4,9 @@
 
 from universe.iteration import Iter, Iterate
 
-class YieldingIter {
-  mut current: Int
+class YieldingIter() {
+  mut current: Int = 0
 
-  init Self() { self.current = 0 }
   next -> Option<Int> {
     let nextVal = self.current + 1
     if (nextVal <= 3) {
@@ -24,7 +23,7 @@ impl Iter for YieldingIter {
   type Item = Int
 }
 
-class YieldingSource {
+class YieldingSource() {
   iter -> YieldingIter = YieldingIter()
 }
 
@@ -33,7 +32,7 @@ impl Iterate for YieldingSource {
   type Cursor = YieldingIter
 }
 
-class Receiver {
+class Receiver() {
   collect(_ a: Int, _ b: Int, _ c: Int) -> Int { return a * 100 + b * 10 + c }
 }
 
@@ -43,9 +42,12 @@ let f = Fiber(|| {
 
 /// @expect "10"
 String(f.call())
+
 /// @expect "20"
 String(f.call())
+
 /// @expect "30"
 String(f.call())
+
 /// @expect "123"
 String(f.call())

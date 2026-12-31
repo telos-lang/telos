@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.or-binding-mismatch"
+
+fn bad(_ opt: Option<Int>) -> Int {
+  match opt {
+    Some(x) | None => 1
+  }
+}

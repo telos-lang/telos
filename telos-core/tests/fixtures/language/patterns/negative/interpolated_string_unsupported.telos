@@ -1,0 +1,11 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: parse) "pattern.interpolated-string"
+
+fn bad(_ value: String, name: String) -> Int {
+  match value {
+    "hi \(name)" => 1
+    _ => 0
+  }
+}

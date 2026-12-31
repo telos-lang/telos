@@ -6,6 +6,7 @@
 //! override of its own.
 //!
 
-class Foo {}
+class Foo()
+
 /// @expect "<Foo>"
-(Foo().toString).toString
+Foo().toString.toString

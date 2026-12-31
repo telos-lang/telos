@@ -1,0 +1,292 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+//! Transactional ledger proxy adapted from `examples/interception/c2.telos`:
+//! one `match invocation.selector` handles local transaction controls (`#beginTx()`,
+//! `#commitTx()`, `#rollbackTx()`, `#freeze()`), guarded frozen writes
+//! (`#_=(_) | #[...]=(_) if self.isFrozen`), prefix+suffix labeled forced transfers
+//! (`#transfer(_, ..., force)`), money methods (`#deposit(_) | #withdraw(_) | #transfer(...)`),
+//! family caching (`#statement...` without catching `#statementPdf(_)`), wildcard-base
+//! reads (`#[...]` and `#_`), and fallback `#_(...)` closing the 5-way `SelectorKind` partition.
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.collection import MutMap
+
+class Account {
+  mut _balance: Int
+  mut _owner: String
+  _notes: MutMap<String, String>
+  mut _statementCalls: Int
+
+  init Self(owner: String, balance: Int) {
+    self._owner = owner
+    self._balance = balance
+    self._notes = MutMap<String, String>()
+    self._statementCalls = 0
+  }
+
+  balance -> Int = self._balance
+  balance=(_ next: Int) -> Unit { self._balance = next }
+
+  owner -> String = self._owner
+  owner=(_ next: String) -> Unit { self._owner = next }
+
+  statementCalls -> Int = self._statementCalls
+
+  deposit(_ amount: Int) -> Int {
+    self._balance = self._balance + amount
+    self._balance
+  }
+
+  withdraw(_ amount: Int) -> Int {
+    self._balance = self._balance - amount
+    self._balance
+  }
+
+  transfer(_ amount: Int, to other: Account) -> Unit {
+    let _ = self.withdraw(amount)
+    let _ = other.deposit(amount)
+  }
+
+  transfer(_ amount: Int, to other: Account, force: Bool) -> Unit {
+    let _ = force
+    let _ = self.withdraw(amount)
+    let _ = other.deposit(amount)
+  }
+
+  statement(_ month: Int) -> String {
+    self._statementCalls = self._statementCalls + 1
+    "\(self._owner):\(self._balance):m\(month)"
+  }
+
+  statementPdf(_ month: Int) -> String = "pdf:\(self._owner):m\(month)"
+
+  [_ key: String] -> Option<String> = self._notes.get(key)
+
+  [_ key: String]=(_ value: String) -> Unit {
+    let _ = self._notes.insert(value, for: key)
+  }
+
+  // Transactional stubs — always answered by Ledger, never reached.
+  beginTx() -> Unit { () }
+  commitTx() -> Int = -1
+  rollbackTx() -> Unit { () }
+  freeze() -> Unit { () }
+}
+
+class Ledger {
+  _journal: List<String>
+  _undo: List<() -> Unit>
+  _readCache: MutMap<String, String>
+  mut _frozen: Bool
+
+  init Self() {
+    self._journal = []
+    self._undo = []
+    self._readCache = MutMap<String, String>()
+    self._frozen = false
+  }
+
+  isFrozen -> Bool = self._frozen
+
+  log(_ entry: String) -> Unit {
+    self._journal.append(entry)
+  }
+
+  startTx() -> Unit {
+    self._journal.clear
+    self._undo.clear
+    self._frozen = false
+  }
+
+  finishCommit() -> Int {
+    let n = self._journal.size
+    self._journal.clear
+    self._undo.clear
+    n
+  }
+
+  runRollback() -> Unit {
+    while let Some(inverse) = self._undo.popLast {
+      inverse.call()
+    }
+    self._journal.clear
+  }
+
+  markFrozen() -> Unit {
+    self._frozen = true
+  }
+
+  recordUndo(_ inverse: () -> Unit) -> Unit {
+    self._undo.append(inverse)
+  }
+
+  getCached(_ key: String) -> Option<String> = self._readCache.get(key)
+
+  putCached(_ key: String, _ value: String) -> Unit {
+    let _ = self._readCache.insert(value, for: key)
+  }
+}
+
+impl Intercept<Account::Surface> for Ledger {
+  intercept<Site, Arm>(
+    around invocation: Invocation<Account::Surface, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<Account::Surface>,
+          Arm  |= Intercepted<Account::Surface>
+  {
+    match invocation.selector {
+      // 1. Transaction control: Ledger answers these itself and never proceeds.
+      #beginTx() => {
+        self.startTx()
+        ()
+      }
+      #commitTx() => self.finishCommit()
+      #rollbackTx() => {
+        self.runRollback()
+        ()
+      }
+      #freeze() => {
+        self.markFrozen()
+        ()
+      }
+
+      // 2. Guarded setters (#_=(_)) and subscript setters (#[...]=(_)).
+      #_=(_) | #[...]=(_) if self.isFrozen => {
+        Error("ledger frozen: refused \(invocation.selector)").raise()
+      }
+      #_=(_) | #[...]=(_) => {
+        self.log("set \(invocation.selector)")
+        invocation.proceed()
+      }
+
+      // 3. Money-moving methods: prefix+suffix labeled forced transfer bypasses freeze.
+      #transfer(_, ..., force) => {
+        self.log("FORCED \(invocation.selector)")
+        invocation.proceed()
+      }
+      #deposit(_) | #withdraw(_) | #transfer(...) => {
+        if self.isFrozen {
+          Error("ledger frozen").raise()
+        }
+        self.log("money \(invocation.selector)")
+        let result = invocation.proceed()
+        self.log("-> \(result)")
+        result
+      }
+
+      // 4. Family pattern: `#statement...` caches `statement`, leaving `statementPdf` to arm 6.
+      #statement... => {
+        let key = "\(invocation.selector)\(invocation.arguments)"
+        match self.getCached(key) {
+          Some(hit) => hit
+          None => {
+            let fresh = invocation.proceed()
+            self.putCached(key, fresh)
+            fresh
+          }
+        }
+      }
+
+      // 5. Wildcard-base getters (#_) and subscript getters (#[...]).
+      #[...] => {
+        self.log("read \(invocation.selector)")
+        invocation.proceed()
+      }
+      #_ => invocation.proceed()
+
+      // 6. Fallback named methods, closing the 5-way SelectorKind partition.
+      #_(...) => {
+        self.log("call \(invocation.selector)")
+        invocation.proceed()
+      }
+    }
+  }
+}
+
+let rawAcct = Account(owner: "ada", balance: 100)
+let other = Account(owner: "bob", balance: 20)
+let ledger = Ledger()
+let acct = Proxy<Account::Surface, _, _>(of: rawAcct, via: ledger)
+
+acct.beginTx()
+let afterDeposit = acct.deposit(50)
+acct.transfer(5, to: other)
+acct.balance = 999
+acct["pin-hint"] = "cat"
+let hint = acct["pin-hint"]
+let stmtFirst = acct.statement(3)
+let stmtCached = acct.statement(3)
+let pdf = acct.statementPdf(3)
+
+// Freeze the ledger: normal writes and non-forced transfers raise; forced transfer bypasses freeze via arm 3a.
+acct.freeze()
+let mut refusedSet = false
+try {
+  acct.balance = 0
+} catch err {
+  let _ = err
+  refusedSet = true
+}
+let mut refusedTransfer = false
+try {
+  acct.transfer(5, to: other)
+} catch err {
+  let _ = err
+  refusedTransfer = true
+}
+acct.transfer(10, to: other, force: true)
+let committedEntries = acct.commitTx()
+
+let mut undoRan = false
+ledger.recordUndo(|| { undoRan = true })
+acct.rollbackTx()
+
+/// @expect 150
+/// @expect.type Int
+afterDeposit
+
+/// @expect Some("cat")
+/// @expect.type Option<String>
+hint
+
+/// @expect "ada:999:m3"
+/// @expect.type String
+stmtFirst
+
+/// @expect "ada:999:m3"
+/// @expect.type String
+stmtCached
+
+/// @expect 1
+/// @expect.type Int
+rawAcct.statementCalls
+
+/// @expect "pdf:ada:m3"
+/// @expect.type String
+pdf
+
+/// @expect true
+/// @expect.type Bool
+refusedSet
+
+/// @expect true
+/// @expect.type Bool
+refusedTransfer
+
+/// @expect 989
+/// @expect.type Int
+acct.balance
+
+/// @expect 35
+/// @expect.type Int
+other.balance
+
+/// @expect 9
+/// @expect.type Int
+committedEntries
+
+/// @expect true
+/// @expect.type Bool
+undoRan

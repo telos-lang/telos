@@ -1,0 +1,15 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.nominal-binding-rest"
+
+data Account {
+  id: Int
+  name: String
+}
+
+fn bad(_ a: Account) -> Int {
+  match a {
+    Account { id, **rest } => id
+  }
+}

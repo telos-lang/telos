@@ -288,7 +288,7 @@ Receiver().collect(*source)
 from universe.iteration import TakeIter
 
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
-let result = Receiver().collect(*TakeIter((0..).iter, 3))
+let result = Receiver().collect(*TakeIter(upstream: (0..).iter, count: 3))
 "#,
             "result",
         )

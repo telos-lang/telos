@@ -2,7 +2,7 @@
 @!phase.run
 @!group("strings.interpolation")
 
-class Secret { toString -> String = "<redacted>"
+class Secret() { toString -> String = "<redacted>"
 }
 let s = Secret()
 

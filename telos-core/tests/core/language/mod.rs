@@ -47,6 +47,8 @@ mod associated_traits;
 mod chars;
 #[path = "conditional_conformance.rs"]
 mod conditional_conformance;
+#[path = "checked_throw.rs"]
+mod checked_throw;
 #[path = "data_e2e.rs"]
 mod data_e2e;
 #[path = "data_runtime.rs"]

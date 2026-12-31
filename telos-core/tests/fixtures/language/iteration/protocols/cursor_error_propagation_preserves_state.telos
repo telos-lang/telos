@@ -1,0 +1,39 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+import universe.iteration as iter
+from universe.diagnostic.argument import ArgumentError
+
+let mut pullCalls = 0
+let pullCursor = iter.fromNext<Int>(|| {
+  pullCalls = pullCalls + 1
+  if pullCalls == 1 { throw ArgumentError("producer failure") }
+  Option::Some(8)
+})
+
+let mut pullRaised = false
+try {
+  let _ = pullCursor.next
+} catch error {
+  pullRaised = true
+}
+let pullOk = pullRaised and pullCursor.next.unwrap == 8 and pullCalls == 2
+
+let mut unfoldCalls = 0
+let unfoldCursor = iter.unfold<Int, Int>(5, |state| {
+  unfoldCalls = unfoldCalls + 1
+  if unfoldCalls == 1 { throw ArgumentError("transition failure") }
+  Option::Some((value: state, state: state + 1))
+})
+
+let mut unfoldRaised = false
+try {
+  let _ = unfoldCursor.next
+} catch error {
+  unfoldRaised = true
+}
+let unfoldOk = unfoldRaised and unfoldCursor.next.unwrap == 5 and unfoldCursor.next.unwrap == 6
+
+/// @expect true
+pullOk and unfoldOk

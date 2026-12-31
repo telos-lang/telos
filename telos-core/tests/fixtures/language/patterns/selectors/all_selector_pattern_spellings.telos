@@ -1,0 +1,103 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+//! Exercises all normative selector and selector-pattern spellings, including
+//! named exact, operator, subscript, prefix/suffix slots, family, accessor,
+//! wildcard-base, universal `#...`, and 2-way partition `{ #_..., #[...]= }` (`MATCH-I18`).
+
+from universe.selector import Selector
+
+fn classifyDetailed(_ sel: Selector) -> Symbol {
+  match sel {
+    #name => #exactGetter
+    #name=(_) => #exactSetter
+    #render(_, debug) => #exactMethod
+    #[_] => #exactSubscriptGet
+    #[_]=(_) => #exactSubscriptSet
+    #+(_) => #opPlus
+    #==(_) => #opEq
+    #!=(_) => #opNeq
+    #<=>(_) => #opCmp
+    #- => #opNeg
+    #~ => #opBitNot
+    #render(_, ..., debug) => #renderPrefixSuffix
+    #render(_, ...) => #renderPrefix
+    #render(...) => #renderAnyMethod
+    #save... => #saveFamily
+    #count= => #countAccessor
+    #_(_, ..., debug) => #anyMethodPrefixSuffix
+    #_(_, ...) => #anyMethodPrefix
+    #_() => #anyNullaryMethod
+    #_(_) => #anyUnaryMethod
+    #_(...) => #anyMethod
+    #_=(_) => #anySetter
+    #_ => #anyGetter
+    #[...]=(_) => #anySubscriptSet
+    #[...] => #anySubscriptGet
+  }
+}
+
+fn twoWayPartition(_ sel: Selector) -> Symbol {
+  match sel {
+    #_... => #named
+    #[...]= => #subscript
+  }
+}
+
+fn universalSelector(_ sel: Selector) -> Bool {
+  match sel {
+    #... => true
+  }
+}
+
+/// @expect #exactGetter
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("name").unwrap)
+
+/// @expect #exactSetter
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("name=(_)").unwrap)
+
+/// @expect #exactMethod
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("render(_, debug)").unwrap)
+
+/// @expect #exactSubscriptGet
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("[_]").unwrap)
+
+/// @expect #exactSubscriptSet
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("[_]=(_)").unwrap)
+
+/// @expect #opPlus
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("+(_)").unwrap)
+
+/// @expect #opNeg
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("-").unwrap)
+
+/// @expect #renderPrefixSuffix
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("render(_, _, debug)").unwrap)
+
+/// @expect #saveFamily
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("save").unwrap)
+
+/// @expect #countAccessor
+/// @expect.type Symbol
+classifyDetailed(Selector.parse("count=(_)").unwrap)
+
+/// @expect #named
+/// @expect.type Symbol
+twoWayPartition(Selector.parse("alpha(_)").unwrap)
+
+/// @expect #subscript
+/// @expect.type Symbol
+twoWayPartition(Selector.parse("[_, _]=(_)").unwrap)
+
+/// @expect true
+/// @expect.type Bool
+universalSelector(Selector.parse("anything").unwrap)

@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! `unfold(_, _)` rejects a transition whose replacement state does not match `S`.
+//!
+//! @expect.diagnostic(phase: semantic) "type.generic.inference_conflict"
+
+import universe.iteration as iter
+
+let cursor = iter.unfold<Int, Int>(
+  0,
+  |state| Option::Some((value: state, state: "not an integer")),
+)

@@ -1,0 +1,58 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! OR-pattern alternatives execute strictly left-to-right and roll back partial
+//! staged bindings from a failing earlier alternative (`MATCH-I03`, `MATCH-I04`, `MATCH-I14`).
+
+fn leftToRightPriority(_ pair: (Int, Int)) -> Int {
+  match pair {
+    (1, x) | (x, 1) => x
+    _ => 0
+  }
+}
+
+fn partialAlternativeRollback(_ pair: (Int, Int)) -> Int {
+  match pair {
+    (a, 1) | (a, 2) => a * 10
+    _ => -1
+  }
+}
+
+fn nestedAlternativeRollback(_ item: (Int, (Int, Int))) -> Int {
+  match item {
+    (x, (y, 1)) | (y, (x, 2)) => x * 100 + y
+    _ => -1
+  }
+}
+
+/// @expect 9
+/// @expect.type Int
+leftToRightPriority((1, 9))
+
+/// @expect 7
+/// @expect.type Int
+leftToRightPriority((7, 1))
+
+/// @expect 1
+/// @expect.type Int
+leftToRightPriority((1, 1))
+
+/// @expect 990
+/// @expect.type Int
+partialAlternativeRollback((99, 2))
+
+/// @expect 40
+/// @expect.type Int
+partialAlternativeRollback((4, 1))
+
+/// @expect -1
+/// @expect.type Int
+partialAlternativeRollback((4, 3))
+
+/// @expect 205
+/// @expect.type Int
+nestedAlternativeRollback((5, (2, 2)))
+
+/// @expect 502
+/// @expect.type Int
+nestedAlternativeRollback((5, (2, 1)))

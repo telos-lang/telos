@@ -6,7 +6,7 @@ from universe.selector import Selector
 //! `>>` reflects exact selectors on Behavior. Integer `>>` retains shift meaning.
 //!
 
-class Reflector {
+class Reflector() {
   value -> Int = 10
   value() -> Int = 11
   double(_ n: Int) -> Int = n * 2

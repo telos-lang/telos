@@ -14,7 +14,7 @@ f(6)
 
 //
 
-class Box {
+class Box() {
   value() -> Int = 12
   value(_ x: Int) -> Int = x + 1
 }
@@ -29,7 +29,7 @@ let family = (&Box#value(...)).bind(b)
 // captured implementations without receiver-side reselection.
 //
 
-class Router {
+class Router() {
   route() -> String = "zero"
   route(_ value: Int) -> String = "one"
   route(to: Int) -> String = "to"

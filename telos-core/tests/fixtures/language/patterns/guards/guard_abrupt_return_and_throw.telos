@@ -1,0 +1,32 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Abrupt `return` inside a match guard propagates immediately without
+//! attempting subsequent arms (`MATCH-I15`).
+
+fn guardEarlyReturn(_ n: Int) -> Int {
+  let mut fellThrough = false
+  let res = match n {
+    x if {
+      if x < 0 { return -999 }
+      x == 1
+    } => 10
+    _ => {
+      fellThrough = true
+      20
+    }
+  }
+  if fellThrough then res + 1 else res
+}
+
+/// @expect -999
+/// @expect.type Int
+guardEarlyReturn(-5)
+
+/// @expect 10
+/// @expect.type Int
+guardEarlyReturn(1)
+
+/// @expect 21
+/// @expect.type Int
+guardEarlyReturn(2)

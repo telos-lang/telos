@@ -2,16 +2,16 @@
 @!phase.run
 @!group("dispatch.inline_cache")
 
-class A { v -> String = "A"
+class A() { v -> String = "A"
 }
 
-class B { v -> String = "B"
+class B() { v -> String = "B"
 }
 
-class C { v -> String = "C"
+class C() { v -> String = "C"
 }
 
-class D { v -> String = "D"
+class D() { v -> String = "D"
 }
 
 // One call site hit with different receiver classes

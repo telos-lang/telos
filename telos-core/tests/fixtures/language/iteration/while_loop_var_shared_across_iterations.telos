@@ -2,17 +2,20 @@
 @!phase.run
 @!group("iteration.loops")
 
-let observed = List<String>()
-
-
 let closures = List<() -> Int>()
 let mut i = 0
 while (i < 3) {
   closures.append(|| { i })
   i = i + 1
 }
+
+let observed = List<String>()
 for c in closures {
-  observed.append(String(c.call()))
+  observed.append(
+    String(
+      c()
+    )
+  )
 }
 
 /// @expect "3\n3\n3"

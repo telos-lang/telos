@@ -5,7 +5,7 @@
 
 from universe.selector import Selector
 
-class Box {
+class Box() {
   value -> Int = 11
   value() -> Int = 12
 }

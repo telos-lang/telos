@@ -43,11 +43,11 @@ let mut b2 = Base()
 /// @expect "Base.count = 2"
 ("Base.count = \(Base.count)").toString
 
-base class Foo {
+base class Foo() {
   test() -> Dynamic = class
 }
 
-class Bar is Foo {}
+class Bar() is Foo  {}
 
 let mut f = Foo()
 let mut b = Bar()

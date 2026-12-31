@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! Abstract cursor base class cannot be instantiated directly.
+//!
+//! @expect.diagnostic(phase: semantic) "class.abstract_instantiation"
+
+from universe.iteration import Cursor
+
+let cursor = Cursor<Int>()

@@ -4,11 +4,11 @@
 //! laws: unique least arm, explicit meet, runtime selection
 
 base class A {}
-class A1 is A {}
+class A1() is A  {}
 base class B {}
-class B1 is B {}
+class B1() is B  {}
 
-class Router {
+class Router() {
   route(_ x: A, _ y: B) -> Int = 0
   route(_ x: A1, _ y: B) -> Int = 1
   route(_ x: A, _ y: B1) -> Int = 2

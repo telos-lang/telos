@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! `iterable(_)` rejects a factory whose return type does not conform to `Iter`.
+//!
+//! @expect.diagnostic(phase: semantic) "type.generic.constraint_unsatisfied"
+
+import universe.iteration as iter
+
+let source = iter.iterable<Int>(|| 1)

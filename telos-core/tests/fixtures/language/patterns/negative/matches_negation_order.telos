@@ -1,0 +1,8 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: parse) "matches.negation-order"
+
+fn bad(_ x: Any) -> Bool {
+  x matches not 1
+}

@@ -1,0 +1,65 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! Top-level OR patterns match alternatives in left-to-right order across
+//! literals, ranges, and Booleans.
+
+fn isVowel(_ ch: Char) -> Bool {
+  match ch {
+    'a' | 'e' | 'i' | 'o' | 'u' => true
+    _ => false
+  }
+}
+
+/// @expect true
+isVowel('a')
+
+/// @expect true
+isVowel('u')
+
+/// @expect false
+isVowel('b')
+
+fn isExtreme(_ n: Int) -> Bool {
+  match n {
+    ..0 | 100.. => true
+    0..=99 => false
+  }
+}
+
+/// @expect true
+isExtreme(-5)
+
+/// @expect false
+isExtreme(0)
+
+/// @expect false
+isExtreme(99)
+
+/// @expect true
+isExtreme(100)
+
+fn boolOr(_ b: Bool) -> Int {
+  match b {
+    true | false => 1
+  }
+}
+
+/// @expect 1
+boolOr(true)
+
+/// @expect 1
+boolOr(false)
+
+fn affirmative(_ s: String) -> Bool {
+  match s {
+    "yes" | "y" | "true" => true
+    _ => false
+  }
+}
+
+/// @expect true
+affirmative("y")
+
+/// @expect false
+affirmative("no")

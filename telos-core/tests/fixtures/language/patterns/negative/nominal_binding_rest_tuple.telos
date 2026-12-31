@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.nominal-binding-rest"
+
+data Point(_ x: Int, _ y: Int)
+
+fn bad(_ p: Point) -> Int {
+  match p {
+    Point(x, *rest) => x
+  }
+}

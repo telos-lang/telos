@@ -8,7 +8,7 @@
 //! the program.
 //!
 
-class Adder {
+class Adder() {
   add(_ a: Int, _ b: Int) -> Int = a + b
   zero() -> Int = 0
 }

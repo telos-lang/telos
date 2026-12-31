@@ -6,7 +6,7 @@
 // already-evaluated receiver window of the enclosing static send.
 //
 
-class Adder {
+class Adder() {
   add(_ a: Int, _ b: Int, _ c: Int) -> Int {
     return a + b + c
   }
@@ -19,7 +19,7 @@ let args = [1, 2, 3]
 // Positional rest captures a Tuple, with Unit for an empty residual lane.
 //
 
-class Summer {
+class Summer() {
   count(*numbers: Int) -> Int {
     return numbers.size
   }

@@ -187,22 +187,35 @@ let result = Receiver().f(3, to: Opaque.pass(B()))
 
 #[test]
 fn typed_route_miss_raises_catchable_structured_type_error() {
-    let (vm, result) = eval_project_source(
-        r#"
+    check_typed_route_miss("work.on(TypeError) |e| { e }");
+}
+
+#[test]
+fn typed_route_miss_survives_unrelated_handler_and_cleanup_at_root() {
+    check_typed_route_miss(
+        r#"|| {
+  || { work.on(Unrelated) |e| { 99 } }.ensure || { cleanups = cleanups + 1 }
+}.on(Error) |e| { if cleanups == 1 { e } else { 0 } }"#,
+    );
+}
+
+fn check_typed_route_miss(handler: &str) {
+    let definitions = r#"
 from universe.diagnostic.type_error import TypeError
 class A {}
 class B {}
-class Wrong {}
-class Receiver {
+class Wrong() {}
+class Receiver() {
   f(_ value: A) -> Int { 1 }
   f(_ value: B) -> Int { 2 }
 }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
-let result = || { Receiver().f(Opaque.pass(Wrong())) }.on(TypeError) |e| { e }
-"#,
-        "result",
-    )
-    .expect("a route miss should raise a directly catchable TypeError");
+class Unrelated is Error {}
+let mut cleanups = 0
+let work = || { Receiver().f(Opaque.pass(Wrong())) }
+"#;
+    let (vm, result) = eval_project_source(&format!("{definitions}let result = {handler}\n"), "result")
+        .expect("a route miss should raise a directly catchable TypeError");
     let telos_core::heap::Object::Data(data) = vm.heap.get(result.as_obj().expect("structured TypeError")) else {
         panic!("expected a TypeError data value")
     };

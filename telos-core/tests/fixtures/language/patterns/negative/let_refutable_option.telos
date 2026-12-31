@@ -1,0 +1,9 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "declaration.pattern_refutable"
+
+fn bad(_ opt: Option<Int>) -> Int {
+  let Some(x) = opt
+  x
+}

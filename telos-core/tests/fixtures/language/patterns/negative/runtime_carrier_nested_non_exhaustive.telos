@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "match.non-exhaustive"
+
+from universe.type import TestOf
+
+base class Shape {
+  init Self() {}
+}
+
+fn bad(_ rec: { item: Shape }, _ shapeTest: TestOf<Shape>) -> Int {
+  match rec {
+    { item: _ is shapeTest } => 1
+  }
+}

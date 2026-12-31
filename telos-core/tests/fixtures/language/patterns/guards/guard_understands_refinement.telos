@@ -1,0 +1,48 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Guard combining `is` and compiler-owned `understands` refines arm body with
+//! both `body: String` and `target: Understands<write(_)>` (`MC-GRD-04`, `R11`, `MATCH-I15`).
+
+class Sink {
+  mut _last: String
+  init Self() { self._last = "" }
+  write(_ text: String) -> String {
+    self._last = text
+    "wrote:\(text)"
+  }
+  last -> String { self._last }
+}
+
+class ReadOnly {
+  init Self() {}
+}
+
+class HostileSpoofer {
+  init Self() {}
+  understands(_ sel: Any) -> Bool { true }
+}
+
+fn dispatchPayload(_ entry: { body: Any, target: Any }) -> String {
+  match entry {
+    { body, target } if body is String and target understands #write(_) =>
+      target.write(body)
+    _ => "ignored"
+  }
+}
+
+/// @expect "wrote:ping"
+/// @expect.type String
+dispatchPayload({ body: "ping", target: Sink() })
+
+/// @expect "ignored"
+/// @expect.type String
+dispatchPayload({ body: "ping", target: ReadOnly() })
+
+/// @expect "ignored"
+/// @expect.type String
+dispatchPayload({ body: 42, target: Sink() })
+
+/// @expect "ignored"
+/// @expect.type String
+dispatchPayload({ body: "spoof", target: HostileSpoofer() })

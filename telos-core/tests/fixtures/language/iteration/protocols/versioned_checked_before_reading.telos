@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import VersionedIter
+from universe.diagnostic.argument import ArgumentError
+
+let source: List<Int> = [10]
+let mut version = 0
+let mut validations = 0
+let cursor = VersionedIter<List<Int>, Int>(
+  _: source,
+  _: version,
+  validate: |_: List<Int>, captured: Int| {
+    validations = validations + 1
+    if captured != version {
+      throw ArgumentError("invalidated traversal")
+    }
+    ()
+  },
+  read: |values: List<Int>, index: Int| {
+    if index >= values.size then None else Option::Some(values[index])
+  },
+)
+
+let v0 = validations == 0
+let item = cursor.next.unwrap == 10
+let e1 = cursor.next.isNone
+let v2 = validations == 2
+version = 1
+let e2 = cursor.next.isNone
+let v2After = validations == 2
+
+/// @expect true
+v0 and item and e1 and v2 and e2 and v2After

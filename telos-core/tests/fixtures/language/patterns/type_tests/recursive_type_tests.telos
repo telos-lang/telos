@@ -1,0 +1,42 @@
+@!test
+@!phase.run
+@!group("patterns.type_tests")
+
+fn inspect(_ value: Any) -> String {
+  match value {
+    0 is Int => "zero"
+    n is (Int | String) => "scalar:\(n)"
+    is Bool => "bool"
+    [head is Int, *tail] is List<Int> => "list:\(head):\(tail.size)"
+    { a: x is Int, b: is String } => "record:\(x)"
+    _ => "other"
+  }
+}
+
+/// @expect "zero"
+/// @expect.type String
+inspect(0)
+
+/// @expect "scalar:42"
+/// @expect.type String
+inspect(42)
+
+/// @expect "scalar:hi"
+/// @expect.type String
+inspect("hi")
+
+/// @expect "bool"
+/// @expect.type String
+inspect(true)
+
+/// @expect "list:1:2"
+/// @expect.type String
+inspect([1, 2, 3].toList)
+
+/// @expect "record:9"
+/// @expect.type String
+inspect({ a: 9, b: "ok" })
+
+/// @expect "other"
+/// @expect.type String
+inspect(3.5)

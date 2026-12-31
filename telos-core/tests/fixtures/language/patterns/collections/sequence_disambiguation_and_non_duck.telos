@@ -1,0 +1,82 @@
+@!test
+@!phase.run
+@!group("patterns.collections")
+//! Sequence syntax disambiguation (`[0..]` vs `[0, ...]` vs `[...]`, `MC-COL-02`),
+//! rejection of duck-typed sequence impersonators (`MC-COL-01`), union `List | Array`
+//! owner-preserving `*rest`, and fresh owned `Array` rest slice (`R7`, `MATCH-I11`).
+
+class DuckSeq {
+  init Self() {}
+  size -> Int { 2 }
+  at(_ i: Int) -> Int { i }
+}
+
+fn disambiguateSequenceSyntax(_ xs: Array<Int>) -> Symbol {
+  match xs {
+    [0..] => #singleNonNegative
+    [0, ...] => #startsWithZero
+    [...] => #anyOther
+  }
+}
+
+fn rejectDuckTyped(_ v: Any) -> Symbol {
+  match v {
+    [_, ...] => #sequence
+    _ => #notSequence
+  }
+}
+
+fn unionSequenceTail(_ xs: List<Int> | Array<Int>) -> Int {
+  match xs {
+    [h, *t] => h + t.size
+    [] => 0
+  }
+}
+
+const frozenSource: Array<Int> = [10, 20, 30]
+
+fn restDoesNotAliasFrozen() -> Int {
+  match frozenSource {
+    [head, *tail] => {
+      tail[0] = 99
+      head + tail[0] + frozenSource[1]
+    }
+    [] => 0
+  }
+}
+
+/// @expect #singleNonNegative
+/// @expect.type Symbol
+disambiguateSequenceSyntax([5])
+
+/// @expect #startsWithZero
+/// @expect.type Symbol
+disambiguateSequenceSyntax([0, 99])
+
+/// @expect #anyOther
+/// @expect.type Symbol
+disambiguateSequenceSyntax([-3])
+
+/// @expect #anyOther
+/// @expect.type Symbol
+disambiguateSequenceSyntax([])
+
+/// @expect #notSequence
+/// @expect.type Symbol
+rejectDuckTyped(DuckSeq())
+
+/// @expect #sequence
+/// @expect.type Symbol
+rejectDuckTyped([1, 2])
+
+/// @expect 12
+/// @expect.type Int
+unionSequenceTail([10, 20, 30])
+
+/// @expect 12
+/// @expect.type Int
+unionSequenceTail([10, 20, 30].toList)
+
+/// @expect 129
+/// @expect.type Int
+restDoesNotAliasFrozen()

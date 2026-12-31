@@ -1,9 +1,9 @@
 @!test
 @!phase.run
 @!group("errors.core")
-//! `ensure` fires on all three exit paths: (a) normal completion, (b) a
-//! non-local `return` unwinding through the protected block, (c) a caught
-//! `throw`. Observable side-effect order pins each.
+//! `ensure` fires on all three exit paths: (a) normal completion, (b) an early
+//! local `return` from the protected block, (c) a caught `throw`. Observable
+//! side-effect order pins each.
 //!
 
 let mut corpusObservedOutput = ""
@@ -19,11 +19,14 @@ class EErr is Error {
 // (a) normal completion
 || { corpusRecord("normal-body") }.ensure || { corpusRecord("normal-cleanup") }
 
-// (b) non-local return through the protected block
-class M {
+// (b) early local return inside the protected block
+class M() {
   run() -> String {
-    || { return "early" }.ensure || { corpusRecord("return-cleanup") }
-    return "unreached"
+    let result = || {
+      if true { return "early" }
+      "unreached"
+    }.ensure || { corpusRecord("return-cleanup") }
+    return result
   }
 }
 corpusRecord(M().run())

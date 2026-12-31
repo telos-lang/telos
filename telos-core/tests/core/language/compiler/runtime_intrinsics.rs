@@ -1128,7 +1128,7 @@ fn sizeOf(_ bytes: Bytes) -> Int {
     let opt_cases = make_cases(&mut opt_vm);
     let dis_cases = make_cases(&mut dis_vm);
 
-    for ((opt_arg, expected), (dis_arg, _)) in opt_cases.into_iter().zip(dis_cases.into_iter()) {
+    for ((opt_arg, expected), (dis_arg, _)) in opt_cases.into_iter().zip(dis_cases) {
         #[cfg(feature = "runtime-counters")]
         {
             opt_vm.runtime_counters.reset();

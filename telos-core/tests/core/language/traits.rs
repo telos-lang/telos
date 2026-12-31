@@ -774,3 +774,52 @@ let result = Caller().run(Person(name: "data-user"))
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "data-user");
 }
+
+#[test]
+fn throwing_requires_the_registered_error_requirement() {
+    for source in [
+        "class Ordinary() { raise() -> Int { 42 } }\nthrow Ordinary()\n",
+        "class Ordinary() { raise() -> Never { throw Error() } }\nthrow Ordinary()\n",
+        "trait Error { raise() -> Never }\nfn fail<T>(_ value: T) -> Never where T |= Error { throw value }\n",
+        "let number = 17\nthrow number\n",
+        "throw 17\n",
+        "let work = || { throw 17 }\n",
+        "try { throw 17 } on Error failure { print(failure) }\n",
+        "fn fail(_ value: Any) -> Never { throw value }\n",
+        "fn fail<T>(_ value: T) -> Never { throw value }\n",
+        "let handler = |failure| { throw failure }\n",
+        "from universe.diagnostic.protocol import Error, BaseError, ErrorDetails\nclass Child is BaseError { init Self() { super(ErrorDetails(\"child\")) } }\nthrow Child()\n",
+    ] {
+        let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
+        let error = session
+            .compile_fixture(std::path::Path::new("throw-negative.telos"), source)
+            .err()
+            .unwrap_or_else(|| panic!("unexpected throw authority for {source}"));
+        assert!(
+            error.to_string().contains("throw requires the final Error.raise() witness"),
+            "{source}\n{error}"
+        );
+    }
+}
+
+#[test]
+fn error_raise_and_throw_keep_the_same_witness_at_distinct_sites() {
+    let source = r#"from universe.diagnostic.protocol import Error, MessageError
+fn send(_ failure: MessageError) -> Never { failure.raise() }
+fn stop(_ failure: MessageError) -> Never { throw failure }
+"#;
+    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
+    let program = session.compile_fixture(std::path::Path::new("raise-sites.telos"), source).unwrap();
+    let lowering = &program.modules[&program.entry].lowering;
+    let registered = telos_semantic::core_surface::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).unwrap();
+    let calls = lowering
+        .trait_invocations
+        .iter()
+        .filter(|(_, spec)| spec.selection.requirement.source_callable() == registered)
+        .map(|(site, spec)| (&source[site.range.start..site.range.end], &spec.selection))
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(calls[0].0, "failure.raise()");
+    assert_eq!(calls[1].0, "throw failure");
+    assert_eq!(calls[0].1, calls[1].1);
+}

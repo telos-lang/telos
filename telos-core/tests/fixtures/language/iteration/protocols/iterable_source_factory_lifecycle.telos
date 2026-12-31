@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+import universe.iteration as iter
+from universe.iteration import UnfoldIter
+
+let mut factories = 0
+let source = iter.iterable<UnfoldIter<Int, Int>>(|| {
+  factories = factories + 1
+  iter.unfold<Int, Int>(0, |state| {
+    Option::Some((value: state, state: state + 1))
+  })
+})
+
+let f0 = factories == 0
+let left = source.iter
+let right = source.iter
+let independentOk = f0 and factories == 2 and left.next.unwrap == 0 and left.next.unwrap == 1 and right.next.unwrap == 0 and factories == 2
+
+let cursor = iter.once<Int>(42)
+let alias = cursor.iter
+let sharedOk = alias.next.unwrap == 42 and cursor.next.isNone
+
+let mut forFactories = 0
+let forSource = iter.iterable<UnfoldIter<Option<Int>, Int>>(|| {
+  forFactories = forFactories + 1
+  iter.once<Int>(5)
+})
+
+let mut sum = 0
+for value in forSource {
+  sum = sum + value
+}
+let forOk = sum == 5 and forFactories == 1
+
+/// @expect true
+independentOk and sharedOk and forOk

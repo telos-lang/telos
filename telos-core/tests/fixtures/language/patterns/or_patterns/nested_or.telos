@@ -1,0 +1,44 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! Nested OR patterns work inside variants, tuples, and lists while committing
+//! the shared bindings of the first succeeding alternative.
+
+fn describeOption(_ opt: Option<Int>) -> Symbol {
+  match opt {
+    Some(0 | 1) => #"binary_digit"
+    Some(2..=9) => #"small_digit"
+    Some(_) | None => #"other"
+  }
+}
+
+/// @expect #"binary_digit"
+describeOption(Some(0))
+
+/// @expect #"binary_digit"
+describeOption(Some(1))
+
+/// @expect #"small_digit"
+describeOption(Some(7))
+
+/// @expect #"other"
+describeOption(Some(42))
+
+/// @expect #"other"
+describeOption(None)
+
+fn extractPair(_ pair: (Int, Int)) -> Int {
+  match pair {
+    (0, x) | (x, 0) => x
+    (a, b) => a + b
+  }
+}
+
+/// @expect 9
+extractPair((0, 9))
+
+/// @expect 4
+extractPair((4, 0))
+
+/// @expect 7
+extractPair((3, 4))

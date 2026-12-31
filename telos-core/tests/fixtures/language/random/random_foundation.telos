@@ -157,7 +157,7 @@ zero.shuffle([7])
 Check.ok(zero.count == before)
 let last = Sequence([2])
 Check.ok(last.choose([10, 11, 12]).unwrapOr(-1) == 12)
-class User {}
+class User() {}
 let user = User()
 let users = List<User>()
 users.append(user)

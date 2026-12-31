@@ -1,0 +1,15 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "proof.refinement.escape"
+
+trait ProductKind<Rhs: Type> {
+  type Output
+}
+
+type EscapingMatch<A: Type, B: Type>: Type {
+  match 1 {
+    1 if Conforms<A, ProductKind<B>> => (<A as ProductKind<B>>::Output)
+    _ => Int
+  }
+}

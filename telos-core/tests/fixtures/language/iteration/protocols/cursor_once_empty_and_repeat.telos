@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+import universe.iteration as iter
+
+let missing: Option<Int> = None
+let onceCursor = iter.once<Option<Int>>(missing)
+let first: Option<Option<Int>> = onceCursor.next
+let onceOk = first.isSome and first.unwrap.isNone and onceCursor.next.isNone
+
+let empty = iter.empty<Int>()
+let emptyOk = empty.next.isNone and empty.next.isNone
+
+let repeated = iter.repeat<Int>(7).take(3)
+let repeatOk = repeated.next.unwrap == 7 and repeated.next.unwrap == 7 and repeated.next.unwrap == 7 and repeated.next.isNone
+
+/// @expect true
+onceOk and emptyOk and repeatOk

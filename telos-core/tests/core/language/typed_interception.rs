@@ -62,10 +62,10 @@ let handler = Handler()
 const INVOCATION_PROXY_SOURCE: &str = "let proxied = Proxy(of: target, via: handler)\n";
 
 const ARTIFACT_ROUTE_SOURCE: &str = r#"
-base class ArtifactA {}
-class ArtifactA1 is ArtifactA {}
+base class ArtifactA() {}
+class ArtifactA1() is ArtifactA() {}
 
-class ArtifactRouter {
+class ArtifactRouter() {
   route(_ value: ArtifactA) -> Int = 1
   route(_ value: ArtifactA1) -> Int = 2
 }
@@ -248,7 +248,7 @@ impl<S> Intercept<S> for Gate {
   }
 }
 
-class Wrap {
+class Wrap() {
   Self.over(_ target: Compute, via gate: Gate) -> Compute::Surface {
     Proxy<Compute, _, _>(of: target, via: gate)
   }
@@ -352,7 +352,7 @@ impl<S> Intercept<S> for CatchGate {
     r
   }
 }
-class Wrap {
+class Wrap() {
   Self.over(_ target: Compute, via gate: Gate) -> Compute::Surface {
     Proxy(of: target, via: gate)
   }
@@ -456,8 +456,8 @@ let calls = gate.calls
 #[test]
 fn proceed_is_repeatable_and_reselects_a_more_specific_target_arm() {
     let source = r#"
-base class A {}
-class A1 is A {}
+base class A() {}
+class A1() is A() {}
 
 class Target {
   init Self() {}
@@ -1440,7 +1440,7 @@ protocol Collector {
   collect(*items: Int) -> Int | String
   ...
 }
-class Broad {
+class Broad() {
   collect(***items: Any) -> String { "outside" }
 }
 class Gate {
@@ -1584,12 +1584,12 @@ protocol MixedCollector {
   collect(*items: Int) -> Int | String
   ...
 }
-class Target {
+class Target() {
   collect(***items: Any) -> Int {
     items.positionalSize * 10 + items.labeledSize
   }
 }
-class Doubler {}
+class Doubler() {}
 impl<S> TransformSend<S, Same, Pair> for Doubler {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
@@ -1600,7 +1600,7 @@ impl<S> TransformSend<S, Same, Pair> for Doubler {
     Pair(result, result)
   }
 }
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -1771,7 +1771,7 @@ impl<S> TransformSend<S, Same, Pair> for RepeatDoubler {
   }
 }
 
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -1780,7 +1780,7 @@ impl<S> Intercept<S> for Gate {
   }
 }
 
-class Tagger {}
+class Tagger() {}
 impl<S> TransformSend<S, Same, BoxTag> for Tagger {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, BoxTag, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, BoxTag>>,
@@ -1802,7 +1802,7 @@ class Checks {
   }
 }
 
-class EvilSiteOnly {}
+class EvilSiteOnly() {}
 impl<S> TransformSend<S, Same, Pair> for EvilSiteOnly {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
@@ -1935,7 +1935,7 @@ class MonoImpl is MonoBase {
   init Self() { super() }
   pick(_ head: Animal, *items: Int) -> Dog { Dog() }
 }
-class Mapper {}
+class Mapper() {}
 impl<S> TransformSend<S, Same, InvBox> for Mapper {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, InvBox, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, InvBox>>,
@@ -1962,8 +1962,8 @@ type Same<T> = T
 class Pair<+T> { _a: T; init Self(_ a: T) { _a = a } }
 protocol Inner { collect(*items: Int) -> Int; ... }
 protocol WrongOuter { collect(*items: Int) -> Int; ... }
-class Impl { collect(*items: Int) -> Int { 1 } }
-class Wrap {}
+class Impl() { collect(*items: Int) -> Int { 1 } }
+class Wrap() {}
 impl<S> TransformSend<S, Same, Pair> for Wrap {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
@@ -1973,7 +1973,7 @@ impl<S> TransformSend<S, Same, Pair> for Wrap {
     Pair(t.proceed(with: t.arguments))
   }
 }
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -2082,7 +2082,7 @@ impl<S> Intercept<S> for Gate {
   }
 }
 
-class Boxer {}
+class Boxer() {}
 impl<S> TransformSend<S, Same, Boxed> for Boxer {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
@@ -3002,7 +3002,7 @@ impl<S> Intercept<S> for Gate {
   }
 }
 
-class Boxer {}
+class Boxer() {}
 impl<S> TransformSend<S, Same, Boxed> for Boxer {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
@@ -3142,7 +3142,7 @@ from universe.proxy import Proxy
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 protocol Wide { collect(*items: Any) -> Int; ... }
 class Narrow { init Self() {} collect(*items: Int) -> Int { items.positionalSize } }
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
@@ -3157,7 +3157,7 @@ from universe.proxy import Proxy
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 protocol Shadowed { exactOne(_ x: Int) -> Int; collect(*items: Int) -> Int; ... }
 class Incomplete { init Self() {} collect(*items: Int) -> Int { items.positionalSize } }
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
@@ -3172,7 +3172,7 @@ from universe.proxy import Proxy
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 protocol Req { collect(*items: Int) -> Int; ... }
 protocol OptHolder { optional collect(*items: Int) -> Int; ... }
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
@@ -3198,7 +3198,7 @@ class Impl {
   init Self() {}
   collect(***items: Any) -> Int { 0 }
 }
-class Gate {}
+class Gate() {}
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
@@ -3215,7 +3215,7 @@ type Same<T> = T
 type Flip<T> = if T <: Int { String } else { Int }
 protocol Multi { pick(_ x: Int) -> Int; pick(_ x: Any) -> Any; ... }
 class Impl { init Self() {} pick(_ x: Int) -> Int { x } pick(_ x: Any) -> Any { x } }
-class Flipper {}
+class Flipper() {}
 impl<S> TransformSend<S, Same, Flip> for Flipper {
   transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Flip, Site, ExposedArm>) -> ExposedArm::Result
     where Site |= CallSite<TransformedSurface<S, Same, Flip>>,
@@ -3259,7 +3259,7 @@ class WideTarget {
   }
 }
 
-class BadReplGate {}
+class BadReplGate() {}
 impl<S> Intercept<S> for BadReplGate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -3268,7 +3268,7 @@ impl<S> Intercept<S> for BadReplGate {
   }
 }
 
-class ArityReplGate {}
+class ArityReplGate() {}
 impl<S> Intercept<S> for ArityReplGate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -3364,7 +3364,7 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Wrap {
+class Wrap() {
   Self.over(_ file: File, via gate: Gate) -> Reader {
     Proxy(of: file, via: gate)
   }
@@ -3411,7 +3411,7 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Wrap {
+class Wrap() {
   Self.over<S, T, I>(_ target: T, via interceptor: I) -> S
     where S |= Protocol,
           T <: S,
@@ -3616,13 +3616,13 @@ const DUAL_BUILDER_PRELUDE: &str = r#"
 from universe.proxy import Proxy
 from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
 
-base class Node {}
-class Expr is Node {}
-class Stmt is Node {}
+base class Node() {}
+class Expr() is Node() {}
+class Stmt() is Node() {}
 
-base class BuildResult {}
-class ExprResult is BuildResult {}
-class StmtResult is BuildResult {}
+base class BuildResult() {}
+class ExprResult() is BuildResult() {}
+class StmtResult() is BuildResult() {}
 
 class Dual<+T> {
   _first: T
@@ -3727,7 +3727,10 @@ fn transforming_proxy_rejects_site_only_mixed_result() {
     vm.trace_format_json = true;
     let error = vm.run_compiled(&program).expect_err("Site-only mixed result must not reach the caller");
     let text = format!("{error:?}");
-    assert!(text.contains("value does not satisfy the selected interception contract"), "{text}");
+    assert!(
+        text.contains("does not satisfy the selected interception contract (Dual<ExprResult>)"),
+        "{text}"
+    );
 }
 
 /// A transforming creation without compiler-certified creation evidence
@@ -3766,7 +3769,7 @@ fn transforming_proxy_forwards_handler_evidence_through_generic_wrapper() {
         "{}{}",
         DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", "Dual(result, result)"),
         r#"
-class Wrap {
+class Wrap() {
   Self.over<X>(_ builder: Builder, via transformer: X) -> TransformedSurface<Builder::Surface, Same, Dual>
     where X |= TransformSend<Builder::Surface, Same, Dual>
   {
@@ -3800,7 +3803,7 @@ fn transforming_proxy_grounds_symbolic_higher_kinded_transform_through_generic_w
         "{}{}",
         DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", "Dual(result, result)"),
         r#"
-class Wrap {
+class Wrap() {
   Self.over<FR: Type -> Type, X>(_ builder: Builder, via transformer: X) -> TransformedSurface<Builder::Surface, Same, FR>
     where X |= TransformSend<Builder::Surface, Same, FR>
   {
@@ -3847,7 +3850,7 @@ fn transforming_proxy_grounds_aliased_transform_through_generic_wrapper() {
         "{}{}",
         aliased_transform_prelude("type Twice<T> = Dual<T>", "Twice", "Dual(result, result)"),
         r#"
-class Wrap {
+class Wrap() {
   Self.over<FR: Type -> Type, X>(_ builder: Builder, via transformer: X) -> TransformedSurface<Builder::Surface, Same, FR>
     where X |= TransformSend<Builder::Surface, Same, FR>
   {
@@ -3971,7 +3974,7 @@ class Weave {
   Self.of<T>(_ target: T) -> Weaver<T::Surface> { Weaver<T::Surface>(target) }
 }
 
-class Wrap {
+class Wrap() {
   Self.stack<T, I>(_ target: T, _ interceptor: I) -> T::Surface where I |= Intercept<T::Surface> {
     Weave.of(target).with(interceptor).build
   }
@@ -4139,7 +4142,7 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Wrap {
+class Wrap() {
   Self.over(_ shape: Shape, via gate: Gate) -> Shape::Surface {
     Proxy(of: shape, via: gate)
   }
@@ -4191,7 +4194,7 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Wrap {
+class Wrap() {
   Self.over(_ target: WideLabel, via gate: Gate) -> WideLabel::Surface {
     Proxy<WideLabel, _, _>(of: target, via: gate)
   }
@@ -4298,7 +4301,7 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Wrap {
+class Wrap() {
   Self.over(_ target: Twice, via gate: Gate) -> Twice::Surface {
     Proxy(of: target, via: gate)
   }
@@ -4520,7 +4523,7 @@ class Target {
   init Self() {}
   twice(_ n: Int) -> Int { n * 2 }
 }
-class Wrap {
+class Wrap() {
   Self.over(_ target: Twice, via gate: Gate) -> Twice::Surface {
     Proxy(of: target, via: gate)
   }

@@ -1,0 +1,73 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Tuple puns (`(_: name)`), 1-tuples `(a,)`, dual-lane discards `(a, ..., k: v, ...)`,
+//! combined two-lane rest captures `(a, *pos, k: kv, **lab)`, complete rest `(a, k: kv, ***all)`,
+//! recursive tuple remainder sub-patterns `(head, *(second, third))`, and open-tuple bounds (`MC-PROD-05`, `MC-PROD-06`).
+
+fn punAndSingle(_ t: (Int,)) -> Int {
+  match t {
+    (a,) => a
+  }
+}
+
+fn labeledPun(_ t: (host: String, port: Int)) -> String {
+  match t {
+    (_: host, _: port) => "\(host):\(port)"
+  }
+}
+
+fn dualLaneDiscard(_ t: (Int, Int, Int, host: String, port: Int)) -> String {
+  match t {
+    (first, ..., host: h, ...) => "\(first):\(h)"
+  }
+}
+
+fn combinedTwoLaneCapture(_ t: (Int, Int, Int, k: String, m: String)) -> String {
+  match t {
+    (a, *pos, k: kv, **lab) => {
+      let (p0, p1) = pos
+      let (m: mv) = lab
+      "\(a):\(p0):\(p1):\(kv):\(mv)"
+    }
+  }
+}
+
+fn recursiveTupleRest(_ t: (Int, Int, Int)) -> Int {
+  match t {
+    (head, *(second, third)) => head * 100 + second * 10 + third
+  }
+}
+
+fn completeRestRemainder(_ t: (Int, String, k: Bool, m: Char)) -> String {
+  match t {
+    (***all) => {
+      let (a, s, k: kv, m: ch) = all
+      "\(a):\(kv):\(s):\(ch)"
+    }
+  }
+}
+
+/// @expect 42
+/// @expect.type Int
+punAndSingle((42,))
+
+/// @expect "localhost:8080"
+/// @expect.type String
+labeledPun((host: "localhost", port: 8080))
+
+/// @expect "1:api"
+/// @expect.type String
+dualLaneDiscard((1, 2, 3, host: "api", port: 443))
+
+/// @expect "1:2:3:x:y"
+/// @expect.type String
+combinedTwoLaneCapture((1, 2, 3, k: "x", m: "y"))
+
+/// @expect 123
+/// @expect.type Int
+recursiveTupleRest((1, 2, 3))
+
+/// @expect "7:true:hi:z"
+/// @expect.type String
+completeRestRemainder((7, "hi", k: true, m: 'z'))

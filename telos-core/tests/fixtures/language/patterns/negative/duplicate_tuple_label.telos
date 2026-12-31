@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.duplicate-key"
+
+fn bad(_ t: (a: Int, b: Int)) -> Int {
+  match t {
+    (a: x, a: y) => x + y
+  }
+}

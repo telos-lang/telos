@@ -281,6 +281,50 @@ let res = PairFormatter.format_both(l, r)
 }
 
 #[test]
+fn inferred_adapter_constructors_retain_their_applied_receiver_types() {
+    use telos_core::modules::{EntrySelection, ProgramCompiler};
+
+    let source = r#"
+from universe.iteration import SkipIter, TakeIter, SkipWhileIter, TakeWhileIter, FilterIter, InspectIter
+
+let items: List<Int> = [1, 2, 3, 1]
+let skipped = SkipIter(upstream: items.iter, count: 1)
+let taken = TakeIter(upstream: items.iter, count: 2)
+let filtered = FilterIter(upstream: items.iter, predicate: |n: Int| { n < 3 })
+let mut visits = 0
+let inspected = InspectIter(upstream: items.iter, callback: |n: Int| { visits += n })
+let suffix = SkipWhileIter(upstream: items.iter, predicate: |n: Int| { n < 3 })
+let prefix = TakeWhileIter(upstream: items.iter, predicate: |n: Int| { n < 3 })
+let literal = TakeWhileIter(upstream: [1, 2, 3, 1].iter, predicate: |n: Int| { n < 3 })
+"#;
+    let package = tempfile::tempdir().expect("temporary adapter package");
+    fs::write(package.path().join(".telos"), "expose .main\n").expect("package root");
+    fs::write(package.path().join("main.telos"), source).expect("adapter source");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Package(package.path().to_path_buf())).expect("compile inferred constructors");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program)
+        .expect("inferred constructors must enter Cursor.init with a specialized receiver");
+    let module = vm.module_registry.get(&program.entry).expect("adapter module").object;
+    for (binding, expected) in [
+        ("skipped", "SkipIter<SequentialIter<List<Int>>>"),
+        ("taken", "TakeIter<SequentialIter<List<Int>>>"),
+        ("filtered", "FilterIter<SequentialIter<List<Int>>>"),
+        ("inspected", "InspectIter<SequentialIter<List<Int>>>"),
+        ("suffix", "SkipWhileIter<SequentialIter<List<Int>>>"),
+        ("prefix", "TakeWhileIter<SequentialIter<List<Int>>>"),
+        ("literal", "TakeWhileIter<SequentialIter<Array<Int>>>"),
+    ] {
+        let instance = named(&vm, module, binding).expect("adapter binding");
+        let actual = telos_core::typing::reify::runtime_type_of_value(&mut vm, instance);
+        assert_eq!(
+            telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, actual),
+            expected,
+            "{binding}"
+        );
+    }
+}
+
+#[test]
 fn owner_generic_evidence_executes_after_receiver_specialization() {
     let source = r#"
 trait Printable {

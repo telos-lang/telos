@@ -1,0 +1,62 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Two-lane ordered Tuple patterns enforce exact labeled order and capture
+//! lane-specific positional (`*`), labeled (`**`), and complete (`***`) remainders.
+
+fn orderSensitive(_ t: (a: Int, b: Int) | (b: Int, a: Int)) -> String {
+  match t {
+    (a: x, b: y) => "ab:\(x),\(y)"
+    (b: y, a: x) => "ba:\(y),\(x)"
+  }
+}
+
+fn splitPositional(_ t: (Int, Int, Int, tag: String)) -> (Int, (Int, Int), String) {
+  match t {
+    (head, *tail, tag: label) => (head, tail, label)
+  }
+}
+
+fn splitLabeled(_ t: (Int, a: String, b: Bool)) -> (Int, String, (b: Bool)) {
+  match t {
+    (n, a: first, **rest) => (n, first, rest)
+  }
+}
+
+fn splitComplete(_ t: (Int, Int, k: Bool, m: Char)) -> (Int, Int, Bool, Char) {
+  match t {
+    (***all) => (all[0], all[1], all[2], all[3])
+  }
+}
+
+/// @expect "ab:1,2"
+/// @expect.type String
+orderSensitive((a: 1, b: 2))
+
+/// @expect "ba:2,1"
+/// @expect.type String
+orderSensitive((b: 2, a: 1))
+
+/// @expect "1:2:3:ok"
+/// @expect.type String
+{
+  let (h, (t0, t1), l) = splitPositional((1, 2, 3, tag: "ok"))
+  "\(h):\(t0):\(t1):\(l)"
+}
+
+/// @expect "7:x:true"
+/// @expect.type String
+{
+  let (n, f, rest) = splitLabeled((7, a: "x", b: true))
+  let flag = match rest {
+    (b: v) => v
+  }
+  "\(n):\(f):\(flag)"
+}
+
+/// @expect "10:20:true:z"
+/// @expect.type String
+{
+  let (a, b, c, d) = splitComplete((10, 20, k: true, m: 'z'))
+  "\(a):\(b):\(c):\(d)"
+}

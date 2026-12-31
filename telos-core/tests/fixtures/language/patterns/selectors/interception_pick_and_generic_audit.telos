@@ -1,0 +1,49 @@
+@!test
+@!phase.check
+@!group("patterns.selectors")
+//! Generic `Intercept<S>` write-audit interceptor using the 5-way `SelectorKind`
+//! partition (`MC-SEL-04`), plus `S::Pick<P>` narrowing and single-exact collapse (`MATCH-I18`).
+
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+class WriteAuditInterceptor<S>()
+
+impl<S> Intercept<S> for WriteAuditInterceptor<S> {
+  intercept<Site, Arm>(
+    around invocation: Invocation<S, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm  |= Intercepted<S>
+  {
+    match invocation.selector {
+      #_=(_) | #[...]=(_) => invocation.proceed()
+      #save... | #delete... => invocation.proceed()
+      #_ | #_(...) | #[...] => invocation.proceed()
+    }
+  }
+}
+
+protocol Counter {
+  value -> Int
+  value=(_ next: Int) -> Unit
+  reset() -> Unit
+}
+
+class AccessorInterceptor()
+
+impl Intercept<Counter> for AccessorInterceptor {
+  intercept<Site, Arm>(
+    around invocation: Invocation<Counter, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<Counter>,
+          Arm  |= Intercepted<Counter>
+  {
+    match invocation.selector {
+      #value= => invocation.proceed()
+      #reset() => invocation.proceed()
+    }
+  }
+}
+
+/// @expect.type Int
+0

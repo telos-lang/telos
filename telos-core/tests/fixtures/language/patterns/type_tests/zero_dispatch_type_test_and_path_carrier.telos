@@ -1,0 +1,84 @@
+@!test
+@!phase.run
+@!group("patterns.type_tests")
+//! Zero-dispatch guarantee on `P is T` (ignores hostile `is`/`matches` methods),
+//! path-expression runtime `TestOf<B>` carriers (`holder.shapeTest`, `R13`), and
+//! nested `TestOf<B>` inside Record/Tuple/Sequence/Or (`MATCH-I12`, `MC-TYPE-05`).
+
+from universe.type import TestOf
+
+base class Shape {
+  init Self() {}
+  kind -> String { "shape" }
+}
+
+class Circle is Shape {
+  init Self() { super() }
+  kind -> String { "circle" }
+}
+
+class HostileTypeTest {
+  init Self() {}
+  matches(_ other: Any) -> Bool { Error("user matches must not run").raise() }
+}
+
+data CarrierHolder(shapeTest: TestOf<Shape>)
+
+fn matchPathCarrier(_ value: Any, _ holder: CarrierHolder) -> String {
+  let shapeTest = holder.shapeTest
+  match value {
+    s is shapeTest => s.kind
+    _ => "miss"
+  }
+}
+
+fn matchNestedCarrier(_ value: Any, _ holder: CarrierHolder) -> String {
+  let shapeTest = holder.shapeTest
+  match value {
+    { item: s is shapeTest, tag: "ok" } => "rec:\(s.kind)"
+    (s is shapeTest, 1) => "tup:\(s.kind)"
+    [s is shapeTest, ...] => "seq:\(s.kind)"
+    Result::Ok(s is shapeTest) | Result::Error(s is shapeTest) => "or:\(s.kind)"
+    _ => "other"
+  }
+}
+
+fn checkZeroDispatch(_ value: Any) -> Symbol {
+  match value {
+    is Int => #int
+    is HostileTypeTest => #hostile
+    _ => #other
+  }
+}
+
+/// @expect "circle"
+/// @expect.type String
+matchPathCarrier(Circle(), CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect "miss"
+/// @expect.type String
+matchPathCarrier(Shape(), CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect "rec:circle"
+/// @expect.type String
+matchNestedCarrier({ item: Circle(), tag: "ok" }, CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect "tup:circle"
+/// @expect.type String
+matchNestedCarrier((Circle(), 1), CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect "seq:circle"
+/// @expect.type String
+matchNestedCarrier([Circle(), Shape()], CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect "or:circle"
+/// @expect.type String
+matchNestedCarrier(Result<Int, Shape>::Error(Circle()), CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect "other"
+/// @expect.type String
+matchNestedCarrier({ item: Shape(), tag: "ok" }, CarrierHolder(shapeTest: Circle.asTest.unwrap))
+
+/// @expect #hostile
+/// @expect.type Symbol
+checkZeroDispatch(HostileTypeTest())

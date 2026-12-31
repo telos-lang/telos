@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "type.annotation.unresolved"
+
+fn takeSome(_ x: Option<Int>::Some) -> Unit {}

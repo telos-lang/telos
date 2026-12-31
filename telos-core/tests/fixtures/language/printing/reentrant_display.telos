@@ -7,7 +7,7 @@ from universe.text.writer import TextWriter
 
 class Message { init Self() {} }
 impl Display for Message {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     print("inner")
     writer.write("message")
   }

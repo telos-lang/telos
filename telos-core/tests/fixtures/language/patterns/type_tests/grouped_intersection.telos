@@ -1,0 +1,45 @@
+@!test
+@!phase.run
+@!group("patterns.type_tests")
+
+base class ReadOnlyBox {
+  _value: Int
+  init Self(_ value: Int) { self._value = value }
+  read() -> Int { self._value }
+}
+
+class ReadWriteBox is ReadOnlyBox {
+  mut _extra: Int
+  init Self() {
+    super(0)
+    self._extra = 0
+  }
+  write(_ next: Int) -> Int {
+    self._extra = next
+    next
+  }
+  readBoth() -> Int { self._value + self._extra }
+}
+
+fn checkBoth(_ value: Any) -> Int {
+  match value {
+    (rw is ReadOnlyBox) is ReadWriteBox => {
+      rw.write(11)
+      rw.readBoth()
+    }
+    r is ReadOnlyBox => r.read()
+    _ => 0
+  }
+}
+
+/// @expect 11
+/// @expect.type Int
+checkBoth(ReadWriteBox())
+
+/// @expect 7
+/// @expect.type Int
+checkBoth(ReadOnlyBox(7))
+
+/// @expect 0
+/// @expect.type Int
+checkBoth("none")

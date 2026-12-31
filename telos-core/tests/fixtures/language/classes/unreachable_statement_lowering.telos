@@ -4,7 +4,7 @@
 //! Statements after `return`, or after a `while true` that cannot exit normally,
 //! carry no lowering facts. They compile as dead code; reachable code is unchanged.
 
-class C {
+class C() {
   afterReturn() -> Option<Int> {
     return Option<Int>::None
     Option<Int>::None

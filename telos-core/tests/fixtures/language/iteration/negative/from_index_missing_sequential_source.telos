@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! `fromIndex(_)` rejects sources that do not conform to `SequentialSource`.
+//!
+//! @expect.diagnostic(phase: semantic) "type.generic.constraint_unsatisfied"
+
+import universe.iteration as iter
+
+class UnrelatedSource()
+let cursor = iter.fromIndex(UnrelatedSource())

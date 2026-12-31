@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+import universe.iteration as iter
+
+let mut calls = 0
+let cursor = iter.fromNext<Int>(|| {
+  calls = calls + 1
+  if calls == 2 { return None }
+  Option::Some(calls)
+})
+
+let c0 = calls == 0
+let v1 = cursor.next.unwrap == 1
+let e1 = cursor.next.isNone
+let e2 = cursor.next.isNone
+let c2 = calls == 2
+
+/// @expect true
+c0 and v1 and e1 and e2 and c2

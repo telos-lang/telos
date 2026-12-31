@@ -1598,7 +1598,7 @@ fn callable_tower_and_reflection_protocol() {
     );
 
     let (mut vm, module) =
-        crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
+        crate::vm_support::run_inline("class Greeter() {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
             .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
@@ -1631,8 +1631,8 @@ fn callable_tower_and_reflection_protocol() {
 }
 
 #[test]
-fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n")
+fn invoke_on_preserves_local_return_for_escaping_closures() {
+    let (mut vm, module) = crate::vm_support::run_inline("class Maker() {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n")
         .expect("class + instance should compile and run");
 
     let maker_sym = vm.interner.intern("maker");
@@ -1644,33 +1644,57 @@ fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
     let escaped = vm.invoke_method_object(method_id, maker, &[]).expect("invokeOn `make()` should succeed");
 
     let call_sym = vm.get_or_intern("call()");
-    let result = vm.send_dynamic(escaped, call_sym, &[]);
-    assert!(
-        matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::DeadFrameError)))),
-        "calling the escaped block after its home invokeOn activation is gone should raise DeadFrameError, got {result:?}"
-    );
+    let result = vm
+        .send_dynamic(escaped, call_sym, &[])
+        .expect("EXEC-RETURN-LOCAL: escaped closure return exits only the closure");
+    assert_eq!(result.as_int(), Some(1));
 }
 
 #[test]
-fn cross_fiber_non_local_return_raises_dead_frame_error() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n")
-        .expect("class + escaping block should compile and run");
+fn cross_fiber_escaped_closure_local_return_succeeds() {
+    let (mut vm, module) =
+        crate::vm_support::run_inline("class Maker() {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n")
+            .expect("class + escaping block should compile and run");
 
-    let result = vm.interpret_source(module, "let f = Fiber(escaped)\nf.call()\n");
-    match result {
-        Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error, .. }))) => {
-            let msg_sym = vm.get_or_intern("message");
-            let msg = vm.send_dynamic(error, msg_sym, &[]).unwrap().to_string(&vm);
-            assert!(msg.contains("DeadFrameError"), "expected message to contain DeadFrameError, got {msg}");
-        }
-        other => panic!("expected RuntimeError::Raise, got {other:?}"),
+    vm.interpret_source(module, "let f = Fiber(escaped)\nlet fiber_res = f.call()\n")
+        .expect("EXEC-RETURN-LOCAL: cross-fiber closure return exits only the closure");
+    let sym = vm.interner.intern("fiber_res");
+    let val = vm.heap.module(module).get(sym).expect("fiber_res binding");
+    assert_eq!(val.as_int(), Some(1));
+}
+
+#[test]
+fn escaping_closure_early_return_none_does_not_unwind_caller() {
+    let (mut vm, module) = crate::vm_support::run_inline(
+        r#"
+class Stepper() {
+  make() -> () -> Option<Int> {
+    let mut calls = 0
+    return || {
+      calls = calls + 1
+      if calls == 2 { return None }
+      Option::Some(calls)
     }
+  }
+}
+let next = Stepper().make()
+let r1 = next.call()
+let r2 = next.call()
+let r3 = next.call()
+let summary = r1.toString + "|" + r2.toString + "|" + r3.toString
+"#,
+    )
+    .expect("escaping closure early return None should compile and run cleanly");
+    let sym = vm.interner.intern("summary");
+    let val = vm.heap.module(module).get(sym).expect("summary binding");
+    let id = val.as_obj().expect("String result");
+    assert_eq!(vm.heap.string(id).as_str(), "Some(1)|None|Some(3)");
 }
 
 #[test]
 fn invoke_on_and_bind_call_are_equivalent() {
     let (mut vm, module) =
-        crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
+        crate::vm_support::run_inline("class Greeter() {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
             .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
@@ -1693,7 +1717,7 @@ fn invoke_on_and_bind_call_are_equivalent() {
 #[test]
 fn invoke_on_and_bind_call_reject_arity_mismatch() {
     let (mut vm, module) =
-        crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
+        crate::vm_support::run_inline("class Greeter() {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
             .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
@@ -1718,7 +1742,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
 
 #[test]
 fn bind_allows_foreign_receiver_for_representation_independent_method() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n")
+    let (mut vm, module) = crate::vm_support::run_inline("class Greeter() { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n")
         .expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
@@ -1759,7 +1783,7 @@ fn value_tostring_message_agrees_with_print_path() {
 
 #[test]
 fn value_object_default_tostring_is_angle_bracket_class_name() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Foo {}\nlet f = Foo()\n").expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Foo() {}\nlet f = Foo()\n").expect("class + instance should compile and run");
     let f_sym = vm.interner.intern("f");
     let f = vm.heap.module(module).get(f_sym).expect("`f` global should exist");
 
@@ -1861,21 +1885,59 @@ fn genuine_miss_raises_surface_message_not_understood() {
         "Error#message should read the rendered miss string"
     );
 
-    let reified_message = match raised.as_obj() {
-        Some(id) => vm.heap.as_instance(id).expect("MessageNotUnderstood should be an InstanceObject").slots[1],
-        None => panic!("expected an Obj"),
-    };
-    // The slot holds the data-based `Message<A, R>` once `universe.message`
-    // is loaded. A kernel-only VM has no message type and leaves it `nil`.
-    if !reified_message.is_nil() {
-        let reified_selector = send0(&mut vm, reified_message, "selector");
-        let rendered = send0(&mut vm, reified_selector, "toString");
-        assert_eq!(
-            rendered.to_string(&vm),
-            vm.resolve_symbol(bogus),
-            "the reified Message's selector should be the exact missed selector"
-        );
+    let layout = vm.heap.class(cls);
+    let fields = &vm.heap.instance(raised.as_obj().unwrap()).slots;
+    let field = |name| fields[usize::from(layout.field_slots[&vm.interner.find(name).unwrap()])];
+    assert!(field("_kind").is_nil(), "a reified message must not occupy the kind slot");
+    let reified_message = field("_reifiedMessage");
+    let reified_selector = send0(&mut vm, reified_message, "selector");
+    let rendered = send0(&mut vm, reified_selector, "toString");
+    assert_eq!(rendered.to_string(&vm), vm.resolve_symbol(bogus));
+}
+
+#[test]
+fn miss_suggestions_respect_caller_visibility() {
+    let (mut vm, module) = crate::vm_support::run_inline(
+        r#"
+class Vault() {
+  private sealedSecret() -> Int { 7 }
+  readPublic() -> Int { 3 }
+}
+let vault = Vault()
+"#,
+    )
+    .expect("compile visibility control");
+    let vault = vm.heap.module(module).get(vm.interner.find("vault").unwrap()).unwrap();
+    for (miss, expected) in [("sealedSecre()", None), ("readPubli()", Some("readPublic()"))] {
+        let sym = vm.get_or_intern(miss);
+        let VmDriveError::Guest(guest) = vm.send_dynamic(vault, sym, &[]).unwrap_err() else {
+            panic!("expected a guest miss")
+        };
+        let PhError::Runtime(RuntimeError::Raise { help, .. }) = guest.into_underlying().0 else {
+            panic!("expected a raised miss")
+        };
+        match expected {
+            Some(visible) => assert!(help.as_deref().is_some_and(|hint| hint.contains(visible)), "{help:?}"),
+            None => assert!(help.is_none(), "{help:?}"),
+        }
     }
+}
+
+#[test]
+fn raising_does_not_call_an_overridden_message_getter() {
+    let (vm, module) = crate::vm_support::run_inline(
+        r#"
+class Fault is Error {
+  init Self(_ reason: String) { super(reason) }
+  message -> String { throw Error("getter replaced payload") }
+}
+let fault = Fault("original")
+let caught = || { fault.raise() }.on(Error) |e| { e }
+"#,
+    )
+    .expect("a handler can observe the error without presenting it");
+    let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(read("caught"), read("fault"));
 }
 
 #[test]
@@ -1919,7 +1981,7 @@ fn error_raise_unwinds_through_the_shared_raise_payload() {
                 error.as_obj().is_some() && error.as_obj() == error_instance.as_obj(),
                 "raise() should carry `self` as the raised error"
             );
-            assert_eq!(rendered, "boom", "raise() should render via the `message` send");
+            assert_eq!(rendered, "boom", "raise() should preserve the stored message");
         }
         other => panic!("expected RuntimeError::Raise, got {other:?}"),
     }
@@ -1969,7 +2031,7 @@ fn error_constructors_leave_optional_metadata_absent_until_written() {
 #[test]
 fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
     let (mut vm, module) = crate::vm_support::run_inline(
-        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n",
+        "class Proxy() {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n",
     )
     .expect("class + instance should compile and run");
     let p_sym = vm.interner.intern("p");
@@ -1992,7 +2054,7 @@ class DeepErr is Error {
 
   init Self(msg) { super(msg) }
 }
-class M {
+class M() {
   deep(_ n: Int) -> Unit {
     (n <= 0).ifTrue || { return self.boom() }
     return self.deep(n - 1)

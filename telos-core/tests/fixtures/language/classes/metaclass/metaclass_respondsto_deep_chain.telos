@@ -11,8 +11,7 @@ base class A { greet -> String = "hi"
 }
 base class B is A {
 }
-class C is B {
-}
+class C() is B  {}
 let c = C()
 /// @expect true
 /// @expect.type Bool

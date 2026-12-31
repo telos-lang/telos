@@ -6,7 +6,7 @@ from universe.selector import Selector
 // Root methodFor observes metadata only; live activation is acquired separately.
 from universe.reflect.routes import MethodDescriptor
 
-class Greeter {
+class Greeter() {
   greet(_ name: String) -> String {
     return "Hello, " + name
   }

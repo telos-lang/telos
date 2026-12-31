@@ -1,0 +1,22 @@
+expose .plugin
+
+export class LegacyFailure is Error {
+  init Self(_ message: String) { super(message) }
+}
+
+class RouteLeft {}
+class RouteRight {}
+class WrongArgument() {}
+class Receiver() {
+  read(_ value: RouteLeft) -> Int { 1 }
+  read(_ value: RouteRight) -> Int { 2 }
+}
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+export class Operations {
+  Self.throwDynamic(_ value: Dynamic) -> Never { throw value }
+  Self.fail() -> Int { throw LegacyFailure("original") }
+  Self.read() -> Int { Receiver().read(Opaque.pass(WrongArgument())) }
+  Self.returnFailure() -> Result<Int, String> { Result::Error("returned") }
+}

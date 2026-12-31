@@ -7,4 +7,5 @@
 class Point {
     mut _x
     mut _x
+    init Self(_ x) { _x = x }
 }

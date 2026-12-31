@@ -1,0 +1,46 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Discrete Char range patterns cover inclusive, exclusive, and open-ended
+//! Unicode scalar intervals.
+
+fn classifyChar(_ value: Char) -> Symbol {
+  match value {
+    ..'0' => #"before_digit"
+    '0'..='9' => #"digit"
+    'A'..='Z' => #"upper"
+    'a'..'z' => #"lower_a_to_y"
+    'z' => #"lower_z"
+    _ => #"other"
+  }
+}
+
+/// @expect #"before_digit"
+classifyChar('/')
+
+/// @expect #"digit"
+classifyChar('0')
+
+/// @expect #"digit"
+classifyChar('9')
+
+/// @expect #"other"
+classifyChar(':')
+
+/// @expect #"upper"
+classifyChar('A')
+
+/// @expect #"upper"
+classifyChar('Z')
+
+/// @expect #"lower_a_to_y"
+classifyChar('a')
+
+/// @expect #"lower_a_to_y"
+classifyChar('y')
+
+/// @expect #"lower_z"
+classifyChar('z')
+
+/// @expect #"other"
+classifyChar('{')

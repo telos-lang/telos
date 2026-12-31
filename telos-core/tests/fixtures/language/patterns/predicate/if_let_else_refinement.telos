@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+
+data Opt<T> {
+  None
+  Some(value: T)
+}
+
+fn unwrapOrZero(_ opt: Opt<Int>) -> Int {
+  if let None = opt {
+    0
+  } else {
+    opt.value
+  }
+}
+
+/// @expect 17
+unwrapOrZero(Opt::Some(value: 17)) + unwrapOrZero(Opt::None)

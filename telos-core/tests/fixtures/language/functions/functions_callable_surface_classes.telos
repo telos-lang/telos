@@ -7,7 +7,7 @@ from universe.selector import Selector
 // User call protocol is open. Reflection and executable families are distinct.
 from universe.reflect.routes import MethodDescriptor
 
-class CallableObject {
+class CallableObject() {
   call(_ value: Int) -> Int = value + 1
 }
 

@@ -1,0 +1,14 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.or-binding-mismatch"
+
+data Boxed {
+  IntCase(_ value: Int) -> Boxed<Int>
+  StrCase(_ value: String) -> Boxed<String>
+}
+fn bad(_ value: Boxed<String>) -> Int {
+  match value {
+    IntCase(a) | StrCase(b) => 1
+  }
+}

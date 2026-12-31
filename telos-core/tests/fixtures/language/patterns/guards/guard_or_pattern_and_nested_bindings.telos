@@ -1,0 +1,45 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Guards combined with OR patterns and deeply nested product/sequence bindings (`MATCH-I14`, `MATCH-I15`).
+
+fn guardOverOr(_ res: Result<Int, String>) -> String {
+  match res {
+    Result::Ok(x) | Result::Error(x) if x is Int and x > 10 => "big-int:\(x)"
+    Result::Ok(x) | Result::Error(x) if x is String => "str:\(x)"
+    Result::Ok(n) => "small-int:\(n)"
+    Result::Error(e) => "other-err:\(e)"
+  }
+}
+
+fn guardOverNested(_ payload: { items: Array<Int>, limit: Int }) -> Int {
+  match payload {
+    { items: [a, b, ...], limit } if a + b <= limit => a + b
+    { items: [a, ...], limit } if a <= limit => a
+    _ => 0
+  }
+}
+
+/// @expect "big-int:25"
+/// @expect.type String
+guardOverOr(Result::Ok(25))
+
+/// @expect "small-int:3"
+/// @expect.type String
+guardOverOr(Result::Ok(3))
+
+/// @expect "str:boom"
+/// @expect.type String
+guardOverOr(Result::Error("boom"))
+
+/// @expect 7
+/// @expect.type Int
+guardOverNested({ items: [3, 4, 9], limit: 10 })
+
+/// @expect 8
+/// @expect.type Int
+guardOverNested({ items: [8, 9], limit: 10 })
+
+/// @expect 0
+/// @expect.type Int
+guardOverNested({ items: [15, 2], limit: 10 })

@@ -1,0 +1,14 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+from universe.selector import Selector
+
+fn subsumedSelector(_ sel: Selector) -> Int {
+  match sel {
+    #render(...) => 1
+    #render(_) => 2
+    _ => 3
+  }
+}

@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+
+data Opt<T> {
+  None
+  Some(value: T)
+}
+
+fn readPositive(_ opt: Opt<Int>) -> Int {
+  if opt not matches None and opt.value > 0 {
+    opt.value
+  } else {
+    0
+  }
+}
+
+fn sumTwo() -> Int {
+  readPositive(Opt::Some(value: 42)) + readPositive(Opt::Some(value: -3)) + readPositive(Opt::None)
+}
+
+/// @expect 42
+sumTwo()

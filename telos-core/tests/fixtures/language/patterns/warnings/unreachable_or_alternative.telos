@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+fn redundantOrAlt(_ n: Int) -> Int {
+  match n {
+    1 | 2 | 1 => 10
+    _ => 0
+  }
+}

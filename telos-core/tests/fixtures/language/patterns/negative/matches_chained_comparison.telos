@@ -1,0 +1,8 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: parse) "matches.chained"
+
+fn bad(_ x: Int) -> Bool {
+  x matches 1 == true
+}

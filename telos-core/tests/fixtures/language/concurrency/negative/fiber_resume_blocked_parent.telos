@@ -1,7 +1,7 @@
 @!test
 @!phase.check
 @!group("concurrency.negative")
-//! @expect.diagnostic(phase: semantic, message: "associated generic value `ExactCase<Option::None, Option<T>>` is underconstrained; specify owner type arguments or provide contextual expected type") "associated.generic.underconstrained"
+//! @expect.diagnostic(phase: semantic, message: "associated generic value `Option<T>::None` is underconstrained; specify owner type arguments or provide contextual expected type") "associated.generic.underconstrained"
 
 let mut parent = None
 let mut child = None

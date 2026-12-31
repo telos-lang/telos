@@ -2,7 +2,7 @@
 @!phase.run
 @!group("dispatch.messages")
 
-class Calc {
+class Calc() {
   Self.double(_ n: Int) -> Int {
     return n * 2;
   }

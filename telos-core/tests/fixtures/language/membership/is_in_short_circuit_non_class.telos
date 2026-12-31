@@ -13,7 +13,7 @@ let corpusRecord = |value: Any| {
 }
 
 base class Animal {}
-class Dog is Animal {}
+class Dog() is Animal  {}
 
 let d = Dog()
 corpusRecord(d is in (Animal, 3))

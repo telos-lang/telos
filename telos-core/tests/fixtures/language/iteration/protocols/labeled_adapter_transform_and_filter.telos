@@ -1,0 +1,57 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import (
+  Iter,
+  IndexedCursor,
+  MappedIter,
+  MapWhileIter,
+  FilterIter,
+  FilterMapIter,
+  FlatMapIter,
+  FlattenIter,
+  InspectIter,
+)
+
+class IntListCursor(let source: List<Int>) is IndexedCursor<List<Int>, Int>(source: source) {
+  protected readAt(_ source: List<Int>, _ index: Int) -> Option<Int> {
+    if index < 0 or index >= source.size then return None
+    Option::Some(source[index])
+  }
+}
+
+impl Iter for IntListCursor {
+  type Item = Int
+}
+
+let nums: List<Int> = [1, 2, 3, 4]
+let idxCur = IntListCursor(source: nums)
+let mapped = MappedIter<IntListCursor, Int>(upstream: idxCur, mapper: |n: Int| { n * 10 })
+let filtered = FilterIter(upstream: mapped, predicate: |n: Int| { n >= 20 })
+let mut tapped = 0
+let inspected = InspectIter(upstream: filtered, callback: |n: Int| { tapped += n })
+let firstPipe = inspected.toList
+
+let mapWhile = MapWhileIter(
+  upstream: [1, 2, 3, 4].iter,
+  mapper: |n: Int| { if n < 3 then Option::Some(n + 100) else None },
+).toList
+
+let filterMap = FilterMapIter(
+  upstream: [1, 2, 3, 4].iter,
+  mapper: |n: Int| { if n % 2 == 0 then Option::Some(n * 2) else None },
+).toList
+
+let flatMapped = FlatMapIter(upstream: [1, 2].iter, mapper: |n: Int| { [n, n * 10] }).toList
+let flatIter = FlattenIter(upstream: [[7, 8], [9]].iter)
+let f0 = flatIter.next.unwrap
+let f1 = flatIter.next.unwrap
+let f2 = flatIter.next.unwrap
+let fDone = flatIter.next.isNone
+
+let okPipe = firstPipe.join(",") == "20,30,40" and tapped == 90
+let okTransform = mapWhile.join(",") == "101,102" and filterMap.join(",") == "4,8" and flatMapped.join(",") == "1,10,2,20" and f0 == 7 and f1 == 8 and f2 == 9 and fDone
+
+/// @expect true
+okPipe and okTransform

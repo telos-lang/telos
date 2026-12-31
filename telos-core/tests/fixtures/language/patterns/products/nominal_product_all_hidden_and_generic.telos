@@ -1,0 +1,65 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Nominal products with all-hidden projected surfaces (`State()`, `Secret {}`),
+//! contextual vs qualified forms, and applied generic nominal products (`MATCH-I09`, `MC-PROD-07`).
+
+data Point(_ x: Int, _ y: Int)
+data State(_ _secret: Int)
+data Secret { _token: String }
+data Pair<T>(_ first: T, _ second: T)
+
+fn matchContextualPoint(_ p: Point) -> Int {
+  match p {
+    (0, 0) => 0
+    (x, y) => x + y
+  }
+}
+
+fn matchAllHiddenOrdered(_ s: State) -> Symbol {
+  match s {
+    State() => #stateMatched
+  }
+}
+
+fn matchAllHiddenUnordered(_ s: Secret) -> Symbol {
+  match s {
+    Secret {} => #secretMatched
+  }
+}
+
+fn matchGenericPair(_ value: Any) -> String {
+  match value {
+    Pair<Int>(a, b) => "int:\(a + b)"
+    Pair<String>(a, b) => "str:\(a)-\(b)"
+    _ => "other"
+  }
+}
+
+/// @expect 0
+/// @expect.type Int
+matchContextualPoint(Point(0, 0))
+
+/// @expect 9
+/// @expect.type Int
+matchContextualPoint(Point(4, 5))
+
+/// @expect #stateMatched
+/// @expect.type Symbol
+matchAllHiddenOrdered(State(123))
+
+/// @expect #secretMatched
+/// @expect.type Symbol
+matchAllHiddenUnordered(Secret(token: "xyz"))
+
+/// @expect "int:7"
+/// @expect.type String
+matchGenericPair(Pair(3, 4))
+
+/// @expect "str:a-b"
+/// @expect.type String
+matchGenericPair(Pair("a", "b"))
+
+/// @expect "other"
+/// @expect.type String
+matchGenericPair(Pair(true, false))

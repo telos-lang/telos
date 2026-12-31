@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! `fromNext(_)` rejects a producer yielding the wrong item type.
+//!
+//! @expect.diagnostic(phase: semantic) "type.generic.inference_conflict"
+
+import universe.iteration as iter
+
+let cursor = iter.fromNext<Int>(|| Option::Some("not an integer"))

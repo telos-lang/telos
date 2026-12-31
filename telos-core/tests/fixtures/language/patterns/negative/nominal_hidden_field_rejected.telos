@@ -1,0 +1,18 @@
+@!test
+@!phase.parse
+@!group("patterns.negative")
+//! Slot-only nominal product fields (`_passwordHash`) are invisible to patterns
+//! and rejected without leaking hidden component metadata (`MC-PROD-07`, `MATCH-I09`).
+//! @expect.diagnostic(phase: parse) "syntax.unrecognized_token"
+
+data Account {
+  id: Int
+  name: String
+  _passwordHash: String
+}
+
+fn bad(_ acct: Account) -> String {
+  match acct {
+    Account { id, _passwordHash } => _passwordHash
+  }
+}

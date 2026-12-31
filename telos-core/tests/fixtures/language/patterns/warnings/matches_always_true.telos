@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "matches.always-true"
+
+fn alwaysTrue(_ x: Int) -> Bool {
+  x matches _
+}

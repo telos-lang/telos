@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Char range partitions treat Unicode scalars densely across the surrogate
+//! gap so covering U+0000..=U+D7FF and U+E000..=U+10FFFF is exhaustive without
+//! a wildcard arm.
+
+fn planeHalf(_ value: Char) -> Int {
+  match value {
+    '\u{0}'..='\u{D7FF}' => 1
+    '\u{E000}'..='\u{10FFFF}' => 2
+  }
+}
+
+/// @expect 1
+planeHalf('\u{0}')
+
+/// @expect 1
+planeHalf('\u{D7FF}')
+
+/// @expect 2
+planeHalf('\u{E000}')
+
+/// @expect 2
+planeHalf('\u{10FFFF}')
+
+fn halfOpenSurrogate(_ value: Char) -> Int {
+  match value {
+    ..'\u{E000}' => 1
+    '\u{E000}'.. => 2
+  }
+}
+
+/// @expect 1
+halfOpenSurrogate('\u{D7FF}')
+
+/// @expect 2
+halfOpenSurrogate('\u{E000}')

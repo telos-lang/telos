@@ -1,0 +1,61 @@
+@!test
+@!phase.run
+@!group("patterns.exact_cases")
+//! Formal exact-case types, fresh-construction widening, type tests,
+//! exact-case match exhaustiveness, and case-only dispatch.
+
+data Secret {
+  Item(_ value: Int, _secret: Int)
+}
+
+impl Secret::Item(_, secret: _) {
+  reveal -> Int = _secret
+}
+
+fn makeSome(_ n: Int) -> Option<Int>::Some(_) = Option::Some(n)
+
+fn classify(_ opt: Option<Int>) -> Int {
+  match opt {
+    a is Option<Int>::Some(_) => 1
+    b is Option<Int>::None => 0
+  }
+}
+
+let a: Option<Int>::None = None
+let b: Option<Int>::Some(_) = Some(15)
+let c: Option<Int>::Some(_) = makeSome(7)
+
+/// @expect true
+a is Option<Int>::None
+
+/// @expect false
+a is Option<Int>::Some(_)
+
+/// @expect true
+b is Option<Int>::Some(_)
+
+/// @expect false
+b is Option<Int>::None
+
+/// @expect 0
+classify(a)
+
+/// @expect 1
+classify(b)
+
+/// @expect 1
+classify(c)
+
+let mut widened = Option<Int>::None
+widened = Some(42)
+
+/// @expect 1
+classify(widened)
+
+let item: Secret::Item(_, secret: _) = Secret::Item(7, secret: 1000)
+
+/// @expect 1000
+item.reveal
+
+/// @expect 2000
+Secret::Item(9, secret: 2000).reveal

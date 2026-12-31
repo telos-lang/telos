@@ -1,8 +1,8 @@
 @!test
-@!phase.run
+@!phase.check
 @!group("classes.negative")
 //!
-//! @expect.error(type: RuntimeError) "cannot instantiate abstract class NotConstructible"
+//! @expect.diagnostic(phase: semantic, message: "cannot instantiate abstract class `NotConstructible`") "class.abstract_instantiation"
 
-abstract class NotConstructible {}
+abstract base class NotConstructible protected() {}
 NotConstructible()

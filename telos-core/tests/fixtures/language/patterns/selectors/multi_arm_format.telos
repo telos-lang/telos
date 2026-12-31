@@ -1,0 +1,35 @@
+@!test
+@!phase.check
+@!group("patterns.selectors")
+
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Formatter {
+  formatInt(_ n: Int) -> String
+  formatBool(_ b: Bool) -> Int
+}
+
+class CustomFormatterInterceptor()
+
+impl Intercept<Formatter> for CustomFormatterInterceptor {
+  intercept<Site, Arm>(
+    around invocation: Invocation<Formatter, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<Formatter>,
+          Arm  |= Intercepted<Formatter>
+  {
+    match invocation.selector {
+      #formatInt(_) => {
+        let (n,) = invocation.arguments
+        "int:\(n)"
+      }
+      #formatBool(_) => {
+        let (b,) = invocation.arguments
+        if b then 1 else 0
+      }
+    }
+  }
+}
+
+/// @expect.type Int
+0

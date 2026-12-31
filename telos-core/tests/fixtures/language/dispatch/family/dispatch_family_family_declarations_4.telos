@@ -15,7 +15,7 @@ f()
 
 //
 
-class Adder {
+class Adder() {
   sum(_ a: Int, _ b: Int) -> Int = -1
 
   sum(*numbers: Int) -> Int {

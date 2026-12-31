@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.duplicate-key"
+
+fn bad(_ m: Map<String, Int>) -> Int {
+  match m {
+    Map { "k": a, "k": b } => a + b
+    Map { ... } => 0
+  }
+}

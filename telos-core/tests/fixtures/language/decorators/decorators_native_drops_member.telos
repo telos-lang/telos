@@ -12,7 +12,7 @@ let corpusRecord = |value: Any| {
   ()
 }
 
-class Gadget {
+class Gadget() {
   @ignore frobnicate() -> Unit {
     corpusRecord("SHOULD NEVER RUN")
   }

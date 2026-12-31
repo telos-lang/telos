@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+fn boolAlias(_ value: Bool) -> Int {
+  match value {
+    true => 1
+    Bool::True => 2
+    _ => 3
+  }
+}

@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+
+from universe.selector import Selector
+
+fn classifyOp(_ s: Selector) -> String {
+  match s {
+    #+(_) => "add"
+    #- => "neg"
+    #[_] => "sub_get"
+    #[_]=(_) => "sub_set"
+    _ => "other"
+  }
+}
+
+/// @expect "add"
+/// @expect.type String
+classifyOp(Selector.parse("+(_)").unwrap)
+
+/// @expect "neg"
+/// @expect.type String
+classifyOp(Selector.parse("-").unwrap)
+
+/// @expect "sub_get"
+/// @expect.type String
+classifyOp(Selector.parse("[_]").unwrap)
+
+/// @expect "sub_set"
+/// @expect.type String
+classifyOp(Selector.parse("[_]=(_)").unwrap)
+
+/// @expect "other"
+/// @expect.type String
+classifyOp(Selector.parse("foo").unwrap)

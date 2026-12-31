@@ -1,0 +1,59 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Discrete Int and Char ranges nested inside Tuple, Record, Sequence, and OR patterns.
+
+fn httpDisposition(_ status: Int, _ method: String, _ retryable: Bool) -> Symbol {
+  match (status, method, retryable) {
+    (200..300, _, _) => #success
+    (404, "GET" | "HEAD", _) => #notFound
+    (500..600, "GET" | "PUT", true) => #retry
+    (500..600, _, false) => #failFast
+    _ => #error
+  }
+}
+
+fn classifyHeader(_ req: { code: Int, tag: Char, path: Array<Int> }) -> Symbol {
+  match req {
+    { code: 100..=199, tag: 'a'..='z', path: [] } => #infoEmpty
+    { code: 200..300, tag: '0'..='9' | 'A'..='F', path: [1..=5, ...] } => #okHexPrefix
+    { code: ..0 | 600.., ... } => #outOfBand
+    _ => #default
+  }
+}
+
+/// @expect #success
+/// @expect.type Symbol
+httpDisposition(204, "DELETE", false)
+
+/// @expect #notFound
+/// @expect.type Symbol
+httpDisposition(404, "HEAD", true)
+
+/// @expect #retry
+/// @expect.type Symbol
+httpDisposition(503, "PUT", true)
+
+/// @expect #failFast
+/// @expect.type Symbol
+httpDisposition(502, "POST", false)
+
+/// @expect #error
+/// @expect.type Symbol
+httpDisposition(500, "POST", true)
+
+/// @expect #infoEmpty
+/// @expect.type Symbol
+classifyHeader({ code: 101, tag: 'k', path: [] })
+
+/// @expect #okHexPrefix
+/// @expect.type Symbol
+classifyHeader({ code: 200, tag: 'D', path: [3, 99] })
+
+/// @expect #outOfBand
+/// @expect.type Symbol
+classifyHeader({ code: -1, tag: 'x', path: [] })
+
+/// @expect #default
+/// @expect.type Symbol
+classifyHeader({ code: 200, tag: 'Z', path: [3] })

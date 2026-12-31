@@ -24,7 +24,7 @@ fn runtimeKey(_ value: Row, _ index: Int, _ label: Symbol) -> (
   /// @expect.type Option<Symbol | Bool>
   let namedSafe = value.get(label)
 
-  return (indexed, safe, named, namedSafe)
+  (indexed, safe, named, namedSafe)
 }
 
 let row = (42, "tail", name: #n, ready: true)
@@ -57,7 +57,7 @@ let staticRange = row[bounds]
 fn invoke(_ reader: (Int) -> Option<Int | String | Symbol | Bool>) -> Option<Int | String | Symbol | Bool> {
   /// @expect.type Option<Int | String | Symbol | Bool>
   let result = reader.call(0)
-  return result
+  result
 }
 
 /// @expect Some(42)
@@ -65,7 +65,7 @@ fn invoke(_ reader: (Int) -> Option<Int | String | Symbol | Bool>) -> Option<Int
 let erased = invoke(&row.at(_))
 
 // Unrelated receivers may use the same selector spellings.
-class Other {
+class Other() {
   at(_ key: Int) -> String = "behavior"
   get(_ key: Symbol) -> Int = 17
   [_ key: Int] -> Bool = false
@@ -89,7 +89,7 @@ let ordinarySubscript = other[0]
 fn staticAt<I: Int>(_ value: Row) -> Option<Row::At<I>> {
   /// @expect.type Option<Row::At<I>>
   let result = value.at(I)
-  return result
+  result
 }
 
 /// @expect Some(42)

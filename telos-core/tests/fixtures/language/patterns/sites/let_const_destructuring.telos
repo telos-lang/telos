@@ -1,0 +1,29 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! Unified declaration sites (`let`, `const`) admit irrefutable tuples, records,
+//! nominal products, and proven-total OR patterns.
+
+data Pair(_ first: Int, _ second: Int)
+
+fn unwrapTotal(_ r: Result<Int, Int>) -> Int {
+  let (Result::Ok(x) | Result::Error(x)) = r
+  return x
+}
+
+fn sumPair(_ p: Pair) -> Int {
+  let Pair(a, b) = p
+  return a + b
+}
+
+/// @expect 7
+/// @expect.type Int
+unwrapTotal(Result::Ok(7))
+
+/// @expect 9
+/// @expect.type Int
+unwrapTotal(Result::Error(9))
+
+/// @expect 15
+/// @expect.type Int
+sumPair(Pair(6, 9))

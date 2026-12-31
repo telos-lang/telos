@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "pattern.type-test-always-true"
+
+fn redundant(_ value: Int) -> Int {
+  match value {
+    x is Int => x
+  }
+}

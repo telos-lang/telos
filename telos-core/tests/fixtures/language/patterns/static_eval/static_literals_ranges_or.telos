@@ -1,0 +1,62 @@
+@!test
+@!phase.run
+@!group("patterns.static_eval")
+//! Static-evaluation / runtime parity (`MATCH-I05`) for literals, BigInt & Char
+//! discrete ranges, and OR patterns evaluated inside `const` declarations.
+
+const staticSignNeg: Int = match -999999999999999999999999 {
+  ..0 => -1
+  0 => 0
+  1.. => 1
+}
+
+const staticSignZero: Int = match -0 {
+  ..0 => -1
+  0 => 0
+  1.. => 1
+}
+
+const staticSignPos: Int = match 999999999999999999999999 {
+  ..0 => -1
+  0 => 0
+  1.. => 1
+}
+
+const staticCharBucket: Symbol = match '\u{E000}' {
+  '\u{0}'..='\u{D7FF}' => #low
+  '\u{E000}'..='\u{10FFFF}' => #high
+}
+
+const staticOrPriority: Int = match (1, 9) {
+  (1, x) | (x, 1) => x
+  _ => 0
+}
+
+const staticEscapeMatch: Bool = match "\u{61}" {
+  "a" => true
+  _ => false
+}
+
+/// @expect -1
+/// @expect.type Int
+staticSignNeg
+
+/// @expect 0
+/// @expect.type Int
+staticSignZero
+
+/// @expect 1
+/// @expect.type Int
+staticSignPos
+
+/// @expect #high
+/// @expect.type Symbol
+staticCharBucket
+
+/// @expect 9
+/// @expect.type Int
+staticOrPriority
+
+/// @expect true
+/// @expect.type Bool
+staticEscapeMatch

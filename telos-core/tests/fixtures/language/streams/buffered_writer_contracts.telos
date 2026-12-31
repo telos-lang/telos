@@ -40,7 +40,7 @@ class ScriptedWriter {
   close -> Result<Unit, Error> = Result::Ok(())
 }
 
-class ZeroWriter {
+class ZeroWriter() {
   write(_ src: Bytes) -> Future<Int> = Future<Int>.value(0)
   flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
   close -> Result<Unit, Error> = Result::Ok(())

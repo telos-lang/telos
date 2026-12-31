@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! Final `Cursor#next` lifecycle method cannot be overridden by subclasses.
+//!
+//! @expect.diagnostic(phase: semantic) "final.overridden"
+
+from universe.iteration import Cursor
+
+class BrokenCursor() is Cursor<Int>() {
+  protected pull() -> Option<Int> = None
+  next -> Option<Int> = Option::Some(1)
+}

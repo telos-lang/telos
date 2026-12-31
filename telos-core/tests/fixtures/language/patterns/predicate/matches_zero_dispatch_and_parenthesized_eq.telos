@@ -1,0 +1,30 @@
+@!test
+@!phase.run
+@!group("patterns.predicate")
+//! Parenthesized equality on `matches` / `not matches` results and strict
+//! separation between compiler-owned `matches` and routed `.matches(_)` (`MC-PRED-01`, `R4`).
+
+class AlwaysFalseMatcher {
+  init Self() {}
+  matches(_ other: Any) -> Bool { false }
+}
+
+class AlwaysTrueMatcher {
+  init Self() {}
+  matches(_ other: Any) -> Bool { true }
+}
+
+fn verifyParenthesizedAndDispatch() -> Bool {
+  let f = AlwaysFalseMatcher()
+  let t = AlwaysTrueMatcher()
+  let a = (f matches is AlwaysFalseMatcher) == true
+  let b = (f not matches is AlwaysFalseMatcher) == false
+  let c = f.matches(1) == false
+  let d = (t matches is Int) == false
+  let e = t.matches(1) == true
+  a and b and c and d and e
+}
+
+/// @expect true
+/// @expect.type Bool
+verifyParenthesizedAndDispatch()

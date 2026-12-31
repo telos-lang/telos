@@ -1,0 +1,351 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+//! Reactive observable proxy adapted from `examples/interception/c1.telos`:
+//! `Reactive` owns no domain methods; one `match invocation.selector` routes
+//! local reactive surface selectors (`#watch(_, _)`, `#track(_)`, `#batch(_)`, `#version`),
+//! writes (`#_=(_) | #[...]=(_)`), reads (`#[...] | #_`), guarded derived queries
+//! (`#_(...) if invocation.selector matches (#get... | #is... | #compute...)`),
+//! and batched action methods (`#_(...)`) closing the 5-way `SelectorKind` partition.
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.selector import Selector, SelectorBase, SelectorPattern
+from universe.collection import MutMap
+
+class Subscription {
+  _cancel: () -> Unit
+  init Self(cancel: () -> Unit) {
+    self._cancel = cancel
+  }
+  cancel() -> Unit {
+    self._cancel.call()
+  }
+}
+
+class Cart {
+  mut _items: Int
+  mut _price: Int
+  mut _coupon: String
+  _meta: MutMap<String, String>
+
+  init Self() {
+    self._items = 0
+    self._price = 0
+    self._coupon = ""
+    self._meta = MutMap<String, String>()
+  }
+
+  items -> Int = self._items
+  items=(_ next: Int) -> Unit { self._items = next }
+
+  price -> Int = self._price
+  price=(_ next: Int) -> Unit { self._price = next }
+
+  coupon -> String = self._coupon
+  coupon=(_ next: String) -> Unit { self._coupon = next }
+
+  total -> Int = self._items * self._price
+
+  isFree -> Bool = self.total == 0
+
+  compute() -> String = "\(self._items)@\(self._price)"
+
+  add(count: Int, at unitPrice: Int) -> Unit {
+    self._items = self._items + count
+    self._price = unitPrice
+  }
+
+  clear() -> Unit {
+    self._items = 0
+  }
+
+  [_ key: String] -> Option<String> = self._meta.get(key)
+
+  [_ key: String]=(_ v: String) -> Unit {
+    let _ = self._meta.insert(v, for: key)
+  }
+
+  // Observable surface stubs — always answered by Reactive, never reached.
+  watch(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription {
+    Subscription(cancel: || { () })
+  }
+  track(_ effect: () -> Unit) -> Subscription {
+    Subscription(cancel: || { () })
+  }
+  batch(_ body: () -> Unit) -> Unit { () }
+  version -> Int = -1
+}
+
+class Reactive {
+  _watchers: List<(SelectorPattern, (Selector, Any) -> Unit)>
+  _deps: MutMap<String, List<() -> Unit>>
+  _current: List<() -> Unit>
+  _pending: List<(Selector, Any)>
+  mut _depth: Int
+  mut _rev: Int
+  mut _flushCount: Int
+  mut _derivedQueryCount: Int
+  mut _actionCount: Int
+
+  init Self() {
+    self._watchers = []
+    self._deps = MutMap<String, List<() -> Unit>>()
+    self._current = []
+    self._pending = []
+    self._depth = 0
+    self._rev = 0
+    self._flushCount = 0
+    self._derivedQueryCount = 0
+    self._actionCount = 0
+  }
+
+  rev -> Int = self._rev
+  flushCount -> Int = self._flushCount
+  derivedQueryCount -> Int = self._derivedQueryCount
+  actionCount -> Int = self._actionCount
+
+  addWatcher(_ pattern: SelectorPattern, _ run: (Selector, Any) -> Unit) -> Subscription {
+    self._watchers.append((pattern, run))
+    Subscription(cancel: || { () })
+  }
+
+  runTracked(_ effect: () -> Unit) -> Subscription {
+    self._current.append(effect)
+    effect.call()
+    let _ = self._current.popLast
+    Subscription(cancel: || { () })
+  }
+
+  enterBatch() -> Unit {
+    self._depth = self._depth + 1
+  }
+
+  leaveBatch() -> Unit {
+    self._depth = self._depth - 1
+    if self._depth == 0 {
+      self.flush()
+    }
+  }
+
+  recordWrite(_ sel: Selector, _ args: Any) -> Unit {
+    self._rev = self._rev + 1
+    self._pending.append((sel, args))
+    if self._depth == 0 {
+      self.flush()
+    }
+  }
+
+  recordRead(_ sel: Selector) -> Unit {
+    if let Some(effect) = self._current.last {
+      let key = self.depKeyForSelector(sel)
+      let list = match self._deps.get(key) {
+        Some(existing) => existing
+        None => {
+          let fresh: List<() -> Unit> = []
+          let _ = self._deps.insert(fresh, for: key)
+          fresh
+        }
+      }
+      list.append(effect)
+    }
+  }
+
+  noteDerivedQuery() -> Unit {
+    self._derivedQueryCount = self._derivedQueryCount + 1
+  }
+
+  noteAction() -> Unit {
+    self._actionCount = self._actionCount + 1
+  }
+
+  depKeyForSelector(_ sel: Selector) -> String {
+    match sel.base {
+      SelectorBase::Named(name) => "named:\(name)"
+      SelectorBase::Subscript => "subscript"
+    }
+  }
+
+  flush() -> Unit {
+    if self._pending.size == 0 {
+      return ()
+    }
+    self._flushCount = self._flushCount + 1
+    let batch: List<(Selector, Any)> = []
+    let mut i = 0
+    while i < self._pending.size {
+      batch.append(self._pending.at(i))
+      i = i + 1
+    }
+    self._pending.clear
+
+    let mut b = 0
+    while b < batch.size {
+      let (sel, payload) = batch.at(b)
+      let mut w = 0
+      while w < self._watchers.size {
+        let (pattern, run) = self._watchers.at(w)
+        if pattern.matches(sel) {
+          run.call(sel, payload)
+        }
+        w = w + 1
+      }
+      let readKey = self.depKeyForSelector(sel)
+      if let Some(effects) = self._deps.remove(readKey) {
+        let mut e = 0
+        while e < effects.size {
+          effects.at(e).call()
+          e = e + 1
+        }
+      }
+      b = b + 1
+    }
+  }
+}
+
+impl Intercept<Cart::Surface> for Reactive {
+  intercept<Site, Arm>(
+    around invocation: Invocation<Cart::Surface, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<Cart::Surface>,
+          Arm  |= Intercepted<Cart::Surface>
+  {
+    match invocation.selector {
+      // Local reactive surface, answered directly without forwarding
+      #watch(_, _) => {
+        let (pattern, run) = invocation.arguments
+        self.addWatcher(pattern, run)
+      }
+
+      #track(_) => {
+        let (effect,) = invocation.arguments
+        self.runTracked(effect)
+      }
+
+      #batch(_) => {
+        let (body,) = invocation.arguments
+        self.enterBatch()
+        body.call()
+        self.leaveBatch()
+        ()
+      }
+
+      #version => self.rev
+
+      // Writes: one or-pattern across named setters and subscript setters
+      #_=(_) | #[...]=(_) => {
+        let result = invocation.proceed()
+        self.recordWrite(invocation.selector, invocation.arguments)
+        result
+      }
+
+      // Reads: record dependency edges for the active tracking effect
+      #[...] | #_ => {
+        self.recordRead(invocation.selector)
+        invocation.proceed()
+      }
+
+      // Derived queries: pure methods matching #get... | #is... | #compute...
+      #_(...) if invocation.selector matches (#get... | #is... | #compute...) => {
+        self.noteDerivedQuery()
+        invocation.proceed()
+      }
+
+      // Actions: any other method runs as a batched transaction
+      #_(...) => {
+        self.noteAction()
+        self.enterBatch()
+        let result = invocation.proceed()
+        self.leaveBatch()
+        result
+      }
+    }
+  }
+}
+
+let reactive = Reactive()
+let cart = Proxy<Cart::Surface, _, _>(of: Cart(), via: reactive)
+
+let mut itemsEvents = 0
+let mut metaEvents = 0
+let mut setterEvents = 0
+let mut trackedTotals: List<Int> = []
+
+let _ = cart.watch(SelectorPattern(#items=), |sel: Selector, _: Any| {
+  let _ = sel
+  itemsEvents = itemsEvents + 1
+})
+
+let _ = cart.watch(SelectorPattern(#[...]=(_)), |sel: Selector, _: Any| {
+  let _ = sel
+  metaEvents = metaEvents + 1
+})
+
+let _ = cart.watch(SelectorPattern(#_=(_)), |sel: Selector, _: Any| {
+  let _ = sel
+  setterEvents = setterEvents + 1
+})
+
+let _ = cart.track(|| {
+  let _ = cart.items
+  trackedTotals.append(cart.total)
+})
+
+cart.add(count: 2, at: 30)
+let summaryBefore = cart.compute()
+cart.items = 5
+cart.coupon = "SPRING"
+cart["note"] = "gift"
+let noteVal = cart["note"]
+cart.batch(|| {
+  cart.items = 1
+  cart.price = 10
+})
+
+/// @expect "2@30"
+/// @expect.type String
+summaryBefore
+
+/// @expect 10
+/// @expect.type Int
+cart.total
+
+/// @expect false
+/// @expect.type Bool
+cart.isFree
+
+/// @expect Some("gift")
+/// @expect.type Option<String>
+noteVal
+
+/// @expect 5
+/// @expect.type Int
+cart.version
+
+/// @expect 2
+/// @expect.type Int
+itemsEvents
+
+/// @expect 1
+/// @expect.type Int
+metaEvents
+
+/// @expect 4
+/// @expect.type Int
+setterEvents
+
+/// @expect 1
+/// @expect.type Int
+reactive.derivedQueryCount
+
+/// @expect 1
+/// @expect.type Int
+reactive.actionCount
+
+/// @expect 4
+/// @expect.type Int
+reactive.flushCount
+
+/// @expect 2
+/// @expect.type Int
+trackedTotals.size

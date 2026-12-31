@@ -1,0 +1,45 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import (
+  PullIter,
+  UnfoldIter,
+  IndexedSourceIter,
+  IterableSource,
+)
+
+let mut pulled = false
+let pull = PullIter<Int>(produce: || {
+  if pulled then return None
+  pulled = true
+  Option::Some(42)
+})
+let p0 = pull.next.unwrap
+let pDone = pull.next.isNone
+
+let unfold = UnfoldIter<Int, Int>(
+  state: 1,
+  transition: |s: Int| { if s > 2 then None else Option::Some((value: s, state: s + 1)) },
+)
+let u0 = unfold.next.unwrap
+let u1 = unfold.next.unwrap
+let uDone = unfold.next.isNone
+
+let sourceList: List<Int> = [5, 6]
+let indexedSrc = IndexedSourceIter<List<Int>, Int>(
+  source: sourceList,
+  read: |src: List<Int>, i: Int| { if i >= src.size then None else Option::Some(src[i]) },
+)
+let s0 = indexedSrc.next.unwrap
+let s1 = indexedSrc.next.unwrap
+let sDone = indexedSrc.next.isNone
+
+let iterableSrc = IterableSource(create: || { [8, 9].iter })
+let it = iterableSrc.iter
+let f0 = it.next.unwrap
+let f1 = it.next.unwrap
+let fDone = it.next.isNone
+
+/// @expect true
+p0 == 42 and pDone and u0 == 1 and u1 == 2 and uDone and s0 == 5 and s1 == 6 and sDone and f0 == 8 and f1 == 9 and fDone

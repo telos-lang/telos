@@ -4,7 +4,7 @@
 //! Test repeated cached method resolution
 //!
 
-class C { x -> Int = 42
+class C() { x -> Int = 42
 }
 
 let c1 = C()

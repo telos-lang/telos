@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! Ordinary callers cannot invoke protected `Cursor#pull()`.
+//!
+//! @expect.diagnostic(phase: semantic) "member.inaccessible"
+
+from universe.iteration import fromNext(_)
+
+let cursor = fromNext<Int>(|| None)
+let result = cursor.pull()

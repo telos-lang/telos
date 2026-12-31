@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Guard mutating outer `mut` state preserves snapshotted scrutinee `v` across
+//! subsequent arms while observing outer state changes in arm order (`MATCH-I02`, `MATCH-I15`, `MC-GRD-05`).
+
+fn snapshotSurvivesOuterMutation() -> Int {
+  let mut outer = 5
+  let res = match outer {
+    n if {
+      outer = 99
+      n == 99
+    } => -1
+    n if n == 5 => n + outer
+    _ => -2
+  }
+  res
+}
+
+/// @expect 104
+/// @expect.type Int
+snapshotSurvivesOuterMutation()

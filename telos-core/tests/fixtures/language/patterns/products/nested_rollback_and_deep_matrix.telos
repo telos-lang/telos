@@ -1,0 +1,112 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Deeply nested failure rollback (`MC-PROD-08`, `MATCH-I04`) and wide 50-arm
+//! match matrix stress test.
+
+fn nestedRollback(_ res: Result<Array<(Int, Int)>, String>) -> Int {
+  match res {
+    Result::Ok([(1, a), (b, 2)]) => a + b
+    Result::Ok([(1, x), (y, 3)]) => x * 10 + y
+    Result::Ok(_) => -1
+    Result::Error(_) => -2
+  }
+}
+
+data Node {
+  Leaf(_ v: Int)
+  Branch(_ left: Node, _ right: Node)
+}
+
+fn deepNest(_ tree: Node) -> Int {
+  match tree {
+    Node::Branch(
+      Node::Branch(Node::Leaf(a), Node::Leaf(1)),
+      Node::Branch(Node::Leaf(b), Node::Leaf(2)),
+    ) => a + b
+    Node::Branch(
+      Node::Branch(Node::Leaf(a), Node::Leaf(1)),
+      Node::Branch(Node::Leaf(b), Node::Leaf(3)),
+    ) => a * 10 + b
+    _ => 0
+  }
+}
+
+fn wideFiftyArm(_ n: Int) -> Int {
+  match n {
+    0 => 0
+    1 => 1
+    2 => 2
+    3 => 3
+    4 => 4
+    5 => 5
+    6 => 6
+    7 => 7
+    8 => 8
+    9 => 9
+    10 => 10
+    11 => 11
+    12 => 12
+    13 => 13
+    14 => 14
+    15 => 15
+    16 => 16
+    17 => 17
+    18 => 18
+    19 => 19
+    20 => 20
+    21 => 21
+    22 => 22
+    23 => 23
+    24 => 24
+    25 => 25
+    26 => 26
+    27 => 27
+    28 => 28
+    29 => 29
+    30 => 30
+    31 => 31
+    32 => 32
+    33 => 33
+    34 => 34
+    35 => 35
+    36 => 36
+    37 => 37
+    38 => 38
+    39 => 39
+    40 => 40
+    41 => 41
+    42 => 42
+    43 => 43
+    44 => 44
+    45 => 45
+    46 => 46
+    47 => 47
+    48 => 48
+    49 => 49
+    _ => -1
+  }
+}
+
+/// @expect 799
+/// @expect.type Int
+nestedRollback(Result::Ok([(1, 70), (99, 3)]))
+
+/// @expect 13
+/// @expect.type Int
+nestedRollback(Result::Ok([(1, 5), (8, 2)]))
+
+/// @expect 47
+/// @expect.type Int
+deepNest(Node::Branch(
+  Node::Branch(Node::Leaf(4), Node::Leaf(1)),
+  Node::Branch(Node::Leaf(7), Node::Leaf(3)),
+))
+
+/// @expect 49
+/// @expect.type Int
+wideFiftyArm(49)
+
+/// @expect -1
+/// @expect.type Int
+wideFiftyArm(100)

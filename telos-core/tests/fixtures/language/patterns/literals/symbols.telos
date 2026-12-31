@@ -1,0 +1,44 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Quoted symbol patterns match exact Symbol values including escaped spellings
+//! and remain distinct from String values.
+
+fn classifySymbol(_ value: Symbol) -> Int {
+  match value {
+    #"hello" => 1
+    #"a b" => 2
+    #"..." => 3
+    #"\u{61}" => 4
+    _ => 0
+  }
+}
+
+/// @expect 1
+classifySymbol(#"hello")
+
+/// @expect 2
+classifySymbol(#"a b")
+
+/// @expect 3
+classifySymbol(#"...")
+
+/// @expect 4
+classifySymbol(#"a")
+
+/// @expect 0
+classifySymbol(#"other")
+
+fn symbolNotString(_ value: Any) -> Int {
+  match value {
+    #"hello" => 1
+    "hello" => 2
+    _ => 0
+  }
+}
+
+/// @expect 1
+symbolNotString(#"hello")
+
+/// @expect 2
+symbolNotString("hello")

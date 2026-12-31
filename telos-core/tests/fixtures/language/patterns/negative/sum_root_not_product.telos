@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! Sum roots are disjoint from products (`SUM-PRODUCT-DISJOINT`, `MATCH-I10`).
+//! @expect.diagnostic(phase: semantic) "match.pattern_unresolved"
+
+data Shape {
+  Circle(_ r: Int)
+  Square(_ s: Int)
+}
+
+fn bad(_ s: Shape) -> Int {
+  match s {
+    Shape(x) => x
+  }
+}

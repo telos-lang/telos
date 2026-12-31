@@ -1,0 +1,49 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Guard-to-body flow refinement across `is`, `is not`, `matches`, `not matches`,
+//! `and`, `or`, and `not` (`MATCH-I15`, `MC-GRD-04`).
+
+data Opt<T> {
+  None
+  Some(value: T)
+}
+
+fn routeEntry(_ entry: { kind: Symbol, body: Any, opt: Opt<Int> }) -> String {
+  match entry {
+    { kind: #text | #json, body, opt } if body is String and opt not matches None and opt.value > 0 =>
+      "\(body):\(opt.value)"
+    { kind: #batch, body, ... } if body matches [_, ...] =>
+      "non-empty-batch"
+    { kind: #check, body, ... } if not (body is Int) =>
+      "not-int"
+    _ => "ignored"
+  }
+}
+
+/// @expect "hello:5"
+/// @expect.type String
+routeEntry({ kind: #text, body: "hello", opt: Opt::Some(value: 5) })
+
+/// @expect "ignored"
+/// @expect.type String
+routeEntry({ kind: #text, body: "hello", opt: Opt::Some(value: 0) })
+
+/// @expect "ignored"
+/// @expect.type String
+routeEntry({ kind: #text, body: 99, opt: Opt::Some(value: 5) })
+
+/// @expect "non-empty-batch"
+/// @expect.type String
+routeEntry({ kind: #batch, body: [1, 2], opt: Opt::None })
+
+/// @expect "ignored"
+/// @expect.type String
+{
+  let emptyBatch: Array<Int> = []
+  routeEntry({ kind: #batch, body: emptyBatch, opt: Opt::None })
+}
+
+/// @expect "not-int"
+/// @expect.type String
+routeEntry({ kind: #check, body: "str", opt: Opt::None })

@@ -6,7 +6,7 @@
 
 data Pair<T>(_ first: T, second: Int, _secret: String)
 data Account { _credential: Int, id: Int, tag: Char }
-class Reader {
+class Reader() {
   pair(_ value: Pair<Char>) -> Int {
     match value {
       ('x', second: n) => n
@@ -30,7 +30,7 @@ reader.account(Account(credential: 1000, id: 11, tag: 'x'))
 
 data AppliedPair<T>(_ first: T, second: Int)
 data AppliedAccount { _credential: Int, id: Int }
-class AppliedReader {
+class AppliedReader() {
   read(_ value: AppliedPair<Int> | AppliedPair<Char> | AppliedAccount) -> Int {
     match value {
       AppliedPair<Int>(first, second: n) => first + n
@@ -52,7 +52,7 @@ appliedReader.read(AppliedAccount(credential: 9000, id: 17))
 
 data DeclPoint(_ x: Int, _ y: Int, _ _hidden: String)
 data DeclAccount { _credential: Int, id: Int }
-class DeclarationReader {
+class DeclarationReader() {
   read(_ point: DeclPoint, account: DeclAccount) -> Int {
     let (x, y) = point
     let DeclAccount {id} = account

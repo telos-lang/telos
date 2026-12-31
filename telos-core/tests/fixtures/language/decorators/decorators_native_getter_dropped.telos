@@ -13,7 +13,7 @@ let corpusRecord = |value: Any| {
   ()
 }
 
-class Gizmo {
+class Gizmo() {
   @ignore shown -> String = "SHOULD NEVER RUN"
 }
 

@@ -22,7 +22,7 @@ fn selector_pattern_class_identity_is_preserved() {
 #[test]
 fn exact_symbol_values_use_canonical_selector_spelling() {
     let value =
-        eval_source("let result = #+ != #+(_) and #+ == #+ and #! == #! and #... == #\"...\"\n", "result").expect("exact symbol comparison should evaluate");
+        eval_source("let result = #+ != #+(_) and #+ == #+ and #! == #! and #... == #...\n", "result").expect("exact symbol comparison should evaluate");
     assert_eq!(value, Value::bool(true));
 }
 
@@ -40,12 +40,12 @@ fn zero_allocation_symbol_pattern_literal() {
 fn selector_materialization_and_introspection() {
     let value = eval_source(
         r#"
-let sel = Selector(#foo(_));
+let sel = Selector.parse("foo(_)").unwrap;
 let is_sel = sel.class == Selector;
-let base = sel.base == #foo;
-let kind = sel.kind == #method;
-let str = sel.toString == "Selector(#foo(_))";
-let sub = Selector(#[_]).toString == "Selector(#[_])";
+let base = sel.baseName == Some(#foo);
+let kind = sel.arity == 1;
+let str = sel.toString == "foo(_)";
+let sub = Selector.parse("[_]").unwrap.toString == "[_]";
 let result = is_sel and base and kind and str and sub;
 "#,
         "result",
@@ -82,7 +82,7 @@ let match_self = pat.matches(#foo(_));
 let miss_arity = pat.matches(#foo(_, _)) == false;
 let miss_label = pat.matches(#foo(by)) == false;
 let miss_name = pat.matches(#bar(_)) == false;
-let from_selector = SelectorPattern.from(Selector(#foo(_))).matches(#foo(_));
+let from_selector = SelectorPattern.from(Selector.parse("foo(_)").unwrap).matches(#foo(_));
 let result = is_pat and match_self and miss_arity and miss_label and miss_name and from_selector;
 "#,
         "result",
@@ -93,9 +93,9 @@ let result = is_pat and match_self and miss_arity and miss_label and miss_name a
 
 #[test]
 fn selector_materialization_type_error_guards() {
-    let err1 = eval_source("let s = Selector(#foo(...))\n", "s").unwrap_err();
+    let err1 = eval_source("let s = Selector.parse(\"foo(...)\")\n", "s").unwrap_err();
     assert!(
-        err1.contains("Cannot construct Selector from selector pattern symbol") || err1.contains("Use SelectorPattern instead"),
+        err1.contains("Cannot parse a selector pattern as a Selector") || err1.contains("Use SelectorPattern"),
         "unexpected error: {err1}"
     );
 

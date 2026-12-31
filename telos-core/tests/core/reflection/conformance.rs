@@ -380,7 +380,7 @@ protocol Split {
     ...
 }
 protocol Finite {
-    finite(***items: ***Pack<Int, String>) -> Int
+    finite(***items: ***(Int, String)) -> Int
 }
 base class Input {}
 class Narrow is Input {}

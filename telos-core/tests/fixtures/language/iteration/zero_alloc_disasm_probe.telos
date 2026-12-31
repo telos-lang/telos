@@ -2,16 +2,21 @@
 @!phase.run
 @!group("iteration.loops")
 
-class Probe {
-  mut _size
-  init Self(size) { _size = size }
-  size -> Int = _size
-  iterate(_ cursor: Int | None) -> Int | None {
-    let next = (cursor == Option<Never>::None).ifTrue(|| { 0 }, ifFalse: || { cursor + 1 })
-    return (next < self.size).ifTrue(|| { next }, ifFalse: || { Option<Never>::None })
+class Probe(mut size: Int) {
+  iterate(from cursor: Option<Int>) -> Option<Int> {
+    // If the cursor is None, we start from 0. Otherwise, we continue from the current position.
+    let next = if cursor.isNone then 0 else cursor.unwrap + 1
+
+    if next < self.size {
+      Some(next)
+    } else {
+      None
+    }
   }
 }
+
 let p = Probe(size: 5)
+
 // An integer cursor keeps the disassembly probe independent of generic None inference.
 /// @expect "0"
-String(p.iterate(-1))
+String(p.iterate(from: Some(-1)).unwrap)

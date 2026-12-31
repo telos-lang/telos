@@ -5,7 +5,7 @@
 //! @expect.stdout "..."
 
 from universe.ellipsis import Ellipsis
-from universe.selector import SelectorPattern
+from universe.selector import Selector
 
 // 1. === exact sameness: String is a Value, not an allocation-identity Object.
 let mut s1 = "hello"
@@ -31,7 +31,7 @@ Option<Int>::None === Option<Int>::None
 /// @expect false
 "abc" matches "def"
 /// @expect true
-(#+(_) matches SelectorPattern(#+...))
+(Selector.parse("+(_)").unwrap matches #+...)
 
 // 3. object understands selector
 /// @expect true

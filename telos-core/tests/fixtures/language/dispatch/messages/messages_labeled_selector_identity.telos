@@ -2,7 +2,7 @@
 @!phase.run
 @!group("dispatch.messages")
 
-class Point {
+class Point() {
   move(_ to: Int, _ duration: Int) -> String {
     return "positional";
   }

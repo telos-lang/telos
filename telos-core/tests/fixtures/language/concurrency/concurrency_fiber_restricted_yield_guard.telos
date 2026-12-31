@@ -6,7 +6,7 @@ from universe.traits import Eq, Hash
 
 let observed = List<String>()
 
-class Probe {}
+class Probe() {}
 impl Eq for Probe {}
 impl Hash for Probe {
   hash -> Int {

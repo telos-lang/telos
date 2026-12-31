@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("patterns.literals")
+//! Literal patterns use compiler-owned scalar identity and never invoke a
+//! user-defined equality method on the scrutinee.
+
+class HostileInt {
+  _inner: Int
+  init Self(_ inner: Int) { self._inner = inner }
+  ==(_ other: Any) -> Bool {
+    Error("user == must not be called by pattern matching").raise()
+  }
+}
+
+fn checkHostile(_ value: Any) -> Symbol {
+  match value {
+    1 => #"matched_one"
+    "abc" => #"matched_str"
+    'x' => #"matched_char"
+    true => #"matched_true"
+    _ => #"other"
+  }
+}
+
+/// @expect #"other"
+checkHostile(HostileInt(1))
+
+/// @expect #"matched_one"
+checkHostile(1)
+
+/// @expect #"matched_str"
+checkHostile("abc")
+
+/// @expect #"matched_char"
+checkHostile('x')
+
+/// @expect #"matched_true"
+checkHostile(true)

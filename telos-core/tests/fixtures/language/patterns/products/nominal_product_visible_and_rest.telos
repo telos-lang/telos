@@ -1,0 +1,39 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Nominal data products expose only visible projected components, exclude
+//! slot-only `_name` fields, and accept `...` visible discard markers.
+
+data Point(_ x: Int, _ y: Int)
+
+data Account { id: Int, name: String, _passwordHash: String }
+
+fn describePoint(_ p: Point) -> String {
+  match p {
+    Point(0, 0) => "origin"
+    Point(x, ...) => "x=\(x)"
+  }
+}
+
+fn describeAccount(_ a: Account) -> String {
+  match a {
+    Account { id: 1..=10, name } => "early:\(name)"
+    Account { id, ... } => "id:\(id)"
+  }
+}
+
+/// @expect "origin"
+/// @expect.type String
+describePoint(Point(0, 0))
+
+/// @expect "x=7"
+/// @expect.type String
+describePoint(Point(7, 9))
+
+/// @expect "early:ada"
+/// @expect.type String
+describeAccount(Account(id: 3, name: "ada", passwordHash: "secret"))
+
+/// @expect "id:42"
+/// @expect.type String
+describeAccount(Account(id: 42, name: "grace", passwordHash: "secret"))

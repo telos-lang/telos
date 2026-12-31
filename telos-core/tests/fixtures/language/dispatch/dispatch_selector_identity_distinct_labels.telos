@@ -7,8 +7,7 @@
 //! label. Each is its own selector (`foo(a:)` vs `foo(b:)`) and dispatches to
 //! its own body.
 
-class Multi {
-  foo(a: Int) -> String { return "a=" + a.toString }
+class Multi() { foo(a: Int) -> String { return "a=" + a.toString }
   foo(b: Int) -> String { return "b=" + b.toString }
 }
 let m = Multi()

@@ -1,0 +1,109 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! Record empty `{}`, open `{ ... }`, computed/non-symbol FieldKeys, `#key`/`#"quoted"`,
+//! exact empty `**rest`, open-row optional partitioning, and captured row tail `T0714` (`MC-PROD-01..03`).
+
+type EmptyRec = {}
+type OnlyA = { a: Int }
+type EmptyOrA = EmptyRec | OnlyA
+
+fn classifyEmptyOrAny(_ r: EmptyOrA) -> Symbol {
+  match r {
+    {} => #empty
+    { ... } => #nonEmpty
+  }
+}
+
+fn matchComputedKeys(_ r: { ["content-type"]: String, [0]: Int, [true]: Bool }) -> String {
+  match r {
+    { ["content-type"]: ct, [0]: first, [true]: flag } => "\(ct):\(first):\(flag)"
+  }
+}
+
+fn matchExplicitSymbolKeys(_ r: { a: Int, #"k-1": String }) -> String {
+  match r {
+    { #a: x, #"k-1": label } => "\(x):\(label)"
+  }
+}
+
+fn exactEmptyRest(_ r: { a: Int, b: String }) -> Bool {
+  match r {
+    { a, b, **rest } => rest matches {}
+  }
+}
+
+fn partitionOpenOptional(_ row: { id: Int, email?: String, ... }) -> Symbol {
+  match row {
+    { id } => #exactIdOnly
+    { id, email } => #exactIdEmail
+    { id, email, ... } => #emailWithExtras
+    { id, ... } => #idWithExtras
+  }
+}
+
+fn stripFieldGeneric<**R>(_ r: { a: Int, **R }) -> (Int, { **R }) where R: RecordFields {
+  match r {
+    { a, **rest } => (a, rest)
+  }
+}
+
+/// @expect #empty
+/// @expect.type Symbol
+classifyEmptyOrAny({})
+
+/// @expect #nonEmpty
+/// @expect.type Symbol
+classifyEmptyOrAny({ a: 5 })
+
+/// @expect "text/plain:9:true"
+/// @expect.type String
+matchComputedKeys({ ["content-type"]: "text/plain", [0]: 9, [true]: true })
+
+/// @expect "3:ok"
+/// @expect.type String
+matchExplicitSymbolKeys({ a: 3, #"k-1": "ok" })
+
+/// @expect true
+/// @expect.type Bool
+exactEmptyRest({ a: 1, b: "x" })
+
+/// @expect #exactIdOnly
+/// @expect.type Symbol
+partitionOpenOptional({ id: 1 })
+
+/// @expect #exactIdEmail
+/// @expect.type Symbol
+partitionOpenOptional({ id: 1, email: "a@b" })
+
+/// @expect #emailWithExtras
+/// @expect.type Symbol
+partitionOpenOptional({ id: 1, email: "a@b", role: "admin" })
+
+/// @expect #idWithExtras
+/// @expect.type Symbol
+partitionOpenOptional({ id: 1, role: "admin" })
+
+let (strippedA, strippedRest) = stripFieldGeneric({ a: 42, b: "ok", c: true })
+
+/// @expect 42
+/// @expect.type Int
+strippedA
+
+/// @expect "ok"
+/// @expect.type String
+strippedRest.b
+
+/// @expect true
+/// @expect.type Bool
+strippedRest.c
+
+let (emptyA, emptyRest) = stripFieldGeneric({ a: 7 })
+
+/// @expect 7
+/// @expect.type Int
+emptyA
+
+/// @expect true
+/// @expect.type Bool
+emptyRest matches {}

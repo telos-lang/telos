@@ -6,13 +6,12 @@ trait Readable {
   value -> Int
 }
 
-class Source {
-  value -> Int { 42 }
+class Source() { value -> Int { 42 }
 }
 
 impl Readable for Source {}
 
-class Factory {
+class Factory() {
   make<S>(_ source: S) -> () -> Int where S |= Readable {
     || { source.value }
   }

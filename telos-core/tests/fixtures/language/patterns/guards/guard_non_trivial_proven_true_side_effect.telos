@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+@!group("patterns.guards")
+//! Non-trivial guards with side effects (such as `bump() matches _`) must still
+//! evaluate their side effects in source order and must not be silently elided (`R9`, `MATCH-I02`, `MATCH-I15`).
+
+fn effectfulGuardRuns() -> Int {
+  let mut ticks = 0
+  let bump = || {
+    ticks = ticks + 1
+    ticks
+  }
+  let res = match 7 {
+    n if bump() matches _ => n + ticks * 10
+    _ => -1
+  }
+  res
+}
+
+/// @expect 17
+/// @expect.type Int
+effectfulGuardRuns()

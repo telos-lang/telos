@@ -1,0 +1,60 @@
+@!test
+@!phase.run
+@!group("patterns.collections")
+//! Fixed-extent `Vector<T, N>` exact length specialization and `Vector<T, N - k>`
+//! remainder typing (`R6`, `MATCH-I11`, `MC-COL-01`).
+
+fn exactThree(_ v: Vector<Int, 3>) -> Int {
+  match v {
+    [a, b, c] => a * 100 + b * 10 + c
+  }
+}
+
+fn prefixOne(_ v: Vector<Int, 3>) -> Int {
+  match v {
+    [head, *tail] => {
+      let rest: Vector<Int, 2> = tail
+      match rest {
+        [x, y] => head + x + y
+      }
+    }
+  }
+}
+
+fn prefixTwo(_ v: Vector<Int, 3>) -> Int {
+  match v {
+    [a, b, *tail] => {
+      let rest: Vector<Int, 1> = tail
+      match rest {
+        [c] => a + b + c
+      }
+    }
+  }
+}
+
+fn prefixAll(_ v: Vector<Int, 3>) -> Int {
+  match v {
+    [a, b, c, *tail] => {
+      let empty: Vector<Int, 0> = tail
+      match empty {
+        [] => a + b + c
+      }
+    }
+  }
+}
+
+/// @expect 123
+/// @expect.type Int
+exactThree([1, 2, 3])
+
+/// @expect 6
+/// @expect.type Int
+prefixOne([1, 2, 3])
+
+/// @expect 6
+/// @expect.type Int
+prefixTwo([1, 2, 3])
+
+/// @expect 6
+/// @expect.type Int
+prefixAll([1, 2, 3])

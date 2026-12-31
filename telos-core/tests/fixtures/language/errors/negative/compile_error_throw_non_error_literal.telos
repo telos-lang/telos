@@ -1,9 +1,9 @@
 @!test
-@!phase.run
+@!phase.check
 @!group("errors.negative")
-//! `throw` of a syntactically-detectable non-`Error` literal is a compile
-//! error — only `Error` subclasses are throwable.
+//! `throw` selects the final `Error.raise()` witness of its operand. A String
+//! has no Error conformance, so the operand itself is reported.
 //!
-//! @expect.error(type: RuntimeError) "`throw` of a non-`Error` literal is a compile error; only `Error` subclasses are throwable."
+//! @expect.diagnostic(phase: semantic, message: "throw requires the final Error.raise() witness") "type.mismatch"
 
 throw "oops"

@@ -1,0 +1,13 @@
+[package]
+name = "error_consumer"
+namespace = "error_consumer"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "error_consumer"
+entry = "error_consumer.main"
+
+[dependencies]
+error_provider = { path = "../provider" }

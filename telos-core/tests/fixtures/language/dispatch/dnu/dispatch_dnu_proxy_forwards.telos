@@ -9,7 +9,7 @@
 from universe.message import Message
 from universe.selector import Selector
 
-class Target {
+class Target() {
   greet -> String = "hello"
 
   add(_ x: Int, _ y: Int) -> Int = x + y

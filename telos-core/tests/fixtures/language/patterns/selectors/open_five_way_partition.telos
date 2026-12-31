@@ -1,0 +1,25 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+
+from universe.selector import Selector
+
+fn classifySelector(_ sel: Selector) -> String {
+  match sel {
+    #_=(_) | #[...]=(_) => "write:mutation"
+    #save... | #delete... => "write:op"
+    #_ | #_(...) | #[...] => "other"
+  }
+}
+
+/// @expect "write:mutation"
+/// @expect.type String
+classifySelector(Selector.parse("x=(_)").unwrap)
+
+/// @expect "write:op"
+/// @expect.type String
+classifySelector(Selector.parse("save(_)").unwrap)
+
+/// @expect "other"
+/// @expect.type String
+classifySelector(Selector.parse("render(_, debug)").unwrap)

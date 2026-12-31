@@ -1,0 +1,31 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! `for P at index in iterable` across tuples, records, nominal products, and
+//! matching refutable patterns (`MC-SITE-02`, `MATCH-I20`).
+
+data Entry(_ key: String, _ weight: Int)
+
+fn sumIndexedRecords(_ rows: Array<{ v: Int, ok: Bool }>) -> Int {
+  let mut acc = 0
+  for { v, ok: true } at idx in rows {
+    acc += v * (idx + 1)
+  }
+  acc
+}
+
+fn sumNominalEntries(_ entries: Array<Entry>) -> Int {
+  let mut acc = 0
+  for Entry(_, w) at i in entries {
+    acc += w + i
+  }
+  acc
+}
+
+/// @expect 34
+/// @expect.type Int
+sumIndexedRecords([{ v: 2, ok: true }, { v: 4, ok: true }, { v: 8, ok: true }])
+
+/// @expect 33
+/// @expect.type Int
+sumNominalEntries([Entry("a", 10), Entry("b", 10), Entry("c", 10)])

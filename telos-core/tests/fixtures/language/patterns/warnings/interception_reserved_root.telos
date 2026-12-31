@@ -1,0 +1,26 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Store {
+  get(_ key: String) -> Option<String>
+}
+
+class BadInterceptor()
+
+impl Intercept<Store> for BadInterceptor {
+  intercept<Site, Arm>(
+    around invocation: Invocation<Store, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<Store>,
+          Arm  |= Intercepted<Store>
+  {
+    match invocation.selector {
+      #toString => invocation.proceed()
+      #get(_) => invocation.proceed()
+    }
+  }
+}

@@ -1,0 +1,27 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import once(_), fromIndex(_, _), fromIndex(_), SequentialSource
+
+class ImportSource() {
+  elementAt(_ index: Int) -> Option<Int> {
+    if index != 0 { return None }
+    Option::Some(7)
+  }
+}
+
+impl SequentialSource for ImportSource {
+  type Element = Int
+}
+
+let onceCursor = once(42)
+let first: Int = onceCursor.next.unwrap
+let source = ImportSource()
+let left = fromIndex(source)
+let right = fromIndex(source, |s, i| s.elementAt(i))
+let value: Int = left.next.unwrap
+let other: Int = right.next.unwrap
+
+/// @expect true
+first == 42 and value == 7 and other == 7

@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "match.non-exhaustive"
+
+fn bad(_ x: Int) -> Int {
+  match x {
+    n if n > 0 => 1
+    n if n <= 0 => 0
+  }
+}

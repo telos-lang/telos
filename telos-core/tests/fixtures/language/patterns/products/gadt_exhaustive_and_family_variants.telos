@@ -1,0 +1,84 @@
+@!test
+@!phase.run
+@!group("patterns.products")
+//! GADT exhaustiveness omits impossible cases (`MC-PROD-09`, `MATCH-I10`) and
+//! variant family patterns (`Case*`, selector-gap families) match all viewer-admitted members.
+
+data Expr<T> {
+  LitInt(_ value: Int) -> Expr<Int>
+  LitBool(_ value: Bool) -> Expr<Bool>
+  Pair(_ first: Expr<Int>, _ second: Expr<Int>) -> Expr<(Int, Int)>
+}
+
+fn evalInt(_ expr: Expr<Int>) -> Int {
+  match expr {
+    Expr::LitInt(0) => 0
+    Expr::LitInt(n) => n
+  }
+}
+
+fn evalBool(_ expr: Expr<Bool>) -> Bool {
+  match expr {
+    Expr::LitBool(b) => b
+  }
+}
+
+fn evalPairSum(_ expr: Expr<(Int, Int)>) -> Int {
+  match expr {
+    Expr::Pair(a, b) => evalInt(a) + evalInt(b)
+  }
+}
+
+data Event {
+  Click(_ x: Int)
+  Click(_ x: Int, _ y: Int)
+  Click(_ x: Int, _ y: Int, button: Symbol)
+  Ping
+}
+
+fn classifyEvent(_ ev: Event) -> Symbol {
+  match ev {
+    Event::Click* => #anyClick
+    Event::Ping => #ping
+  }
+}
+
+fn classifyGap(_ ev: Event) -> Int {
+  match ev {
+    Event::Click(x, ..., button: #left) => x
+    Event::Click* => -1
+    Event::Ping => 0
+  }
+}
+
+/// @expect 0
+/// @expect.type Int
+evalInt(Expr::LitInt(0))
+
+/// @expect 42
+/// @expect.type Int
+evalInt(Expr::LitInt(42))
+
+/// @expect true
+/// @expect.type Bool
+evalBool(Expr::LitBool(true))
+
+/// @expect 15
+/// @expect.type Int
+evalPairSum(Expr::Pair(Expr::LitInt(6), Expr::LitInt(9)))
+
+/// @expect #anyClick
+/// @expect.type Symbol
+classifyEvent(Event::Click(10, 20))
+
+/// @expect #ping
+/// @expect.type Symbol
+classifyEvent(Event::Ping)
+
+/// @expect 55
+/// @expect.type Int
+classifyGap(Event::Click(55, 66, button: #left))
+
+/// @expect -1
+/// @expect.type Int
+classifyGap(Event::Click(55, 66, button: #right))

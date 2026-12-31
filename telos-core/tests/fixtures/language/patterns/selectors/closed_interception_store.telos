@@ -1,0 +1,42 @@
+@!test
+@!phase.check
+@!group("patterns.selectors")
+
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Store {
+  get(_ key: String) -> Option<String>
+  set(_ key: String, _ value: String) -> Unit
+  delete(_ key: String) -> Bool
+  count -> Int
+  [_ key: String] -> Option<String>
+  [_ key: String]=(_ value: String) -> Unit
+}
+
+class NoopStoreInterceptor()
+
+impl Intercept<Store> for NoopStoreInterceptor {
+  intercept<Site, Arm>(
+    around invocation: Invocation<Store, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<Store>,
+          Arm  |= Intercepted<Store>
+  {
+    match invocation.selector {
+      #get(_) => {
+        let (k,) = invocation.arguments
+        invocation.proceed()
+      }
+      #set(_, _) => {
+        let (k, v) = invocation.arguments
+        invocation.proceed()
+      }
+      #delete(_) => invocation.proceed()
+      #[...]= => invocation.proceed()
+      #count => invocation.proceed()
+    }
+  }
+}
+
+/// @expect.type Int
+0

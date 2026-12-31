@@ -1,0 +1,61 @@
+@!test
+@!phase.run
+@!group("patterns.static_eval")
+//! Static-evaluation / runtime parity (`MATCH-I05`) for closed Tuple/Record + rest,
+//! nominal products, `matches`/`not matches`, `if let`, and transactional guard rollback in `const`.
+
+const data Box(_ value: Int)
+
+const staticTupleSplit: Int = match (1, 2, 3, k: 4, m: 5) {
+  (a, *pos, k: kv, **lab) => {
+    let (p0, p1) = pos
+    let (m: mv) = lab
+    a + p0 + p1 + kv + mv
+  }
+}
+
+const staticRecordClosed: Int = {
+  let rec = { a: 1, b: 2 }
+  match rec {
+    { a } => 100
+    { a, **rest } => a * 10 + rest.b
+  }
+}
+
+const staticNominal: Int = match Box(42) {
+  Box(v) => v
+}
+
+const staticMatchesPred: Bool = ({ a: 3, b: 9 } matches { a: 3, b: _ }) and (42 not matches 0..10)
+
+const staticGuardRollback: Int = match (5, 2) {
+  (x, y) if x + y == 10 => 999
+  (x, y) if x + y == 7 => x * 10 + y
+  _ => -1
+}
+
+const staticIfLet: Int = if let (1, n) = (1, 88) { n } else { 0 }
+
+/// @expect 15
+/// @expect.type Int
+staticTupleSplit
+
+/// @expect 12
+/// @expect.type Int
+staticRecordClosed
+
+/// @expect 42
+/// @expect.type Int
+staticNominal
+
+/// @expect true
+/// @expect.type Bool
+staticMatchesPred
+
+/// @expect 52
+/// @expect.type Int
+staticGuardRollback
+
+/// @expect 88
+/// @expect.type Int
+staticIfLet

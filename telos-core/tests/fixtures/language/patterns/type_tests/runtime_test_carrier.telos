@@ -1,0 +1,34 @@
+@!test
+@!phase.run
+@!group("patterns.type_tests")
+
+from universe.type import TestOf
+
+base class Shape {
+  init Self() {}
+  kind -> String { "shape" }
+}
+
+class Circle is Shape {
+  init Self() { super() }
+  kind -> String { "circle" }
+}
+
+fn matchWithCarrier(_ value: Any, _ shapeTest: TestOf<Shape>) -> String {
+  match value {
+    s is shapeTest => s.kind
+    _ => "unmatched"
+  }
+}
+
+/// @expect "circle"
+/// @expect.type String
+matchWithCarrier(Circle(), Circle.asTest.unwrap)
+
+/// @expect "unmatched"
+/// @expect.type String
+matchWithCarrier(Shape(), Circle.asTest.unwrap)
+
+/// @expect "unmatched"
+/// @expect.type String
+matchWithCarrier(42, Circle.asTest.unwrap)

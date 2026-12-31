@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.ambiguous-symbol-or-selector"
+
+fn classify(_ x: Any) -> String {
+  match x {
+    #name => "ambiguous"
+    _ => "other"
+  }
+}

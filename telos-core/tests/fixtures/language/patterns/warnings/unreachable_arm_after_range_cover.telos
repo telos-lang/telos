@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+fn subsumedByRange(_ n: Int) -> Int {
+  match n {
+    ..10 => 1
+    5 => 2
+    10.. => 3
+  }
+}

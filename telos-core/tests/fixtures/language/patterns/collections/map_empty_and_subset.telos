@@ -1,0 +1,30 @@
+@!test
+@!phase.run
+@!group("patterns.collections")
+//! Map patterns distinguish exact empty `Map {}`, wildcard `Map { ... }`, and
+//! required-key subset matching `Map { k: p }` using SameValueZero lookup.
+
+fn describeMap(_ m: Map<String, Int>) -> String {
+  match m {
+    Map {} => "empty"
+    Map { "mode": 1 } => "mode-1"
+    Map { "tag": n, ... } => "tag:\(n)"
+    Map { ... } => "other"
+  }
+}
+
+/// @expect "empty"
+/// @expect.type String
+describeMap(Map {})
+
+/// @expect "mode-1"
+/// @expect.type String
+describeMap(Map<String, Int>().setting(1, for: "mode").setting(99, for: "extra"))
+
+/// @expect "tag:7"
+/// @expect.type String
+describeMap(Map<String, Int>().setting(7, for: "tag"))
+
+/// @expect "other"
+/// @expect.type String
+describeMap(Map<String, Int>().setting(0, for: "x"))

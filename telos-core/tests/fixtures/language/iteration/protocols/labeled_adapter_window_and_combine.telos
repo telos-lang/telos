@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import (
+  ChainIter,
+  SkipIter,
+  SkipWhileIter,
+  TakeIter,
+  TakeWhileIter,
+  IndexedIter,
+  StrictZipIter,
+)
+
+let skipped = SkipIter(upstream: [10, 20, 30, 40, 50].iter, count: 1)
+let taken = TakeIter(upstream: skipped, count: 2).toList
+let chained = ChainIter(first: [1, 2].iter, second: [3].iter).toList
+let skipWhile = SkipWhileIter(upstream: [1, 2, 3, 1].iter, predicate: |n: Int| { n < 3 }).toList
+let takeWhile = TakeWhileIter(upstream: [1, 2, 3, 1].iter, predicate: |n: Int| { n < 3 }).toList
+
+let idx = IndexedIter(upstream: [10, 20].iter)
+let i0 = idx.next.unwrap
+let i1 = idx.next.unwrap
+let iDone = idx.next.isNone
+
+let zip = StrictZipIter(left: [1, 2].iter, right: [10, 20].iter)
+let z0 = zip.next.unwrap
+let z1 = zip.next.unwrap
+let zDone = zip.next.isNone
+
+let okWindow = taken.join(",") == "20,30" and chained.join(",") == "1,2,3" and skipWhile.join(",") == "3,1" and takeWhile.join(",") == "1,2"
+let okPairs = i0 == (0, 10) and i1 == (1, 20) and iDone and z0 == (1, 10) and z1 == (2, 20) and zDone
+
+/// @expect true
+okWindow and okPairs

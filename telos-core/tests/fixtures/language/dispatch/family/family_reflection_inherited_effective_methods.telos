@@ -25,7 +25,7 @@ base class Base {
   route(_ value: Int) -> String = "base-positional"
   route(to: Int) -> String = "base-labeled"
 }
-class Child is Base {
+class Child() is Base  {
   route(_ value: Int) -> String = "child-positional"
 }
 

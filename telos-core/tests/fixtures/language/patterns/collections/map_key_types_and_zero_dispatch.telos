@@ -1,0 +1,58 @@
+@!test
+@!phase.run
+@!group("patterns.collections")
+//! Map patterns across Symbol, String, Int (incl. negative and -0 SameValueZero),
+//! Bool static keys, empty `Map {}`, open `Map { ... }`, and nested value patterns (`R8`, `MC-COL-03`).
+
+fn classifyStringMap(_ m: Map<String, Int>) -> Symbol {
+  match m {
+    Map {} => #empty
+    Map { "a": 1, "b": 2..=10 } => #matchedSubset
+    Map { "a": 1, ... } => #hasAOne
+    Map { ... } => #otherNonEmpty
+  }
+}
+
+fn classifyIntKeyMap(_ m: Map<Int, String>) -> String {
+  match m {
+    Map {} => "empty"
+    Map { -1: neg, 0: zero } => "\(neg):\(zero)"
+    Map { -0: zeroOnly, ... } => "zero:\(zeroOnly)"
+    Map { ... } => "other"
+  }
+}
+
+fn classifySymbolKeyMap(_ m: Map<Symbol, Array<Int>>) -> Int {
+  match m {
+    Map { #"k-1": [head, ...], #ok: [v] } => head + v
+    Map { ... } => -1
+  }
+}
+
+/// @expect #empty
+/// @expect.type Symbol
+classifyStringMap(Map<String, Int>())
+
+/// @expect #matchedSubset
+/// @expect.type Symbol
+classifyStringMap(Map<String, Int>().setting(1, for: "a").setting(5, for: "b").setting(99, for: "extra"))
+
+/// @expect #hasAOne
+/// @expect.type Symbol
+classifyStringMap(Map<String, Int>().setting(1, for: "a").setting(50, for: "b"))
+
+/// @expect #otherNonEmpty
+/// @expect.type Symbol
+classifyStringMap(Map<String, Int>().setting(0, for: "z"))
+
+/// @expect "n:z"
+/// @expect.type String
+classifyIntKeyMap(Map<Int, String>().setting("n", for: -1).setting("z", for: 0))
+
+/// @expect "zero:z"
+/// @expect.type String
+classifyIntKeyMap(Map<Int, String>().setting("z", for: 0).setting("s", for: 7))
+
+/// @expect 15
+/// @expect.type Int
+classifySymbolKeyMap(Map<Symbol, Array<Int>>().setting([10, 20], for: #"k-1").setting([5], for: #ok))

@@ -1,0 +1,15 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "proof.refinement.open_runtime_condition"
+
+trait Printable {
+  label -> String
+}
+
+fn bad<T>(_ value: T) -> String {
+  match value {
+    x if Conforms<T, Printable> => x.label
+    _ => "opaque"
+  }
+}

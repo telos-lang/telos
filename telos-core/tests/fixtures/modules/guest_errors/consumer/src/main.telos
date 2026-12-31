@@ -1,0 +1,172 @@
+from universe.collection.bytes import Bytes
+from universe.selector import Selector, SelectorBase, SelectorKind, SelectorSlot, SelectorSyntaxError, SelectorFormationError
+from universe.diagnostic.protocol import Error, AnyError, MessageError, UnwrapError
+from error_provider import LegacyFailure, Operations
+from error_provider.plugin import PluginFailure, asError(_)
+from universe.attribute import Attribute
+from universe.diagnostic.type_error import TypeError, TypeCheckSite
+
+data error()
+impl Attribute for error {}
+class Ordinary() {
+  @error() raise() -> Int { 42 }
+}
+
+print(Ordinary().raise())
+try {
+  Operations.fail()
+} on LegacyFailure failure {
+  print(failure.message)
+}
+match Operations.returnFailure() {
+  Result::Ok(value) => print(value)
+  Result::Error(reason) => print(reason)
+}
+
+fn describe(_ value: Dynamic) -> String {
+  if value is TypeError {
+    match value.site {
+      TypeCheckSite::Argument(selector, index) => return "\(selector.toString) slot \(index)"
+      _ => return "wrong site"
+    }
+  }
+  "wrong error"
+}
+
+try {
+  Operations.read()
+} on LegacyFailure unrelated {
+  print("wrong handler")
+} catch failure {
+  print(describe(failure))
+} ensure {
+  print("cleanup")
+}
+
+fn witnessRaise(_ failure: AnyError) -> Never { failure.raise() }
+
+try {
+  MessageError("concrete").raise()
+} on MessageError failure {
+  print(failure.summary)
+}
+try {
+  witnessRaise(MessageError("erased"))
+} on MessageError failure {
+  print(failure.summary)
+}
+fn genericRaise<E>(_ failure: E) -> Never where E |= Error { failure.raise() }
+try {
+  genericRaise(MessageError("generic"))
+} on MessageError failure {
+  print(failure.summary)
+}
+try {
+  try {
+    Operations.read()
+  } on TypeError failure {
+    witnessRaise(failure)
+  }
+} on TypeError recovered {
+  print(describe(recovered))
+}
+
+fn witnessThrow(_ failure: AnyError) -> Never { throw failure }
+try {
+  witnessThrow(MessageError("throw"))
+} on MessageError failure {
+  print(failure.summary)
+}
+
+let bytes = Bytes(3)
+bytes.set(0, 0xc3).set(1, 0xa9).set(2, 0xff)
+let invalid = String.fromUtf8(bytes).unwrapErr
+print(invalid.validUpTo)
+print(invalid.errorLength.unwrap)
+print(bytes.utf8.isNone)
+print(bytes.utf8Lossy)
+bytes.set(2, 0xc3)
+let incomplete = String.fromUtf8(bytes).unwrapErr
+print(incomplete.validUpTo)
+print(incomplete.errorLength.isNone)
+bytes.set(2, 0x21)
+print(String.fromUtf8(bytes).unwrap)
+print(bytes.utf8.unwrap)
+print(Selector.parse("f(").unwrapErr is SelectorSyntaxError)
+print(Selector.parse("f(...)").unwrapErr is SelectorSyntaxError)
+print(Selector.make(base: SelectorBase::Named(#f), kind: SelectorKind::Getter,
+  slots: (SelectorSlot::Positional,)).unwrapErr is SelectorFormationError)
+print(Selector.parse("f(_)").unwrap.toString)
+
+let plugin = PluginFailure(nativeCode: 71)
+let packed = asError(plugin)
+print(packed.message)
+print(packed.message)
+print(packed.cause.isNone)
+print(packed.diagnosticCode.isNone)
+print(packed.help.isNone)
+try {
+  witnessThrow(packed)
+} on PluginFailure recovered {
+  print(recovered.nativeCode)
+  print(recovered.details.summary)
+}
+
+let raw: Result<Int, String> = Result::Error("secret")
+let ok: Result<Int, String> = Result::Ok(99)
+let absent: Option<Int> = Option::None
+try {
+  raw.expect("reading")
+} on UnwrapError failure {
+  print(failure.message)
+  match failure {
+    UnwrapError::ErrResult(error: value, note: note) => {
+      print(value is String)
+      print(note.unwrap)
+    }
+    _ => print("wrong extraction")
+  }
+}
+try {
+  ok.unwrapErr
+} on UnwrapError failure {
+  match failure {
+    UnwrapError::OkResult(value: value, note: note) => {
+      print(value is Int)
+      print(note.isNone)
+    }
+    _ => print("wrong extraction")
+  }
+}
+try {
+  absent.expect("looking")
+} on UnwrapError failure {
+  print(failure.message)
+}
+let domain: Result<Int, MessageError> = Result::Error(MessageError("domain"))
+try {
+  domain.get()
+} on MessageError failure {
+  print(failure.summary)
+}
+try {
+  domain.unwrap
+} on UnwrapError failure {
+  print(failure.message)
+}
+
+fn throwDynamic(_ value: Dynamic) -> Never { throw value }
+fn site(_ failure: TypeError) -> String {
+  match failure.site {
+    TypeCheckSite::Boundary => "boundary"
+    _ => "wrong site"
+  }
+}
+try { throwDynamic(PluginFailure(nativeCode: 5)) } on PluginFailure recovered { print(recovered.nativeCode) }
+try { Operations.throwDynamic(PluginFailure(nativeCode: 6)) } on PluginFailure recovered { print(recovered.nativeCode) }
+try { throwDynamic(Ordinary()) } on TypeError failure { print(site(failure)) }
+try { Operations.throwDynamic(17) } on TypeError failure { print(site(failure)) }
+match UnwrapError::ErrResult(error: plugin, note: Option::None).cause {
+  Option::Some(cause) => print("cause \(cause.message)")
+  Option::None => print("cause lost")
+}

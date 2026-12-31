@@ -8,7 +8,7 @@ from universe.selector import Selector
 //! receiver's class for a new implementation.
 //!
 
-class Adder {
+class Adder() {
   sum(_ a: Int, _ b: Int) -> Int = -1
 
   sum(*numbers: Int) -> Int {

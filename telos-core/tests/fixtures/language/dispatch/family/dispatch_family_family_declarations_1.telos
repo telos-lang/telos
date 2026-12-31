@@ -4,8 +4,7 @@
 
 //
 
-class Adder {
-  move(_ a: Int, _ b: Int) -> Int { return a + b }
+class Adder() { move(_ a: Int, _ b: Int) -> Int { return a + b }
 }
 let f = (&Adder#move(_,_)).bind(Adder())
 /// @expect "7"
@@ -13,7 +12,7 @@ let f = (&Adder#move(_,_)).bind(Adder())
 
 //
 
-class Router {
+class Router() {
   route() -> String = "zero"
   route(_ a: Int) -> String = "one"
   route(_ a: Int, _ b: Int) -> String = "two"

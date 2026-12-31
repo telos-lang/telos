@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("patterns.selectors")
+
+from universe.selector import Selector
+
+fn matchSymbol(_ s: Symbol) -> String {
+  match s {
+    #alpha => "sym:alpha"
+    _ => "sym:other"
+  }
+}
+
+fn matchSelector(_ s: Selector) -> String {
+  match s {
+    #alpha => "sel:alpha"
+    _ => "sel:other"
+  }
+}
+
+/// @expect "sym:alpha"
+/// @expect.type String
+matchSymbol(#alpha)
+
+/// @expect "sym:other"
+/// @expect.type String
+matchSymbol(#beta)
+
+/// @expect "sel:alpha"
+/// @expect.type String
+matchSelector(Selector.parse("alpha").unwrap)
+
+/// @expect "sel:other"
+/// @expect.type String
+matchSelector(Selector.parse("beta").unwrap)

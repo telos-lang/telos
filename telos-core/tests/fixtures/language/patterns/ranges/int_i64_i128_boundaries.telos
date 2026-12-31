@@ -1,0 +1,76 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Arbitrary-precision Int range partitions crossing i64::MIN/MAX and i128::MIN/MAX
+//! with half-open, inclusive, unbounded, and overlapping intervals (`MATCH-I06`, `MC-LIT-04`).
+
+fn partitionWideInt(_ n: Int) -> Symbol {
+  match n {
+    ..-170141183460469231731687303715884105728 => #belowI128Min
+    -170141183460469231731687303715884105728..-9223372036854775808 => #negI128
+    -9223372036854775808..=9223372036854775807 => #i64Range
+    9223372036854775808..=170141183460469231731687303715884105727 => #posI128
+    170141183460469231731687303715884105728.. => #aboveI128Max
+  }
+}
+
+fn overlappingSubtraction(_ n: Int) -> Int {
+  match n {
+    ..=0 => 1
+    -5..10 => 2
+    10..=20 => 3
+    21.. => 4
+  }
+}
+
+/// @expect #belowI128Min
+/// @expect.type Symbol
+partitionWideInt(-170141183460469231731687303715884105729)
+
+/// @expect #negI128
+/// @expect.type Symbol
+partitionWideInt(-170141183460469231731687303715884105728)
+
+/// @expect #negI128
+/// @expect.type Symbol
+partitionWideInt(-9223372036854775809)
+
+/// @expect #i64Range
+/// @expect.type Symbol
+partitionWideInt(-9223372036854775808)
+
+/// @expect #i64Range
+/// @expect.type Symbol
+partitionWideInt(9223372036854775807)
+
+/// @expect #posI128
+/// @expect.type Symbol
+partitionWideInt(9223372036854775808)
+
+/// @expect #posI128
+/// @expect.type Symbol
+partitionWideInt(170141183460469231731687303715884105727)
+
+/// @expect #aboveI128Max
+/// @expect.type Symbol
+partitionWideInt(170141183460469231731687303715884105728)
+
+/// @expect 1
+/// @expect.type Int
+overlappingSubtraction(0)
+
+/// @expect 2
+/// @expect.type Int
+overlappingSubtraction(1)
+
+/// @expect 2
+/// @expect.type Int
+overlappingSubtraction(9)
+
+/// @expect 3
+/// @expect.type Int
+overlappingSubtraction(10)
+
+/// @expect 4
+/// @expect.type Int
+overlappingSubtraction(21)

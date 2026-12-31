@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "pattern.singleton-range"
+
+fn singletonInt(_ value: Int) -> Int {
+  match value {
+    5..=5 => 1
+    _ => 0
+  }
+}

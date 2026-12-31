@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+import universe.iteration as iter
+
+let mut calls = 0
+let generated = iter.generate<Option<Int>>(|| {
+  calls = calls + 1
+  None
+})
+
+let bounded = generated.take(0)
+let zeroOk = bounded.next.isNone and calls == 0
+
+let step: Option<Option<Int>> = generated.next
+
+/// @expect true
+zeroOk and step.isSome and step.unwrap.isNone and calls == 1

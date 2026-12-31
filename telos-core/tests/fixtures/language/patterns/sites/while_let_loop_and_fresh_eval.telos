@@ -1,0 +1,30 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+//! `while let` evaluates its scrutinee freshly each iteration, stages bindings
+//! in a fresh frame per iteration, and terminates cleanly on `NoMatch` (`MATCH-I02`, `MATCH-I20`).
+
+fn drainWithWhileLet() -> Int {
+  let items: Array<Option<(Int, Int)>> = [
+    Some((1, 2)),
+    Some((3, 4)),
+    Some((5, 6)),
+    None,
+    Some((100, 200)),
+  ]
+  let mut idx = 0
+  let mut total = 0
+  let nextItem = || {
+    let cur = items[idx]
+    idx += 1
+    cur
+  }
+  while let Some((a, b)) = nextItem() {
+    total += a * 10 + b
+  }
+  total * 10 + idx
+}
+
+/// @expect 1024
+/// @expect.type Int
+drainWithWhileLet()

@@ -1,0 +1,65 @@
+@!test
+@!phase.run
+@!group("patterns.or_patterns")
+//! Deeply nested OR patterns inside Tuple, Record, Sequence, Variant, and TypeTest,
+//! plus TypeTest inside OR joining binding types as a semantic union (`MATCH-I14`, `MC-OR-01`).
+
+data Envelope {
+  Left(_ a: Int)
+  Right(_ b: String)
+  Both(_ a: Int, _ b: String)
+}
+
+fn extractFromUnion(_ value: Any) -> String {
+  match value {
+    (x is Int) | (x is String) => "scalar:\(x)"
+    _ => "other"
+  }
+}
+
+fn extractNested(_ env: Envelope, _ items: Array<Int>) -> String {
+  match (env, items) {
+    (Envelope::Left(v) | Envelope::Right(v), [0 | 1, ...]) => "first:\(v)"
+    (Envelope::Both(a, b), [2, 3] | [4, 5]) => "both:\(a):\(b)"
+    _ => "miss"
+  }
+}
+
+fn extractRecordOr(_ rec: { kind: Symbol, payload: Result<Int, String> }) -> String {
+  match rec {
+    { kind: #a | #b, payload: Result::Ok(v) | Result::Error(v) } => "v:\(v)"
+    _ => "none"
+  }
+}
+
+/// @expect "scalar:42"
+/// @expect.type String
+extractFromUnion(42)
+
+/// @expect "scalar:hi"
+/// @expect.type String
+extractFromUnion("hi")
+
+/// @expect "other"
+/// @expect.type String
+extractFromUnion(true)
+
+/// @expect "first:7"
+/// @expect.type String
+extractNested(Envelope::Left(7), [1, 9])
+
+/// @expect "first:ok"
+/// @expect.type String
+extractNested(Envelope::Right("ok"), [0])
+
+/// @expect "both:3:yes"
+/// @expect.type String
+extractNested(Envelope::Both(3, "yes"), [4, 5])
+
+/// @expect "v:11"
+/// @expect.type String
+extractRecordOr({ kind: #a, payload: Result::Ok(11) })
+
+/// @expect "v:err"
+/// @expect.type String
+extractRecordOr({ kind: #b, payload: Result::Error("err") })

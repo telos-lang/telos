@@ -1,0 +1,67 @@
+@!test
+@!phase.run
+@!group("patterns.ranges")
+//! Char range intervals abutting the Unicode surrogate gap (`U+D7FF`/`U+E000`)
+//! and spanning supplementary planes exhaust Char without a wildcard (`MC-LIT-05`).
+
+fn surrogateBridge(_ ch: Char) -> Symbol {
+  match ch {
+    ..'\u{D7FF}' => #beforeBridge
+    '\u{D7FF}'..='\u{E000}' => #bridgePair
+    '\u{E001}'..='\u{10FFFF}' => #afterBridge
+  }
+}
+
+fn classifyUnicode(_ ch: Char) -> Symbol {
+  match ch {
+    '0'..='9' => #digit
+    'a'..='z' | 'A'..='Z' => #letter
+    ' ' | '\t' | '\n' | '\r' => #whitespace
+    '\u{1F600}'..='\u{1F64F}' => #emoticon
+    '\u{0}'..='\u{10FFFF}' => #other
+  }
+}
+
+/// @expect #beforeBridge
+/// @expect.type Symbol
+surrogateBridge('\u{0}')
+
+/// @expect #beforeBridge
+/// @expect.type Symbol
+surrogateBridge('\u{D7FE}')
+
+/// @expect #bridgePair
+/// @expect.type Symbol
+surrogateBridge('\u{D7FF}')
+
+/// @expect #bridgePair
+/// @expect.type Symbol
+surrogateBridge('\u{E000}')
+
+/// @expect #afterBridge
+/// @expect.type Symbol
+surrogateBridge('\u{E001}')
+
+/// @expect #afterBridge
+/// @expect.type Symbol
+surrogateBridge('\u{10FFFF}')
+
+/// @expect #digit
+/// @expect.type Symbol
+classifyUnicode('7')
+
+/// @expect #letter
+/// @expect.type Symbol
+classifyUnicode('Z')
+
+/// @expect #whitespace
+/// @expect.type Symbol
+classifyUnicode('\n')
+
+/// @expect #emoticon
+/// @expect.type Symbol
+classifyUnicode('\u{1F642}')
+
+/// @expect #other
+/// @expect.type Symbol
+classifyUnicode('\u{03B1}')
