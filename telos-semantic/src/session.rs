@@ -7579,7 +7579,24 @@ impl SemanticWorkspaceSession {
                         crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
                     )
                 });
-            if !retains_catalog_authority && !retains_generated_algebraic {
+            // Inherent and conformance impl signatures are only rebuilt by the
+            // structural-work loop when their defining impl module is in
+            // `structural_work_modules` (and not removed). Removing an
+            // un-rebuilt impl signature here orphans its live callable body.
+            let retains_unrebuilt_impl = callable_definitions.get(callable).is_some_and(|definition| {
+                matches!(
+                    &definition.origin,
+                    crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id)
+                        if !structural_work_modules.contains(&impl_id.module) && !removed_modules.contains(&impl_id.module)
+                )
+            }) || matches!(
+                &callable.owner,
+                crate::identity::CallableOwnerId::Conformance(impl_id)
+                    if !structural_work_modules.contains(&impl_id.module)
+                        && !removed_modules.contains(&impl_id.module)
+                        && !retired_conformance_witnesses.contains(callable)
+            );
+            if !retains_catalog_authority && !retains_generated_algebraic && !retains_unrebuilt_impl {
                 callable_signatures.remove(callable);
             }
         }
