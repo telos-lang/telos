@@ -1,8 +1,8 @@
 from .production_measure import standardOutput, standardCost
 from .packaging_units import inventoryPieces(_)
 from .foundation import EntityId, ProductKey, Quantity, Piece
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data MaterialRequirement(_ product: EntityId<ProductKey>, _ quantity: Quantity<Piece>)
 

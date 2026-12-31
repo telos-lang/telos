@@ -5,8 +5,8 @@ from measure.standard.kinds import ElapsedTime, Mass
 from measure.standard.si.base import s as seconds, kg, g
 from .commercial_units import usdCents(_), usdPerKg(_)
 from .fiscal import FiscalAmount, Currency
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 
 export data ApproximateLoad(_ kilograms: Float)
 

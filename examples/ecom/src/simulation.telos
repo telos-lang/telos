@@ -8,8 +8,8 @@ from .parcel import GatewayDecision
 from .workflows import CheckoutRequest, CheckoutReceipt, CheckoutFailure, CheckoutOutcome, checkout(_, stock, rules, taxBasisPoints, decision), scannerFixture()
 from .returns import ReturnRequest, ReturnReceipt, ReturnFailure, ReturnOutcome, returnOrder(_, original, stock, scope, permission, reference)
 from .events import EventLog, EventTopic, DomainEvent, OrderCompleted, PaymentCaptured, InventoryChanged, CustomerRefunded, publish(_, _, at)
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data RecordedSale(
   _ checkout: CheckoutReceipt,

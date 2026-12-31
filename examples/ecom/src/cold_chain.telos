@@ -5,8 +5,8 @@ from measure.quantity.point import Point
 from measure.standard.kinds import Temperature, TemperatureDifference, ElapsedTime
 from measure.standard.si.temperature import degC, degF, deltaC
 from measure.standard.si.base import s, min
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export const data ColdChainPolicy(
   _ minimum: Point<Temperature, Rational>,

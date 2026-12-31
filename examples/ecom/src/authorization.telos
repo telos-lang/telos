@@ -1,7 +1,7 @@
 from .foundation import EntityId
 from .organization import OrganizationScope
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // Static value classifier: the permission itself indexes the capability type.
 export const data PermissionKind {

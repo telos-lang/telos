@@ -1,7 +1,7 @@
 from .foundation import Money
 from universe.diagnostic import ArgumentError
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // Synthetic commercial classifications, not real jurisdictional tax advice.
 export const data Currency {

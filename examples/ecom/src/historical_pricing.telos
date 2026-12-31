@@ -4,8 +4,8 @@ from universe.message import Message
 from .policies import DiscountPolicy
 from .dispatch_pricing import PricingEngine, PricingContext, Channel
 from .catalog import Offering, CustomerSegment
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // Historical quotes retain a callable, rather than recomputing the policy
 // from the latest configuration. This does not itself publish a dispatch world.
@@ -42,8 +42,8 @@ fn exactLiveUnboundAndFrozenPricingAgreeInOneWorld() -> Unit {
   // Exact implementation acquisition is separate from an unbound Family.
   // The generic selector literal remains a static classifier; the lookup
   // argument itself is the first-class runtime Selector parsed above.
-  let method = frozen.methodFor<Pack<Money>, #apply(_)>(selector).unwrap
-  let message = Message<Selector, Pack<Money>, Money>(for: selector, with: Pack(Money(8000))).unwrap
+  let method = frozen.methodFor<(Money,), #apply(_)>(selector).unwrap
+  let message = Message<Selector, (Money,), Money>(for: selector, with: (Money(8000),)).unwrap
   expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)
 }
 

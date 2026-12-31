@@ -1,6 +1,6 @@
 from .foundation import OrderId, CustomerId, OrderTime, Money
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // Reusable record shape aliases contribute structure, not nominal identity.
 export type DocumentIdentity = {

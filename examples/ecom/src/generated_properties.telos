@@ -3,8 +3,8 @@ from hypothesis.core.result import PropertyResult
 from hypothesis.property.property import Property
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
-from testkit import test, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
-from testkit.assertions import expect(_, message), expectEqual(_, _)
+from universe.testing import test, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+from universe.testing.assertions import expect(_, message), expectEqual(_, _)
 from .foundation import EntityId, ProductKey, WarehouseKey, Piece, Quantity
 from .inventory import StockBalance
 from .fiscal import Rate, Rounding

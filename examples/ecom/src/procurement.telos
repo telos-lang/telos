@@ -3,8 +3,8 @@ from .catalog import Supplier
 from .inventory import StockBalance
 from .organization import OrganizationScope
 from .authorization import Permission, PermissionKind, PrincipalKey
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data PurchaseOrderKey()
 export data GoodsReceiptKey()

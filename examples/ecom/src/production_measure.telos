@@ -9,8 +9,8 @@ from .commercial_units import ExactCharge, MassTariff, LaborTariff, usdPerKg(_),
 from .packaging_units import CaseCount, ItemCount, ItemsPerCase, cases, items, itemsPerCase, inventoryPieces(_)
 from .fiscal import Currency, FiscalAmount, Rounding
 from universe.diagnostic import ArgumentError
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export const data ProductionProfile(
   _ batch: Quantity<CaseCount, Rational>,

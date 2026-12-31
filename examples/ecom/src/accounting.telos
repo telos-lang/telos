@@ -1,8 +1,8 @@
 from .foundation import Money, OrderId, EntityId, TransactionKey, RefundKey
 from .pricing import Quote
 from .procurement import PurchaseOrder, MatchedPhase, SupplierInvoiceKey
-from testkit import test
-from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expect(_, message), expectEqual(_, _)
 
 export data Account {
   Cash

@@ -7,8 +7,8 @@ from .accounting import Journal, invoiceJournal(_, quote), paymentJournal(_, tra
 from .query import Order, OrderState, OrderField, matchesOrder(_, on)
 from .sales import SalesLine, SalesHeader, draftOrder(_), submit(_, at), confirm(_, at, total), fulfill(_, at), toReadModel(_)
 from .documents import Invoice, issueInvoice(_, order, customer, at, quote)
-from testkit import test
-from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expect(_, message), expectEqual(_, _)
 
 export data CheckoutRequest(
   _ order: OrderId,

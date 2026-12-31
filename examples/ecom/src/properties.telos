@@ -1,8 +1,8 @@
 from .foundation import EntityId, ProductKey, WarehouseKey, Piece, Quantity
 from .inventory import StockBalance
 from .fiscal import Rate, Rounding
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // Deterministic bounded exhaustive workloads, no external random source.
 @test

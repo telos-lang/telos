@@ -1,7 +1,7 @@
 from universe.traits import Eq, PartialOrd
 from universe.ordering import Ordering
-from testkit import test
-from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expect(_, message), expectEqual(_, _)
 
 from .foundation import OrderId, CustomerId, Money, OrderTime
 

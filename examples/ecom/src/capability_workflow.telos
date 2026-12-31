@@ -1,7 +1,7 @@
 from .foundation import Money
 from .policies import DiscountPolicy
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // Independent adapters can participate without a shared nominal superclass.
 export trait WorkflowStep {

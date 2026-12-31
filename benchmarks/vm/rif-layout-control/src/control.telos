@@ -1,8 +1,8 @@
 // Generic dispatch control: no numeric operators or numeric loop control.
 // Each stage expands to four calls of the preceding stage. The leaf sends
 // a stateful user-defined method; the benchmark checks the final state.
-from testkit import test, bench
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test, bench
+from universe.testing.assertions import expectEqual(_, _)
 
 class Toggle {
   mut _state: Bool

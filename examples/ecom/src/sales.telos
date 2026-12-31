@@ -1,7 +1,7 @@
 from .foundation import OrderId, CustomerId, ProductKey, EntityId, Money, OrderTime, Quantity, Piece
 from .query import Order, OrderState
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data DraftPhase()
 export data SubmittedPhase()

@@ -4,8 +4,8 @@ from universe.module import Module
 from .foundation import Amount, USD, EUR, EntityId, ProductKey, Money
 from .catalog import Offering
 from .fiscal import FiscalAmount, Currency
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 // A schema carries semantic type identity, not a runtime class name.
 export data EntitySchema(_ name: String, _ descriptor: TypeDescriptor)

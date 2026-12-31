@@ -1,7 +1,7 @@
 from .foundation import Money, Quantity, Piece, CustomerId, EntityId, ProductKey
 from .catalog import Customer, CustomerSegment, Offering
-from testkit import test
-from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expect(_, message), expectEqual(_, _)
 
 export data PricingRule {
   Volume(_ minimum: Int, _ basisPoints: Int)

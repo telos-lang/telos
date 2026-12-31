@@ -1,7 +1,7 @@
 // Payment and shipping models adapted from the original parcel prototype.
 from .foundation import EntityId, AuthorizationKey, TransactionKey, RefundKey, OrderId, Money
-from testkit import test
-from testkit.assertions import expect(_), expect(_, message), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expect(_, message), expectEqual(_, _)
 
 export data PendingPhase()
 export data AuthorizedPhase()

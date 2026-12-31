@@ -1,7 +1,7 @@
 from universe.traits import Eq
 from .foundation import OrderId, Money
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data Revisioned<K: Type, E: Type>(
   _ key: K,

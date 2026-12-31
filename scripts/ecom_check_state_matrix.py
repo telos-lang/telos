@@ -144,10 +144,8 @@ def main():
             return
 
         run("C0-cold")
-        assert "packages/testkit" in copied
-        clear_package_state(sandbox, copied - {"packages/testkit"})
-        # Testkit's generation remains; projections remain in the target dir.
-        run("C1-testkit-only")
+        clear_package_state(sandbox, copied)
+        run("C1-dependencies-cleared")
         run("C2-dependencies-ready")
         run("W0-check-after-check")
         run("W1-build", "build")

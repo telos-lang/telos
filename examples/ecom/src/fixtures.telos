@@ -10,8 +10,8 @@ from .accounting import Journal, supplierJournal(_)
 from .workflows import CheckoutFixture, scannerFixture()
 from .simulation import SimulationState, openSimulation(_, stock)
 from .reporting import ReportMetric, report(_, on)
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data EnterpriseFixture(
   _ tenant: Tenant,

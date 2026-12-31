@@ -8,8 +8,8 @@ from measure.standard.kinds import Mass
 from measure.standard.si.base import kg
 from .foundation import Quantity, Piece
 from universe.diagnostic import ArgumentError
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 const caseDimension = Dimension.base("ecom.packaging.case")
 const itemDimension = Dimension.base("ecom.packaging.item")

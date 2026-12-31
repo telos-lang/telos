@@ -1,6 +1,6 @@
 from .foundation import OrderId, OrderTime, Money, EntityId, ProductKey, WarehouseKey, Quantity, Piece, TransactionKey, RefundKey
-from testkit import test
-from testkit.assertions import expect(_), expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expect(_), expectEqual(_, _)
 
 export data OrderCompleted(_ order: OrderId, _ total: Money)
 export data PaymentCaptured(_ order: OrderId, _ transaction: EntityId<TransactionKey>, _ amount: Money)

@@ -7,8 +7,8 @@ from .foundation import Money
 from .commercial_units import MassTariff, ExactCharge, usdPerKg(_), centsPerKg(_)
 from .fiscal import Currency, Rounding
 from universe.diagnostic import ArgumentError
-from testkit import test
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test
+from universe.testing.assertions import expectEqual(_, _)
 
 // Unit-normalized dimensional values come from a separately compiled package.
 export const data FreightProfile(
