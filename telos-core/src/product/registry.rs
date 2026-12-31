@@ -27,6 +27,11 @@ impl ProductLayoutRegistry {
         reg
     }
 
+    #[cfg(feature = "runtime-counters")]
+    pub(crate) fn has_cached_all_value_layout(&self, arity: usize) -> bool {
+        self.all_value_layouts.get(arity).is_some_and(Option::is_some)
+    }
+
     /// Returns (and caches) the uniform all-`Value` layout for `arity` in O(1) for `arity <= 16`.
     pub fn all_value_layout(&mut self, arity: usize) -> ProductLayoutId {
         if arity < self.all_value_layouts.len()

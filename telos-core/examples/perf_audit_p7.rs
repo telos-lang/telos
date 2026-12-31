@@ -1,3 +1,4 @@
+#![allow(clippy::result_large_err)]
 //! Comprehensive audit and performance benchmarking harness for PERF003.C2.P7 (`universe.telosc`).
 //!
 //! Provides CLI subcommands to:

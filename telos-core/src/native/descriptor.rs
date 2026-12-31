@@ -40,23 +40,35 @@ pub struct ModuleFunctionPrimitiveDescriptor {
     pub source: NativeSourceSpec,
 }
 
+/// A detached primitive invoked by the selected trait witness.
+#[derive(Clone, Copy, Debug)]
+pub struct TraitDefaultPrimitiveDescriptor {
+    pub key: telos_native_meta::NativeTraitDefaultKey,
+    pub entry: PrimitiveValueFn,
+    pub source: NativeSourceSpec,
+}
+
 impl ModuleFunctionPrimitiveDescriptor {
     /// Computes the runtime signature from the canonical selector.
     pub fn runtime_signature(&self, vm: &mut VM) -> Signature {
-        let selector = Selector::try_decode_exact(self.key.selector).expect("module primitive selector must be valid and canonical");
-        let selector_symbol = vm.interner.intern(self.key.selector);
-        let kind = match selector.kind {
-            SelectorKind::Getter => SignatureKind::Getter,
-            SelectorKind::Setter => SignatureKind::Setter,
-            SelectorKind::Method => SignatureKind::Method(selector.slots.len() as u8),
-            SelectorKind::SubscriptGet => SignatureKind::SubscriptGet(selector.slots.len() as u8),
-            SelectorKind::SubscriptSet => SignatureKind::SubscriptSet(selector.slots.len() as u8),
-        };
-        let fixed_positionals = selector.slots.iter().filter(|slot| **slot == SelectorSlot::Positional).count();
-        let setter_value = matches!(kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_));
-        let positional_arity = u8::try_from(fixed_positionals + if setter_value { 1 } else { 0 }).expect("module primitive arity fits u8");
-        Signature::new_with_arity(selector_symbol, kind, positional_arity, None)
+        detached_signature(vm, self.key.selector)
     }
+}
+
+pub(super) fn detached_signature(vm: &mut VM, selector_text: &str) -> Signature {
+    let selector = Selector::try_decode_exact(selector_text).expect("detached primitive selector must be valid and canonical");
+    let selector_symbol = vm.interner.intern(selector_text);
+    let kind = match selector.kind {
+        SelectorKind::Getter => SignatureKind::Getter,
+        SelectorKind::Setter => SignatureKind::Setter,
+        SelectorKind::Method => SignatureKind::Method(selector.slots.len() as u8),
+        SelectorKind::SubscriptGet => SignatureKind::SubscriptGet(selector.slots.len() as u8),
+        SelectorKind::SubscriptSet => SignatureKind::SubscriptSet(selector.slots.len() as u8),
+    };
+    let fixed_positionals = selector.slots.iter().filter(|slot| **slot == SelectorSlot::Positional).count();
+    let setter_value = matches!(kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_));
+    let positional_arity = u8::try_from(fixed_positionals + if setter_value { 1 } else { 0 }).expect("detached primitive arity fits u8");
+    Signature::new_with_arity(selector_symbol, kind, positional_arity, None)
 }
 
 impl PrimitiveDescriptor {

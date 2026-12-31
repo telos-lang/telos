@@ -43,7 +43,8 @@ impl ProgramCompilationSession {
                     .map_err(|error| ProgramCompileError::ExternalSemanticAuthority(error.to_string()))?,
             )
         };
-        let mut semantic_session = SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image);
+        let mut semantic_session = SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image)
+            .with_query_budget(super::compile::package_semantic_query_budget());
         semantic_session.module_session_mut().set_admit_testing_headers(true);
         #[cfg(any(test, feature = "test-timings"))]
         let pending_session_init = init_started.elapsed();

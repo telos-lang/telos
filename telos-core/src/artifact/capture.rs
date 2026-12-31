@@ -24,6 +24,7 @@ struct MethodCaptureSnapshot {
     kind: crate::method::MethodKind,
     inherited_alias_target: Option<crate::method::InheritedMethodAliasTarget>,
     native_key: Option<telos_native_meta::PrimitiveKey>,
+    trait_default_key: Option<telos_native_meta::NativeTraitDefaultKey>,
     module_function_key: Option<telos_native_meta::NativeModuleFunctionKey>,
     signature: crate::method::Signature,
     holder: Option<crate::heap::ClassId>,
@@ -248,6 +249,7 @@ pub(crate) struct ExecutableImageCapture {
     captured_detached_callables: BTreeSet<telos_type_meta::identity::StableCallableRef>,
     rooted_objects: HashSet<ObjRef>,
     native_anchor_by_key: HashMap<telos_native_meta::PrimitiveKey, NativeAnchorId>,
+    trait_default_anchor_by_key: HashMap<telos_native_meta::NativeTraitDefaultKey, NativeAnchorId>,
     module_function_anchor_by_key: HashMap<telos_native_meta::NativeModuleFunctionKey, NativeAnchorId>,
     root_depth: Option<usize>,
     /// Projects whose classes this image carries; `None` carries every class.
@@ -317,6 +319,7 @@ impl ExecutableImageCapture {
             captured_detached_callables: BTreeSet::new(),
             rooted_objects: HashSet::new(),
             native_anchor_by_key: HashMap::new(),
+            trait_default_anchor_by_key: HashMap::new(),
             module_function_anchor_by_key: HashMap::new(),
             root_depth: None,
             local_projects: canonical
@@ -340,6 +343,7 @@ impl ExecutableImageCapture {
 
         enum AnchorKey {
             Method(telos_native_meta::PrimitiveKey),
+            TraitDefault(telos_native_meta::NativeTraitDefaultKey),
             ModuleFunction(telos_native_meta::NativeModuleFunctionKey),
         }
 
@@ -406,6 +410,15 @@ impl ExecutableImageCapture {
                 },
             ));
         }
+        for descriptor in crate::native::TRAIT_DEFAULT_PRIMITIVES {
+            match super::validate::expected_trait_default_anchor(descriptor, &catalog_fingerprint.0) {
+                Ok(anchor) => anchors.push((AnchorKey::TraitDefault(descriptor.key), anchor)),
+                Err(error) => {
+                    self.failure = Some(ExecutableCaptureError::Codec(error.to_string()));
+                    return;
+                }
+            }
+        }
         anchors.sort_by(|(_, left), (_, right)| left.binding_key.cmp(&right.binding_key));
         for (kind, anchor) in anchors {
             let id = match u32::try_from(self.image.native_anchors.len()) {
@@ -417,6 +430,7 @@ impl ExecutableImageCapture {
             };
             let duplicate = match kind {
                 AnchorKey::Method(key) => self.native_anchor_by_key.insert(key, id).is_some(),
+                AnchorKey::TraitDefault(key) => self.trait_default_anchor_by_key.insert(key, id).is_some(),
                 AnchorKey::ModuleFunction(key) => self.module_function_anchor_by_key.insert(key, id).is_some(),
             };
             if duplicate {
@@ -819,7 +833,7 @@ impl ExecutableImageCapture {
         };
         let module_id = vm.heap.module(closure.module).id.clone();
         let stable_module = to_stable_module(&module_id);
-        if !closure.upvalues.is_empty() {
+        if !closure.upvalues.is_empty() || matches!(closure.bilateral_capture, Some(crate::vm::retained_bilateral::BilateralCapture::Bound(_))) {
             return Err(ExecutableCaptureError::CapturedTemplate {
                 module: stable_module,
                 owner: Box::new(owner),
@@ -1017,6 +1031,11 @@ impl ExecutableImageCapture {
                     .method_implementations
                     .get(object)
                     .and_then(|implementation| implementation.key),
+                trait_default_key: vm
+                    .typing_registry
+                    .method_implementations
+                    .get(object)
+                    .and_then(|implementation| implementation.trait_default),
                 module_function_key: vm
                     .typing_registry
                     .method_implementations
@@ -1075,7 +1094,9 @@ impl ExecutableImageCapture {
                         return Err(ExecutableCaptureError::Codec("Tuple sites disagree on canonical callable owner".into()));
                     }
                 }
-                let exact_owner = if closure.callable.chunk.tuple_lexical_block {
+                let exact_owner = if let Some(crate::vm::retained_bilateral::BilateralCapture::Factory(factory)) = &closure.bilateral_capture {
+                    Some(PrototypeOwnerV1::Callable { callable: (**factory).clone() })
+                } else if closure.callable.chunk.tuple_lexical_block {
                     None
                 } else if let Some(owner) = tuple_owner {
                     Some(PrototypeOwnerV1::Callable { callable: (*owner).clone() })
@@ -1298,6 +1319,16 @@ impl ExecutableImageCapture {
                             owner: Box::new(owner.clone()),
                             index: u32::try_from(index).unwrap_or(u32::MAX),
                             binding_key: crate::native::primitive_binding_key(key),
+                        })?
+                } else if let Some(key) = method.trait_default_key {
+                    self.trait_default_anchor_by_key
+                        .get(&key)
+                        .copied()
+                        .ok_or_else(|| ExecutableCaptureError::MissingNativeAnchor {
+                            module: to_stable_module(module),
+                            owner: Box::new(owner.clone()),
+                            index: u32::try_from(index).unwrap_or(u32::MAX),
+                            binding_key: crate::native::registry::trait_default_binding_key(key),
                         })?
                 } else if let Some(key) = method.module_function_key {
                     self.module_function_anchor_by_key
@@ -1593,7 +1624,21 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v49() {
+        self.image.compatibility = if self.image.requires_executable_schema_v51() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
+            }
+            ExecutableCompatibilityV1::current_v51(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v50() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
+            }
+            ExecutableCompatibilityV1::current_v50(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v49() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
                 if let Some(at) = &mut site.tuple_at {
                     at.literal_bits = 0;
@@ -1863,18 +1908,14 @@ impl ExecutableImageCapture {
     }
 
     fn complete_native_owner_class_recipes(&mut self, vm: &VM) -> Result<(), ExecutableCaptureError> {
-        let native_owners = self
-            .image
-            .native_anchors
-            .iter()
-            .map(|anchor| (anchor.binding_key.clone(), anchor.owner.clone()))
-            .collect::<Vec<_>>();
-        for (binding_key, owner) in native_owners {
-            if matches!(owner.declaration.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
-                && owner.side == telos_type_meta::identity::StableDispatchSide::Instance
-            {
-                continue;
-            }
+        // Only class descriptors require allocation recipes. Preserve the
+        // sorted anchor order when filtering out detached defaults and functions.
+        let mut class_anchors = self.native_anchor_by_key.values().copied().collect::<Vec<_>>();
+        class_anchors.sort_unstable_by_key(|id| id.0);
+        for id in class_anchors {
+            let anchor = &self.image.native_anchors[id.0 as usize];
+            let binding_key = anchor.binding_key.clone();
+            let owner = anchor.owner.clone();
             let instance_owner = telos_compiler_artifact::executable::constant::StableClassRefV1 {
                 declaration: owner.declaration.clone(),
                 side: telos_type_meta::identity::StableDispatchSide::Instance,
@@ -2578,6 +2619,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
+        checked_existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
         family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),

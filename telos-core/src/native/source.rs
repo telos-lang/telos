@@ -181,6 +181,8 @@ pub struct NativeSourceIndex {
     /// Native top-level functions keyed by canonical module identity and exact
     /// selector.
     pub module_functions: HashMap<NativeModuleFunctionSourceKey, NativeModuleFunctionAnchor>,
+    /// Final native defaults indexed by declaration, side and exact selector.
+    pub trait_defaults: HashMap<telos_semantic::identity::CallableId, SourceRange>,
 }
 
 /// Canonical source index name used by bootstrap and tooling.
@@ -440,6 +442,39 @@ impl NativeSourceIndex {
                         .map(|target| source_universe_identity(module, &target.root))
                         .unwrap_or(SourceUniverseIdentity::NotUniverseName);
                     self.index_impl(module, impl_def, identity)?;
+                }
+                Statement::Trait(declaration) => {
+                    for item in &declaration.members {
+                        let Some(member) = item.behavior() else { continue };
+                        if member.implementation() != ImplementationKind::Native {
+                            continue;
+                        }
+                        let telos_ast::ast::BehaviorMember::Method(method) = member else {
+                            return Err(format!("unsupported native trait member in {module}.{}", declaration.name));
+                        };
+                        let selector = telos_ast::selector::selector_from_method(method);
+                        let owner = telos_modules::DeclarationId::new(module.clone(), declaration.name.clone().into());
+                        let callable = telos_semantic::identity::CallableId::new(owner, selector, telos_semantic::identity::DispatchSide::Instance);
+                        if !method.is_final
+                            || method.side == telos_ast::ast::MemberSideSyntax::Class
+                            || method.visibility != Visibility::Public
+                            || !matches!(method.body, MemberBody::Declaration)
+                            || !method.params.is_empty()
+                            || !method.generic_parameters.is_empty()
+                            || !matches!(method.return_annotation.as_ref().map(|ty| &ty.expr),
+                                Some(telos_ast::ast::TypeAnnotationExpr::Reference(name)) if name.is_bare() && name.root == "Never")
+                        {
+                            return Err(format!(
+                                "native trait default {callable:?} must be a public final instance method with signature () -> Never"
+                            ));
+                        }
+                        if super::trait_default_primitive_for_callable(&callable).is_none() {
+                            return Err(format!("native trait default {callable:?} has no exact registration"));
+                        }
+                        if self.trait_defaults.insert(callable.clone(), method.range).is_some() {
+                            return Err(format!("duplicate native trait default {callable:?}"));
+                        }
+                    }
                 }
                 Statement::Function(function) if function.behavior.implementation() == ImplementationKind::Native => {
                     self.index_module_function(module, function)?;
@@ -998,6 +1033,28 @@ mod tests {
         let parsed = telos_ast::parser::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
         parsed.program
+    }
+
+    #[test]
+    fn native_trait_default_requires_exact_registered_source() {
+        let callable = super::super::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).unwrap();
+        let source = "export trait Error {\n  final native raise() -> Never\n}\n";
+        let index = NativeSourceIndex::from_program_at(callable.module(), &parse_program(source)).unwrap();
+        assert!(index.trait_defaults.contains_key(&callable));
+        assert!(NativeSourceIndex::from_program(&parse_program(source)).is_err());
+        let non_final = telos_ast::parser::parse(&source.replace("final ", ""), 0);
+        assert!(non_final.errors.iter().any(|error| error.to_string().contains("native.illegal_target")));
+        for wrong in [
+            source.replace("Error", "Other"),
+            source.replace("raise", "other"),
+            source.replace("raise()", "Self.raise()"),
+            source.replace("Never", "Int"),
+        ] {
+            assert!(
+                NativeSourceIndex::from_program_at(callable.module(), &parse_program(&wrong)).is_err(),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

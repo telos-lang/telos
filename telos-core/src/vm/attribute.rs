@@ -2652,6 +2652,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
             selector,
@@ -2958,6 +2959,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })))
     }
 

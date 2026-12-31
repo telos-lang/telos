@@ -328,6 +328,10 @@ impl<'a> ProductSeqView<'a> {
         self.positional_len() + self.labeled_len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     pub fn positional_len(&self) -> usize {
         match self {
             Self::Tuple(t) => t.positional_len(),

@@ -349,6 +349,189 @@ fn checked_call_conformance(source: &GenericCallConformanceSource) -> Option<Gen
     }
 }
 
+/// A generated factory invokes its paired initializer with the same
+/// lexical binders. Forwarding by position is valid only for this pair and
+/// only when both the direct and the implied witness coordinates agree.
+pub(crate) fn constructor_forwarding_len(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    store: &mut telos_semantic::types::store::TypeStore,
+    factory: &CallableId,
+    initializer: &CallableId,
+) -> Result<usize, ProgramCompileError> {
+    if snapshot
+        .constructor_initializations
+        .get(factory)
+        .is_none_or(|pair| &pair.initializer != initializer)
+    {
+        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+            "unpaired constructor initializer {initializer:?}"
+        )));
+    }
+    let source = callable_generic_evidence(snapshot, factory)?;
+    let destination = callable_generic_evidence(snapshot, initializer)?;
+    let mut layout = |evidence: &GenericEvidenceEnvironment| {
+        evidence
+            .plan_header_witness_layout(
+                store,
+                &snapshot.trait_surfaces,
+                &mut package_semantic_query_budget(),
+                &telos_semantic::types::outcome::CancellationToken::new(),
+            )
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("constructor {factory:?} header layout: {error:?}")))
+    };
+    let headers = layout(&source)?;
+    if source.layout() != destination.layout() || headers != layout(&destination)? {
+        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+            "initializer {initializer:?} has different evidence coordinates from {factory:?}"
+        )));
+    }
+    Ok(headers.direct_len() + headers.slots().len())
+}
+
+/// Project the checked call into the same witness coordinates when emitting
+/// an environment and when authenticating its portable form. Method bindings
+/// alone omit the receiver and evidence selected by the call site.
+pub(crate) fn checked_call_header_plan(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    store: &mut telos_semantic::types::store::TypeStore,
+    caller_callable: &CallableId,
+    caller_evidence: &GenericEvidenceEnvironment,
+    callee: &CallableId,
+    callee_evidence: &GenericEvidenceEnvironment,
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    specialization: Option<&telos_semantic::checker::analysis::CallSpecialization>,
+    capability: Option<&telos_semantic::dispatch::ConditionalSelectedCallCapability>,
+    mut header_budget: telos_semantic::db::QueryBudget,
+) -> Result<
+    (
+        telos_semantic::types::instantiation::GenericInstantiation,
+        telos_semantic::generic_evidence::HeaderWitnessEntryPlan,
+    ),
+    ProgramCompileError,
+> {
+    let mut callee_instantiation = telos_semantic::types::instantiation::GenericInstantiation::default();
+    if let Some(specialization) = specialization {
+        for &(parameter, argument) in specialization.bindings.iter() {
+            bind_static_argument(&snapshot.store, &mut callee_instantiation, parameter, argument, &specialization.callable)?;
+        }
+    }
+    if let Some(capability) = capability {
+        for (&parameter, &ty) in &capability.applicability.bindings {
+            callee_instantiation.bind_type(parameter, ty);
+        }
+    }
+    // An evidenced trait selection instantiates the selected impl's
+    // own parameters; method-level specialization binds only the
+    // callable's generics.
+    if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
+        && let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence
+    {
+        for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
+            if callee_instantiation.argument(parameter).is_none() {
+                callee_instantiation.bind_type(parameter, ty);
+            }
+        }
+    }
+    if let Some(covering) = snapshot
+        .callable_definitions
+        .get(callee)
+        .and_then(|definition| definition.inherent_body_context.as_ref())
+        .and_then(|context| context.covering.as_ref())
+    {
+        for (&impl_parameter, &declaration_parameter) in &covering.impl_to_decl {
+            match (
+                callee_instantiation.argument(impl_parameter),
+                callee_instantiation.argument(declaration_parameter),
+            ) {
+                (Some(impl_argument), Some(declaration_argument)) if impl_argument != declaration_argument => {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                        "conflicting covering-impl evidence bindings for {impl_parameter:?} and {declaration_parameter:?} at {callee:?}"
+                    )));
+                }
+                (Some(argument), None) => {
+                    bind_static_argument(&snapshot.store, &mut callee_instantiation, declaration_parameter, argument, callee)?;
+                }
+                (None, Some(argument)) => {
+                    bind_static_argument(&snapshot.store, &mut callee_instantiation, impl_parameter, argument, callee)?;
+                }
+                _ => {}
+            }
+        }
+    }
+    // A receiver specialization substitutes the callee owner's
+    // class parameters into the checked signature before the
+    // where clauses are discharged, so the published binding keys
+    // already name them concretely while the call specialization
+    // binds only the callable's own generics. Recover each unbound
+    // owner parameter from the unique binding key its slot
+    // pattern matches.
+    bind_receiver_owner_parameters_from_bindings(
+        store,
+        &mut callee_instantiation,
+        callee,
+        callee_evidence.layout().slots.iter().map(|(slot_key, _)| slot_key),
+        specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()),
+    )?;
+    // Header-implied witnesses are an authenticated suffix after
+    // the canonical direct evidence prefix. The semantic planner
+    // owns coordinate matching, exact proof materialization and
+    // caller-slot authentication; executable lowering only
+    // projects that completed plan into the existing dense runtime
+    // conformance environment.
+    let mut header_substitution = telos_semantic::types::substitution::TypeSubstitution::new();
+    for (&parameter, &ty) in callee_instantiation.type_bindings() {
+        header_substitution.bind(parameter, ty);
+    }
+    for (&parameter, &value) in callee_instantiation.value_bindings() {
+        header_substitution.bind_value(parameter, value);
+    }
+    let mut header_source_evidence = BTreeMap::new();
+    for binding in specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()).chain(
+        capability
+            .into_iter()
+            .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten()),
+    ) {
+        if let Some(evidence) = checked_call_conformance(&binding.source) {
+            match header_source_evidence.entry(binding.callee_conformance.clone()) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(evidence);
+                }
+                std::collections::btree_map::Entry::Occupied(entry) if entry.get() == &evidence => {}
+                std::collections::btree_map::Entry::Occupied(_) => {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                        "conflicting checked source evidence for header conformance {:?} at call to {callee:?}",
+                        binding.callee_conformance
+                    )));
+                }
+            }
+        }
+    }
+
+    let self_binding_key = match expression.trait_dispatch.as_ref() {
+        Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection.evidence.key()),
+        _ => None,
+    };
+    let self_binding = self_binding_key.as_ref().map(|key| (&key.trait_ref.declaration, &key.subject));
+    let header_cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    let header_plan = callee_evidence
+        .plan_header_witness_entry_with_source_evidence_and_self(
+            caller_evidence,
+            &header_substitution,
+            self_binding,
+            &header_source_evidence,
+            snapshot,
+            store,
+            &mut header_budget,
+            &header_cancellation,
+        )
+        .map_err(|error| {
+            ProgramCompileError::GenericEvidenceLayout(format!(
+                "header witness entry planning failed at call to {callee:?} from {caller_callable:?}: {error:?}"
+            ))
+        })?;
+    Ok((callee_instantiation, header_plan))
+}
+
 fn add_call_conformance_roots(
     roots: &mut Vec<RuntimeCallRootSpec>,
     module: &ModuleId,
@@ -1377,6 +1560,7 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 }
             }
             ScopedTypeData::SurfaceSelf(_) => {}
+            ScopedTypeData::ExactCase { enum_type, .. } => self.add_scoped_type(*enum_type),
             ScopedTypeData::Lambda(lambda) => self.add_lambda(*lambda),
         }
     }
@@ -1632,6 +1816,7 @@ pub(super) fn runtime_metadata_type_requirements(
                 super::semantic_lowering::collect_product_pattern_type_roots(&snapshot.store, &resolution.pattern, &mut targets);
                 roots.extend(targets.into_iter().map(|ty| (module.clone(), site.range, ty)));
             }
+            roots.extend(super::semantic_lowering::collect_checked_existential_roots(analysis).map(|(range, ty)| (module.clone(), range, ty)));
             for test in analysis.type_tests.values() {
                 for target in super::semantic_lowering::collect_type_test_runtime_roots(&snapshot.store, test) {
                     roots.push((module.clone(), test.source_range, target));
@@ -2423,9 +2608,9 @@ pub(super) fn link_and_analyze_for_verification(
     )
 }
 
-/// Default semantic query step budget for package-level compilation, aligned
-/// with `semantic_lowering.rs` and `artifact/validate.rs`.
-pub const DEFAULT_PACKAGE_SEMANTIC_BUDGET: u64 = 1_000_000;
+/// Default semantic query step budget for package-level compilation, owned by
+/// `telos_semantic::types::outcome::DEFAULT_QUERY_MAX_STEPS`.
+pub const DEFAULT_PACKAGE_SEMANTIC_BUDGET: u64 = telos_semantic::types::outcome::DEFAULT_QUERY_MAX_STEPS;
 
 static PACKAGE_SEMANTIC_BUDGET_OVERRIDE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -2447,9 +2632,7 @@ pub fn package_semantic_query_budget() -> telos_semantic::db::QueryBudget {
     } else {
         DEFAULT_PACKAGE_SEMANTIC_BUDGET
     };
-    let mut budget = telos_semantic::db::QueryBudget::new(max_steps);
-    budget.max_scc_iterations = budget.max_scc_iterations.max(1_000);
-    budget
+    telos_semantic::db::QueryBudget::compiler_default().with_max_steps(max_steps)
 }
 
 fn link_and_analyze_in_session(
@@ -3267,7 +3450,8 @@ impl ProgramAnalyzer {
             .cloned()
             .collect::<BTreeSet<_>>();
         let linker = ModuleLinker::new(universe.clone(), discovered.interfaces.clone()).with_external_modules(image.modules().clone());
-        let mut semantic_session = telos_semantic::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId(1), image);
+        let mut semantic_session = telos_semantic::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId(1), image)
+            .with_query_budget(package_semantic_query_budget());
         if standalone_entry.is_some() {
             semantic_session.module_session_mut().set_admit_testing_headers(true);
         }
@@ -3598,6 +3782,7 @@ impl ProgramCompiler {
                 for resolution in analysis.pattern_site_resolutions.values() {
                     super::semantic_lowering::collect_product_pattern_type_roots(&analyzed.semantic.store, &resolution.pattern, &mut type_test_targets);
                 }
+                type_test_targets.extend(super::semantic_lowering::collect_checked_existential_roots(analysis).map(|(_, ty)| ty));
                 for test in analysis.type_tests.values() {
                     type_test_targets.extend(super::semantic_lowering::collect_type_test_runtime_roots(&analyzed.semantic.store, test));
                 }
@@ -4077,134 +4262,18 @@ impl ProgramCompiler {
                         )));
                     }
                 }
-                let mut callee_instantiation = telos_semantic::types::instantiation::GenericInstantiation::default();
-                if let Some(specialization) = specialization {
-                    for &(parameter, argument) in specialization.bindings.iter() {
-                        bind_static_argument(
-                            &analyzed.semantic.store,
-                            &mut callee_instantiation,
-                            parameter,
-                            argument,
-                            &specialization.callable,
-                        )?;
-                    }
-                }
-                if let Some(capability) = capability {
-                    for (&parameter, &ty) in &capability.applicability.bindings {
-                        callee_instantiation.bind_type(parameter, ty);
-                    }
-                }
-                // An evidenced trait selection instantiates the selected impl's
-                // own parameters; method-level specialization binds only the
-                // callable's generics.
-                if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
-                    && let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence
-                {
-                    for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
-                        if callee_instantiation.argument(parameter).is_none() {
-                            callee_instantiation.bind_type(parameter, ty);
-                        }
-                    }
-                }
-                if let Some(covering) = analyzed
-                    .semantic
-                    .callable_definitions
-                    .get(callee)
-                    .and_then(|definition| definition.inherent_body_context.as_ref())
-                    .and_then(|context| context.covering.as_ref())
-                {
-                    for (&impl_parameter, &declaration_parameter) in &covering.impl_to_decl {
-                        match (
-                            callee_instantiation.argument(impl_parameter),
-                            callee_instantiation.argument(declaration_parameter),
-                        ) {
-                            (Some(impl_argument), Some(declaration_argument)) if impl_argument != declaration_argument => {
-                                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                    "conflicting covering-impl evidence bindings for {impl_parameter:?} and {declaration_parameter:?} at {callee:?}"
-                                )));
-                            }
-                            (Some(argument), None) => {
-                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, declaration_parameter, argument, callee)?;
-                            }
-                            (None, Some(argument)) => {
-                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, impl_parameter, argument, callee)?;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                // A receiver specialization substitutes the callee owner's
-                // class parameters into the checked signature before the
-                // where clauses are discharged, so the published binding keys
-                // already name them concretely while the call specialization
-                // binds only the callable's own generics. Recover each unbound
-                // owner parameter from the unique binding key its slot
-                // pattern matches.
-                bind_receiver_owner_parameters_from_bindings(
+                let (callee_instantiation, header_plan) = checked_call_header_plan(
+                    &analyzed.semantic,
                     &mut forward_type_store,
-                    &mut callee_instantiation,
+                    caller_callable,
+                    &caller_evidence,
                     callee,
-                    callee_evidence.layout().slots.iter().map(|(slot_key, _)| slot_key),
-                    specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()),
+                    &callee_evidence,
+                    expression,
+                    specialization,
+                    capability,
+                    package_semantic_query_budget(),
                 )?;
-                // Header-implied witnesses are an authenticated suffix after
-                // the canonical direct evidence prefix. The semantic planner
-                // owns coordinate matching, exact proof materialization and
-                // caller-slot authentication; executable lowering only
-                // projects that completed plan into the existing dense runtime
-                // conformance environment.
-                let mut header_substitution = telos_semantic::types::substitution::TypeSubstitution::new();
-                for (&parameter, &ty) in callee_instantiation.type_bindings() {
-                    header_substitution.bind(parameter, ty);
-                }
-                for (&parameter, &value) in callee_instantiation.value_bindings() {
-                    header_substitution.bind_value(parameter, value);
-                }
-                let mut header_source_evidence = BTreeMap::new();
-                for binding in specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()).chain(
-                    capability
-                        .into_iter()
-                        .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten()),
-                ) {
-                    if let Some(evidence) = checked_call_conformance(&binding.source) {
-                        match header_source_evidence.entry(binding.callee_conformance.clone()) {
-                            std::collections::btree_map::Entry::Vacant(entry) => {
-                                entry.insert(evidence);
-                            }
-                            std::collections::btree_map::Entry::Occupied(entry) if entry.get() == &evidence => {}
-                            std::collections::btree_map::Entry::Occupied(_) => {
-                                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                    "conflicting checked source evidence for header conformance {:?} at call to {callee:?}",
-                                    binding.callee_conformance
-                                )));
-                            }
-                        }
-                    }
-                }
-
-                let self_binding_key = match expression.trait_dispatch.as_ref() {
-                    Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection.evidence.key()),
-                    _ => None,
-                };
-                let self_binding = self_binding_key.as_ref().map(|key| (&key.trait_ref.declaration, &key.subject));
-                let mut header_budget = package_semantic_query_budget();
-                let header_cancellation = telos_semantic::types::outcome::CancellationToken::new();
-                let header_plan = callee_evidence
-                    .plan_header_witness_entry_with_source_evidence_and_self(
-                        &caller_evidence,
-                        &header_substitution,
-                        self_binding,
-                        &header_source_evidence,
-                        &analyzed.semantic,
-                        &mut forward_type_store,
-                        &mut header_budget,
-                        &header_cancellation,
-                    )
-                    .map_err(|error| {
-                        ProgramCompileError::GenericEvidenceLayout(format!(
-                            "header witness entry planning failed at call to {callee:?} from {caller_callable:?}: {error:?}"
-                        ))
-                    })?;
                 for (ordinal, entry) in header_plan.entries().iter().enumerate() {
                     use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
                     let exact;
@@ -4329,7 +4398,7 @@ impl ProgramCompiler {
             if !telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&forward_type_store, *ty) {
                 let store = &forward_type_store;
                 return Err(ProgramCompileError::Io(format!(
-                    "metadata export error in {module}: generic argument `{}` of `{}` is `{}`, which has no runtime type form; a structural surface, protocol or existential cannot be a runtime generic argument",
+                    "metadata export error in {module}: generic argument `{}` of `{}` is `{}`, which has no portable runtime type form",
                     store.type_parameter(*parameter).name,
                     callable.selector,
                     store.format_type(*ty),
@@ -4602,22 +4671,24 @@ impl ProgramCompiler {
                     )?);
                 }
                 let mut header_store = (*analyzed.semantic.store).clone();
-                if let Ok(header_layout) = default_evidence.plan_header_witness_layout(
-                    &mut header_store,
-                    &analyzed.semantic.trait_surfaces,
-                    &mut telos_semantic::types::outcome::QueryBudget::default(),
-                    &telos_semantic::types::outcome::CancellationToken::new(),
-                ) {
-                    for (coordinate, header_slot) in header_layout.slots() {
-                        let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
-                            coordinate.header.instantiated.clone(),
-                            coordinate.requirement.clone(),
-                        );
-                        if let Some(direct_slot) = default_evidence.slot_for(&key)
-                            && let Some((_, recipe)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
-                        {
-                            nested_slots.push((*header_slot, recipe));
-                        }
+                let mut header_budget = package_semantic_query_budget();
+                let header_layout = default_evidence
+                    .plan_header_witness_layout(
+                        &mut header_store,
+                        &analyzed.semantic.trait_surfaces,
+                        &mut header_budget,
+                        &telos_semantic::types::outcome::CancellationToken::new(),
+                    )
+                    .map_err(|error| {
+                        ProgramCompileError::GenericEvidenceLayout(format!("failed to plan trait-default header witness layout for {callable:?}: {error:?}"))
+                    })?;
+                for (coordinate, header_slot) in header_layout.slots() {
+                    let key =
+                        telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone());
+                    if let Some(direct_slot) = default_evidence.slot_for(&key)
+                        && let Some((_, recipe)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
+                    {
+                        nested_slots.push((*header_slot, recipe));
                     }
                 }
             }
@@ -5014,8 +5085,8 @@ impl ProgramCompiler {
         }
 
         for (module, site, factory, initializer) in &constructor_initializer_forwardings {
-            let caller_evidence = callable_generic_evidence(&analyzed.semantic, factory)?;
-            let forwarded_slots = (0..caller_evidence.len())
+            let count = constructor_forwarding_len(&analyzed.semantic, &mut forward_type_store, factory, initializer)?;
+            let forwarded_slots = (0..count)
                 .map(|slot| {
                     let slot = u16::try_from(slot).map_err(|_| {
                         ProgramCompileError::GenericEvidenceLayout(format!("constructor factory {factory:?} evidence layout exceeds executable slot capacity"))
@@ -5615,11 +5686,11 @@ mod tests {
             .map(|module| module.text.clone())
             .expect("canonical Range source text");
         let source = source.as_ref();
-        let lower_offset = source.find("lowerOpt = _range.rawLower").expect("RangeIterator lower binding");
+        let lower_offset = source.find("lowerOpt = _range.rawLower").expect("RangeIter lower binding");
         let is_none_offset = source[lower_offset..]
             .find("lowerOpt.isNone")
             .map(|offset| lower_offset + offset)
-            .expect("RangeIterator lower isNone observation");
+            .expect("RangeIter lower isNone observation");
         let is_none_end = is_none_offset + "lowerOpt.isNone".len();
         let module = canonical.program().modules.get(&range_id).expect("canonical Range module artifact");
         let (range, recipe) = module
@@ -5634,15 +5705,11 @@ mod tests {
                 }
                 _ => None,
             })
-            .expect("RangeIterator lowerOpt.isNone call recipe");
-        // Both the nominal Option parameter and its accepted implementation
-        // parameter now carry the same closed type at the call edge.
+            .expect("RangeIter lowerOpt.isNone call recipe");
+        // `Option::isNone` is declared directly on `Option<T>`, so the call edge closes its single type parameter `T`.
         assert!(
-            matches!(
-                recipe.bindings.as_ref(),
-                [(_, RuntimeTypeRecipe::Closed(left)), (_, RuntimeTypeRecipe::Closed(right))] if left == right
-            ),
-            "RangeIterator lowerOpt.isNone must close nominal and implementation parameters consistently at {range:?}, got {recipe:?}"
+            matches!(recipe.bindings.as_ref(), [(_, RuntimeTypeRecipe::Closed(_))]),
+            "RangeIter lowerOpt.isNone must close Option's type parameter at {range:?}, got {recipe:?}"
         );
     }
 

@@ -19,7 +19,7 @@ use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19;
 use telos_compiler_artifact::test_catalog::{TEST_CATALOG_SCHEMA_V1, TestCatalogSectionV1};
 use telos_compiler_artifact::test_catalog_v2::{
-    ArtifactIdentity, StableTestId, TEST_CATALOG_V2_SCHEMA_V4, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
+    ArtifactIdentity, StableTestId, TEST_CATALOG_V2_SCHEMA_V5, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
     TestTargetIdentityV2, TestTargetRoleV2,
 };
 use telos_compiler_artifact::test_entries_v1::{TEST_ENTRIES_SCHEMA_V1, TestEntryAuthoritySectionV1, TestEntryAuthorityV1};
@@ -435,9 +435,21 @@ fn project_test_catalog_v2_section(
                 telos_semantic::testing_attribute::TestRegistrationKind::Bench => TestRegistrationKindV2::Bench,
             };
             let module = entry.module.path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/");
+            let suite = image.linked.as_program().modules.get(&entry.module).and_then(|linked_module| {
+                linked_module.interface.metadata.attributes.iter().find_map(|attr| {
+                    if attr.target != telos_modules::MetadataTarget::Module || attr.name != "suite" {
+                        return None;
+                    }
+                    match attr.arguments.as_slice() {
+                        [telos_ast::ast::MetadataLiteral::String(name)] if telos_modules::testing_header::is_valid_suite_name(name) => Some(name.clone()),
+                        _ => None,
+                    }
+                })
+            });
             TestCatalogEntryInputV2 {
                 kind,
                 module,
+                suite,
                 owner: entry.owner.name.to_string(),
                 selector: telos_semantic::identity::encode_source_callable_selector(&entry.callable.selector, entry.callable.local),
                 occurrence: entry.occurrence,
@@ -697,7 +709,7 @@ fn build_container(
         builder.add_section(SectionKind::TestCatalog, TEST_CATALOG_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
     if let Some(bytes) = projection.test_catalog_v2_bytes {
-        builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V4, SectionFlags::empty(), bytes);
+        builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V5, SectionFlags::empty(), bytes);
     }
     if let Some(bytes) = projection.test_entry_authority_bytes {
         builder.add_section(SectionKind::TestEntries, TEST_ENTRIES_SCHEMA_V1, SectionFlags::empty(), bytes);
@@ -932,28 +944,22 @@ mod tests {
         let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
         let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
 
-        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
-        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
-
         let temp = tempfile::tempdir().unwrap();
         let pkg = temp.path().join("sample");
         std::fs::create_dir_all(pkg.join("src")).unwrap();
         std::fs::write(
             pkg.join("Archon.toml"),
-            format!(
-                "[package]\nname = \"sample\"\nnamespace = \"sample\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
-                testkit_root.display()
-            ),
+            "[package]\nname = \"sample\"\nnamespace = \"sample\"\nversion = \"0.1.0\"\n\n[lib]\n",
         )
         .unwrap();
         std::fs::write(pkg.join("src/.telos"), "expose .checks\n").unwrap();
         std::fs::write(
             pkg.join("src/checks.telos"),
-            "from testkit import TestIsolation, isolate, skip, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { let _ = 1 }\n}\n\n@test\n@isolate(TestIsolation::Subprocess)\n@skip(\"pending\")\nfn beta() -> Unit { let _ = 2 }\n",
+            "@!suite(\"math\")\nfrom universe.testing import TestIsolation, isolate, skip, test\n\nclass Checks() {\n  @test\n  alpha() -> Unit { let _ = 1 }\n}\n\n@test\n@isolate(TestIsolation::Subprocess)\n@skip(\"pending\")\nfn beta() -> Unit { let _ = 2 }\n",
         )
         .unwrap();
 
-        let built = build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits).unwrap();
+        let built = build_full_package_telosc(&pkg, &universe, &[], &limits).unwrap();
         let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits)
             .unwrap()
             .expect("expected TEST_CATALOG_V2 section");
@@ -971,6 +977,7 @@ mod tests {
         let beta = catalog.registrations.iter().find(|r| r.selector.starts_with("beta")).unwrap();
         assert_eq!(beta.isolation, Some(TestIsolationV2::Subprocess));
         assert_eq!(beta.skip_reason.as_deref(), Some("pending"));
+        assert_eq!(beta.suite.as_deref(), Some("math"));
 
         // An otherwise structurally valid catalog must not override the
         // typed policy that the compiler persisted in attribute publications.
@@ -994,7 +1001,7 @@ mod tests {
         }
         let tampered = builder.build().unwrap();
         assert!(
-            crate::modules::load_package_telosc_from_bytes(&tampered, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,).is_err(),
+            crate::modules::load_package_telosc_from_bytes(&tampered, &universe, &[], &limits).is_err(),
             "catalog metadata cannot replace typed registration policy",
         );
 
@@ -1016,29 +1023,13 @@ mod tests {
         // claim; it must never fall back to legacy/descriptive authority.
         if let Ok(missing_private) = builder.build() {
             assert!(
-                crate::modules::load_package_telosc_from_bytes(&missing_private, &universe, std::slice::from_ref(&testkit_built.bytes), &limits,).is_err(),
+                crate::modules::load_package_telosc_from_bytes(&missing_private, &universe, &[], &limits).is_err(),
                 "direct capability requires private entries",
             );
         }
 
-        // A source-free receiver must obtain explicit framework provenance:
-        // no authority is reconstructed from the bytes' claimed source digest.
-        let receiver = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
-        assert!(
-            crate::modules::load_package_telosc_from_bytes(&built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,).is_err(),
-            "untrusted framework dependency cannot authenticate typed registrations"
-        );
-        receiver.pin_testing_framework_artifact(
-            telos_modules::TestingFrameworkPackage::Testkit,
-            telos_compiler_artifact::digest::ArtifactDigest::from_bytes(testkit_built.summary.artifact_digest),
-        );
-        assert!(
-            crate::modules::load_package_telosc_from_bytes(&built.bytes, &receiver, std::slice::from_ref(&testkit_built.bytes), &limits,).is_ok(),
-            "exact toolchain pin permits source-free admission"
-        );
-
         // T15 protocol validation and private adapter execution
-        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes], &limits).unwrap();
+        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap();
         assert_eq!(
             loaded.execution_capability(),
             telos_compiler_artifact::test_catalog_v2::TestExecutionCapability::DirectEntriesV2
@@ -1096,27 +1087,21 @@ mod tests {
         let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
         let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
 
-        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
-        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
-
         let temp = tempfile::tempdir().unwrap();
         let pkg = temp.path().join("custom_marker");
         std::fs::create_dir_all(pkg.join("src")).unwrap();
         std::fs::write(
             pkg.join("Archon.toml"),
-            format!(
-                "[package]\nname = \"custom_marker\"\nnamespace = \"custom_marker\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
-                testkit_root.display()
-            ),
+            "[package]\nname = \"custom_marker\"\nnamespace = \"custom_marker\"\nversion = \"0.1.0\"\n\n[lib]\n",
         )
         .unwrap();
         std::fs::write(pkg.join("src/.telos"), "expose .bad_fn\nexpose .bad_class\n").unwrap();
         std::fs::write(
             pkg.join("src/bad_fn.telos"),
             r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
-from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+from universe.testing.registration import TestRegistrationKey, TestRegistrationMetadata
 
-data customTestMarker()
+const data customTestMarker()
 impl Attribute for customTestMarker {}
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTestMarker {
@@ -1136,9 +1121,9 @@ fn bad(_ x: Int) -> Int { x }
         std::fs::write(
             pkg.join("src/bad_class.telos"),
             r#"from universe.attribute import Attribute, ClassTarget, RegistrationContext, RegistrationDerive
-from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+from universe.testing.registration import TestRegistrationKey, TestRegistrationMetadata
 
-data customClassMarker()
+const data customClassMarker()
 impl Attribute for customClassMarker {}
 
 impl<R> RegistrationDerive<ClassTarget<R>> for customClassMarker {
@@ -1156,7 +1141,7 @@ class NotACallable {}
         )
         .unwrap();
 
-        let err = build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
+        let err = build_full_package_telosc(&pkg, &universe, &[], &limits)
             .expect_err("custom attribute publishing TestRegistrationKey on invalid targets must fail semantically");
         let rendered = err.to_string();
         assert!(
@@ -1171,27 +1156,21 @@ class NotACallable {}
         let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
         let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
 
-        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
-        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
-
         let temp = tempfile::tempdir().unwrap();
         let accepted_pkg = temp.path().join("accepted_pkg");
         std::fs::create_dir_all(accepted_pkg.join("src")).unwrap();
         std::fs::write(
             accepted_pkg.join("Archon.toml"),
-            format!(
-                "[package]\nname = \"accepted_pkg\"\nnamespace = \"accepted_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
-                testkit_root.display()
-            ),
+            "[package]\nname = \"accepted_pkg\"\nnamespace = \"accepted_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n",
         )
         .unwrap();
         std::fs::write(accepted_pkg.join("src/.telos"), "expose .checks\n").unwrap();
         std::fs::write(
             accepted_pkg.join("src/checks.telos"),
             r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
-from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+from universe.testing.registration import TestRegistrationKey, TestRegistrationMetadata
 
-data customTest()
+const data customTest()
 impl Attribute for customTest {}
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {
@@ -1210,8 +1189,7 @@ fn accepted() -> Unit {
 "#,
         )
         .unwrap();
-        let built = build_full_package_telosc(&accepted_pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
-            .expect("Unit-returning custom test must be accepted");
+        let built = build_full_package_telosc(&accepted_pkg, &universe, &[], &limits).expect("Unit-returning custom test must be accepted");
         let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits)
             .unwrap()
             .expect("accepted callable must enter TEST_CATALOG_V2");
@@ -1221,19 +1199,16 @@ fn accepted() -> Unit {
         std::fs::create_dir_all(rejected_pkg.join("src")).unwrap();
         std::fs::write(
             rejected_pkg.join("Archon.toml"),
-            format!(
-                "[package]\nname = \"rejected_pkg\"\nnamespace = \"rejected_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
-                testkit_root.display()
-            ),
+            "[package]\nname = \"rejected_pkg\"\nnamespace = \"rejected_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n",
         )
         .unwrap();
         std::fs::write(rejected_pkg.join("src/.telos"), "expose .checks\n").unwrap();
         std::fs::write(
             rejected_pkg.join("src/checks.telos"),
             r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
-from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+from universe.testing.registration import TestRegistrationKey, TestRegistrationMetadata
 
-data customTest()
+const data customTest()
 impl Attribute for customTest {}
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {
@@ -1252,8 +1227,7 @@ fn rejected() -> Int {
 "#,
         )
         .unwrap();
-        let err = build_full_package_telosc(&rejected_pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
-            .expect_err("Int-returning callable must be rejected");
+        let err = build_full_package_telosc(&rejected_pkg, &universe, &[], &limits).expect_err("Int-returning callable must be rejected");
         assert!(
             err.to_string().contains("must return `Unit`"),
             "expected non-Unit return diagnostic, got: {err}"
@@ -1267,10 +1241,8 @@ fn rejected() -> Int {
         let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
 
         let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let testkit_root = workspace_root.join("packages/testkit");
         let hypothesis_root = workspace_root.join("packages/hypothesis");
-        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
-        let hypothesis_built = build_full_package_telosc(&hypothesis_root, &universe, std::slice::from_ref(&testkit_built.bytes), &limits).unwrap();
+        let hypothesis_built = build_full_package_telosc(&hypothesis_root, &universe, &[], &limits).unwrap();
 
         let temp = tempfile::tempdir().unwrap();
         let pkg = temp.path().join("prop_pkg");
@@ -1278,9 +1250,8 @@ fn rejected() -> Int {
         std::fs::write(
             pkg.join("Archon.toml"),
             format!(
-                "[package]\nname = \"prop_pkg\"\nnamespace = \"prop_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\nhypothesis = {{ path = \"{}\" }}\ntestkit = {{ path = \"{}\" }}\n",
+                "[package]\nname = \"prop_pkg\"\nnamespace = \"prop_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\nhypothesis = {{ path = \"{}\" }}\n",
                 hypothesis_root.display(),
-                testkit_root.display()
             ),
         )
         .unwrap();
@@ -1299,8 +1270,8 @@ fn propCheck(_ value: Int) -> Unit {
 "#,
         )
         .unwrap();
-        let built = build_full_package_telosc(&pkg, &universe, &[testkit_built.bytes.clone(), hypothesis_built.bytes.clone()], &limits).unwrap();
-        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[testkit_built.bytes, hypothesis_built.bytes], &limits).unwrap();
+        let built = build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&hypothesis_built.bytes), &limits).unwrap();
+        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, &universe, &[hypothesis_built.bytes], &limits).unwrap();
         let entry = loaded
             .testing_registrations()
             .entries
@@ -1340,9 +1311,9 @@ fn propCheck(_ value: Int) -> Unit {
             spoof_testkit.join("src/registration.telos"),
             r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
 
-export data TestRegistrationKey()
-export data TestRegistrationMetadata()
-export data test()
+export const data TestRegistrationKey()
+export const data TestRegistrationMetadata()
+export const data test()
 impl Attribute for test {}
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for test {
@@ -1406,19 +1377,13 @@ fn fakeTest() -> Unit { () }
         let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
         let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
 
-        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
-        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
-
         let build_with = |body: &str| {
             let temp = tempfile::tempdir().unwrap();
             let pkg = temp.path().join("custom_reg");
             std::fs::create_dir_all(pkg.join("src")).unwrap();
             std::fs::write(
                 pkg.join("Archon.toml"),
-                format!(
-                    "[package]\nname = \"custom_reg\"\nnamespace = \"custom_reg\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
-                    testkit_root.display()
-                ),
+                "[package]\nname = \"custom_reg\"\nnamespace = \"custom_reg\"\nversion = \"0.1.0\"\n\n[lib]\n",
             )
             .unwrap();
             std::fs::write(pkg.join("src/.telos"), "expose .checks\n").unwrap();
@@ -1426,9 +1391,9 @@ fn fakeTest() -> Unit { () }
                 pkg.join("src/checks.telos"),
                 format!(
                     r#"from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
-from testkit.registration import TestRegistrationKey, TestRegistrationMetadata
+from universe.testing.registration import TestRegistrationKey, TestRegistrationMetadata
 
-data customTest()
+const data customTest()
 impl Attribute for customTest {{}}
 
 impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {{
@@ -1445,7 +1410,7 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {{
                 ),
             )
             .unwrap();
-            build_full_package_telosc(&pkg, &universe, std::slice::from_ref(&testkit_built.bytes), &limits)
+            build_full_package_telosc(&pkg, &universe, &[], &limits)
         };
 
         // Explicit Unit succeeds and registers cleanly.
@@ -1456,15 +1421,16 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for customTest {{
         assert_eq!(catalog.registrations.len(), 1);
         assert_eq!(catalog.registrations[0].selector, "accepted()");
 
-        // Inferred Unit is accepted under exactly the same published-result
-        // contract; inferred Int does not become a test registration.
-        let inferred = build_with("@customTest\nfn inferredUnit() { () }\n").expect("inferred Unit custom test should compile");
-        let inferred_catalog = TestCatalogSectionV2::read_from_artifact(&inferred.bytes, &limits)
-            .unwrap()
-            .expect("inferred Unit must emit TEST_CATALOG_V2");
-        assert_eq!(inferred_catalog.registrations.len(), 1);
-        assert_eq!(inferred_catalog.registrations[0].selector, "inferredUnit()");
-        assert!(build_with("@customTest\nfn inferredInt() { 42 }\n").is_err());
+        // Unannotated callables are rejected: explicit `-> Unit` is required
+        // by both the parser and the declared return contract.
+        assert!(
+            build_with("@customTest\nfn inferredUnit() { () }\n").is_err(),
+            "unannotated custom test returning Unit must be rejected"
+        );
+        assert!(
+            build_with("@customTest\nfn inferredInt() { 42 }\n").is_err(),
+            "unannotated custom test returning Int must be rejected"
+        );
 
         // Explicit Int is rejected.
         assert!(

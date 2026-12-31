@@ -111,6 +111,7 @@ pub(crate) fn project_semantic_pool(
         type_parameter_class_receivers: _,
         existential_requirement_invocations: _,
         existential_packs: _,
+        checked_existential_packs: _,
         type_tests: _,
         runtime_test_carriers: _,
         console_intrinsics,
@@ -299,6 +300,13 @@ pub(crate) fn project_semantic_pool(
     for pack in &source.existential_packs {
         let portable = project.existential_pack(pack)?;
         project.output.existential_packs.push(portable);
+    }
+    for pack in &source.checked_existential_packs {
+        let target = project.runtime_type_recipe(pack.target)?;
+        project.output.checked_existential_packs.push(PortableCheckedExistentialPackV1 {
+            target_trait_ref: to_stable_declaration(&pack.target_trait_ref.declaration),
+            target,
+        });
     }
     for test in &source.type_tests {
         let target = project.runtime_type_recipe(test.target)?;
@@ -1581,6 +1589,9 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
     }
     for product in &mut pool.anonymous_products {
         remap_runtime_type_recipe(&mut product.type_recipe, &remap)?;
+    }
+    for pack in &mut pool.checked_existential_packs {
+        remap_runtime_type_recipe(&mut pack.target, &remap)?;
     }
     for test in &mut pool.type_tests {
         remap_runtime_type_recipe(&mut test.target, &remap)?;
@@ -2899,6 +2910,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
+        checked_existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
         family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
@@ -3171,7 +3183,10 @@ pub(crate) fn portable_type_parameter(parameter: &telos_type_meta::StableTypePar
 
 pub(super) fn exact_selector_pattern(selector: &telos_common::selector::Selector) -> SelectorPatternV1 {
     let pattern = telos_common::selector::SelectorPattern {
-        base: selector.base.clone(),
+        base: match &selector.base {
+            telos_common::selector::SelectorBase::Named(name) => telos_common::selector::SelectorBasePattern::Named(name.clone()),
+            telos_common::selector::SelectorBase::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
+        },
         kind: telos_common::selector::SelectorKindPattern::Exact(selector.kind),
         prefix: selector.slots.clone(),
         suffix: Box::new([]),

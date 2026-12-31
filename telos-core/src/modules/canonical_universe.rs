@@ -4,6 +4,7 @@
 //! materialization, bytecode compilation, and source execution remain local to
 //! each [`crate::vm::VM`].
 
+use crate::modules::compile::ProgramSemanticDiagnostics;
 use crate::modules::{AnalyzedProgram, CompiledProgram, ProgramCompiler};
 use crate::native::{MODULE_FUNCTION_PRIMITIVES, NativeContractMode, NativeSourceIndex, PRIMITIVES, verify_native_contracts, verify_native_module_functions};
 use std::collections::BTreeMap;
@@ -172,6 +173,10 @@ pub enum CanonicalUniverseBuildError {
     /// Canonical semantic analysis failed without publishing a snapshot.
     #[error("canonical Universe semantic analysis failed: {0}")]
     SemanticAnalysisFailed(#[from] telos_semantic::SemanticUpdateFailure),
+    /// Canonical source published error-severity semantic diagnostics. Each one
+    /// is listed under the module that owns its primary range.
+    #[error("canonical Universe source has semantic errors:\n{0}")]
+    SemanticDiagnostics(Box<ProgramSemanticDiagnostics>),
     /// Canonical formal-image acquisition failed.
     #[error("canonical Universe formal image failed: {0}")]
     FormalImage(String),
@@ -308,6 +313,14 @@ fn build_canonical_universe_program_with_provider_and_image(
         }
         CanonicalUniverseBuildError::NativeContracts(message)
     })?;
+    for &key in telos_native_surface::NATIVE_TRAIT_DEFAULTS {
+        let callable = crate::native::trait_default_callable(key).map_err(CanonicalUniverseBuildError::NativeContracts)?;
+        if !source_index.trait_defaults.contains_key(&callable) {
+            return Err(CanonicalUniverseBuildError::NativeContracts(format!(
+                "native trait default {callable:?} lacks a canonical source anchor"
+            )));
+        }
+    }
     verify_native_module_functions(
         &source_index,
         &MODULE_FUNCTION_PRIMITIVES.iter().collect::<Vec<_>>(),
@@ -414,14 +427,7 @@ fn build_canonical_universe_program_with_provider_and_image(
         }
     }
 
-    if let Some(diagnostic) = semantic
-        .diagnostics
-        .values()
-        .flat_map(|diagnostics| diagnostics.iter())
-        .find(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::NativeSignatureMismatch)
-    {
-        return Err(CanonicalUniverseBuildError::NativeContracts(diagnostic.message.clone()));
-    }
+    reject_semantic_errors(&semantic)?;
     if std::env::var_os("TELOS_DEBUG_SKIP_MATCH").is_none() {
         ensure_executable_match_coverage(&semantic)?;
     }
@@ -626,13 +632,30 @@ fn runtime_module_from_stable_ref(reference: &telos_type_meta::identity::StableM
     }
 }
 
+/// Rejects a snapshot that carries any error-severity diagnostic.
+///
+/// Semantic analysis publishes a complete snapshot even for ill-typed source,
+/// so a successful update does not prove the source valid. Artifacts do not
+/// retain aggregate diagnostics either: an error not reported here is lost, and
+/// surfaces only as a misleading failure when the affected code runs. Warnings
+/// and lower severities never reject the source.
+fn reject_semantic_errors(snapshot: &SemanticSnapshot) -> Result<(), CanonicalUniverseBuildError> {
+    let mut errors = ProgramSemanticDiagnostics::default();
+    for diagnostic in snapshot.error_diagnostics() {
+        errors.by_module.entry(diagnostic.primary.module.clone()).or_default().push(diagnostic.clone());
+    }
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(CanonicalUniverseBuildError::SemanticDiagnostics(Box::new(errors)))
+}
+
 /// Ensures the canonical product never asks executable lowering to interpret a
 /// match whose semantic coverage proof is absent or blocked.
 ///
-/// Canonical bootstrap deliberately retains a narrow diagnostics baseline for
-/// source/native migration work. That tolerance must not extend to executable
-/// semantic products: backend match lowering consumes only a proven coverage
-/// product and remains fail-closed as a defense in depth.
+/// Source errors are already rejected by [`reject_semantic_errors`]. Backend
+/// match lowering additionally consumes only a proven coverage product and
+/// remains fail-closed as a defense in depth.
 fn ensure_executable_match_coverage(snapshot: &SemanticSnapshot) -> Result<(), CanonicalUniverseBuildError> {
     let mut failures = Vec::new();
 
@@ -818,10 +841,13 @@ fn validate_bootstrap_runtime_order(graph: &telos_modules::RuntimeDependencyGrap
 #[cfg(test)]
 mod tests {
     use super::{CanonicalUniverseBuildError, canonical_universe_program};
+    use std::sync::Arc;
     use telos_modules::{
         AvailabilityAuthority, ModuleComponent, ModuleId, ModulePath, RuntimeRequirementProduct, RuntimeRequirementTarget, RuntimeRequirementTiming,
+        UniverseSourceProvider,
     };
     use telos_native_meta::UniverseKey;
+    use telos_semantic::{DiagnosticCode, DiagnosticSeverity};
 
     #[test]
     fn finalized_bootstrap_order_respects_generated_edges_and_stable_authored_ties() {
@@ -928,6 +954,66 @@ mod tests {
         let error: CanonicalUniverseBuildError = telos_semantic::SemanticUpdateFailure::Failed("injected update failure".into()).into();
         assert!(
             matches!(error, CanonicalUniverseBuildError::SemanticAnalysisFailed(telos_semantic::SemanticUpdateFailure::Failed(message)) if message == "injected update failure")
+        );
+    }
+
+    fn tuple_module() -> ModuleId {
+        ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("tuple").expect("module component"),
+        ]))
+    }
+
+    /// Serves canonical Universe source with `suffix` appended to `universe.tuple`.
+    fn provider_with_tuple_suffix(suffix: &str) -> UniverseSourceProvider {
+        let source = UniverseSourceProvider::new().source_text(&tuple_module()).expect("canonical Tuple source");
+        UniverseSourceProvider::with_test_source_override(tuple_module(), Arc::from(format!("{source}\n{suffix}"))).expect("isolated Tuple provider")
+    }
+
+    #[test]
+    fn semantic_error_in_universe_source_fails_the_build_with_module_and_range() {
+        let provider = provider_with_tuple_suffix(
+            "trait HiddenProbe { probe(_ value: Int) -> Int }\n\
+             class HiddenTarget { private secret(_ value: Int) -> Int { return value } }\n\
+             impl HiddenProbe for HiddenTarget { probe(_ value: Int) -> Int { return self.secret(value) } }\n",
+        );
+        let error = super::build_canonical_universe_program_with_provider(&provider).expect_err("a semantic error must fail the build");
+        let CanonicalUniverseBuildError::SemanticDiagnostics(diagnostics) = &error else {
+            panic!("expected semantic diagnostics, got {error}");
+        };
+        assert_eq!(diagnostics.by_module.keys().collect::<Vec<_>>(), [&tuple_module()]);
+        let [diagnostic] = diagnostics.for_module(&tuple_module()) else {
+            panic!("expected exactly one diagnostic, got {error}");
+        };
+        assert_eq!(diagnostic.code, DiagnosticCode::MemberInaccessible);
+        let source = provider.source_text(&tuple_module()).expect("overridden Tuple source");
+        let range = diagnostic.primary_range;
+        assert!(source[range.start..range.end].contains("secret"), "range {range:?} must locate the call");
+
+        let message = error.to_string();
+        for expected in ["universe:tuple", "member.inaccessible", &format!("{range:?}")] {
+            assert!(message.contains(expected), "`{expected}` missing from: {message}");
+        }
+
+        // Incremental builds analyze first, then lower the image they supply.
+        let image = telos_semantic::canonical_image::canonical_universe_formal_image_with_provider(&provider).expect("analysis publishes a snapshot");
+        let supplied = super::build_canonical_universe_program_with_provider_and_formal_image(&provider, image);
+        assert!(
+            matches!(supplied, Err(CanonicalUniverseBuildError::SemanticDiagnostics(_))),
+            "a supplied image must pass the same gate"
+        );
+    }
+
+    #[test]
+    fn semantic_warning_in_universe_source_does_not_fail_the_build() {
+        let canonical_len = UniverseSourceProvider::new().source_text(&tuple_module()).expect("canonical Tuple source").len();
+        let provider = provider_with_tuple_suffix("class DeprecatedProbe { render(_ value: Any) -> String { return value.toString } }\n");
+        let program = super::build_canonical_universe_program_with_provider(&provider).expect("a warning must not fail the build");
+        let diagnostics = program.formal_image().snapshot().diagnostics_for(&tuple_module()).unwrap_or_default();
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.severity == DiagnosticSeverity::Warning && diagnostic.primary_range.start > canonical_len),
+            "the appended class must produce a warning: {diagnostics:?}"
         );
     }
 

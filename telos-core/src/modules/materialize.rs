@@ -263,7 +263,16 @@ fn remap_family_application_data_recipes(spec: &mut crate::modules::semantic_low
 fn remap_executable_pattern_recipes(pattern: &mut crate::modules::semantic_lowering::ExecutablePattern, pool_id: crate::typing::MetadataPoolId) {
     use crate::modules::semantic_lowering::ExecutablePattern as P;
     match pattern {
-        P::Wildcard | P::Char(_) | P::Binding { .. } => {}
+        P::Wildcard
+        | P::Bool(_)
+        | P::Char(_)
+        | P::Int(_)
+        | P::String(_)
+        | P::Symbol(_)
+        | P::IntRange { .. }
+        | P::CharRange { .. }
+        | P::SelectorPattern(_)
+        | P::Binding { .. } => {}
         P::TypeTest { operation, .. } => match operation {
             crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(spec) => {
                 let spec = Arc::make_mut(spec);
@@ -303,12 +312,20 @@ fn remap_executable_pattern_recipes(pattern: &mut crate::modules::semantic_lower
                 remap_executable_pattern_recipes(alt, pool_id);
             }
         }
-        P::Tuple { entries } => {
+        P::Tuple {
+            entries,
+            pos_rest,
+            lab_rest,
+            complete_rest,
+        } => {
             for entry in entries.iter_mut() {
                 remap_executable_pattern_recipes(&mut entry.child, pool_id);
             }
+            for rest in [pos_rest, lab_rest, complete_rest].into_iter().flatten() {
+                remap_executable_pattern_recipes(rest, pool_id);
+            }
         }
-        P::List { elements, rest } => {
+        P::List { elements, rest, .. } => {
             for element in elements.iter_mut() {
                 remap_executable_pattern_recipes(element, pool_id);
             }
@@ -316,12 +333,15 @@ fn remap_executable_pattern_recipes(pattern: &mut crate::modules::semantic_lower
                 remap_executable_pattern_recipes(rest, pool_id);
             }
         }
-        P::Record { entries } => {
+        P::Record { entries, rest } => {
             for (_, child) in entries.iter_mut() {
                 remap_executable_pattern_recipes(child, pool_id);
             }
+            if let Some(rest) = rest {
+                remap_executable_pattern_recipes(rest, pool_id);
+            }
         }
-        P::Map { entries } => {
+        P::Map { entries, .. } => {
             for (_, child) in entries.iter_mut() {
                 remap_executable_pattern_recipes(child, pool_id);
             }
@@ -339,6 +359,9 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             }
             _ => {}
         }
+    }
+    for pack in lowering.checked_existential_packs.values_mut() {
+        pack.target = remap_runtime_type_recipe(pack.target, pool_id);
     }
     for test in lowering.type_tests.values_mut() {
         match &mut test.operation {

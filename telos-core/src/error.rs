@@ -314,6 +314,23 @@ impl PhError {
         matches!(self, Self::NativeDecline)
     }
 
+    /// The original failure under transport-only native provenance.
+    pub(crate) fn underlying(&self) -> &Self {
+        let mut current = self;
+        while let Self::NativeOrigin { source, .. } = current {
+            current = source;
+        }
+        current
+    }
+
+    /// A saved transfer can be the sole owner of a guest value during cleanup.
+    pub(crate) fn raised_value(&self) -> Option<crate::value::Value> {
+        match self.underlying() {
+            Self::Runtime(RuntimeError::Raise { error, .. }) => Some(*error),
+            _ => None,
+        }
+    }
+
     /// Associates the first native producer with an escaping error.
     pub fn with_native_origin(self, identity: NativeFrameIdentity) -> Self {
         if self.native_origin().is_some() {

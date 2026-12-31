@@ -1231,6 +1231,7 @@ impl VM {
                 crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
                 None,
             );
+            let site_pack = self.message_argument_tuple_type(site_pack);
             let (site_key, site_result, exposed_arm_key, exposed_result) = match transform {
                 None => {
                     let site_key = self.call_key_type(
@@ -2003,7 +2004,29 @@ impl VM {
         let result = (|| {
             let generics = self.interception_type_argument_pack(&call)?;
             self.stack.push(generics);
-            let message = self.reify_message_parts(call.selector, &call.arguments, generics, call.site_contract.as_deref())?;
+            let message = match call.site_contract.as_deref() {
+                Some(contract) => self.reify_message_parts(call.selector, &call.arguments, generics, Some(contract))?,
+                None => {
+                    let exact_type = self.proven_interception_message_exact_type(&call);
+                    match exact_type {
+                        Some(exact_type) => {
+                            let selector_value = self.selector_value(call.selector)?;
+                            self.stack.push(selector_value);
+                            let arguments = self.message_argument_pack(call.selector, &call.arguments)?;
+                            self.stack.push(arguments);
+                            self.construct_message_with_exact_type(
+                                exact_type,
+                                [
+                                    (crate::vm::message::MESSAGE_SELECTOR_COMPONENT, selector_value),
+                                    (crate::vm::message::MESSAGE_TYPE_ARGUMENTS_COMPONENT, generics),
+                                    (crate::vm::message::MESSAGE_ARGUMENTS_COMPONENT, arguments),
+                                ],
+                            )?
+                        }
+                        None => self.reify_message_parts(call.selector, &call.arguments, generics, None)?,
+                    }
+                }
+            };
             if let Some(Object::Interception(object)) = receiver.as_obj().map(|id| self.heap.get_mut(id))
                 && let InterceptionPayload::Invocation { message: cached, .. } = &mut object.payload
             {
@@ -2013,6 +2036,100 @@ impl VM {
         })();
         self.truncate_native_roots(roots);
         result
+    }
+
+    fn proven_interception_message_exact_type(&mut self, call: &InterceptionCall) -> Option<RuntimeTypeRef> {
+        use crate::typing::overlay::{RuntimeCallKeyPack, RuntimeOverlayTypeNode, RuntimeStaticArgument};
+        let RuntimeTypeRef::Overlay(site_id) = call.site_key else {
+            return None;
+        };
+        let RuntimeOverlayTypeNode::CallKey(site_key) = self.runtime_typing_context.overlay.type_node(site_id).cloned()? else {
+            return None;
+        };
+        let RuntimeCallKeyPack::Caller(site_pack) = site_key.pack else {
+            return None;
+        };
+        let message_pack = self.message_argument_tuple_type(site_pack);
+        let message_class = self
+            .data_registry
+            .declaration(&telos_semantic::caller_contract::message_declaration())?
+            .behavior_class;
+        let selector_class = self
+            .data_registry
+            .declaration(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector))?
+            .behavior_class;
+        let message_origin = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, message_class);
+        let selector_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, selector_class);
+        Some(self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+            origin: message_origin,
+            arguments: Box::new([
+                RuntimeStaticArgument::Term(selector_type),
+                RuntimeStaticArgument::Term(message_pack),
+                RuntimeStaticArgument::Term(site_key.result),
+            ]),
+        }))
+    }
+
+    /// Projects a call-key argument pack type (`Pack`/`OpenPack` in either
+    /// metadata-base or overlay form) into the corresponding `Tuple`/`OpenTuple`
+    /// satisfying `Message<+TSel <: Selector, +A <: (***: Any), +R>`.
+    fn message_argument_tuple_type(&mut self, pack_ty: RuntimeTypeRef) -> RuntimeTypeRef {
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimePackRemainder, RuntimeTupleElement};
+        use telos_type_meta::type_node::{AnonymousTupleRemainderRef, TypeNode};
+        if let Some(tuple) = crate::typing::environment::materialize_complete_pack_as_tuple(pack_ty, &mut self.runtime_typing_context, &self.typing_registry) {
+            return tuple;
+        }
+        match pack_ty {
+            RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id).cloned() {
+                Some(RuntimeOverlayTypeNode::Pack(elements)) => self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements)),
+                Some(RuntimeOverlayTypeNode::OpenPack {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                }) => self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                }),
+                _ => pack_ty,
+            },
+            RuntimeTypeRef::Base { pool, node } => {
+                let Some(TypeNode::Pack(pack)) = self
+                    .typing_registry
+                    .get_pool(pool)
+                    .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+                    .map(|entry| entry.form.clone())
+                else {
+                    return pack_ty;
+                };
+                let elements = pack
+                    .elements
+                    .iter()
+                    .map(|el| RuntimeTupleElement {
+                        label: el.label.clone(),
+                        ty: RuntimeTypeRef::Base { pool, node: el.ty },
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                let convert_rem = |rem: AnonymousTupleRemainderRef| match rem {
+                    AnonymousTupleRemainderRef::None => RuntimePackRemainder::None,
+                    AnonymousTupleRemainderRef::Unconstrained => RuntimePackRemainder::Unconstrained,
+                    AnonymousTupleRemainderRef::Typed(ty) => RuntimePackRemainder::Typed(RuntimeTypeRef::Base { pool, node: ty }),
+                };
+                let pos_rem = convert_rem(pack.positional_remainder);
+                let lab_rem = convert_rem(pack.labeled_remainder);
+                let overlay_node = if matches!(pos_rem, RuntimePackRemainder::None) && matches!(lab_rem, RuntimePackRemainder::None) {
+                    RuntimeOverlayTypeNode::Tuple(elements)
+                } else {
+                    RuntimeOverlayTypeNode::OpenTuple {
+                        elements,
+                        positional_remainder: pos_rem,
+                        labeled_remainder: lab_rem,
+                    }
+                };
+                self.runtime_typing_context.overlay.type_ref(overlay_node)
+            }
+        }
     }
 
     pub(crate) fn check_interception_value(&mut self, value: Value, expected: RuntimeTypeRef) -> Result<(), RuntimeError> {
@@ -2063,7 +2180,13 @@ impl VM {
     fn check_interception_value_as(&mut self, value: Value, expected: RuntimeTypeRef, origin: RuntimeAccessOrigin) -> Result<(), RuntimeError> {
         match self.interception_membership_as(value, expected, origin) {
             ReflectedMembership::Member => Ok(()),
-            ReflectedMembership::NotMember => Err(RuntimeError::Message("value does not satisfy the selected interception contract".into())),
+            ReflectedMembership::NotMember => {
+                let expected_display = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, expected);
+                Err(RuntimeError::Message(format!(
+                    "value ({}) does not satisfy the selected interception contract ({expected_display})",
+                    value.type_name()
+                )))
+            }
             ReflectedMembership::Unavailable => Err(RuntimeError::Message(
                 "interception contract requires unavailable runtime membership evidence".into(),
             )),

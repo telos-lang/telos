@@ -640,10 +640,10 @@ fn validate_descriptor_plan(
 }
 
 fn validate_static_value_plan(
-    vm: &VM,
-    bundle: &SemanticMetadataBundle,
+    _vm: &VM,
+    _bundle: &SemanticMetadataBundle,
     plan: &StaticValuePlan,
-    in_progress: &mut HashSet<StableDeclarationRef>,
+    _in_progress: &mut HashSet<StableDeclarationRef>,
 ) -> Result<(), ()> {
     match plan {
         StaticValuePlan::Bool(_)
@@ -653,13 +653,13 @@ fn validate_static_value_plan(
         | StaticValuePlan::Symbol(_)
         | StaticValuePlan::Char(_)
         | StaticValuePlan::Unit => Ok(()),
-        StaticValuePlan::Tuple(items) => items.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress)),
+        StaticValuePlan::Tuple(items) => items.iter().try_for_each(|v| validate_static_value_plan(_vm, _bundle, v, _in_progress)),
         StaticValuePlan::LabeledTuple { positionals, labeled } | StaticValuePlan::Pack { positionals, labeled } => {
-            positionals.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress))?;
-            labeled.iter().try_for_each(|(_, v)| validate_static_value_plan(vm, bundle, v, in_progress))
+            positionals.iter().try_for_each(|v| validate_static_value_plan(_vm, _bundle, v, _in_progress))?;
+            labeled.iter().try_for_each(|(_, v)| validate_static_value_plan(_vm, _bundle, v, _in_progress))
         }
-        StaticValuePlan::Sequence { elements, .. } => elements.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress)),
-        StaticValuePlan::Record(fields) => fields.iter().try_for_each(|(_, v)| validate_static_value_plan(vm, bundle, v, in_progress)),
+        StaticValuePlan::Sequence { elements, .. } => elements.iter().try_for_each(|v| validate_static_value_plan(_vm, _bundle, v, _in_progress)),
+        StaticValuePlan::Record(fields) => fields.iter().try_for_each(|(_, v)| validate_static_value_plan(_vm, _bundle, v, _in_progress)),
         StaticValuePlan::Variant { .. } | StaticValuePlan::SelectorPattern(_) => Err(()),
     }
 }
@@ -800,7 +800,7 @@ const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
 use super::descriptor_plan::{TupleShapePlan, TupleTailPlan, plan_pack_tail};
 
 #[derive(Clone)]
-enum RuntimePlan {
+pub(crate) enum RuntimePlan {
     Descriptor(DescriptorPlan),
     Generated(ClassId),
     SurfaceOf(RuntimeTypeRef),
@@ -2135,6 +2135,7 @@ impl Materializer<'_> {
         )
     }
 
+    #[allow(dead_code)]
     fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
         self.reflected_callable_signature_with_result(callable, None)
     }

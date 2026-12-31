@@ -6,23 +6,13 @@
 //! `sample` attributes every opcode arm to `run_until_inner` and prices none of
 //! them (perf-log §4: that frame is 27–35% of ticks, unattributed).
 //!
-//! # Measuring without the observer effect
+//! # Interpreting the counts
 //!
-//! An increment per instruction is not free, and this crate has already measured
-//! what per-opcode work costs in the same loop: `vm-trace`'s span was 18.2% of arith
-//! wall-clock (perf-log 003). So **a timing read from a build with this feature on
-//! is wrong**, and this module deliberately reports no times.
-//!
-//! What makes that a non-problem: **counts are deterministic**. The same program
-//! over the same inputs retires exactly the same instruction mix in both builds. So
-//! the protocol is two runs —
-//!
-//! 1. counts from a `--features opcode-histogram` build,
-//! 2. wall-clock from a **default** build,
-//!
-//! divided. The counter never touches the number it produces.
-//! `benchmarks/vm/opcode-cost.py` mechanizes this; do not hand-roll it, and do not
-//! read the times printed by a histogram build.
+//! Histogram builds disable intrinsic batching. Use a separate, uninstrumented
+//! binary for throughput. Check policy, lowering and physical dispatch counts
+//! before comparing these canonical counts with another build. In particular,
+//! an unrestricted VM can skip producer and branch instructions that retire
+//! individually here.
 //!
 //! # What the average does and does not buy
 //!
@@ -185,4 +175,38 @@ fn dump_pairs(total: u64) {
     // the pair shares honest — they are shares of `total`, not of `paired`.
     let transfers = total.saturating_sub(paired).saturating_sub(1);
     eprintln!("{:>16}  {paired} pairs over {total} instructions ({transfers} control-flow transfers)", "TOTAL");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn histogram_names_pairs_and_warmup_reset_follow_the_numeric_opcode() {
+        let witnesses = [
+            (Bytecode::Enum(1), 78, "Enum"),
+            (Bytecode::InvokeResolvedAssociated { target: 1, arity: 0 }, 84, "InvokeResolvedAssociated"),
+            (Bytecode::IsVariant(1), 88, "IsVariant"),
+            (Bytecode::ConstructData { constructor: 0, arity: 0 }, 95, "ConstructData"),
+            (Bytecode::GetDataComponent(0), 96, "GetDataComponent"),
+            (Bytecode::MakeTraitBoundMethod(1), 104, "MakeTraitBoundMethod"),
+            (Bytecode::RaiseNonIterableStarOperand, 105, "RaiseNonIterableStarOperand"),
+        ];
+        let chunk = ObjRef::from_opaque_u64(1);
+        record(&Bytecode::Nil, chunk, 0);
+        reset();
+        for (ip, (opcode, index, name)) in witnesses.iter().enumerate() {
+            assert_eq!((opcode.index(), opcode.name()), (*index, *name));
+            record(opcode, chunk, ip + 1);
+        }
+        record(&Bytecode::Nil, chunk, 20);
+        record(&Bytecode::True, ObjRef::from_opaque_u64(2), 21);
+        assert_eq!(snapshot().iter().sum::<u64>(), 9);
+        let pairs = pair_snapshot();
+        assert_eq!(pairs[95][96], 1);
+        assert_eq!(pairs.iter().flatten().sum::<u64>(), 6);
+        reset();
+        assert_eq!(snapshot().iter().sum::<u64>(), 0);
+        assert_eq!(pair_snapshot().iter().flatten().sum::<u64>(), 0);
+    }
 }

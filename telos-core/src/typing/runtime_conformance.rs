@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use telos_semantic::SemanticSnapshot;
 use telos_semantic::generic_evidence::{
     ConformanceProofContext, GenericConformanceEvidence, GenericConformanceKey, GenericConformanceProof, GenericEvidenceEnvironment, GenericEvidenceSlotKey,
-    GenericObligationProof, NestedGenericEvidence, prove_constraint,
+    GenericObligationProof, HeaderWitnessEntryPlan, HeaderWitnessLayout, HeaderWitnessMaterializationError, NestedGenericEvidence, prove_constraint,
 };
 use telos_semantic::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide};
 use telos_semantic::impls::{CallableDefinitionOrigin, match_inherent_impl_owner_head};
@@ -28,7 +28,9 @@ use telos_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, St
 
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::{ClassId, Heap, ObjRef};
-use crate::typing::conformance_environment::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot};
+use crate::typing::conformance_environment::{
+    RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeExistentialEvidence, RuntimeExistentialView,
+};
 use crate::typing::context::TypingContextData;
 use crate::typing::environment::{RuntimeStaticValueRef, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId};
 use crate::typing::handle::RuntimeTypeRef;
@@ -40,6 +42,59 @@ use crate::value::Value;
 use crate::vm::VM;
 
 struct UnlimitedSpecializationControl;
+
+fn copy_ground_type_to_snapshot_store(
+    from: &telos_semantic::TypeStore,
+    alt_snapshot: &telos_semantic::SemanticSnapshot,
+    to: &mut telos_semantic::TypeStore,
+    ty: TypeId,
+) -> Option<TypeId> {
+    match from.get(ty).clone() {
+        TypeData::Never => Some(to.never()),
+        TypeData::Unit => Some(to.unit()),
+        TypeData::Any => Some(to.any()),
+        TypeData::Nominal { declaration } => Some(
+            alt_snapshot
+                .declarations
+                .get(&declaration)
+                .map(|info| info.form)
+                .unwrap_or_else(|| to.nominal(declaration)),
+        ),
+        TypeData::ClassObject { declaration } => Some(to.class_object_type(declaration)),
+        TypeData::Applied { origin, arguments } => {
+            let new_origin = copy_ground_type_to_snapshot_store(from, alt_snapshot, to, origin)?;
+            let mut type_args = Vec::with_capacity(arguments.len());
+            for arg in arguments.iter() {
+                match arg {
+                    telos_semantic::types::store::StaticArgument::Term(t) => {
+                        type_args.push(copy_ground_type_to_snapshot_store(from, alt_snapshot, to, *t)?);
+                    }
+                    _ => return None,
+                }
+            }
+            to.apply_type_form(new_origin, &type_args).ok()
+        }
+        TypeData::Union(members) => {
+            let copied: Option<Vec<TypeId>> = members.iter().map(|&m| copy_ground_type_to_snapshot_store(from, alt_snapshot, to, m)).collect();
+            Some(to.union(&copied?))
+        }
+        TypeData::Intersection(members) => {
+            let copied: Option<Vec<TypeId>> = members.iter().map(|&m| copy_ground_type_to_snapshot_store(from, alt_snapshot, to, m)).collect();
+            Some(to.intersection(&copied?))
+        }
+        TypeData::AssociatedProjection(proj) => {
+            let subject = copy_ground_type_to_snapshot_store(from, alt_snapshot, to, proj.subject)?;
+            let args: Vec<TypeId> = proj
+                .trait_ref
+                .arguments
+                .iter()
+                .map(|&arg| copy_ground_type_to_snapshot_store(from, alt_snapshot, to, arg))
+                .collect::<Option<_>>()?;
+            Some(to.associated_projection(subject, TraitRef::new(proj.trait_ref.declaration.clone(), args), proj.requirement.clone()))
+        }
+        _ => None,
+    }
+}
 
 /// Prefer the exact callable definition over a pool snapshot that only carries
 /// its public signature. The metadata-only path remains available when no
@@ -185,38 +240,57 @@ pub(crate) fn check_runtime_conformance_constraint(
     trait_declaration: &StableDeclarationRef,
     trait_arguments: &[RuntimeTypeRef],
 ) -> Option<bool> {
-    let snapshot = registry
-        .artifact_receiver_authority()
-        .map(|authority| authority.composed_snapshot())
-        .or_else(|| registry.semantic_snapshots().next())?
-        .clone();
-    let mut adapter = RuntimeTypes::from_snapshot(context, registry, Some(snapshot.as_ref()));
-    let subject_id = adapter.ty(subject)?;
-    let trait_decl_id = adapter.declaration(trait_declaration)?;
-    let trait_arg_ids = trait_arguments.iter().map(|&arg| adapter.ty(arg)).collect::<Option<Vec<_>>>()?;
-    if contains_unresolved_terms(&adapter.store, subject_id) || trait_arg_ids.iter().any(|&arg| contains_unresolved_terms(&adapter.store, arg)) {
-        return None;
+    let mut refuted = false;
+    for snapshot in conformance_authorities(registry) {
+        let mut adapter = RuntimeTypes::from_snapshot(context, registry, Some(snapshot.as_ref()));
+        let (Some(subject_id), Some(trait_decl_id), Some(trait_arg_ids)) = (
+            adapter.ty(subject),
+            adapter.declaration(trait_declaration),
+            trait_arguments.iter().map(|&arg| adapter.ty(arg)).collect::<Option<Vec<_>>>(),
+        ) else {
+            continue;
+        };
+        let subject_id = conformance_subject(&adapter.store, subject_id);
+        if contains_unresolved_terms(&adapter.store, subject_id) || trait_arg_ids.iter().any(|&arg| contains_unresolved_terms(&adapter.store, arg)) {
+            continue;
+        }
+        match runtime_conformance_proof(&snapshot, &mut adapter.store, subject_id, TraitRef::new(trait_decl_id, trait_arg_ids)) {
+            GenericObligationProof::Conformance(GenericConformanceProof::Proven(_)) => return Some(true),
+            GenericObligationProof::Conformance(GenericConformanceProof::Missing) => refuted = true,
+            _ => {}
+        }
     }
-    let constraint = GenericConstraint::Conforms {
-        subject: TypeTerm::Canonical(subject_id),
-        trait_ref: TraitRef::new(trait_decl_id, trait_arg_ids),
-    };
-    let substitution = TypeSubstitution::new();
-    let mut proof_ctx = ConformanceProofContext::new(
-        None,
-        Some(&snapshot.conformance_index),
-        Some(&snapshot.conformance_witness_plans),
-        Some(&snapshot.trait_surfaces),
-        Some(&snapshot.declarations),
-        Some(snapshot.hierarchy.as_ref()),
-        Some(&mut adapter.store),
-    )
-    .with_derived_rules(Some(&snapshot.derived_conformance_rules));
-    match prove_constraint(&constraint, &substitution, &mut proof_ctx) {
-        GenericObligationProof::Conformance(GenericConformanceProof::Proven(_)) => Some(true),
-        GenericObligationProof::Conformance(GenericConformanceProof::Missing) => Some(false),
-        _ => None,
+    refuted.then_some(false)
+}
+
+/// Snapshots that can decide a runtime conformance question, in search order.
+/// A composed artifact snapshot covers every loaded module on its own.
+fn conformance_authorities(registry: &RuntimeTypingRegistry) -> Vec<std::sync::Arc<SemanticSnapshot>> {
+    match registry.artifact_receiver_authority() {
+        Some(authority) => vec![authority.composed_snapshot().clone()],
+        None => registry.semantic_snapshots().cloned().collect(),
     }
+}
+
+/// Conformance belongs to the enclosing sum, not to one of its cases.
+fn conformance_subject(store: &TypeStore, subject: TypeId) -> TypeId {
+    match store.get(subject) {
+        TypeData::ExactCase { enum_type, .. } => *enum_type,
+        _ => subject,
+    }
+}
+
+/// Whether `value` is a class object. Its reified type is its own nominal
+/// type, which describes its instances and says nothing about the class.
+pub(crate) fn is_class_object(vm: &VM, value: Value) -> bool {
+    value.as_obj().is_some_and(|object| vm.heap.as_class(object).is_some())
+}
+
+/// Whether `value` cannot conform to any trait, whatever its reified type says.
+/// A generated proxy answers for its promised surface only: it is not an
+/// instance of the target and has none of the target's conformances.
+pub(crate) fn lacks_nominal_conformance(vm: &VM, value: Value) -> bool {
+    is_class_object(vm, value) || vm.generated_proxy_source_surface(value).is_some()
 }
 
 fn contains_unresolved_terms(store: &TypeStore, ty: TypeId) -> bool {
@@ -476,11 +550,10 @@ pub(crate) fn specialize_callable_ref_environment(
                                     context_label,
                                 )
                                 .is_ok()
+                                    && alt_bindings.is_empty()
                                 {
-                                    if alt_bindings.is_empty() {
-                                        resolved_in_loaded_snapshot = true;
-                                        break;
-                                    }
+                                    resolved_in_loaded_snapshot = true;
+                                    break;
                                 }
                             }
                             if !resolved_in_loaded_snapshot {
@@ -498,6 +571,7 @@ pub(crate) fn specialize_callable_ref_environment(
                     } else {
                         recv_id
                     };
+                    let mut fallback_edges: Vec<(crate::heap::ClassId, Option<crate::heap::ClassId>)> = Vec::new();
                     match specialize_receiver_to_owner(
                         &mut adapter.store,
                         hierarchy,
@@ -519,6 +593,101 @@ pub(crate) fn specialize_callable_ref_environment(
                                 value_id_bindings.insert(param_id, value_id);
                             }
                         }
+                        Err(ReceiverSpecializationFailure::TargetNotReachable) if artifact_authority.is_none() && snapshot_opt.is_some() => {
+                            // A downstream project class (e.g. a user subclass of a Universe
+                            // generic base such as `Cursor<T>`) lives in a newer metadata pool
+                            // than the callee's own snapshot (`snapshot_opt`). Consult the
+                            // cross-pool `RuntimeMetadataHierarchy` + live heap view so
+                            // cross-package superclass chains specialize canonically while
+                            // retaining cache invalidation edges and fail-closed rejection.
+                            let baseline = RuntimeMetadataHierarchy::get(&vm.runtime_typing_context, &vm.typing_registry);
+                            let mut meta_adapter = RuntimeTypes::from_metadata_hierarchy(&vm.runtime_typing_context, &vm.typing_registry, baseline);
+                            meta_adapter
+                                .intern_declaration_parameters(&owner_decl_ref, None)
+                                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: owner generic parameter metadata is unavailable")))?;
+                            let meta_view = RuntimeHierarchyView {
+                                metadata: &baseline.hierarchy,
+                                declarations: &baseline.declarations,
+                                registry: &vm.typing_registry,
+                                heap: &vm.heap,
+                                queried_edges: std::cell::RefCell::new(Vec::new()),
+                            };
+                            let meta_recv_raw = meta_adapter.ty(recv_ty);
+                            let meta_effective_recv = meta_recv_raw.map(|id| {
+                                if matches!(meta_adapter.store.get(id), TypeData::Callable { .. }) {
+                                    vm.typing_registry
+                                        .declaration_for_nominal(vm.universe.classes.closure_class)
+                                        .and_then(|decl| meta_adapter.declaration(decl))
+                                        .map(|decl_id| meta_adapter.store.nominal(decl_id))
+                                        .unwrap_or(id)
+                                } else {
+                                    id
+                                }
+                            });
+                            let meta_target = meta_adapter.declaration(&owner_decl_ref);
+                            let fallback_result = match (meta_effective_recv, meta_target) {
+                                (Some(m_recv), Some(m_target)) => {
+                                    specialize_receiver_to_owner(&mut meta_adapter.store, &meta_view, m_recv, &m_target, &UnlimitedSpecializationControl)
+                                }
+                                _ => Err(ReceiverSpecializationFailure::TargetNotReachable),
+                            };
+                            fallback_edges = meta_view.queried_edges.into_inner();
+                            match fallback_result {
+                                Ok(spec) => {
+                                    if let Some(last_step) = spec.path.last()
+                                        && let Some(form_ref) = meta_adapter.to_runtime_type_ref(&mut overlay, last_step.specialized_form)
+                                        && let Some(adapted_form) = adapter.ty(form_ref)
+                                    {
+                                        specialized_form_for_impl = adapted_form;
+                                    }
+                                    for (&meta_param_id, &meta_ty_id) in spec.environment.bindings.iter() {
+                                        if matches!(meta_adapter.store.get(meta_ty_id), TypeData::Parameter(p) if *p == meta_param_id) {
+                                            continue;
+                                        }
+                                        let meta_param = meta_adapter.store.type_parameter(meta_param_id);
+                                        let Some(target_param_id) = adapter.store.find_type_parameter_id(&meta_param.owner, meta_param.index) else {
+                                            continue;
+                                        };
+                                        let Some(ty_ref) = meta_adapter.to_runtime_type_ref(&mut overlay, meta_ty_id) else {
+                                            return Err(RuntimeError::Internal(format!(
+                                                "{context_label}: cross-pool specialized owner parameter cannot be projected to a runtime type"
+                                            ))
+                                            .into());
+                                        };
+                                        let Some(adapted_ty) = adapter.ty(ty_ref) else {
+                                            return Err(RuntimeError::Internal(format!(
+                                                "{context_label}: cross-pool specialized owner parameter cannot be re-interned"
+                                            ))
+                                            .into());
+                                        };
+                                        type_id_bindings.insert(target_param_id, adapted_ty);
+                                    }
+                                    for (&meta_param_id, &meta_val_id) in spec.environment.value_bindings.iter() {
+                                        if let Some(param_ref) = meta_adapter.stable_parameter(meta_param_id)
+                                            && let Some((val_pool, val_node)) = meta_adapter.runtime_static_value_ref(meta_val_id)
+                                        {
+                                            extra_value_bindings.push((
+                                                param_ref,
+                                                RuntimeStaticValueRef {
+                                                    pool: val_pool,
+                                                    node: val_node,
+                                                },
+                                            ));
+                                        }
+                                    }
+                                }
+                                Err(reason @ (ReceiverSpecializationFailure::TargetNotReachable | ReceiverSpecializationFailure::UnsupportedReceiver)) => {
+                                    return Err(RuntimeError::Message(format!(
+                                        "{context_label}: receiver type does not apply to declaration owner `{}` (receiver: {}; form: {:?}; target: {:?}; reason: {reason:?})",
+                                        owner_decl_ref.path.join("."), adapter.store.format_type(effective_recv_id), adapter.store.get(effective_recv_id), target_decl_id,
+                                    ))
+                                    .into());
+                                }
+                                Err(other) => {
+                                    return Err(RuntimeError::Internal(format!("{context_label}: receiver owner specialization failed: {other:?}")).into());
+                                }
+                            }
+                        }
                         Err(reason @ (ReceiverSpecializationFailure::TargetNotReachable | ReceiverSpecializationFailure::UnsupportedReceiver)) => {
                             return Err(RuntimeError::Message(format!(
                                 "{context_label}: receiver type does not apply to declaration owner `{}` (receiver: {}; form: {:?}; target: {:?}; reason: {reason:?})",
@@ -529,6 +698,9 @@ pub(crate) fn specialize_callable_ref_environment(
                         Err(other) => {
                             return Err(RuntimeError::Internal(format!("{context_label}: receiver owner specialization failed: {other:?}")).into());
                         }
+                    }
+                    if !fallback_edges.is_empty() {
+                        specialization_edges.extend(fallback_edges);
                     }
 
                     // Propagate inherited/specialized bindings into inherent impl bodies
@@ -627,11 +799,78 @@ pub(crate) fn specialize_callable_ref_environment(
                     let param_ref = adapter
                         .stable_parameter(param_id)
                         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: type-bound owner parameter has no stable identity")))?;
-                    let ty_ref = adapter.to_runtime_type_ref(&mut overlay, ty_id).ok_or_else(|| {
-                        RuntimeError::Internal(format!(
-                            "{context_label}: type-bound owner parameter {param_ref:?} cannot be projected to an exact runtime type"
-                        ))
-                    })?;
+                    let mut resolved_alt_ty_ref: Option<RuntimeTypeRef> = None;
+                    let normalized_ty_id = if matches!(adapter.store.get(ty_id), TypeData::AssociatedProjection(_)) {
+                        let norm_snapshot = artifact_authority
+                            .map(|authority| authority.composed_snapshot().as_ref())
+                            .or(snapshot_opt.as_deref());
+                        let reduced_in_primary = if let Some(snapshot) = norm_snapshot {
+                            let mut budget = QueryBudget::default();
+                            let cancel = CancellationToken::new();
+                            let mut norm_ctx = ProjectionNormalizationContext::new(
+                                ProjectionNormalizationMode::Exact {
+                                    conformance_index: &snapshot.conformance_index,
+                                    witness_plans: &snapshot.conformance_witness_plans,
+                                    trait_surfaces: &snapshot.trait_surfaces,
+                                    derived_rules: Some(&snapshot.derived_conformance_rules),
+                                    declarations: &snapshot.declarations,
+                                    hierarchy: snapshot.hierarchy.as_ref(),
+                                },
+                                &mut budget,
+                                &cancel,
+                            );
+                            match normalize_type(&mut adapter.store, ty_id, &mut norm_ctx) {
+                                ProjectionNormalizationResult::Normalized(reduced) => reduced,
+                                _ => ty_id,
+                            }
+                        } else {
+                            ty_id
+                        };
+                        if matches!(adapter.store.get(reduced_in_primary), TypeData::AssociatedProjection(_)) && artifact_authority.is_none() {
+                            for alt_snapshot in vm.typing_registry.semantic_snapshots() {
+                                let mut alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
+                                    &vm.runtime_typing_context,
+                                    &vm.typing_registry,
+                                    Some(alt_snapshot.as_ref()),
+                                );
+                                let Some(alt_ty) = copy_ground_type_to_snapshot_store(&adapter.store, alt_snapshot, &mut alt_adapter.store, reduced_in_primary)
+                                else {
+                                    continue;
+                                };
+                                let mut budget = QueryBudget::default();
+                                let cancel = CancellationToken::new();
+                                let mut norm_ctx = ProjectionNormalizationContext::new(
+                                    ProjectionNormalizationMode::Exact {
+                                        conformance_index: &alt_snapshot.conformance_index,
+                                        witness_plans: &alt_snapshot.conformance_witness_plans,
+                                        trait_surfaces: &alt_snapshot.trait_surfaces,
+                                        derived_rules: Some(&alt_snapshot.derived_conformance_rules),
+                                        declarations: &alt_snapshot.declarations,
+                                        hierarchy: alt_snapshot.hierarchy.as_ref(),
+                                    },
+                                    &mut budget,
+                                    &cancel,
+                                );
+                                if let ProjectionNormalizationResult::Normalized(reduced) = normalize_type(&mut alt_adapter.store, alt_ty, &mut norm_ctx)
+                                    && let Some(ty_ref) = alt_adapter.to_runtime_type_ref(&mut overlay, reduced)
+                                {
+                                    resolved_alt_ty_ref = Some(ty_ref);
+                                    break;
+                                }
+                            }
+                        }
+                        reduced_in_primary
+                    } else {
+                        ty_id
+                    };
+                    let ty_ref = match resolved_alt_ty_ref {
+                        Some(ty_ref) => ty_ref,
+                        None => adapter.to_runtime_type_ref(&mut overlay, normalized_ty_id).ok_or_else(|| {
+                            RuntimeError::Internal(format!(
+                                "{context_label}: type-bound owner parameter {param_ref:?} cannot be projected to an exact runtime type"
+                            ))
+                        })?,
+                    };
                     extra_bindings.push((param_ref, ty_ref));
                 }
                 for (param_id, value_id) in value_id_bindings {
@@ -989,6 +1228,436 @@ pub(crate) fn complete_runtime_conformance_environment(
     )
 }
 
+/// Planned witness slot. Planning borrows the typing world; materialization
+/// then mutates the VM.
+#[derive(Clone)]
+enum SlotNode {
+    Ready(RuntimeConformanceSlot),
+    Materialize {
+        callable: CallableId,
+        selector: telos_common::selector::Selector,
+        type_bindings: Vec<(StableTypeParameterRef, RuntimeTypeRef)>,
+        nested_slots: Vec<(u16, SlotNode)>,
+    },
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_slot_node<S: RuntimeTypeOverlaySink>(
+    adapter: &RuntimeTypes<'_>,
+    snapshot: &SemanticSnapshot,
+    overlay: &mut S,
+    evidence: &GenericConformanceEvidence,
+    key: &GenericEvidenceSlotKey,
+    caller_conformance_slots: &[Option<RuntimeConformanceSlot>],
+    receiver_evidence_slots: &[Option<RuntimeConformanceSlot>],
+    populate_trait_default_nested: bool,
+    context_label: &str,
+) -> PhResult<SlotNode> {
+    let (selection, bindings) = match evidence {
+        GenericConformanceEvidence::Exact(exact) => (exact.requirements.get(&key.requirement), &exact.impl_environment.bindings),
+        GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
+        GenericConformanceEvidence::Assumed(assumed) => {
+            if !assumed.has_direct_runtime_authority() {
+                return Err(RuntimeError::Message(format!("{context_label}: assumed conformance lacks direct runtime transport authority")).into());
+            }
+            // Assumed conformance can only reuse a pre-existing polymorphic slot from enclosing caller or constructor.
+            if let Some(slot) = caller_conformance_slots.iter().chain(receiver_evidence_slots.iter()).flatten().next() {
+                return Ok(SlotNode::Ready(slot.clone()));
+            }
+            return Err(RuntimeError::Message(format!(
+                "{context_label}: assumed conformance for `{}` has no active caller or constructor witness",
+                key.conformance.trait_ref.declaration.name
+            ))
+            .into());
+        }
+        GenericConformanceEvidence::CompilerDerived(_) => {
+            return Err(RuntimeError::Message(format!(
+                "{context_label}: compiler-derived conformance for `{}` has no runtime witness",
+                key.conformance.trait_ref.declaration.name
+            ))
+            .into());
+        }
+    };
+
+    let selection = selection.ok_or_else(|| {
+        RuntimeError::Message(format!(
+            "{context_label}: conformance to `{}` lacks selected requirement `{}`",
+            key.conformance.trait_ref.declaration.name, key.requirement.selector
+        ))
+    })?;
+    let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
+        RuntimeError::Message(format!(
+            "{context_label}: conformance to `{}` selects non-callable requirement `{}`",
+            key.conformance.trait_ref.declaration.name, key.requirement.selector
+        ))
+    })?;
+    let selector = snapshot
+        .trait_surfaces
+        .get(&key.conformance.trait_ref.declaration)
+        .and_then(|surface| surface.get(&key.requirement))
+        .map(|member| member.requirement.selector.clone())
+        .unwrap_or_else(|| key.requirement.selector.clone());
+
+    let mut type_bindings = Vec::with_capacity(bindings.len());
+    for (&param_id, &ty_id) in bindings.iter() {
+        let param_ref = adapter
+            .stable_parameter(param_id)
+            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: unmapped conformance impl parameter {param_id:?}")))?;
+        let ty_ref = adapter
+            .to_runtime_type_ref(overlay, ty_id)
+            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: unrepresentable conformance impl binding type for {param_id:?}")))?;
+        type_bindings.push((param_ref, ty_ref));
+    }
+
+    let mut nested_slots = Vec::new();
+    if populate_trait_default_nested && matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) {
+        let default_evidence = crate::modules::semantic_lowering::trait_default_body_evidence_layout(&callable, snapshot)
+            .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout failed: {error}")))?;
+        let evidence_prefix = crate::modules::semantic_lowering::evidence_prefix_with_header_suffix(&default_evidence, snapshot)
+            .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence prefix failed: {error}")))?;
+        let evidence_prefix = u16::try_from(evidence_prefix)
+            .map_err(|_| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout exceeds executable slot capacity")))?;
+        let default_trait_declaration = callable.owner.try_declaration().unwrap_or(&key.conformance.trait_ref.declaration);
+        let surface = snapshot
+            .trait_surfaces
+            .get(default_trait_declaration)
+            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing trait surface for trait default")))?;
+        for (raw_slot_usize, (requirement, _)) in surface.iter().enumerate() {
+            let raw_slot = u16::try_from(raw_slot_usize)
+                .map_err(|_| RuntimeError::Internal(format!("{context_label}: trait-default requirement slot overflows u16")))?;
+            let selected = match evidence {
+                GenericConformanceEvidence::Exact(exact) => exact.requirements.get(requirement),
+                GenericConformanceEvidence::Derived(derived) => derived.requirements().get(requirement),
+                _ => None,
+            }
+            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: conformance lacks selected default requirement")))?;
+            let selected_callable = telos_semantic::trait_dispatch::selected_callable(selected)
+                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: conformance selects non-callable runtime requirement")))?;
+            let slot = evidence_prefix
+                .checked_add(raw_slot)
+                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default requirement slot overflows u16")))?;
+            let selected_selector = surface
+                .get(requirement)
+                .map(|member| member.requirement.selector.clone())
+                .unwrap_or_else(|| selected_callable.selector.clone());
+            nested_slots.push((
+                slot,
+                SlotNode::Materialize {
+                    callable: selected_callable,
+                    selector: selected_selector,
+                    type_bindings: Vec::new(),
+                    nested_slots: Vec::new(),
+                },
+            ));
+        }
+        // A trait default body sees only the trait's own header contract,
+        // never a concrete/derived impl's own `where` antecedents.
+        let trait_has_header_conformances = snapshot
+            .trait_headers
+            .get(default_trait_declaration)
+            .and_then(|header| header.generic_signature.as_ref())
+            .or_else(|| surface.generic_signature.as_ref())
+            .is_some_and(|sig| {
+                sig.constraints
+                    .iter()
+                    .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
+            });
+        if trait_has_header_conformances {
+            fn materialize_projected_slot_node(
+                antecedent: &crate::modules::semantic_lowering::ProjectedAntecedentSlot,
+                context_label: &str,
+            ) -> Result<(u16, SlotNode), RuntimeError> {
+                match antecedent {
+                    crate::modules::semantic_lowering::ProjectedAntecedentSlot::Selection {
+                        slot,
+                        selection,
+                        selector,
+                        nested,
+                    } => {
+                        let selected_callable = telos_semantic::trait_dispatch::selected_callable(selection)
+                            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default antecedent selects non-callable requirement")))?;
+                        let nested_slots = nested
+                            .iter()
+                            .map(|child| materialize_projected_slot_node(child, context_label))
+                            .collect::<Result<Vec<_>, _>>()?;
+                        Ok((
+                            *slot,
+                            SlotNode::Materialize {
+                                callable: selected_callable,
+                                selector: selector.clone(),
+                                type_bindings: Vec::new(),
+                                nested_slots,
+                            },
+                        ))
+                    }
+                    crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => Err(RuntimeError::Internal(format!(
+                        "{context_label}: trait-default antecedent requires an unresolved assumed caller slot"
+                    ))),
+                }
+            }
+            let antecedents = crate::modules::semantic_lowering::project_antecedent_slots(evidence, snapshot)
+                .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
+            for antecedent in antecedents.iter() {
+                nested_slots.push(materialize_projected_slot_node(antecedent, context_label)?);
+            }
+            let mut header_store = (*snapshot.store).clone();
+            if let Ok(header_layout) = default_evidence.plan_header_witness_layout(
+                &mut header_store,
+                &snapshot.trait_surfaces,
+                &mut telos_semantic::types::outcome::QueryBudget::default(),
+                &telos_semantic::types::outcome::CancellationToken::new(),
+            ) {
+                for (coordinate, header_slot) in header_layout.slots() {
+                    let key = GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone());
+                    if let Some(direct_slot) = default_evidence.slot_for(&key)
+                        && let Some((_, node)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
+                    {
+                        nested_slots.push((*header_slot, node));
+                    }
+                }
+            }
+        }
+    }
+    if let GenericConformanceEvidence::Derived(derived) = evidence {
+        let signature = match &derived.origin {
+            telos_semantic::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => snapshot
+                .conformance_witness_plans
+                .get(&exact_source.source_head)
+                .and_then(|plan| plan.generic_signature.as_ref()),
+            telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
+        };
+        if let Some(signature) = signature {
+            if signature.constraints.len() != derived.nested.len() {
+                return Err(RuntimeError::Internal(format!("{context_label}: derived conformance prerequisite count mismatch")).into());
+            }
+            let nested_layout = GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), &snapshot.trait_surfaces)
+                .map_err(|e| RuntimeError::Internal(format!("{context_label}: nested conformance layout failed: {e:?}")))?;
+            for (constraint, nested) in signature.constraints.iter().zip(derived.nested.iter()) {
+                if let (GenericConstraint::Conforms { subject, trait_ref }, NestedGenericEvidence::Conformance(proof)) = (constraint, nested) {
+                    let conformance = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                    for (nested_key, nested_slot) in nested_layout.layout().slots.iter().filter(|(k, _)| k.conformance == conformance) {
+                        let child = build_slot_node(
+                            adapter,
+                            snapshot,
+                            overlay,
+                            proof,
+                            nested_key,
+                            caller_conformance_slots,
+                            receiver_evidence_slots,
+                            false,
+                            context_label,
+                        )?;
+                        nested_slots.push((*nested_slot, child));
+                    }
+                }
+            }
+        }
+    }
+    nested_slots.sort_by_key(|(slot, _)| *slot);
+    nested_slots.dedup_by(|right, left| right.0 == left.0);
+
+    Ok(SlotNode::Materialize {
+        callable,
+        selector,
+        type_bindings,
+        nested_slots,
+    })
+}
+
+fn materialize_slot_node(vm: &mut VM, node: SlotNode, capture: &crate::vm::send::DispatchWorldCapture) -> PhResult<RuntimeConformanceSlot> {
+    match node {
+        SlotNode::Ready(slot) => Ok(slot),
+        SlotNode::Materialize {
+            callable,
+            selector,
+            type_bindings,
+            nested_slots,
+        } => {
+            let binding = vm.resolve_selected_conformance_method_in_world(&callable, &selector, capture)?;
+            let type_environment = if type_bindings.is_empty() {
+                RuntimeTypeEnvironmentId::EMPTY
+            } else {
+                vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(type_bindings))
+            };
+            let conformance_environment = if nested_slots.is_empty() {
+                RuntimeConformanceEnvironmentId::EMPTY
+            } else {
+                let len = nested_slots.iter().map(|(s, _)| *s as usize + 1).max().unwrap_or(0);
+                let mut slots = vec![None; len];
+                for (idx, child) in nested_slots {
+                    slots[idx as usize] = Some(materialize_slot_node(vm, child, capture)?);
+                }
+                vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
+            };
+            Ok(RuntimeConformanceSlot::from_binding(&binding, type_environment, conformance_environment)
+                .with_selection(crate::chunk::ExecutableTraitSelectionTarget::Callable(callable), selector))
+        }
+    }
+}
+
+/// Asks the published conformance authority whether `subject` conforms to
+/// `trait_ref`. Both must already be expressed in `store`.
+fn runtime_conformance_proof(snapshot: &SemanticSnapshot, store: &mut TypeStore, subject: TypeId, trait_ref: TraitRef) -> GenericObligationProof {
+    let constraint = GenericConstraint::Conforms {
+        subject: TypeTerm::Canonical(subject),
+        trait_ref,
+    };
+    let mut context = ConformanceProofContext::new(
+        None,
+        Some(&snapshot.conformance_index),
+        Some(&snapshot.conformance_witness_plans),
+        Some(&snapshot.trait_surfaces),
+        Some(&snapshot.declarations),
+        Some(snapshot.hierarchy.as_ref()),
+        Some(store),
+    )
+    .with_derived_rules(Some(&snapshot.derived_conformance_rules));
+    prove_constraint(&constraint, &TypeSubstitution::new(), &mut context)
+}
+
+/// Plans a callee's header witnesses against another loaded module's authority.
+///
+/// Type ids are local to one snapshot, so the callee's obligations are rebuilt
+/// in the candidate and only ground types cross over. The candidate must agree
+/// on which requirement each slot holds; otherwise its plan would fill the
+/// callee's environment with the wrong witnesses.
+fn plan_header_witnesses_in_loaded_snapshot(
+    registry: &RuntimeTypingRegistry,
+    callable: &CallableId,
+    layout: &HeaderWitnessLayout,
+    substitution: &TypeSubstitution,
+    self_type: Option<(&DeclarationId, TypeId)>,
+    store: &TypeStore,
+) -> Option<(std::sync::Arc<SemanticSnapshot>, TypeStore, HeaderWitnessEntryPlan)> {
+    if !substitution.value_bindings().is_empty() {
+        return None;
+    }
+    let slot_requirements = |layout: &HeaderWitnessLayout| {
+        layout
+            .slots()
+            .iter()
+            .map(|(coordinate, slot)| (*slot, coordinate.requirement.clone()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let expected = slot_requirements(layout);
+    conformance_authorities(registry).into_iter().find_map(|authority| {
+        let evidence = crate::modules::compile::callable_generic_evidence(&authority, callable).ok()?;
+        let mut target = authority.store.as_ref().clone();
+        let mut bindings = HashMap::new();
+        for (&parameter, &ty) in substitution.bindings() {
+            bindings.insert(parameter, copy_ground_type_to_snapshot_store(store, &authority, &mut target, ty)?);
+        }
+        let self_term = match self_type {
+            Some((_, ty)) => Some(TypeTerm::Canonical(copy_ground_type_to_snapshot_store(store, &authority, &mut target, ty)?)),
+            None => None,
+        };
+        let plan = evidence
+            .plan_header_witness_entry_with_source_evidence_and_self(
+                &GenericEvidenceEnvironment::empty(),
+                &TypeSubstitution::from_bindings(bindings),
+                self_type.map(|(owner, _)| owner).zip(self_term.as_ref()),
+                &BTreeMap::new(),
+                &authority,
+                &mut target,
+                &mut QueryBudget::default(),
+                &CancellationToken::new(),
+            )
+            .ok()?;
+        (slot_requirements(plan.layout()) == expected).then_some((authority, target, plan))
+    })
+}
+
+/// Proves the concrete receiver `value` against `trait_ref` and materializes
+/// the witness of every view an `any Tr` carrier holds.
+///
+/// Returns `Ok(None)` when an authority decided that the receiver does not
+/// conform. A receiver no authority can decide is an internal error: treating
+/// it as either outcome would invent evidence or blame the value.
+pub(crate) fn prove_runtime_existential_evidence(
+    vm: &mut VM,
+    value: Value,
+    trait_ref: &TraitRef,
+    context_label: &str,
+) -> PhResult<Option<RuntimeExistentialEvidence>> {
+    if lacks_nominal_conformance(vm, value) {
+        return Ok(None);
+    }
+    let subject = value_receiver_runtime_type(vm, value);
+    let snapshots = conformance_authorities(&vm.typing_registry);
+
+    let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
+    let mut refuted = false;
+    let mut planned: Option<Vec<(TraitRef, Vec<Option<SlotNode>>)>> = None;
+    'authorities: for snapshot in &snapshots {
+        let Some(view_refs) = crate::modules::semantic_lowering::existential_view_trait_refs(trait_ref, snapshot) else {
+            continue;
+        };
+        let mut adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(snapshot.as_ref()));
+        let Some(subject_id) = adapter.ty(subject) else { continue };
+        let subject_id = conformance_subject(&adapter.store, subject_id);
+        if contains_unresolved_terms(&adapter.store, subject_id) {
+            continue;
+        }
+        let mut views = Vec::with_capacity(view_refs.len());
+        for view_ref in view_refs {
+            let evidence = match runtime_conformance_proof(snapshot, &mut adapter.store, subject_id, view_ref.clone()) {
+                GenericObligationProof::Conformance(GenericConformanceProof::Proven(evidence)) => evidence,
+                GenericObligationProof::Conformance(GenericConformanceProof::Missing) => {
+                    refuted = true;
+                    continue 'authorities;
+                }
+                _ => continue 'authorities,
+            };
+            let surface = snapshot
+                .trait_surfaces
+                .get(&view_ref.declaration)
+                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing surface for `{}`", view_ref.declaration.name)))?;
+            let conformance = GenericConformanceKey::new(TypeTerm::Canonical(subject_id), view_ref.clone());
+            let mut slots = vec![None; surface.requirement_layout.ordered_requirements().len()];
+            for (requirement, _) in surface.iter() {
+                let Some(slot) = surface.requirement_slot(requirement).map(|slot| slot as usize).filter(|slot| *slot < slots.len()) else {
+                    continue;
+                };
+                slots[slot] = Some(build_slot_node(
+                    &adapter,
+                    snapshot,
+                    &mut overlay,
+                    &evidence,
+                    &GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone()),
+                    &[],
+                    &[],
+                    true,
+                    context_label,
+                )?);
+            }
+            views.push((view_ref, slots));
+        }
+        planned = Some(views);
+        break;
+    }
+    let overlay_delta = overlay.finish();
+    if !overlay_delta.is_empty() {
+        vm.runtime_typing_context.overlay.commit_type_delta(overlay_delta);
+    }
+
+    let Some(planned) = planned else {
+        if refuted {
+            return Ok(None);
+        }
+        return Err(RuntimeError::Internal(format!("{context_label}: no conformance authority can decide `{}`", trait_ref.declaration.name)).into());
+    };
+    let capture = vm.capture_dispatch_world();
+    let mut views = Vec::with_capacity(planned.len());
+    for (view_ref, nodes) in planned {
+        let mut slots = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            slots.push(node.map(|node| materialize_slot_node(vm, node, &capture)).transpose()?);
+        }
+        views.push(RuntimeExistentialView::new(view_ref, slots));
+    }
+    Ok(Some(RuntimeExistentialEvidence::new(views)))
+}
+
 fn resolve_runtime_conformance_environment_impl(
     vm: &mut VM,
     method: ObjRef,
@@ -1085,8 +1754,9 @@ fn resolve_runtime_conformance_environment_impl(
     // Inspect the canonical callable layout before cloning the snapshot's type
     // and static-value stores. Ordinary calls without generic obligations or
     // trait-default receiver evidence need no query-local adapter at all.
-    let callable_id = RuntimeTypes::callable_identity(&vm.typing_registry, &stable_callable)
-        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: could not convert callable identity")))?;
+    // Snapshot selection only borrows the identity. Require it here so
+    // metadata-only calls can still return their checked projection above.
+    let callable_id = callable_identity.ok_or_else(|| RuntimeError::Internal(format!("{context_label}: could not convert callable identity")))?;
     let callee_evidence = crate::modules::compile::callable_generic_evidence(&snapshot, &callable_id)
         .map_err(|e| RuntimeError::Internal(format!("{context_label}: conformance layout failed: {e}")))?;
     let trait_default_surface = if callable_id.side == DispatchSide::Instance
@@ -1101,240 +1771,6 @@ fn resolve_runtime_conformance_environment_impl(
     }
 
     let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
-
-    #[derive(Clone)]
-    enum SlotNode {
-        Ready(RuntimeConformanceSlot),
-        Materialize {
-            callable: CallableId,
-            selector: telos_common::selector::Selector,
-            type_bindings: Vec<(StableTypeParameterRef, RuntimeTypeRef)>,
-            nested_slots: Vec<(u16, SlotNode)>,
-        },
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn build_slot_node<S: RuntimeTypeOverlaySink>(
-        adapter: &RuntimeTypes<'_>,
-        snapshot: &SemanticSnapshot,
-        overlay: &mut S,
-        evidence: &GenericConformanceEvidence,
-        key: &GenericEvidenceSlotKey,
-        caller_conformance_slots: &[Option<RuntimeConformanceSlot>],
-        receiver_evidence_slots: &[Option<RuntimeConformanceSlot>],
-        populate_trait_default_nested: bool,
-        context_label: &str,
-    ) -> PhResult<SlotNode> {
-        let (selection, bindings) = match evidence {
-            GenericConformanceEvidence::Exact(exact) => (exact.requirements.get(&key.requirement), &exact.impl_environment.bindings),
-            GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
-            GenericConformanceEvidence::Assumed(assumed) => {
-                if !assumed.has_direct_runtime_authority() {
-                    return Err(RuntimeError::Message(format!("{context_label}: assumed conformance lacks direct runtime transport authority")).into());
-                }
-                // Assumed conformance can only reuse a pre-existing polymorphic slot from enclosing caller or constructor.
-                if let Some(slot) = caller_conformance_slots.iter().chain(receiver_evidence_slots.iter()).flatten().next() {
-                    return Ok(SlotNode::Ready(slot.clone()));
-                }
-                return Err(RuntimeError::Message(format!(
-                    "{context_label}: assumed conformance for `{}` has no active caller or constructor witness",
-                    key.conformance.trait_ref.declaration.name
-                ))
-                .into());
-            }
-            GenericConformanceEvidence::CompilerDerived(_) => {
-                return Err(RuntimeError::Message(format!(
-                    "{context_label}: compiler-derived conformance for `{}` has no runtime witness",
-                    key.conformance.trait_ref.declaration.name
-                ))
-                .into());
-            }
-        };
-
-        let selection = selection.ok_or_else(|| {
-            RuntimeError::Message(format!(
-                "{context_label}: conformance to `{}` lacks selected requirement `{}`",
-                key.conformance.trait_ref.declaration.name, key.requirement.selector
-            ))
-        })?;
-        let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-            RuntimeError::Message(format!(
-                "{context_label}: conformance to `{}` selects non-callable requirement `{}`",
-                key.conformance.trait_ref.declaration.name, key.requirement.selector
-            ))
-        })?;
-        let selector = snapshot
-            .trait_surfaces
-            .get(&key.conformance.trait_ref.declaration)
-            .and_then(|surface| surface.get(&key.requirement))
-            .map(|member| member.requirement.selector.clone())
-            .unwrap_or_else(|| key.requirement.selector.clone());
-
-        let mut type_bindings = Vec::with_capacity(bindings.len());
-        for (&param_id, &ty_id) in bindings.iter() {
-            let param_ref = adapter
-                .stable_parameter(param_id)
-                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: unmapped conformance impl parameter {param_id:?}")))?;
-            let ty_ref = adapter
-                .to_runtime_type_ref(overlay, ty_id)
-                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: unrepresentable conformance impl binding type for {param_id:?}")))?;
-            type_bindings.push((param_ref, ty_ref));
-        }
-
-        let mut nested_slots = Vec::new();
-        if populate_trait_default_nested && matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) {
-            let default_evidence = crate::modules::semantic_lowering::trait_default_body_evidence_layout(&callable, snapshot)
-                .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout failed: {error}")))?;
-            let evidence_prefix = crate::modules::semantic_lowering::evidence_prefix_with_header_suffix(&default_evidence, snapshot)
-                .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence prefix failed: {error}")))?;
-            let evidence_prefix = u16::try_from(evidence_prefix)
-                .map_err(|_| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout exceeds executable slot capacity")))?;
-            let default_trait_declaration = callable.owner.try_declaration().unwrap_or(&key.conformance.trait_ref.declaration);
-            let surface = snapshot
-                .trait_surfaces
-                .get(default_trait_declaration)
-                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing trait surface for trait default")))?;
-            for (raw_slot_usize, (requirement, _)) in surface.iter().enumerate() {
-                let raw_slot = u16::try_from(raw_slot_usize)
-                    .map_err(|_| RuntimeError::Internal(format!("{context_label}: trait-default requirement slot overflows u16")))?;
-                let selected = match evidence {
-                    GenericConformanceEvidence::Exact(exact) => exact.requirements.get(requirement),
-                    GenericConformanceEvidence::Derived(derived) => derived.requirements().get(requirement),
-                    _ => None,
-                }
-                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: conformance lacks selected default requirement")))?;
-                let selected_callable = telos_semantic::trait_dispatch::selected_callable(selected)
-                    .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: conformance selects non-callable runtime requirement")))?;
-                let slot = evidence_prefix
-                    .checked_add(raw_slot)
-                    .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default requirement slot overflows u16")))?;
-                let selected_selector = surface
-                    .get(requirement)
-                    .map(|member| member.requirement.selector.clone())
-                    .unwrap_or_else(|| selected_callable.selector.clone());
-                nested_slots.push((
-                    slot,
-                    SlotNode::Materialize {
-                        callable: selected_callable,
-                        selector: selected_selector,
-                        type_bindings: Vec::new(),
-                        nested_slots: Vec::new(),
-                    },
-                ));
-            }
-            // A trait default body sees only the trait's own header contract,
-            // never a concrete/derived impl's own `where` antecedents.
-            let trait_has_header_conformances = snapshot
-                .trait_headers
-                .get(default_trait_declaration)
-                .and_then(|header| header.generic_signature.as_ref())
-                .or_else(|| surface.generic_signature.as_ref())
-                .is_some_and(|sig| {
-                    sig.constraints
-                        .iter()
-                        .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
-                });
-            if trait_has_header_conformances {
-                fn materialize_projected_slot_node(
-                    antecedent: &crate::modules::semantic_lowering::ProjectedAntecedentSlot,
-                    context_label: &str,
-                ) -> Result<(u16, SlotNode), RuntimeError> {
-                    match antecedent {
-                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Selection {
-                            slot,
-                            selection,
-                            selector,
-                            nested,
-                        } => {
-                            let selected_callable = telos_semantic::trait_dispatch::selected_callable(selection)
-                                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default antecedent selects non-callable requirement")))?;
-                            let nested_slots = nested
-                                .iter()
-                                .map(|child| materialize_projected_slot_node(child, context_label))
-                                .collect::<Result<Vec<_>, _>>()?;
-                            Ok((
-                                *slot,
-                                SlotNode::Materialize {
-                                    callable: selected_callable,
-                                    selector: selector.clone(),
-                                    type_bindings: Vec::new(),
-                                    nested_slots,
-                                },
-                            ))
-                        }
-                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => Err(RuntimeError::Internal(format!(
-                            "{context_label}: trait-default antecedent requires an unresolved assumed caller slot"
-                        ))),
-                    }
-                }
-                let antecedents = crate::modules::semantic_lowering::project_antecedent_slots(evidence, snapshot)
-                    .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
-                for antecedent in antecedents.iter() {
-                    nested_slots.push(materialize_projected_slot_node(antecedent, context_label)?);
-                }
-                let mut header_store = (*snapshot.store).clone();
-                if let Ok(header_layout) = default_evidence.plan_header_witness_layout(
-                    &mut header_store,
-                    &snapshot.trait_surfaces,
-                    &mut telos_semantic::types::outcome::QueryBudget::default(),
-                    &telos_semantic::types::outcome::CancellationToken::new(),
-                ) {
-                    for (coordinate, header_slot) in header_layout.slots() {
-                        let key = GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone());
-                        if let Some(direct_slot) = default_evidence.slot_for(&key)
-                            && let Some((_, node)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
-                        {
-                            nested_slots.push((*header_slot, node));
-                        }
-                    }
-                }
-            }
-        }
-        if let GenericConformanceEvidence::Derived(derived) = evidence {
-            let signature = match &derived.origin {
-                telos_semantic::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => snapshot
-                    .conformance_witness_plans
-                    .get(&exact_source.source_head)
-                    .and_then(|plan| plan.generic_signature.as_ref()),
-                telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
-            };
-            if let Some(signature) = signature {
-                if signature.constraints.len() != derived.nested.len() {
-                    return Err(RuntimeError::Internal(format!("{context_label}: derived conformance prerequisite count mismatch")).into());
-                }
-                let nested_layout = GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), &snapshot.trait_surfaces)
-                    .map_err(|e| RuntimeError::Internal(format!("{context_label}: nested conformance layout failed: {e:?}")))?;
-                for (constraint, nested) in signature.constraints.iter().zip(derived.nested.iter()) {
-                    if let (GenericConstraint::Conforms { subject, trait_ref }, NestedGenericEvidence::Conformance(proof)) = (constraint, nested) {
-                        let conformance = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                        for (nested_key, nested_slot) in nested_layout.layout().slots.iter().filter(|(k, _)| k.conformance == conformance) {
-                            let child = build_slot_node(
-                                adapter,
-                                snapshot,
-                                overlay,
-                                proof,
-                                nested_key,
-                                caller_conformance_slots,
-                                receiver_evidence_slots,
-                                false,
-                                context_label,
-                            )?;
-                            nested_slots.push((*nested_slot, child));
-                        }
-                    }
-                }
-            }
-        }
-        nested_slots.sort_by_key(|(slot, _)| *slot);
-        nested_slots.dedup_by(|right, left| right.0 == left.0);
-
-        Ok(SlotNode::Materialize {
-            callable,
-            selector,
-            type_bindings,
-            nested_slots,
-        })
-    }
 
     // Evidence environments are immutable while we prepare slot nodes. Borrow
     // their slices; clone only individual slots retained by the resulting plan.
@@ -1394,11 +1830,20 @@ fn resolve_runtime_conformance_environment_impl(
             }
             substitution.bind_value(parameter, value);
         }
-        let self_ty_id = type_env.self_type.and_then(|ty_ref| adapter.ty(ty_ref));
+        let self_ty_id = type_env
+            .self_type
+            .and_then(|ty_ref| adapter.ty(ty_ref))
+            .map(|ty| conformance_subject(&adapter.store, ty));
 
         let mut proven_conformances: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = BTreeMap::new();
-        let mut alt_proven_conformances: BTreeMap<GenericConformanceKey, (std::sync::Arc<telos_semantic::SemanticSnapshot>, GenericConformanceEvidence)> =
-            BTreeMap::new();
+        let mut alt_proven_conformances: BTreeMap<
+            GenericConformanceKey,
+            (
+                std::sync::Arc<telos_semantic::SemanticSnapshot>,
+                telos_semantic::TypeStore,
+                GenericConformanceEvidence,
+            ),
+        > = BTreeMap::new();
         let mut fallback_slots: BTreeMap<GenericConformanceKey, bool> = BTreeMap::new();
         let decl_to_class = build_decl_to_class(&mut adapter);
 
@@ -1495,20 +1940,20 @@ fn resolve_runtime_conformance_environment_impl(
                     // the presence of unrelated evidence: there is no slot to
                     // authenticate. Checked zero-slot obligations were handled
                     // above; the dynamic lane must establish the proof.
-                    let proven_in_loaded_snapshot = if subst_args.is_empty()
-                        && let TypeTerm::Canonical(sub_ty) = subst_subject
-                        && let TypeData::Nominal { declaration: sub_decl } = adapter.store.get(sub_ty)
-                    {
-                        let sub_decl = sub_decl.clone();
+                    let proven_in_loaded_snapshot = if !is_polymorphic && let TypeTerm::Canonical(sub_ty) = subst_subject {
                         vm.typing_registry.semantic_snapshots().find_map(|alt_snapshot| {
                             if !alt_snapshot.trait_surfaces.contains(&spec_trait.declaration) {
                                 return None;
                             }
                             let mut alt_store = alt_snapshot.store.as_ref().clone();
-                            let alt_recv = alt_store.nominal(sub_decl.clone());
+                            let alt_recv = copy_ground_type_to_snapshot_store(&adapter.store, alt_snapshot, &mut alt_store, sub_ty)?;
+                            let alt_args: Vec<TypeId> = subst_args
+                                .iter()
+                                .map(|&arg| copy_ground_type_to_snapshot_store(&adapter.store, alt_snapshot, &mut alt_store, arg))
+                                .collect::<Option<_>>()?;
                             let alt_constraint = GenericConstraint::Conforms {
                                 subject: TypeTerm::Canonical(alt_recv),
-                                trait_ref: TraitRef::new(spec_trait.declaration.clone(), Vec::new()),
+                                trait_ref: TraitRef::new(spec_trait.declaration.clone(), alt_args),
                             };
                             let mut alt_ctx = ConformanceProofContext::new(
                                 None,
@@ -1522,7 +1967,7 @@ fn resolve_runtime_conformance_environment_impl(
                             .with_derived_rules(Some(&alt_snapshot.derived_conformance_rules));
                             match prove_constraint(&alt_constraint, &TypeSubstitution::new(), &mut alt_ctx) {
                                 GenericObligationProof::Conformance(GenericConformanceProof::Proven(alt_proof)) => {
-                                    Some((std::sync::Arc::clone(alt_snapshot), alt_proof))
+                                    Some((std::sync::Arc::clone(alt_snapshot), alt_store, alt_proof))
                                 }
                                 _ => None,
                             }
@@ -1530,9 +1975,9 @@ fn resolve_runtime_conformance_environment_impl(
                     } else {
                         None
                     };
-                    if let Some((alt_snap, alt_proof)) = proven_in_loaded_snapshot {
+                    if let Some((alt_snap, alt_store, alt_proof)) = proven_in_loaded_snapshot {
                         if has_runtime_slots {
-                            alt_proven_conformances.insert(key, (alt_snap, alt_proof));
+                            alt_proven_conformances.insert(key, (alt_snap, alt_store, alt_proof));
                         }
                     } else if is_polymorphic && has_runtime_slots && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty()) {
                         fallback_slots.insert(key, true);
@@ -1644,8 +2089,9 @@ fn resolve_runtime_conformance_environment_impl(
                     true,
                     context_label,
                 )?);
-            } else if let Some((alt_snap, alt_evidence)) = alt_proven_conformances.get(&slot_key.conformance) {
-                let alt_adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(alt_snap.as_ref()));
+            } else if let Some((alt_snap, alt_store, alt_evidence)) = alt_proven_conformances.get(&slot_key.conformance) {
+                let mut alt_adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(alt_snap.as_ref()));
+                alt_adapter.store = alt_store.clone();
                 nodes[idx] = Some(build_slot_node(
                     &alt_adapter,
                     alt_snap,
@@ -1730,23 +2176,58 @@ fn resolve_runtime_conformance_environment_impl(
                 }
                 let header_source_evidence: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> =
                     proven_conformances.values().map(|evidence| (evidence.key(), evidence.clone())).collect();
-                let header_plan = callee_evidence
+                // A trait default's header obligations are about `Self`. Its
+                // activation names the receiver only through `self_type`, so
+                // the coordinates stay unresolved unless it is bound here.
+                let self_term = self_ty_id.map(TypeTerm::Canonical);
+                let self_binding = trait_default_surface.as_ref().map(|(trait_decl, _)| trait_decl).zip(self_term.as_ref());
+                let planned = callee_evidence
                     .plan_header_witness_entry_with_source_evidence_and_self(
                         &caller_empty,
                         &header_substitution,
-                        None,
+                        self_binding,
                         &header_source_evidence,
                         &snapshot,
                         &mut adapter.store,
                         &mut budget,
                         &cancel,
+                    );
+                // The callee's own module may not know the conformance at all:
+                // a library default can run for a type declared downstream.
+                let (header_plan, foreign_authority) = match planned {
+                    Ok(plan) => (plan, None),
+                    Err(HeaderWitnessMaterializationError::SourceProof(GenericConformanceProof::Missing)) => plan_header_witnesses_in_loaded_snapshot(
+                        &vm.typing_registry,
+                        &callable_id,
+                        &header_layout,
+                        &header_substitution,
+                        trait_default_surface.as_ref().map(|(trait_decl, _)| trait_decl).zip(self_ty_id),
+                        &adapter.store,
                     )
-                    .map_err(|err| {
-                        RuntimeError::Internal(format!(
+                    .map(|(authority, store, plan)| (plan, Some((authority, store))))
+                    .ok_or_else(|| {
+                        RuntimeError::Message(format!(
+                            "{context_label}: no loaded module proves the header obligations of `{}`",
+                            callable_id.selector
+                        ))
+                    })?,
+                    Err(err) => {
+                        return Err(RuntimeError::Internal(format!(
                             "{context_label}: header witness entry planning failed for `{}`: {err:?}",
                             callable_id.selector,
                         ))
-                    })?;
+                        .into());
+                    }
+                };
+                let foreign_adapter = foreign_authority.map(|(authority, store)| {
+                    let mut foreign = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(authority.as_ref()));
+                    foreign.store = store;
+                    (foreign, authority)
+                });
+                let (plan_adapter, plan_snapshot) = match &foreign_adapter {
+                    Some((foreign, authority)) => (foreign, authority),
+                    None => (&adapter, &snapshot),
+                };
                 for entry in header_plan.entries() {
                     let h_idx = entry.slot as usize;
                     if h_idx < nodes.len() && nodes[h_idx].is_some() {
@@ -1779,8 +2260,8 @@ fn resolve_runtime_conformance_environment_impl(
                         telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded { .. } => continue,
                     };
                     nodes[h_idx] = Some(build_slot_node(
-                        &adapter,
-                        &snapshot,
+                        plan_adapter,
+                        plan_snapshot,
                         &mut overlay,
                         &prerequisite,
                         &req_key,
@@ -1850,58 +2331,63 @@ fn resolve_runtime_conformance_environment_impl(
                 }
                 _ => {
                     let mut resolved_alt = false;
-                    if trait_ref.arguments.is_empty()
-                        && let TypeData::Nominal { declaration: sub_decl } = adapter.store.get(recv_id)
-                    {
-                        let sub_decl = sub_decl.clone();
-                        for alt_snapshot in vm.typing_registry.semantic_snapshots() {
-                            if !alt_snapshot.trait_surfaces.contains(&trait_decl) {
-                                continue;
-                            }
-                            let mut alt_adapter =
-                                RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(alt_snapshot.as_ref()));
-                            let alt_recv_id = alt_adapter.store.nominal(sub_decl.clone());
-                            let alt_trait_ref = TraitRef::new(trait_decl.clone(), Vec::new());
-                            let alt_constraint = GenericConstraint::Conforms {
-                                subject: TypeTerm::Canonical(alt_recv_id),
-                                trait_ref: alt_trait_ref.clone(),
-                            };
-                            let mut alt_proof_ctx = ConformanceProofContext::new(
-                                None,
-                                Some(&alt_snapshot.conformance_index),
-                                Some(&alt_snapshot.conformance_witness_plans),
-                                Some(&alt_snapshot.trait_surfaces),
-                                Some(&alt_snapshot.declarations),
-                                Some(alt_snapshot.hierarchy.as_ref()),
-                                Some(&mut alt_adapter.store),
-                            )
-                            .with_derived_rules(Some(&alt_snapshot.derived_conformance_rules));
-                            if let GenericObligationProof::Conformance(GenericConformanceProof::Proven(alt_trait_proof)) =
-                                prove_constraint(&alt_constraint, &TypeSubstitution::new(), &mut alt_proof_ctx)
-                            {
-                                let alt_conf_key = GenericConformanceKey::new(TypeTerm::Canonical(alt_recv_id), alt_trait_ref);
-                                for (offset, (requirement, _)) in surface.iter().enumerate() {
-                                    let index = evidence_prefix + offset;
-                                    if let Some(projected) = projected_slots.get(index).and_then(|slot| slot.clone()) {
-                                        nodes[index] = Some(SlotNode::Ready(projected));
-                                        continue;
-                                    }
-                                    let alt_slot_key = GenericEvidenceSlotKey::new(alt_conf_key.clone(), requirement.clone());
-                                    nodes[index] = Some(build_slot_node(
-                                        &alt_adapter,
-                                        alt_snapshot,
-                                        &mut overlay,
-                                        &alt_trait_proof,
-                                        &alt_slot_key,
-                                        caller_slots,
-                                        receiver_slots,
-                                        false,
-                                        context_label,
-                                    )?);
+                    for alt_snapshot in vm.typing_registry.semantic_snapshots() {
+                        if !alt_snapshot.trait_surfaces.contains(&trait_decl) {
+                            continue;
+                        }
+                        let mut alt_adapter =
+                            RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(alt_snapshot.as_ref()));
+                        let Some(alt_recv_id) = copy_ground_type_to_snapshot_store(&adapter.store, alt_snapshot, &mut alt_adapter.store, recv_id) else {
+                            continue;
+                        };
+                        let Some(alt_trait_args) = trait_ref
+                            .arguments
+                            .iter()
+                            .map(|&arg| copy_ground_type_to_snapshot_store(&adapter.store, alt_snapshot, &mut alt_adapter.store, arg))
+                            .collect::<Option<Vec<_>>>()
+                        else {
+                            continue;
+                        };
+                        let alt_trait_ref = TraitRef::new(trait_decl.clone(), alt_trait_args);
+                        let alt_constraint = GenericConstraint::Conforms {
+                            subject: TypeTerm::Canonical(alt_recv_id),
+                            trait_ref: alt_trait_ref.clone(),
+                        };
+                        let mut alt_proof_ctx = ConformanceProofContext::new(
+                            None,
+                            Some(&alt_snapshot.conformance_index),
+                            Some(&alt_snapshot.conformance_witness_plans),
+                            Some(&alt_snapshot.trait_surfaces),
+                            Some(&alt_snapshot.declarations),
+                            Some(alt_snapshot.hierarchy.as_ref()),
+                            Some(&mut alt_adapter.store),
+                        )
+                        .with_derived_rules(Some(&alt_snapshot.derived_conformance_rules));
+                        if let GenericObligationProof::Conformance(GenericConformanceProof::Proven(alt_trait_proof)) =
+                            prove_constraint(&alt_constraint, &TypeSubstitution::new(), &mut alt_proof_ctx)
+                        {
+                            let alt_conf_key = GenericConformanceKey::new(TypeTerm::Canonical(alt_recv_id), alt_trait_ref);
+                            for (offset, (requirement, _)) in surface.iter().enumerate() {
+                                let index = evidence_prefix + offset;
+                                if let Some(projected) = projected_slots.get(index).and_then(|slot| slot.clone()) {
+                                    nodes[index] = Some(SlotNode::Ready(projected));
+                                    continue;
                                 }
-                                resolved_alt = true;
-                                break;
+                                let alt_slot_key = GenericEvidenceSlotKey::new(alt_conf_key.clone(), requirement.clone());
+                                nodes[index] = Some(build_slot_node(
+                                    &alt_adapter,
+                                    alt_snapshot,
+                                    &mut overlay,
+                                    &alt_trait_proof,
+                                    &alt_slot_key,
+                                    caller_slots,
+                                    receiver_slots,
+                                    false,
+                                    context_label,
+                                )?);
                             }
+                            resolved_alt = true;
+                            break;
                         }
                     }
                     if !resolved_alt {
@@ -1925,37 +2411,6 @@ fn resolve_runtime_conformance_environment_impl(
 
     if slot_nodes.is_empty() {
         return Ok(projected_conformance_env_id);
-    }
-
-    fn materialize_slot_node(vm: &mut VM, node: SlotNode, capture: &crate::vm::send::DispatchWorldCapture) -> PhResult<RuntimeConformanceSlot> {
-        match node {
-            SlotNode::Ready(slot) => Ok(slot),
-            SlotNode::Materialize {
-                callable,
-                selector,
-                type_bindings,
-                nested_slots,
-            } => {
-                let binding = vm.resolve_selected_conformance_method_in_world(&callable, &selector, capture)?;
-                let type_environment = if type_bindings.is_empty() {
-                    RuntimeTypeEnvironmentId::EMPTY
-                } else {
-                    vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(type_bindings))
-                };
-                let conformance_environment = if nested_slots.is_empty() {
-                    RuntimeConformanceEnvironmentId::EMPTY
-                } else {
-                    let len = nested_slots.iter().map(|(s, _)| *s as usize + 1).max().unwrap_or(0);
-                    let mut slots = vec![None; len];
-                    for (idx, child) in nested_slots {
-                        slots[idx as usize] = Some(materialize_slot_node(vm, child, capture)?);
-                    }
-                    vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
-                };
-                Ok(RuntimeConformanceSlot::from_binding(&binding, type_environment, conformance_environment)
-                    .with_selection(crate::chunk::ExecutableTraitSelectionTarget::Callable(callable), selector))
-            }
-        }
     }
 
     let capture = vm.capture_dispatch_world();
@@ -2081,6 +2536,48 @@ fn monomorphic_declaration_owner_needs_runtime_specialization(
         .is_some()
 }
 
+/// Returns whether `leaf_method`'s own callable generic signature requires a
+/// runtime type or conformance environment.
+///
+/// Mirrors `compile.rs::runtime_type_root_for_static_argument`: row
+/// parameters (`KindNode::RecordRow`, `KindNode::Row`) carry no runtime
+/// type-environment slot, so an unconstrained row-polymorphic callable does
+/// not need runtime generic inference when invoked without a static recipe.
+pub(crate) fn callable_signature_requires_runtime_environment(vm: &VM, leaf_method: ObjRef) -> bool {
+    let Some(callable_ref) = vm.typing_registry.method_semantics.get(leaf_method) else {
+        return false;
+    };
+    let Some(loaded) = vm.typing_registry.get_pool(callable_ref.pool) else {
+        return false;
+    };
+    let Some(record) = loaded.bundle.callables.get(callable_ref.record.0 as usize) else {
+        return false;
+    };
+    let Some(sig_id) = record.generic_signature else {
+        return false;
+    };
+    let Some(sig) = loaded.bundle.generic_signatures.get(sig_id.0 as usize) else {
+        return true;
+    };
+    if !sig.constraints.is_empty() {
+        return true;
+    }
+    sig.parameters.iter().any(|param_id| {
+        loaded
+            .bundle
+            .parameters
+            .iter()
+            .find(|candidate| &candidate.id == param_id)
+            .and_then(|candidate| loaded.bundle.kinds.get(candidate.kind.0 as usize))
+            .is_none_or(|kind| {
+                !matches!(
+                    kind.node,
+                    telos_type_meta::kind::KindNode::RecordRow | telos_type_meta::kind::KindNode::Row { .. }
+                )
+            })
+    })
+}
+
 /// Fast-path predicate telling dynamic/unchecked dispatch whether `leaf_method`
 /// may need runtime owner specialization or conformance environment construction
 /// when invoked without a static `RuntimeCallEnvironmentRecipe`.
@@ -2094,7 +2591,7 @@ pub(crate) fn method_requires_runtime_environment(vm: &VM, receiver: Value, leaf
     let Some(record) = loaded.bundle.callables.get(callable_ref.record.0 as usize) else {
         return false;
     };
-    if record.generic_signature.is_some() {
+    if callable_signature_requires_runtime_environment(vm, leaf_method) {
         return true;
     }
     match &record.callable.owner {
@@ -2155,10 +2652,10 @@ mod tests {
     fn zero_slot_conformance_requires_runtime_proof() {
         let source = r#"
 trait Marker {}
-class Granted {}
+class Granted() {}
 impl Marker for Granted {}
-class Denied {}
-class Checker {
+class Denied() {}
+class Checker() {
     check<T>(_ value: T) -> Int where T |= Marker { 7 }
 }
 let granted = Granted()
@@ -2224,6 +2721,16 @@ let checked = checker.check(granted)
         // Exercise the metadata-only branch independently. No semantic
         // snapshot is installed; the caller's unrelated slot is not evidence
         // of the bounded callable's marker obligation.
+        let (mut vm, method, unrelated) = marker_method(metadata, record);
+        assert!(vm.typing_registry.semantic_snapshots().next().is_none());
+        assert!(
+            resolve_runtime_conformance_environment(&mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker").is_err(),
+            "metadata-only dynamic activation must not transfer an unrelated environment"
+        );
+    }
+
+    fn marker_method(metadata: Arc<telos_type_meta::bundle::SemanticMetadataBundle>, record: usize) -> (VM, ObjRef, RuntimeConformanceEnvironmentId) {
+        let empty = RuntimeConformanceEnvironmentId::EMPTY;
         let mut vm = VM::new_kernel();
         let pool = vm.typing_registry.register_pool(crate::typing::loader::LoadedSemanticMetadata::new(
             crate::typing::handle::MetadataPoolId(0),
@@ -2251,11 +2758,98 @@ let checked = checker.check(granted)
                 RuntimeTypeEnvironmentId::EMPTY,
                 empty,
             ))]));
-        assert!(vm.typing_registry.semantic_snapshots().next().is_none());
-        assert!(
-            resolve_runtime_conformance_environment(&mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker").is_err(),
-            "metadata-only dynamic activation must not transfer an unrelated environment"
-        );
+        (vm, method, unrelated)
+    }
+
+    #[test]
+    fn missing_callable_identity_is_an_error_only_when_layout_is_needed() {
+        use crate::error::PhError;
+        use crate::typing::handle::MetadataPoolId;
+        use crate::typing::loader::LoadedSemanticMetadata;
+        use crate::typing::registry::ArtifactReceiverAuthority;
+
+        let source = "trait Marker {}\nclass Subject() { check<T>(_ x: T) -> Int where T |= Marker { 1 } }";
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile bounded method");
+        let snapshot = program.semantic_snapshot.as_ref().expect("source snapshot");
+        let mut metadata = program.semantic_metadata.as_ref().expect("metadata").clone();
+        let record = metadata
+            .callables
+            .iter()
+            .position(|r| r.callable.selector.as_ref() == "check(_)")
+            .expect("method");
+        let original = metadata.clone();
+        // Model an unprojectable identity without changing the constraint.
+        Arc::make_mut(&mut metadata).callables[record].callable.selector = "".into();
+        let (mut vm, method, projected) = marker_method(metadata, record);
+        let valid = &original.callables[record].callable;
+        let StableCallableOwnerRef::Declaration(owner) = &valid.owner else {
+            panic!("expected a declaration method");
+        };
+        vm.typing_registry.register_module_identity(program.entry.clone(), owner.module.clone());
+        assert!(RuntimeTypes::callable_identity(&vm.typing_registry, valid).is_some());
+        let empty = RuntimeConformanceEnvironmentId::EMPTY;
+        let types = RuntimeTypeEnvironmentId::EMPTY;
+        let complete = |vm: &mut VM, types, evidence| complete_runtime_conformance_environment(vm, method, None, types, evidence, empty, "identity");
+
+        // Without a usable snapshot, checked projections survive. Unprojected
+        // bounded calls still need proof, even for zero-slot marker traits.
+        assert_eq!(complete(&mut vm, types, projected).unwrap(), projected);
+        assert!(matches!(
+            complete(&mut vm, types, empty),
+            Err(PhError::Runtime(RuntimeError::Message(message))) if message.contains("required conformance authority is unavailable")
+        ));
+
+        vm.typing_registry
+            .register_pool(LoadedSemanticMetadata::new(MetadataPoolId(1), original).with_semantic_snapshot(Some(snapshot.clone())));
+        vm.typing_registry
+            .publish_artifact_receiver_authority(ArtifactReceiverAuthority {
+                anchor: snapshot.clone(),
+                owners: Default::default(),
+                generations: Box::new([snapshot.clone()]),
+                composed: Default::default(),
+            })
+            .expect("installed authority");
+        assert!(matches!(
+            complete(&mut vm, RuntimeTypeEnvironmentId(u32::MAX), projected),
+            Err(PhError::Runtime(RuntimeError::Internal(message))) if message == "identity: missing final runtime type environment"
+        ));
+        assert!(matches!(
+            complete(&mut vm, types, projected),
+            Err(PhError::Runtime(RuntimeError::Internal(message))) if message == "identity: could not convert callable identity"
+        ));
+    }
+
+    #[test]
+    fn callable_identity_selects_the_defining_pool_over_a_local_signature() {
+        use crate::typing::handle::MetadataPoolId;
+        use crate::typing::loader::LoadedSemanticMetadata;
+
+        // An admitted inherent impl contributes both a definition and a signature.
+        let source = "class Subject {}\nimpl Subject { Self.probe() -> Int { 1 } }";
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile method");
+        let definition = program.semantic_snapshot.as_ref().expect("source snapshot");
+        let metadata = program.semantic_metadata.as_ref().expect("metadata");
+        let stable = &metadata
+            .callables
+            .iter()
+            .find(|r| r.callable.selector.as_ref() == "probe()")
+            .expect("method")
+            .callable;
+        let signature = Arc::new(definition.as_ref().clone().with_callable_definitions(Default::default()));
+        let mut registry = RuntimeTypingRegistry::new();
+        let StableCallableOwnerRef::Declaration(owner) = &stable.owner else {
+            panic!("expected a declaration method");
+        };
+        registry.register_module_identity(program.entry.clone(), owner.module.clone());
+        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), metadata.clone()).with_semantic_snapshot(Some(definition.clone())));
+        let preferred =
+            registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(1), metadata.clone()).with_semantic_snapshot(Some(signature.clone())));
+        let identity = RuntimeTypes::callable_identity(&registry, stable).expect("projected identity");
+        assert!(definition.callable_definitions.contains_key(&identity));
+        assert!(signature.callable_signatures.get(&identity).is_some());
+        let selected = callable_semantic_snapshot(&registry, preferred, Some(&identity)).expect("authority");
+        assert!(Arc::ptr_eq(selected, definition));
+        assert!(crate::modules::compile::callable_generic_evidence(selected, &identity).is_ok());
     }
 
     #[test]

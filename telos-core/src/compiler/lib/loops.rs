@@ -95,17 +95,19 @@ impl<'vm> Compiler<'vm> {
                     .and_then(|lowering| lowering.for_iteration_lanes.get(&range))
                     .cloned()
                     .ok_or_else(|| {
-                        CompilerError::Message(
-                            format!(
-                                "missing required canonical for-iteration lowering spec in {} at {range:?}",
-                                self.vm.heap.module(self.module).id,
-                            )
-                            .into(),
-                        )
+                        CompilerError::Message(format!(
+                            "missing required canonical for-iteration lowering spec in {} at {range:?}",
+                            self.vm.heap.module(self.module).id,
+                        ))
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let generalized_single = for_stmt.lanes.len() == 1 && (for_stmt.lanes[0].index.is_some() || !matches!(for_stmt.lanes[0].pattern, Pattern::Name { .. }));
+        let lane0_is_simple_binding = self
+            .pattern_site_spec(LoweringSiteKind::ForLanePattern, for_stmt.lanes[0].pattern.range())
+            .map_or(matches!(for_stmt.lanes[0].pattern, Pattern::Name { .. }), |spec| {
+                matches!(spec.pattern, crate::modules::semantic_lowering::ExecutablePattern::Binding { .. })
+            });
+        let generalized_single = for_stmt.lanes.len() == 1 && (for_stmt.lanes[0].index.is_some() || !lane0_is_simple_binding);
         if for_stmt.lanes.len() > 1 || generalized_single {
             return self.compile_canonical_for_lanes(for_stmt, specs);
         }

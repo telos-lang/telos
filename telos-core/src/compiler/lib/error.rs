@@ -203,19 +203,6 @@ pub enum CompilerError {
     #[error("`continue` outside of a loop: `continue` may only appear inside a `for` loop body.")]
     ContinueOutsideLoop(SourceRange),
 
-    /// A `throw` of a syntactically-detectable non-`Error` literal.
-    ///
-    /// `throw "oops"`, `throw 42`, `throw true` are compile errors
-    /// ([error-handling.md §1](../../../docs/spec/v0.2/error-handling.md)):
-    /// only `Error` and its subclasses respond to `raise()`, and a literal's
-    /// non-`Error`-ness is provable without flow typing. A `throw someVariable`
-    /// cannot be statically classified and defers to the runtime
-    /// `doesNotUnderstand` miss on `raise()` instead
-    /// ([ADR-0031](../../../docs/adr/accepted/0031-error-handling-surface-syntax.md) §1).
-    /// The [`SourceRange`] is the offending literal's own span.
-    #[error("`throw` of a non-`Error` literal is a compile error; only `Error` subclasses are throwable.")]
-    ThrowNonError(SourceRange),
-
     /// A product literal whose runtime lowering is still deferred.
     ///
     /// A.1 preserves tuple and record syntax in the AST, but only the legacy

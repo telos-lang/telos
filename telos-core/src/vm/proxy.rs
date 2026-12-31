@@ -206,6 +206,7 @@ impl VM {
     /// Keep authority coupled to the same creation-site record that supplies
     /// proxy synthesis evidence; callers must not independently reconstruct a
     /// viewer from the Universe native frame.
+    #[allow(dead_code)]
     pub(crate) fn proxy_creator_authority(&self) -> (Option<ClassId>, RuntimeAccessOrigin) {
         self.proxy_creation_site()
             .map(|(_, authority, _, _)| authority)
@@ -1494,6 +1495,7 @@ impl VM {
         };
         let target = slot(spec.target_slot)?;
         let pre_specialized_arms = if let Some(rest) = spec.rest.as_ref() {
+            crate::vm_counter!(self, callable.symbolic_proxy_rest_specialize);
             let exact = telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector))
                 .map_err(|_| RuntimeError::NotAllowed("symbolic proxy activation requires an exact selector".into()))?;
             if exact.slots.len() != arity || receiver_idx.checked_add(1).and_then(|start| start.checked_add(arity)) != Some(self.stack.len()) {
@@ -1730,20 +1732,20 @@ let target = Target()
         use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
         let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(
             r#"
-class Broad {
+class Broad() {
     collect(***items: Any) -> Int { 42 }
 }
-class Narrow {
+class Narrow() {
     collect(*items: String) -> Int { 1 }
 }
-class WiderResult {
+class WiderResult() {
     collect(***items: Any) -> Int | String { "outside" }
     unrelated(***items: Any) -> Int | String { "outside" }
 }
-class LabeledOnly {
+class LabeledOnly() {
     collect(**items: Any) -> String { "outside" }
 }
-class IncompatibleShadow {
+class IncompatibleShadow() {
     collect(***items: Any) -> Int { 42 }
     collect(_ item: String) -> Int { 2 }
 }

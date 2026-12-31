@@ -262,6 +262,9 @@ fn differing_constructor_fields(src: &ConstructorInitializationProduct, art: &Co
     if src.parameter_fields != art.parameter_fields {
         fields.push("parameter_fields");
     }
+    if src.defaulted_parameters != art.defaulted_parameters {
+        fields.push("defaulted_parameters");
+    }
     fields
 }
 
@@ -974,6 +977,7 @@ mod tests {
             field_input_fingerprint: ProductFingerprint::new(fingerprint),
             default_fields: Vec::new().into_boxed_slice(),
             parameter_fields: Vec::new().into_boxed_slice(),
+            defaulted_parameters: Vec::new().into_boxed_slice(),
         }
     }
 

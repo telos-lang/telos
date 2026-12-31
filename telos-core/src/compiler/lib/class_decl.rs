@@ -311,7 +311,463 @@ impl<'vm> Compiler<'vm> {
         self.compile_class_impl(class_def, false)
     }
 
-    fn compile_class_impl(&mut self, class_def: ClassDef, _allow_synthetic_internal: bool) -> Result<(), CompilerError> {
+    /// Lowers a `ClassDef::primary_header` + optional `superclass_delegation`
+    /// into backing `Field` / `Getter` / `Setter` members and a paired
+    /// `InitializerDef` implementing Rule B:
+    ///   Phase 1: child header defaults (emitted in initializer prologue before `super`)
+    ///   Phase 2: `super(...)` call (with `*super`/`**super`/`***super`, `_`, and omitted parent defaults)
+    ///   Phase 3: stored header field assignments
+    ///   Phase 4: body field defaults (appended by `attributes.rs` after Phase 3)
+    fn lower_class_primary_header(&mut self, class_def: &mut ClassDef, owner: &telos_modules::DeclarationId) {
+        use telos_ast::ast::{
+            AssignmentExpr, ClassHeaderEntrySyntax, ExpansionMode, Expr, FieldDef, FieldKind, InitializerDef, InitializerFactorySyntax, MemberBody,
+            MemberSideSyntax, MethodCallExpr, PackItem, ParameterAnnotationSyntax, ParameterDef, RestMode, SetterDef, SuperclassDelegationArg,
+        };
+        let Some(header) = class_def.primary_header.take() else {
+            return;
+        };
+        let delegation = class_def.superclass_delegation.take();
+        let header_range = header.range;
+
+        let make_field_assign = |field_name: String, param_name: String, range: telos_common::range::SourceRange| Statement::Expr {
+            expr: Expr::Assignment(Box::new(AssignmentExpr {
+                name: Box::new(Expr::Field {
+                    value: field_name,
+                    kind: FieldKind::Source,
+                    range,
+                }),
+                value: Expr::Var { value: param_name, range },
+                range,
+            })),
+            range,
+        };
+
+        // Read the already-resolved canonical `PrimaryHeader` parameter list
+        // (including any forwarded parent parameters) from `lowering`.
+        let resolved_params: Vec<(String, Option<String>)> = self
+            .lowering()
+            .and_then(|l| {
+                let factory = l.constructor_initializations.iter().find_map(|(factory, product)| {
+                    (factory.owner == *owner && product.origin == telos_semantic::signature::ConstructorOrigin::PrimaryHeader).then_some(factory)
+                })?;
+                let sig = l.callable_signatures.get(factory)?;
+                Some(
+                    sig.parameters
+                        .iter()
+                        .map(|p| (p.local_name.to_string(), p.external_label.as_ref().map(|l| l.to_string())))
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .unwrap_or_default();
+
+        // Count how many non-forwarded own entries precede/follow `SuperForward`
+        // so we can slice out only the forwarded parameters from `resolved_params`.
+        let mut own_before = 0usize;
+        let mut own_after = 0usize;
+        let mut seen_forward = false;
+        for entry in &header.entries {
+            match entry {
+                ClassHeaderEntrySyntax::SuperForward { .. } => seen_forward = true,
+                ClassHeaderEntrySyntax::ShapeExpansion { .. } => {}
+                _ => {
+                    if seen_forward {
+                        own_after += 1;
+                    } else {
+                        own_before += 1;
+                    }
+                }
+            }
+        }
+        let forwarded_params: Vec<(String, Option<String>)> = if seen_forward && resolved_params.len() >= own_before + own_after {
+            resolved_params[own_before..resolved_params.len() - own_after].to_vec()
+        } else {
+            Vec::new()
+        };
+
+        let mut synthesized_members: Vec<ClassMember> = Vec::new();
+        let mut init_params: Vec<ParameterDef> = Vec::new();
+        let mut super_forward_locals: Vec<(ExpansionMode, Vec<(String, Option<String>)>)> = Vec::new();
+        let mut field_assignments: Vec<Statement> = Vec::new();
+        let mut child_header_defaults: Vec<(String, Expr)> = Vec::new();
+
+        for entry in header.entries {
+            match entry {
+                ClassHeaderEntrySyntax::SuperForward { mode, range } => {
+                    let mut locals = Vec::new();
+                    for (parent_local, parent_label) in forwarded_params.iter() {
+                        let param_name = parent_local.clone();
+                        init_params.push(ParameterDef {
+                            attributes: Vec::new(),
+                            name: param_name.clone(),
+                            name_range: Some(range),
+                            label: parent_label.clone(),
+                            label_range: parent_label.as_ref().map(|_| range),
+                            rest_mode: RestMode::None,
+                            annotation: None,
+                            range,
+                        });
+                        locals.push((param_name, parent_label.clone()));
+                    }
+                    super_forward_locals.push((mode, locals));
+                }
+                ClassHeaderEntrySyntax::RawField {
+                    is_mut,
+                    is_positional,
+                    name,
+                    name_range,
+                    ty,
+                    default,
+                    attributes,
+                    range,
+                } => {
+                    synthesized_members.push(ClassMember::Field(FieldDef {
+                        name: name.clone(),
+                        name_range,
+                        mutable: is_mut,
+                        side: MemberSideSyntax::Instance,
+                        class_side_range: None,
+                        visibility: telos_ast::ast::Visibility::Private,
+                        visibility_range: None,
+                        implementation: telos_common::modifier::ImplementationKind::Telos,
+                        implementation_range: None,
+                        annotation: Some(ty.clone()),
+                        default: None,
+                        attributes,
+                        range,
+                    }));
+                    let param_name = name.clone();
+                    let clean = name.trim_start_matches('_');
+                    let label = (!is_positional).then(|| if clean.is_empty() { name.clone() } else { clean.to_string() });
+                    init_params.push(ParameterDef {
+                        attributes: Vec::new(),
+                        name: param_name.clone(),
+                        name_range: Some(name_range),
+                        label,
+                        label_range: (!is_positional).then_some(name_range),
+                        rest_mode: RestMode::None,
+                        annotation: Some(ParameterAnnotationSyntax::Type(ty)),
+                        range,
+                    });
+                    if let Some(default_expr) = default {
+                        child_header_defaults.push((param_name.clone(), default_expr));
+                    }
+                    field_assignments.push(make_field_assign(name, param_name, range));
+                }
+                ClassHeaderEntrySyntax::StoredProperty {
+                    visibility,
+                    is_mut,
+                    is_positional,
+                    name,
+                    name_range,
+                    via_backing,
+                    ty,
+                    default,
+                    attributes,
+                    range,
+                } => {
+                    let backing_name = match &via_backing {
+                        Some((b, _)) if b != "_" => b.clone(),
+                        _ => format!("_{name}"),
+                    };
+                    let body_declares_backing = class_def.members.iter().any(|m| matches!(m, ClassMember::Field(f) if f.name == backing_name));
+                    if !body_declares_backing {
+                        synthesized_members.push(ClassMember::Field(FieldDef {
+                            name: backing_name.clone(),
+                            name_range,
+                            mutable: is_mut,
+                            side: MemberSideSyntax::Instance,
+                            class_side_range: None,
+                            visibility: telos_ast::ast::Visibility::Private,
+                            visibility_range: None,
+                            implementation: telos_common::modifier::ImplementationKind::Telos,
+                            implementation_range: None,
+                            annotation: Some(ty.clone()),
+                            default: None,
+                            attributes: Vec::new(),
+                            range,
+                        }));
+                    }
+                    synthesized_members.push(ClassMember::Getter(telos_ast::ast::GetterDef {
+                        name: name.clone(),
+                        generic_parameters: Vec::new(),
+                        visibility,
+                        visibility_range: None,
+                        implementation: telos_common::modifier::ImplementationKind::Telos,
+                        implementation_range: None,
+                        is_const: false,
+                        const_range: None,
+                        is_primitive: false,
+                        is_final: true,
+                        final_range: None,
+                        is_intrinsic: false,
+                        intrinsic_range: None,
+                        return_annotation: Some(ty.clone()),
+                        where_clause: None,
+                        body: MemberBody::Block(vec![Statement::Expr {
+                            expr: Expr::Field {
+                                value: backing_name.clone(),
+                                kind: FieldKind::Source,
+                                range: name_range,
+                            },
+                            range,
+                        }]),
+                        side: MemberSideSyntax::Instance,
+                        class_side_range: None,
+                        attributes: attributes.clone(),
+                        range,
+                        name_range,
+                    }));
+                    if is_mut {
+                        synthesized_members.push(ClassMember::Setter(SetterDef {
+                            name: name.clone(),
+                            generic_parameters: Vec::new(),
+                            param: ParameterDef {
+                                attributes: Vec::new(),
+                                name: "value".to_string(),
+                                name_range: Some(name_range),
+                                label: None,
+                                label_range: None,
+                                rest_mode: RestMode::None,
+                                annotation: Some(ParameterAnnotationSyntax::Type(ty.clone())),
+                                range,
+                            },
+                            visibility,
+                            visibility_range: None,
+                            implementation: telos_common::modifier::ImplementationKind::Telos,
+                            implementation_range: None,
+                            is_const: false,
+                            const_range: None,
+                            is_primitive: false,
+                            is_final: true,
+                            final_range: None,
+                            is_intrinsic: false,
+                            intrinsic_range: None,
+                            return_annotation: None,
+                            where_clause: None,
+                            body: MemberBody::Block(vec![make_field_assign(backing_name.clone(), "value".to_string(), range)]),
+                            side: MemberSideSyntax::Instance,
+                            class_side_range: None,
+                            attributes: Vec::new(),
+                            range,
+                            name_range,
+                        }));
+                    }
+                    let label = (!is_positional).then(|| name.clone());
+                    init_params.push(ParameterDef {
+                        attributes: Vec::new(),
+                        name: name.clone(),
+                        name_range: Some(name_range),
+                        label,
+                        label_range: (!is_positional).then_some(name_range),
+                        rest_mode: RestMode::None,
+                        annotation: Some(ParameterAnnotationSyntax::Type(ty)),
+                        range,
+                    });
+                    if let Some(default_expr) = default {
+                        child_header_defaults.push((name.clone(), default_expr));
+                    }
+                    field_assignments.push(make_field_assign(backing_name, name, range));
+                }
+                ClassHeaderEntrySyntax::LetParam {
+                    is_positional,
+                    name,
+                    name_range,
+                    ty,
+                    default,
+                    range,
+                    ..
+                } => {
+                    let label = (!is_positional).then(|| name.clone());
+                    init_params.push(ParameterDef {
+                        attributes: Vec::new(),
+                        name: name.clone(),
+                        name_range: Some(name_range),
+                        label,
+                        label_range: (!is_positional).then_some(name_range),
+                        rest_mode: RestMode::None,
+                        annotation: Some(ParameterAnnotationSyntax::Type(ty)),
+                        range,
+                    });
+                    if let Some(default_expr) = default {
+                        child_header_defaults.push((name, default_expr));
+                    }
+                }
+                ClassHeaderEntrySyntax::ShapeExpansion { .. } => {}
+            }
+        }
+
+        if !child_header_defaults.is_empty() {
+            self.pending_primary_header_defaults.insert(header_range, child_header_defaults);
+        }
+
+        let mut init_body: Vec<Statement> = Vec::new();
+        if let Some(del) = delegation {
+            // When delegating to a direct parent's primary constructor
+            // (`is Parent(...)`), build a canonical `SuperDelegationPlan` so
+            // forwarded params, explicit `_`, omitted defaulted parent params,
+            // and reordered labeled args all target the parent's single
+            // canonical `init call(...)` selector cleanly.
+            let parent_primary_info = if del.named_initializer.is_none() {
+                self.lowering().and_then(|l| {
+                    let parent = l.class_superclasses.get(owner)?;
+                    let product = l.constructor_initializations.iter().find_map(|(_, product)| {
+                        (product.factory.owner == *parent
+                            && matches!(
+                                product.origin,
+                                telos_semantic::signature::ConstructorOrigin::PrimaryHeader | telos_semantic::signature::ConstructorOrigin::DerivedFields
+                            ))
+                        .then_some(product)
+                    })?;
+                    let init_sig = l.callable_signatures.get(&product.initializer)?;
+                    let params: Vec<Option<String>> = init_sig.parameters.iter().map(|p| p.external_label.as_ref().map(|s| s.to_string())).collect();
+                    Some((product.initializer.selector.encode(), params))
+                })
+            } else {
+                None
+            };
+
+            if let Some((parent_init_selector, parent_param_labels)) = parent_primary_info {
+                let mut slots: Vec<Option<(usize, Expr)>> = vec![None; parent_param_labels.len()];
+                let pos_indices: Vec<usize> = parent_param_labels.iter().enumerate().filter(|(_, l)| l.is_none()).map(|(i, _)| i).collect();
+                let mut next_pos = 0usize;
+                let mut source_order = 0usize;
+
+                for arg in del.arguments {
+                    match arg {
+                        SuperclassDelegationArg::SuperForward { mode, range } => {
+                            if let Some((_, locals)) = super_forward_locals.iter().find(|(m, _)| *m == mode) {
+                                for (local, label) in locals {
+                                    let expr = Expr::Var { value: local.clone(), range };
+                                    if let Some(label_text) = label {
+                                        if let Some(slot_idx) = parent_param_labels.iter().position(|l| l.as_deref() == Some(label_text.as_str())) {
+                                            slots[slot_idx] = Some((source_order, expr));
+                                            source_order += 1;
+                                        }
+                                    } else if let Some(&slot_idx) = pos_indices.get(next_pos) {
+                                        slots[slot_idx] = Some((source_order, expr));
+                                        source_order += 1;
+                                        next_pos += 1;
+                                    }
+                                }
+                            }
+                        }
+                        SuperclassDelegationArg::ExplicitDefault(_) => {
+                            // Leave `slots[pos_indices[next_pos]] = None` -> emits `Bytecode::Nil`.
+                            next_pos += 1;
+                        }
+                        SuperclassDelegationArg::Argument(item) => match item {
+                            PackItem::Positional { expr, .. } => {
+                                let is_default = matches!(&expr, Expr::Var { value, .. } if value == "_");
+                                if !is_default && let Some(&slot_idx) = pos_indices.get(next_pos) {
+                                    slots[slot_idx] = Some((source_order, expr));
+                                    source_order += 1;
+                                }
+                                next_pos += 1;
+                            }
+                            PackItem::Labeled { label, value, .. } => {
+                                let is_default = matches!(&value, Expr::Var { value: v, .. } if v == "_");
+                                if !is_default
+                                    && let telos_ast::ast::PackLabel::Static { text, .. } = label
+                                    && let Some(slot_idx) = parent_param_labels.iter().position(|l| l.as_deref() == Some(text.as_str()))
+                                {
+                                    slots[slot_idx] = Some((source_order, value));
+                                    source_order += 1;
+                                }
+                            }
+                            PackItem::Expand { .. } => {}
+                        },
+                    }
+                }
+
+                self.pending_super_delegations
+                    .insert(del.range, super::SuperDelegationPlan { parent_init_selector, slots });
+                let super_call = Expr::MethodCall(Box::new(MethodCallExpr {
+                    object: Expr::SuperVar { range: del.range },
+                    method: "init call".to_string(),
+                    method_range: None,
+                    args: Vec::new(),
+                    type_arguments: None,
+                    invocation_authority: Default::default(),
+                    range: del.range,
+                }));
+                init_body.push(Statement::Expr {
+                    expr: super_call,
+                    range: del.range,
+                });
+            } else {
+                let mut super_args: Vec<PackItem> = Vec::new();
+                for arg in del.arguments {
+                    match arg {
+                        SuperclassDelegationArg::SuperForward { mode, range } => {
+                            if let Some((_, locals)) = super_forward_locals.iter().find(|(m, _)| *m == mode) {
+                                for (local, label) in locals {
+                                    let value = Expr::Var { value: local.clone(), range };
+                                    if let Some(label_text) = label {
+                                        super_args.push(PackItem::Labeled {
+                                            label: telos_ast::ast::PackLabel::Static {
+                                                text: label_text.clone(),
+                                                range,
+                                            },
+                                            value,
+                                            range,
+                                        });
+                                    } else {
+                                        super_args.push(PackItem::Positional { expr: value, range });
+                                    }
+                                }
+                            }
+                        }
+                        SuperclassDelegationArg::Argument(item) => super_args.push(item),
+                        SuperclassDelegationArg::ExplicitDefault(_) => {}
+                    }
+                }
+                let method = del
+                    .named_initializer
+                    .as_ref()
+                    .map(|(n, _)| format!("init {n}"))
+                    .unwrap_or_else(|| "init call".to_string());
+                let super_call = Expr::MethodCall(Box::new(MethodCallExpr {
+                    object: Expr::SuperVar { range: del.range },
+                    method,
+                    method_range: del.named_initializer.as_ref().map(|(_, r)| *r),
+                    args: super_args,
+                    type_arguments: None,
+                    invocation_authority: Default::default(),
+                    range: del.range,
+                }));
+                init_body.push(Statement::Expr {
+                    expr: super_call,
+                    range: del.range,
+                });
+            }
+        }
+        init_body.extend(field_assignments);
+
+        synthesized_members.push(ClassMember::Initializer(InitializerDef {
+            init_range: header_range,
+            factory: InitializerFactorySyntax::Primary { self_range: header_range },
+            generic_parameters: Vec::new(),
+            params: init_params,
+            where_clause: None,
+            visibility: header.constructor_visibility,
+            visibility_range: header.constructor_visibility_range,
+            implementation: telos_common::modifier::ImplementationKind::Telos,
+            implementation_range: None,
+            body: MemberBody::Block(init_body),
+            attributes: Vec::new(),
+            range: header_range,
+        }));
+
+        let existing = std::mem::take(&mut class_def.members);
+        synthesized_members.extend(existing);
+        class_def.members = synthesized_members;
+    }
+
+    fn compile_class_impl(&mut self, mut class_def: ClassDef, _allow_synthetic_internal: bool) -> Result<(), CompilerError> {
+        let semantic_owner_early = telos_modules::DeclarationId::new(self.vm.heap.module(self.module).id.clone(), class_def.name.clone().into());
+        if class_def.primary_header.is_some() {
+            self.lower_class_primary_header(&mut class_def, &semantic_owner_early);
+        }
         let strip_metadata = match self.vm.compile_mode {
             CompileMode::Debug => false,
             CompileMode::Release => self.vm.strip_contract_metadata,
@@ -376,6 +832,7 @@ impl<'vm> Compiler<'vm> {
                 )
             });
         let constructor_owner = constructor_module.map(|module| telos_semantic::identity::DeclarationId::new(module, class_def.name.clone().into()));
+        let allow_repl_unlowered_initializer = self.unit_kind == UnitKind::Repl && self.lowering().is_none();
         let mut ctx = ExpandCtx {
             interner: &mut self.vm.interner,
             compile_mode: self.vm.compile_mode,
@@ -387,6 +844,7 @@ impl<'vm> Compiler<'vm> {
             constructor_owner,
             constructor_super_initializers: constructor_super_initializers.as_ref(),
             stored_properties: stored_property_products.as_deref(),
+            allow_repl_unlowered_initializer,
             constructor_products_by_range: Default::default(),
         };
         let registry = AttributeRegistry::new();
@@ -475,6 +933,7 @@ impl<'vm> Compiler<'vm> {
         let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
         let storage_fields = storage_fields_for_class(&class_def, stored_property_products.as_deref().unwrap_or_default())?;
 
+        #[allow(unused_assignments)]
         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
         let mut route_arm_by_member: std::collections::HashMap<usize, crate::modules::semantic_lowering::RouteArmLoweringSpec> =
             std::collections::HashMap::new();
@@ -1198,7 +1657,17 @@ impl<'vm> Compiler<'vm> {
                             } else {
                                 Vec::new()
                             };
-                            MethodKind::Closure(self.compile_block(stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None)?)
+                            let closure = self.compile_block(stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None)?;
+                            if is_universe_module
+                                && let Some(id) = attribute_target
+                                && let owner = telos_semantic::metadata::stable_identity::to_stable_callable(id)
+                                && crate::vm::retained_bilateral::is_order_factory(&owner)
+                            {
+                                let capture = crate::vm::retained_bilateral::order_factory(&self.vm.heap, &self.vm.heap.closure(closure).callable, owner)
+                                    .map_err(CompilerError::Message)?;
+                                self.vm.heap.closure_mut(closure).bilateral_capture = Some(capture);
+                            }
+                            MethodKind::Closure(closure)
                         }
                         None if method_def.implementation == ImplementationKind::Telos && self.has_attribute_provider(attribute_target) => {
                             MethodKind::AttributeProvided
@@ -1384,6 +1853,9 @@ impl<'vm> Compiler<'vm> {
 
                     self.is_static_context = false;
                     self.in_constructor = true;
+                    if let Some(defaults) = self.pending_primary_header_defaults.remove(&range) {
+                        self.pending_initializer_defaults = defaults;
+                    }
                     let body_stmts = match super::member_body_statements(construct_def.body) {
                         Some(stmts) => stmts,
                         None => {
@@ -1455,6 +1927,7 @@ impl<'vm> Compiler<'vm> {
                     }
                 }
                 ClassMember::StoredProperty(_) => {}
+                #[allow(unreachable_patterns)]
                 ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
                 ClassMember::Delegation(delegation) => {
                     let setters = match delegation.kind {

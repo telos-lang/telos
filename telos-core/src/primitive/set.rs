@@ -1,7 +1,7 @@
 //! Native primitives for the persistent immutable hash set `Set<T>`.
 //!
 //! Membership and duplicate detection use the canonical `Hash` witness through
-//! the shared persistent hash trie ([`crate::primitive::persistent_keyed`]).
+//! the shared persistent hash trie (`crate::primitive::persistent_keyed`).
 //! Encounter order is kept in a persistent order index. Every update returns a
 //! new set and leaves the receiver unchanged.
 //!

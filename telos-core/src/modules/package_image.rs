@@ -418,6 +418,7 @@ impl PackageCompilerImage {
     /// owned-error rejection as [`Self::capture_from_resolved_root`], but
     /// requests only the check-required semantic products and never builds
     /// package documentation, the portable incremental graph, or an image.
+    #[allow(dead_code)]
     pub(crate) fn check_resolved_root(
         root: ResolvedPackageRoot,
         base: Arc<ComposedArtifactSemanticBase>,
@@ -566,7 +567,7 @@ impl PackageCompilerImage {
                     session = new_session()?;
                 }
                 revision = Some((state, cancel));
-                (session, None)
+                (session.with_query_budget(super::compile::package_semantic_query_budget()), None)
             }
             PackageSemanticSessionSeed::Cold => (
                 crate::perf_span_result!(
@@ -577,7 +578,8 @@ impl PackageCompilerImage {
                     },
                     |_| telos_observability::PerfOutcome::OtherFailure,
                 )?
-                .with_product_request(product_request),
+                .with_product_request(product_request)
+                .with_query_budget(super::compile::package_semantic_query_budget()),
                 None,
             ),
             PackageSemanticSessionSeed::Resumed {
@@ -610,7 +612,9 @@ impl PackageCompilerImage {
                     &deleted_modules,
                 ) {
                     Ok(mut session) => {
-                        session = session.with_product_request(product_request);
+                        session = session
+                            .with_product_request(product_request)
+                            .with_query_budget(super::compile::package_semantic_query_budget());
                         if let Some(previous) = incremental_graph {
                             session.db_mut().begin_incremental_revision(Arc::new(previous.clone()));
                         }
@@ -627,7 +631,8 @@ impl PackageCompilerImage {
                                 },
                                 |_| telos_observability::PerfOutcome::OtherFailure,
                             )?
-                            .with_product_request(product_request),
+                            .with_product_request(product_request)
+                            .with_query_budget(super::compile::package_semantic_query_budget()),
                             None,
                         )
                     }

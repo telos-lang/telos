@@ -123,6 +123,9 @@ pub fn module_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value])
 #[telos_native_macros::primitive(Module, "bindRegisteredUnary(_,_)", types = "<K, M, A>(Int, Unknown) -> Unknown")]
 pub fn bind_registered_unary(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
+    use telos_semantic::metadata::stable_identity::{
+        StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context,
+    };
     use telos_type_meta::declaration::{PublishedTypeSlot, RestModeRef};
     use telos_type_meta::type_node::TypeNode;
     let reject = || RuntimeError::NotAllowed("registration is unavailable or its unary contract does not match".into());
@@ -156,6 +159,8 @@ pub fn bind_registered_unary(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
         index -= 1;
     }
     let registration = found.ok_or_else(reject)?;
+    let projects = vm.pending_metadata_project_universe.clone().ok_or_else(reject)?;
+    let identity = StableIdentityContext::new(&projects);
     let target = &registration.target;
     let owner = target.owner.try_declaration().ok_or_else(reject)?;
     if owner.module != id
@@ -213,12 +218,12 @@ pub fn bind_registered_unary(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
             return Err(RuntimeError::NotAllowed("registration witness is unavailable".into()).into());
         }
         expected_witnesses.push((
-            telos_semantic::metadata::stable_identity::to_stable_declaration(&slot.trait_owner),
-            telos_semantic::metadata::stable_identity::to_stable_callable(callable),
+            to_stable_declaration_with_context(&slot.trait_owner, &identity),
+            to_stable_callable_with_context(callable, &identity),
         ));
     }
-    let stable_module = telos_semantic::metadata::stable_identity::to_stable_module(&id);
-    let stable_application_declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&registration.application.declaration);
+    let stable_module = to_stable_module_with_context(&id, &identity);
+    let stable_application_declaration = to_stable_declaration_with_context(&registration.application.declaration, &identity);
     let binding = world.world().local_method(behavior, selector).ok_or_else(stale)?;
     let frozen = crate::method::FrozenMethodBinding::capture(&vm.heap, binding.head());
     let candidates = match frozen.route_arms() {

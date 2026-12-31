@@ -87,9 +87,27 @@ impl VM {
             .or_else(|| self.universe_module())
             .ok_or_else(|| RuntimeError::Internal(format!("data declaration module {} is not materialized", spec.owner.module)))?;
         let name_sym = self.interner.intern(&spec.owner.name);
-        let class_id = self
-            .consume_artifact_preallocated_class(module, name_sym, Some(self.universe.classes.data_class))?
-            .unwrap_or_else(|| self.create_class(module, &spec.owner.name, Some(self.universe.classes.data_class)));
+        let primordial_class = if spec.owner.module.project.is_universe() && spec.owner.name.as_ref() == "SelectorPattern" {
+            let class_id = self.universe.classes.selector_pattern_class;
+            let meta_id = self.heap.class(class_id).class;
+            let meta_sym = self.interner.intern(&format!("{}.class", spec.owner.name));
+            self.heap.class_mut(class_id).defining_module = Some(spec.owner.module.clone());
+            self.heap.class_mut(meta_id).defining_module = Some(spec.owner.module.clone());
+            self.classes.insert(super::ClassKey { module, name: name_sym }, class_id);
+            self.classes.insert(super::ClassKey { module, name: meta_sym }, meta_id);
+            if let Some(declaration) = self.typing_registry.declaration_identity(&spec.owner.module, &spec.owner.name).cloned() {
+                self.typing_registry.register_nominal_binding(declaration, class_id);
+            }
+            Some(class_id)
+        } else {
+            None
+        };
+        let class_id = if let Some(class_id) = primordial_class {
+            class_id
+        } else {
+            self.consume_artifact_preallocated_class(module, name_sym, Some(self.universe.classes.data_class))?
+                .unwrap_or_else(|| self.create_class(module, &spec.owner.name, Some(self.universe.classes.data_class)))
+        };
         self.heap.class_mut(class_id).stratum = crate::heap::InstanceStratum::Value;
         self.heap.class_mut(class_id).native_repr = true;
         let class_id = self.data_registry.register_behavior_class(spec.owner.clone(), class_id);
@@ -137,7 +155,11 @@ impl VM {
                 foreign_receiver_guard: None,
                 needs_intrinsic_context: false,
                 intrinsic_context: None,
+                bilateral_capture: None,
             })));
+
+            #[cfg(feature = "runtime-counters")]
+            self.heap.generated_getters.insert(closure_ref, ());
 
             let method = crate::method::MethodObject::new(
                 crate::method::Signature::new(selector_sym, crate::method::SignatureKind::Getter, 0),
@@ -524,6 +546,7 @@ impl VM {
 
         let data_obj = crate::heap::DataObject::new(descriptor_id, storage);
         let data_ref = self.heap.alloc(Object::Data(Box::new(data_obj)));
+        crate::vm_counter!(self, product.data_object_alloc);
         Ok(Value::obj(data_ref))
     }
 }

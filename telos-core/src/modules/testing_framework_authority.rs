@@ -19,7 +19,6 @@ use telos_modules::TestingFrameworkPackage;
 
 pub(crate) fn framework_for_package(package: &str, namespace: &str) -> Option<TestingFrameworkPackage> {
     match (package, namespace) {
-        ("testkit", "testkit") => Some(TestingFrameworkPackage::Testkit),
         ("hypothesis", "hypothesis") => Some(TestingFrameworkPackage::Hypothesis),
         _ => None,
     }
@@ -27,7 +26,6 @@ pub(crate) fn framework_for_package(package: &str, namespace: &str) -> Option<Te
 
 fn framework_name(kind: TestingFrameworkPackage) -> &'static str {
     match kind {
-        TestingFrameworkPackage::Testkit => "testkit",
         TestingFrameworkPackage::Hypothesis => "hypothesis",
     }
 }
@@ -98,7 +96,7 @@ mod tests {
         let first = TestingFrameworkArtifactAuthority::default();
         let digest = ArtifactDigest::digest(b"canonical compiler output");
         let other = ArtifactDigest::digest(b"other artifact");
-        let kind = TestingFrameworkPackage::Testkit;
+        let kind = TestingFrameworkPackage::Hypothesis;
         first.set_receipt_root(root.path().to_owned()).unwrap();
         assert!(!first.contains(kind, digest));
         first.record_compiler_output(kind, digest).unwrap();
@@ -107,9 +105,8 @@ mod tests {
         second.set_receipt_root(root.path().to_owned()).unwrap();
         assert!(second.contains(kind, digest));
         assert!(!second.contains(kind, other));
-        assert!(!second.contains(TestingFrameworkPackage::Hypothesis, digest));
-        second.pin(TestingFrameworkPackage::Hypothesis, other);
-        assert!(second.contains(TestingFrameworkPackage::Hypothesis, other));
-        assert!(!first.contains(TestingFrameworkPackage::Hypothesis, other));
+        second.pin(kind, other);
+        assert!(second.contains(kind, other));
+        assert!(!first.contains(kind, other));
     }
 }

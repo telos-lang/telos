@@ -267,6 +267,7 @@ impl IntrinsicProducerPlan {
     }
 
     /// Reconstructs the exact logical producer stack on a guarded miss.
+    #[allow(dead_code)]
     pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
         let (first, second) = self.acquire(stack, stack_offset, constants)?;
         stack.push(first);
@@ -1001,7 +1002,21 @@ impl VM {
     /// preserve the exact logical stack expected by the existing cold fallback.
     #[inline(never)]
     pub(crate) fn execute_intrinsic_transform(&mut self, chunk: &Chunk, plan: IntrinsicTransformCandidate, stack_offset: usize) -> PhResult<Option<usize>> {
+        crate::vm_counter!(self, frame.transform_heads);
         if !self.intrinsic_batching_allowed() {
+            #[cfg(feature = "runtime-counters")]
+            {
+                let counts = &mut self.runtime_counters.frame;
+                if cfg!(any(feature = "vm-trace", feature = "opcode-histogram")) {
+                    counts.denied_observer += 1;
+                } else if self.execution_control.is_some() {
+                    counts.denied_controller += 1;
+                } else if self.heap.gc_pending() || self.heap.gc_stress_enabled() {
+                    counts.denied_gc += 1;
+                } else {
+                    counts.denied_reactor += 1;
+                }
+            }
             return Ok(None);
         }
         if plan.input.is_none() && plan.false_branch_ip.is_none() {
@@ -1305,6 +1320,7 @@ impl VM {
     /// Direct unit tests and any caller without exact instruction provenance
     /// always retain the defensive physical representation check.
     #[inline(never)]
+    #[allow(dead_code)]
     pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
         self.execute_runtime_intrinsic_with_provenance(chunk, None, site, operands)
     }
@@ -1845,7 +1861,10 @@ impl VM {
                     return Ok(RuntimeIntrinsicOutcome::Miss);
                 };
                 match crate::primitive::tuple::tuple_at_immediate_kernel(self, receiver, index)? {
-                    Some(value) => Some(value),
+                    Some(value) => {
+                        crate::vm_counter!(self, tuple.tuple_at_intrinsic_hits);
+                        Some(value)
+                    }
                     None => return Ok(RuntimeIntrinsicOutcome::Miss),
                 }
             }
@@ -2246,6 +2265,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
         vm.stack.clear();
         vm.stack.extend_from_slice(locals);
@@ -2456,6 +2476,9 @@ mod tests {
         assert_eq!(op.quickened_sites, 1);
         assert_eq!(op.fast_hits, 1);
         assert_eq!(op.generic_fallbacks, 0);
+        assert_eq!(vm.runtime_counters.frame.transform_heads, 1);
+        assert_eq!(vm.runtime_counters.frame.denied_controller, 0);
+        assert_eq!(vm.runtime_counters.frame.producers_bypassed, 2);
         let quickened_dispatch_iterations = vm.runtime_counters.frame.dispatch_iterations;
 
         vm.runtime_counters.reset();
@@ -2471,6 +2494,8 @@ mod tests {
         let op = vm.runtime_counters.runtime_intrinsic.operation("NumberMul").expect("NumberMul counters");
         assert_eq!(op.quickened_sites, 0);
         assert_eq!(op.fast_hits, 1);
+        assert_eq!(vm.runtime_counters.frame.denied_controller, 1);
+        assert_eq!(vm.runtime_counters.frame.producers_bypassed, 0);
         assert_eq!(
             vm.runtime_counters.frame.dispatch_iterations,
             quickened_dispatch_iterations + 2,
@@ -2908,6 +2933,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
 
         vm.stack = vec![Value::obj(module), Value::int(1)];
@@ -2984,6 +3010,7 @@ fn runHarness(_ f: Dynamic) -> Int {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
 
         let run_callable = program.modules[&program.entry]
@@ -3212,7 +3239,9 @@ fn runHarness(_ f: Dynamic) -> Int {
             assert!(resolved.flags.is_guarded() && resolved.flags.is_complete_domain());
             #[cfg(feature = "runtime-counters")]
             vm.runtime_counters.reset();
+            #[cfg(feature = "runtime-counters")]
             let mut fast = 0;
+            #[cfg(feature = "runtime-counters")]
             let mut slow = 0;
             for &(a, ai) in &values {
                 for &(b, bi) in &values {
@@ -3237,6 +3266,7 @@ fn runHarness(_ f: Dynamic) -> Int {
                     assert_eq!(vm.heap.live_count(), live);
                     #[cfg(feature = "runtime-counters")]
                     assert_eq!(vm.heap.counters.total_allocations, allocs);
+                    #[cfg(feature = "runtime-counters")]
                     if a.as_int().is_some() && b.as_int().is_some() {
                         fast += 1;
                     } else {
@@ -3368,6 +3398,7 @@ fn runHarness(_ f: Dynamic) -> Int {
                 foreign_receiver_guard: None,
                 needs_intrinsic_context: false,
                 intrinsic_context: None,
+                bilateral_capture: None,
             })));
             vm.frames.clear();
             let mut frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
@@ -3468,6 +3499,7 @@ fn runHarness(_ f: Dynamic) -> Int {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
         vm.stack.extend([Value::int(99), Value::int(123), receiver, Value::int(3)]);
         let captured = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 1 }));
@@ -3598,6 +3630,7 @@ fn runHarness(_ f: Dynamic) -> Int {
                 foreign_receiver_guard: None,
                 needs_intrinsic_context: false,
                 intrinsic_context: None,
+                bilateral_capture: None,
             })));
             vm.stack.extend([Value::int(99), Value::int(123), receiver, Value::int(3)]);
             let captured = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 2 }));

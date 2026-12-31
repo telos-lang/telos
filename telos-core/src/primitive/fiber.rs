@@ -619,6 +619,7 @@ fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsum
 
     vm.heap.fiber_mut(callee_ref).status = FiberStatus::Running;
     vm.heap.fiber_mut(callee_ref).floor_depth = vm.native_reentry_depth;
+    crate::vm_counter!(vm, frame.fiber_switches);
     vm.current = callee_ref;
     vm.switch_pending = true;
     Ok(Value::nil())

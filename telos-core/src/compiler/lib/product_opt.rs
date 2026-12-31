@@ -1027,10 +1027,12 @@ impl<'a> ProductPlanner<'a> {
                 self.visit_expression(&m.candidates, UseContext::Value);
             }
             Expr::TypeTest(test) => self.visit_expression(&test.subject, UseContext::Value),
+            Expr::MatchTest(test) => self.visit_expression(&test.subject, UseContext::Value),
             Expr::SuperVar { .. }
             | Expr::SelfVar { .. }
             | Expr::SelfClass { .. }
             | Expr::CurrentModule { .. }
+            | Expr::CatchAllTarget { .. }
             | Expr::TypeForm(_)
             | Expr::Ellipsis { .. }
             | Expr::Int { .. }
@@ -1060,11 +1062,23 @@ impl<'a> ProductPlanner<'a> {
             None
         };
 
-        // Check if any arm has a root whole-value binding pattern
-        let has_root_whole_binding = match_expr.arms.iter().any(|arm| matches!(arm.pattern, Pattern::Name { .. }));
+        fn pattern_is_virtual_variant_safe(pattern: &Pattern) -> bool {
+            match pattern {
+                Pattern::Wildcard { .. } | Pattern::Variant(_) => true,
+                Pattern::Or { alternatives, .. } => alternatives.iter().all(pattern_is_virtual_variant_safe),
+                _ => false,
+            }
+        }
+
+        // Force materialization when any arm binds the whole scrutinee, carries a guard,
+        // or uses a pattern shape not supported by virtual-variant lowering (`MATCH-I22`).
+        let force_materialize = match_expr
+            .arms
+            .iter()
+            .any(|arm| arm.guard.is_some() || !pattern_is_virtual_variant_safe(&arm.pattern));
 
         if is_candidate.is_some() {
-            if has_root_whole_binding {
+            if force_materialize {
                 self.visit_expression(&match_expr.value, UseContext::Value);
             } else {
                 self.visit_expression(&match_expr.value, UseContext::MatchScrutinee);
@@ -1074,6 +1088,9 @@ impl<'a> ProductPlanner<'a> {
         }
 
         for arm in &match_expr.arms {
+            if let Some(guard) = &arm.guard {
+                self.visit_expression(&guard.condition, UseContext::Value);
+            }
             match &arm.branch {
                 telos_ast::ast::MatchArmBody::Expression(expr) => self.visit_expression(expr, UseContext::Value),
                 telos_ast::ast::MatchArmBody::Block(block) => {

@@ -1,13 +1,12 @@
 //! Deterministic VM-local runtime attribution counters (`RTO-001`).
 //!
 //! Compiled out completely unless the `runtime-counters` feature is enabled.
-//! All counters are plain VM-local `u64` fields (no atomics, no dynamic dispatch,
-//! no hot-path allocation). Never publish wall-clock timings from a build with
+//! Aggregates are VM-local. Diagnostic maps can allocate. Never publish timings from a build with
 //! `runtime-counters` enabled.
 
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct SendCounters {
     pub invoke_total: u64,
     pub ic_hit: u64,
@@ -23,9 +22,12 @@ pub struct SendCounters {
     pub type_env_materialize: u64,
     pub conformance_env_materialize: u64,
     pub method_activations: u64,
+    pub environment_checks: u64,
+    pub environment_required: u64,
+    pub closed_binding_reuses: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct BilateralCounters {
     pub prefer_reflected: u64,
     pub arm_candidate: u64,
@@ -38,12 +40,15 @@ pub struct BilateralCounters {
     pub outcome_reflected: u64,
     pub outcome_fallback: u64,
     pub outcome_exhausted: u64,
+    pub outcome_unclassified: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct CallableCounters {
     pub exact_live_family_activation: u64,
     pub pattern_family_activation: u64,
+    pub associated_family_activation: u64,
+    pub acquired_family_activation: u64,
     pub bound_method_activation: u64,
     pub method_family_activation: u64,
     pub unbound_family_bind: u64,
@@ -52,7 +57,7 @@ pub struct CallableCounters {
     pub symbolic_proxy_rest_specialize: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct ProductCounters {
     pub construct_data: u64,
     pub load_singleton: u64,
@@ -66,24 +71,36 @@ pub struct ProductCounters {
     pub data_object_alloc: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct RouteCounters {
     pub route_selections: u64,
-    pub route_slot_sorts: u64,
-    pub route_predicate_linear_scans: u64,
+    pub route_slot_sorts: std::cell::Cell<u64>,
+    pub route_predicate_linear_scans: std::cell::Cell<u64>,
     pub route_plan_fast_hits: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct StringPrimitiveCounters {
     pub borrowed_reads: u64,
     pub input_bytes_copied: u64,
-    pub join_list_clones: u64,
+    pub join_list_borrows: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct FrameCounters {
     pub dispatch_iterations: u64,
+    pub transform_heads: u64,
+    pub denied_observer: u64,
+    pub denied_controller: u64,
+    pub denied_gc: u64,
+    pub denied_reactor: u64,
+    pub transforms_applied: u64,
+    pub producers_bypassed: u64,
+    pub getter_shape_pushes: u64,
+    pub getter_shape_checked: u64,
+    pub getter_shape_returns: u64,
+    pub generated_getter_pushes: u64,
+    pub generated_getter_returns: u64,
     pub source_frame_pushes: u64,
     pub source_returns: u64,
     pub native_activations: u64,
@@ -93,7 +110,7 @@ pub struct FrameCounters {
     pub fiber_switches: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct SafepointCounters {
     pub check_execution_control_entries: u64,
     pub active_execution_control_entries: u64,
@@ -110,7 +127,7 @@ pub struct SafepointCounters {
     pub reactor_completions_drained: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct HeapCounters {
     pub total_allocations: u64,
     pub total_estimated_bytes: u64,
@@ -132,7 +149,7 @@ impl HeapCounters {
     }
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(serde::Serialize, Clone, Debug, Default, Eq, PartialEq)]
 pub struct OperationIntrinsicCounters {
     pub attempts: u64,
     pub fast_hits: u64,
@@ -148,7 +165,7 @@ pub struct OperationIntrinsicCounters {
     pub guaranteed_guard_elisions: u64,
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(serde::Serialize, Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeIntrinsicCounters {
     pub attempts: u64,
     pub fast_hits: u64,
@@ -252,7 +269,7 @@ impl RuntimeIntrinsicCounters {
     }
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(serde::Serialize, Clone, Debug, Default, Eq, PartialEq)]
 pub struct TuplePhysicalCounters {
     pub metadata_element_reifications: u64,
     pub virtual_rest_elisions: u64,
@@ -268,7 +285,7 @@ pub struct TuplePhysicalCounters {
     pub tuple_at_intrinsic_hits: u64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, Clone, Debug, Default)]
 pub struct RuntimeCounters {
     pub send: SendCounters,
     pub bilateral: BilateralCounters,
@@ -280,6 +297,102 @@ pub struct RuntimeCounters {
     pub safepoint: SafepointCounters,
     pub runtime_intrinsic: RuntimeIntrinsicCounters,
     pub tuple: TuplePhysicalCounters,
+    #[serde(skip)]
+    pub(crate) frame_sites: BTreeMap<(Option<crate::heap::ObjRef>, usize, crate::heap::ObjRef), FrameSite>,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub(crate) struct FrameSite {
+    caller: Option<String>,
+    ip: Option<usize>,
+    callee: String,
+    component: Option<u16>,
+    generated: bool,
+    pushes: u64,
+    checked: u64,
+}
+
+pub(super) fn component_body(code: &[crate::bytecode::Bytecode]) -> Option<u16> {
+    use crate::bytecode::Bytecode;
+    match code {
+        [Bytecode::GetLocal(0), Bytecode::GetDataComponent(index), Bytecode::Return] => Some(*index),
+        _ => None,
+    }
+}
+
+impl super::VM {
+    // Generational IDs are diagnostic keys only. Never retain a closure or
+    // consult these observations to choose an execution path.
+    pub(super) fn count_frame_push(&mut self, frame: &crate::frame::CallFrame) {
+        use crate::heap::Object;
+        self.runtime_counters.frame.source_frame_pushes += 1;
+        let Some(Object::Closure(target)) = self.heap.try_get(frame.closure) else {
+            return;
+        };
+        let component = component_body(&target.callable.chunk.code);
+        let generated = self.heap.generated_getters.contains_key(frame.closure);
+        self.runtime_counters.frame.generated_getter_pushes += u64::from(generated);
+        let checked = u64::from(frame.checked_return.is_some() || frame.callee_return_integrity.is_some());
+        if component.is_some() {
+            self.runtime_counters.frame.getter_shape_pushes += 1;
+            self.runtime_counters.frame.getter_shape_checked += checked;
+        }
+        let parent = self.frames.last();
+        let ip = parent.and_then(|f| f.ip.checked_sub(1));
+        let key = (parent.map(|f| f.closure), ip.unwrap_or(usize::MAX), frame.closure);
+        if !self.runtime_counters.frame_sites.contains_key(&key) {
+            let describe = |id: crate::heap::ObjRef| match self.heap.try_get(id) {
+                Some(Object::Closure(closure)) => format!("{:?}/{id:?}/{}", closure.module, self.resolve_symbol(closure.callable.name_sym)),
+                _ => format!("{id:?}"),
+            };
+            let site = FrameSite {
+                caller: key.0.map(describe),
+                ip,
+                callee: describe(frame.closure),
+                component,
+                generated,
+                pushes: 0,
+                checked: 0,
+            };
+            self.runtime_counters.frame_sites.insert(key, site);
+        }
+        let site = self.runtime_counters.frame_sites.get_mut(&key).expect("inserted frame site");
+        site.pushes += 1;
+        site.checked += checked;
+    }
+}
+
+impl BilateralCounters {
+    /// Count only the compiler's success jump to the common cleanup after
+    /// RaiseUnsupported. Declines and thrown errors never reach this edge.
+    pub(super) fn success_jump(&mut self, chunk: &crate::chunk::Chunk, ip: usize, offset: i32) {
+        use crate::bytecode::Bytecode::*;
+        let Some(end) = ip.checked_add_signed(offset as isize) else { return };
+        let Some(RaiseUnsupported { direct, reflected, .. }) = chunk.code.get(end) else {
+            return;
+        };
+        let prefix = &chunk.code[..ip];
+        let prefix = if let [rest @ .., ValidateOrdering { .. }] = prefix { rest } else { prefix };
+        let selector = match prefix {
+            [.., TryInvokeExact { selector, .. }]
+            | [
+                ..,
+                ArmBilateralCandidate { .. },
+                Invoke(_, selector) | InvokeSpecialized(_, selector, _),
+                DisarmBilateralCandidate,
+            ] => Some(*selector),
+            [.., ArmBilateralCandidate { .. }, InvokeConditional { invocation, .. }, DisarmBilateralCandidate] => {
+                chunk.executable_semantics.conditional_invocation(*invocation).map(|site| site.selector)
+            }
+            [.., RuntimeTypeUnion | RuntimeTypeIntersection] => Some(*direct),
+            _ => None,
+        };
+        match selector {
+            Some(index) if index == *direct && direct != reflected => self.outcome_direct += 1,
+            Some(index) if index == *reflected && direct != reflected => self.outcome_reflected += 1,
+            _ => self.outcome_unclassified += 1,
+        }
+    }
 }
 
 impl RuntimeCounters {
@@ -289,6 +402,16 @@ impl RuntimeCounters {
 
     pub fn dump_summary(&self, heap: &HeapCounters, iterations: u64, label: &str) {
         let iters = iterations.max(1);
+        // Keep the legacy line for existing scripts and expose every field
+        // (including histogram buckets) without positional formatting.
+        let report = serde_json::json!({
+            "label": label,
+            "iterations": iterations,
+            "vm": self,
+            "heap": heap,
+            "sites": self.frame_sites.values().collect::<Vec<_>>(),
+        });
+        eprintln!("[runtime-counters-json] {report}");
         eprintln!(
             "[runtime-counters] label={label} iterations={iterations} \
              send(invoke={},ic_hit={},ic_miss={},decode={},layout={},send_site={},rest={},dnu={}) \
@@ -296,7 +419,7 @@ impl RuntimeCounters {
              callable(exact_fam={},pat_fam={},bound={},method_fam={},decode={},lookup={},proxy_rest={}) \
              product(ctor={},singleton={},get_comp={},get_slot={},classify={},desc={},map={},rep={},load={},alloc={}) \
              route(sel={},sorts={},scans={},fast_hits={}) \
-             string(borrowed={},copied_bytes={},join_clones={}) \
+             string(borrowed={},copied_bytes={},join_borrows={}) \
              frame(iters={},push={},ret={},native={},reentry={},unwind={},nlr={},fiber={}) \
              safepoint(exec_ctrl={},active_ctrl={},deadline={},refresh_bytes={},gc_safe={},gc_checks={},gc_taken={},signal={},try_recv={},os_poll={},cadence={}) \
              rif(attempts={},fast={},slow={},miss={},fallback={},overflow={},alloc={},wrap_elide={},wrap_deny={},branch_fuse={},quicken={},guard_elide={},scratch_res={},scratch_rel={}) \
@@ -335,12 +458,12 @@ impl RuntimeCounters {
             self.product.product_storage_load,
             self.product.data_object_alloc,
             self.route.route_selections,
-            self.route.route_slot_sorts,
-            self.route.route_predicate_linear_scans,
+            self.route.route_slot_sorts.get(),
+            self.route.route_predicate_linear_scans.get(),
             self.route.route_plan_fast_hits,
             self.string.borrowed_reads,
             self.string.input_bytes_copied,
-            self.string.join_list_clones,
+            self.string.join_list_borrows,
             self.frame.dispatch_iterations,
             self.frame.source_frame_pushes,
             self.frame.source_returns,
@@ -391,6 +514,64 @@ impl RuntimeCounters {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bilateral_success_requires_a_matching_cleanup_and_selector() {
+        use crate::bytecode::Bytecode::*;
+        let mut counts = BilateralCounters::default();
+        let mut chunk = crate::chunk::Chunk::new();
+        chunk.code = vec![
+            TryInvokeExact {
+                arity: 1,
+                selector: 3,
+                missing_offset: 1,
+            },
+            Jump(2),
+            GetLocal(0),
+            RaiseUnsupported {
+                operator: 0,
+                direct: 3,
+                reflected: 4,
+            },
+        ];
+        counts.success_jump(&chunk, 1, 1);
+        assert_eq!(counts.outcome_direct, 0);
+        counts.success_jump(&chunk, 1, 2);
+        chunk.code[0] = TryInvokeExact {
+            arity: 1,
+            selector: 4,
+            missing_offset: 1,
+        };
+        counts.success_jump(&chunk, 1, 2);
+        chunk.code[0] = Nil;
+        counts.success_jump(&chunk, 1, 2);
+        assert_eq!(counts.outcome_direct, 1);
+        assert_eq!(counts.outcome_reflected, 1);
+        assert_eq!(counts.outcome_unclassified, 1);
+        assert_eq!(counts.outcome_fallback, 0);
+    }
+
+    #[test]
+    fn component_shape_does_not_imply_generated_provenance() {
+        use crate::bytecode::Bytecode::*;
+        assert_eq!(component_body(&[GetLocal(0), GetDataComponent(7), Return]), Some(7));
+        assert_eq!(component_body(&[GetLocal(1), GetDataComponent(7), Return]), None);
+        assert_eq!(component_body(&[GetLocal(0), GetDataComponent(7), Nil, Return]), None);
+    }
+
+    #[test]
+    fn rest_materialization_excludes_empty_unit_and_warmup() {
+        let mut vm = crate::vm::VM::new_kernel();
+        vm.runtime_counters.reset();
+        vm.capture_positional_rest_pack(&[]).unwrap();
+        assert_eq!(vm.runtime_counters.tuple.virtual_rest_materializations, 0);
+        vm.capture_positional_rest_pack(&[crate::value::Value::int(5)]).unwrap();
+        assert_eq!(vm.runtime_counters.tuple.virtual_rest_materializations, 1);
+        vm.runtime_counters.reset();
+        vm.capture_positional_rest_pack(&[crate::value::Value::int(6)]).unwrap();
+        assert_eq!(vm.runtime_counters.tuple.virtual_rest_materializations, 1);
+        assert_eq!(vm.runtime_counters.tuple.tuple_layout_cache_hits, 1);
+    }
 
     #[test]
     fn runtime_intrinsic_counters_default_to_zero() {

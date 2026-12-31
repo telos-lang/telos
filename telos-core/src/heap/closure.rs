@@ -66,4 +66,6 @@ pub struct ClosureObject {
     pub(crate) needs_intrinsic_context: bool,
     /// Receiver and selector of the lexical member, retained by such blocks.
     pub(crate) intrinsic_context: Option<IntrinsicContext>,
+    /// The checked operator factory, or its per-lineage immutable dispatch world.
+    pub(crate) bilateral_capture: Option<crate::vm::retained_bilateral::BilateralCapture>,
 }

@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn walk_orders_oldest_first_with_selector_shaped_names() {
         let source = "\
-class Cart {
+class Cart() {
   total(_ item: Dynamic) -> Dynamic { self.callCallback(|it| { it.missingSelector }, item) }
   callCallback(_ callback: Dynamic, _ item: Dynamic) -> Dynamic { callback.call(item) }
 }

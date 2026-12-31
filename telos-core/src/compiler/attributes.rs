@@ -68,6 +68,9 @@ pub struct ExpandCtx<'a> {
     pub constructor_super_initializers: Option<&'a BTreeMap<SourceRange, CallableId>>,
     /// Canonical property/backing/accessor products for the active owner.
     pub stored_properties: Option<&'a [telos_semantic::signature::StoredPropertyProduct]>,
+    /// Whether this expansion is an unlowered interactive REPL cell (`UnitKind::Repl`
+    /// with no semantic lowering snapshot), permitting direct `init` lowering.
+    pub allow_repl_unlowered_initializer: bool,
     /// Product ownership paired with exact source ranges while compiler-only
     /// constructor members are projected for the existing emitter.
     pub(crate) constructor_products_by_range: BTreeMap<SourceRange, ConstructorInitializationProduct>,
@@ -928,8 +931,7 @@ fn constructor_parameters(ctx: &ExpandCtx<'_>, product: &ConstructorInitializati
                 .iter()
                 .zip(signature.parameters.iter())
                 .any(|(mapping, parameter)| mapping.parameter != parameter.id)))
-        || (!has_generated_mapping && !product.parameter_fields.is_empty())
-        || (product.origin == ConstructorOrigin::DefaultOnly && !signature.parameters.is_empty())
+        || (!has_generated_mapping && product.origin != ConstructorOrigin::PrimaryHeader && !product.parameter_fields.is_empty())
     {
         return Err(CompilerError::Message(format!(
             "constructor.semantic_mapping_mismatch: factory `{}` does not match its published parameter-to-field mapping",
@@ -1086,11 +1088,35 @@ fn register_source_constructor_products(class: &ClassDef, ctx: &mut ExpandCtx<'_
     let source_products = products
         .iter()
         .map(|(_, product)| product)
-        .filter(|product| product.origin == ConstructorOrigin::SourceInitializer && product.factory.try_declaration_owner() == Some(owner))
+        .filter(|product| {
+            matches!(product.origin, ConstructorOrigin::SourceInitializer | ConstructorOrigin::PrimaryHeader)
+                && product.factory.try_declaration_owner() == Some(owner)
+        })
         .cloned()
         .collect::<Vec<_>>();
     for product in source_products {
         validate_constructor_signature_pair(ctx, &product, class.range)?;
+        if product.origin == ConstructorOrigin::PrimaryHeader {
+            let matching_ranges: Vec<_> = class
+                .members
+                .iter()
+                .filter_map(|member| match member {
+                    ClassMember::Initializer(initializer) if matches!(&initializer.factory, telos_ast::ast::InitializerFactorySyntax::Primary { .. }) => {
+                        Some(initializer.range)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if matching_ranges.len() != 1 {
+                return Err(CompilerError::Message(format!(
+                    "constructor.semantic_source_mismatch: primary header factory `{}` matched {} initializer declarations",
+                    product.factory.selector.encode(),
+                    matching_ranges.len()
+                )));
+            }
+            register_constructor_product(ctx, matching_ranges[0], product)?;
+            continue;
+        }
         let range = source_constructor_product_range(ctx, &product)?;
         let matching_initializers = class.members.iter().filter_map(|member| match member {
             ClassMember::Initializer(initializer) => (initializer.range == range).then_some(initializer),
@@ -2337,40 +2363,6 @@ pub fn expand_class_attributes(
         derive_construct(&mut class, ctx, range, ConstructorOrigin::DerivedFields)?;
     }
 
-    let class_has_constructor = class.members.iter().any(|member| matches!(member, ClassMember::Initializer(_)));
-    let has_generated_constructor_attribute = class_attrs.iter().any(|attribute| attribute.name == "data");
-    if !class_has_constructor && !has_generated_constructor_attribute {
-        let class_range = class.range;
-        let default_only = ctx.constructor_initializations.and_then(|products| {
-            let owner = ctx.constructor_owner.as_ref()?;
-            let mut matching = products
-                .iter()
-                .map(|(_, product)| product)
-                .filter(|product| product.origin == ConstructorOrigin::DefaultOnly && product.factory.try_declaration_owner() == Some(owner));
-            let product = matching.next()?.clone();
-            matching.next().is_none().then_some(product)
-        });
-        if let Some(product) = default_only {
-            validate_constructor_signature_pair(ctx, &product, class_range)?;
-            let params = constructor_parameters(ctx, &product, class_range)?;
-            register_constructor_product(ctx, class_range, product)?;
-            class.members.push(ClassMember::Initializer(telos_ast::ast::InitializerDef {
-                init_range: class_range,
-                factory: telos_ast::ast::InitializerFactorySyntax::Primary { self_range: class_range },
-                generic_parameters: Vec::new(),
-                params,
-                where_clause: None,
-                body: MemberBody::Block(Vec::new()),
-                attributes: Vec::new(),
-                visibility: Visibility::Public,
-                visibility_range: None,
-                implementation: ImplementationKind::Telos,
-                implementation_range: None,
-                range: class_range,
-            }));
-        }
-    }
-
     if is_attribute_class {
         validate_attribute_class(&class, &class_attrs)?;
     }
@@ -2536,10 +2528,137 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
         };
 
         let range = initializer.range;
-        let product = ctx
-            .constructor_products_by_range
-            .remove(&range)
-            .ok_or_else(|| CompilerError::Message(format!("constructor.semantic_product_missing: no canonical construction path at {range:?}")))?;
+        let product = ctx.constructor_products_by_range.remove(&range);
+        if product.is_none() && ctx.allow_repl_unlowered_initializer {
+            let (factory_name, initializer_name) = match &initializer.factory {
+                telos_ast::ast::InitializerFactorySyntax::Primary { .. } => ("call".to_string(), "call".to_string()),
+                telos_ast::ast::InitializerFactorySyntax::Named { name, .. } => (name.clone(), name.clone()),
+            };
+            let parameters = initializer.params;
+            let initializer_body = match std::mem::replace(&mut initializer.body, MemberBody::Block(Vec::new())) {
+                MemberBody::Block(statements) => statements,
+                MemberBody::Declaration => {
+                    return Err(CompilerError::Message(format!(
+                        "constructor.body_missing: initializer has no body at {range:?}"
+                    )));
+                }
+                MemberBody::Expression(_) => {
+                    return Err(CompilerError::Message(format!(
+                        "constructor.expression_body_forbidden: initializer at {range:?}"
+                    )));
+                }
+            };
+            let args = parameters
+                .iter()
+                .map(|parameter| match &parameter.label {
+                    Some(label) => PackItem::Labeled {
+                        label: PackLabel::Static {
+                            text: label.clone(),
+                            range: parameter.range,
+                        },
+                        value: Expr::Var {
+                            value: parameter.name.clone(),
+                            range: parameter.range,
+                        },
+                        range: parameter.range,
+                    },
+                    None => PackItem::Positional {
+                        expr: Expr::Var {
+                            value: parameter.name.clone(),
+                            range: parameter.range,
+                        },
+                        range: parameter.range,
+                    },
+                })
+                .collect();
+            let instance_name = "$constructor_instance".to_string();
+            let instance = Expr::Var {
+                value: instance_name.clone(),
+                range,
+            };
+            let factory_body = vec![
+                Statement::Let(LetBinding {
+                    kind: BindingKind::Let,
+                    pattern: Pattern::Name { name: instance_name, range },
+                    annotation: None,
+                    value: Some(Expr::MethodCall(Box::new(MethodCallExpr {
+                        object: Expr::SelfVar { range },
+                        method: "allocate".to_string(),
+                        method_range: None,
+                        args: Vec::new(),
+                        type_arguments: None,
+                        invocation_authority: telos_ast::ast::InvocationAuthority::CompilerInternal,
+                        range,
+                    }))),
+                    export_range: None,
+                    range,
+                }),
+                Statement::Expr {
+                    expr: Expr::MethodCall(Box::new(MethodCallExpr {
+                        object: instance.clone(),
+                        method: initializer_name.clone(),
+                        method_range: None,
+                        args,
+                        type_arguments: None,
+                        invocation_authority: Default::default(),
+                        range,
+                    })),
+                    range,
+                },
+                Statement::Return(ReturnStatement { value: Some(instance), range }),
+            ];
+            members.push(ClassMember::Method(MethodDef {
+                name: factory_name,
+                generic_parameters: Vec::new(),
+                params: parameters.clone(),
+                return_annotation: None,
+                where_clause: None,
+                body: MemberBody::Block(factory_body),
+                side: telos_ast::ast::MemberSideSyntax::Class,
+                class_side_range: Some(initializer.factory.class_side_range()),
+                attributes: Vec::new(),
+                visibility: initializer.visibility,
+                visibility_range: initializer.visibility_range,
+                implementation: ImplementationKind::Telos,
+                implementation_range: None,
+                is_final: false,
+                final_range: None,
+                is_intrinsic: false,
+                intrinsic_range: None,
+                is_const: false,
+                const_range: None,
+                is_primitive: false,
+                range,
+                name_range: initializer.factory.name_range(),
+            }));
+            members.push(ClassMember::Method(MethodDef {
+                name: initializer_name,
+                generic_parameters: Vec::new(),
+                params: parameters,
+                return_annotation: None,
+                where_clause: None,
+                body: MemberBody::Block(initializer_body),
+                side: telos_ast::ast::MemberSideSyntax::Instance,
+                class_side_range: None,
+                attributes: initializer.attributes,
+                visibility: initializer.visibility,
+                visibility_range: initializer.visibility_range,
+                implementation: ImplementationKind::Telos,
+                implementation_range: None,
+                is_final: false,
+                final_range: None,
+                is_intrinsic: false,
+                intrinsic_range: None,
+                is_const: false,
+                const_range: None,
+                is_primitive: false,
+                range,
+                name_range: initializer.factory.name_range(),
+            }));
+            continue;
+        }
+        let product =
+            product.ok_or_else(|| CompilerError::Message(format!("constructor.semantic_product_missing: no canonical construction path at {range:?}")))?;
         validate_constructor_signature_pair(ctx, &product, range)?;
         let parameters = constructor_parameters(ctx, &product, range)?;
         let mut initializer_body = match std::mem::replace(&mut initializer.body, MemberBody::Block(Vec::new())) {
@@ -2560,15 +2679,6 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                 initializer_body = default_field_assignments(&source_fields, ctx, &product, range)?;
                 initializer_body.extend(constructor_parameter_assignments(&source_fields, ctx, &product, &parameters)?);
             }
-            ConstructorOrigin::DefaultOnly => {
-                if !parameters.is_empty() || !product.parameter_fields.is_empty() {
-                    return Err(CompilerError::Message(format!(
-                        "constructor.semantic_mapping_mismatch: default-only path `{}` must not have parameters",
-                        product.factory.selector.encode()
-                    )));
-                }
-                initializer_body = default_field_assignments(&source_fields, ctx, &product, range)?;
-            }
             ConstructorOrigin::SourceInitializer => {
                 let defaults = default_field_assignments(&source_fields, ctx, &product, range)?;
                 if let Some(super_index) = constructor_super_statement_index(&initializer_body, ctx) {
@@ -2576,6 +2686,14 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                 } else {
                     initializer_body.splice(0..0, defaults);
                 }
+            }
+            ConstructorOrigin::PrimaryHeader => {
+                // Rule B Phase 4: body field defaults run AFTER Phase 2
+                // (`super(...)`) and Phase 3 (stored header field stores), with
+                // `self`, initialized parent state, child header fields, and
+                // non-stored `let` header params all in scope.
+                let defaults = default_field_assignments(&source_fields, ctx, &product, range)?;
+                initializer_body.extend(defaults);
             }
         }
 

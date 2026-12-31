@@ -314,7 +314,7 @@ pub fn project_method_signature(signature: &crate::method::Signature, interner: 
 /// Preserves structural selector patterns as data rather than serializing
 /// their interner-backed runtime matcher.
 pub fn project_selector_pattern(pattern: &telos_common::selector::SelectorPattern) -> telos_compiler_artifact::executable::constant::SelectorPatternV1 {
-    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+    use telos_common::selector::{SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternV1, SelectorSlotV1};
 
     let SelectorPattern {
@@ -335,10 +335,12 @@ pub fn project_selector_pattern(pattern: &telos_common::selector::SelectorPatter
     };
     SelectorPatternV1 {
         base: match base {
-            SelectorBase::Named(name) => SelectorBaseV1::Named { name: name.clone() },
-            SelectorBase::Subscript => SelectorBaseV1::Subscript,
+            telos_common::selector::SelectorBasePattern::Named(name) => SelectorBaseV1::Named { name: name.clone() },
+            telos_common::selector::SelectorBasePattern::Subscript => SelectorBaseV1::Subscript,
+            telos_common::selector::SelectorBasePattern::Any => SelectorBaseV1::Any,
         },
         kind: match kind {
+            SelectorKindPattern::Any => SelectorKindPatternV1::Any,
             SelectorKindPattern::AnyNamed => SelectorKindPatternV1::AnyNamed,
             SelectorKindPattern::NamedAccessors => SelectorKindPatternV1::NamedAccessors,
             SelectorKindPattern::AnySubscript => SelectorKindPatternV1::AnySubscript,

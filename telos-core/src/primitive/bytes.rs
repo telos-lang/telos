@@ -263,23 +263,29 @@ pub fn bytes_raw_copy_into(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
 
 /// Signature: `Bytes::utf8_` — strict, fallible UTF-8 decode.
 ///
-/// The decoded `String`, or the kernel `None` on any invalid sequence —
-/// never a raise, never a truncation (`bytes.md` law 7). No other primitive
-/// builds a `String` from arbitrary octets, which is the ADR-0019
-/// inexpressibility ground it was admitted on.
-///
-/// # Errors
-///
-/// Returns [`RuntimeError::Type`] if the receiver is not a `Bytes`.
+/// The strict decoder returns the valid byte prefix and the length of the
+/// first invalid sequence. An incomplete suffix has no known length.
 #[telos_native_macros::primitive(Bytes, "rawUtf8", visibility = internal)]
 pub fn bytes_raw_utf8(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let id: ObjRef = expect_bytes(vm, receiver)?;
     match std::str::from_utf8(vm.heap.bytes(id).as_slice()) {
         Ok(text) => {
-            let owned = text.to_string();
-            Ok(Value::obj(vm.heap.alloc_string(owned)).wrap_some()?)
+            let value = vm.alloc_string_value(text.to_owned());
+            super::error::returned_result(vm, Ok(value))
         }
-        Err(_) => Ok(vm.none_value()),
+        Err(error) => {
+            let prefix = Value::int(error.valid_up_to() as i64);
+            let length = match error.error_len() {
+                Some(bytes) => Value::int(bytes as i64).wrap_some()?,
+                None => vm.none_value(),
+            };
+            super::error::returned_failure(
+                vm,
+                &telos_semantic::core_surface::CoreDeclarationIds::default().utf8_error,
+                "invalid UTF-8 sequence",
+                &[("_validUpTo", prefix), ("_errorLength", length)],
+            )
+        }
     }
 }
 

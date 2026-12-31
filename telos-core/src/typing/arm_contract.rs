@@ -238,7 +238,7 @@ pub(crate) fn argument_templates(
                 rests.push((*mode, contract));
                 continue;
             }
-            None => return Err(RuntimeError::Message("argument contract lacks canonical parameter roles".into()).into()),
+            None => return Err(RuntimeError::Message("argument contract lacks canonical parameter roles".into())),
         };
         let Some(index) = index else { return Ok(None) };
         if consumed[index] {
@@ -264,7 +264,7 @@ pub(crate) fn argument_templates(
             .collect::<Vec<_>>();
         match mode {
             RestModeRef::Positional | RestModeRef::Labeled | RestModeRef::Complete => {}
-            _ => return Err(RuntimeError::Message("argument contract has a legacy rest mode".into()).into()),
+            _ => return Err(RuntimeError::Message("argument contract has a legacy rest mode".into())),
         }
         match rest {
             RestContractRef::Unconstrained => {}
@@ -274,7 +274,7 @@ pub(crate) fn argument_templates(
                 }
             }
             RestContractRef::Lane(node) => contract.lanes.push((indexes.clone(), RuntimeTypeRef::Base { pool, node: *node })),
-            RestContractRef::Invalid => return Err(RuntimeError::Message("argument contract has an invalid rest annotation".into()).into()),
+            RestContractRef::Invalid => return Err(RuntimeError::Message("argument contract has an invalid rest annotation".into())),
         }
         for index in indexes {
             consumed[index] = true;

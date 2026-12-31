@@ -1,7 +1,7 @@
 //! Native primitives for the persistent immutable hash map `Map<K, V>`.
 //!
 //! Key equivalence uses the canonical `Hash<K>` witness through the shared
-//! persistent hash trie ([`crate::primitive::persistent_keyed`]). Encounter order
+//! persistent hash trie (`crate::primitive::persistent_keyed`). Encounter order
 //! is kept in a persistent order index. Every update returns a new map and
 //! leaves the receiver unchanged.
 //!

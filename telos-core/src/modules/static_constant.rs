@@ -715,9 +715,10 @@ mod tests {
         assert_eq!(vm.resolve_static_constant(repeated).unwrap(), value, "owner value must be reused");
         let pack = vm.heap.vector(value.as_obj().unwrap()).elements()[0];
         let label = vm.interner.find("named").unwrap();
-        let view = vm.pack_view_value(pack).expect("materialized Pack");
-        let tuple = view.get_positional(0).unwrap();
-        let record = view.get_by_label(label).unwrap();
+        // Per TDR-0111, proper `Pack` values are retired and materialize as canonical `Tuple`s.
+        let view = vm.tuple_view_value(pack).expect("materialized Tuple");
+        let tuple = view.values()[0];
+        let record = view.get_label(label).unwrap();
         let tuple_values = vm.tuple_view_value(tuple).expect("materialized Tuple").values();
         assert_eq!(tuple_values[0], Value::int(7));
         assert!(matches!(vm.heap.get(tuple_values[1].as_obj().unwrap()), Object::Str(_)));

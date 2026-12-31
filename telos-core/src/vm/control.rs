@@ -9,7 +9,7 @@ use crate::data::RuntimeDataDescriptorId;
 use crate::error::VmDriveResult;
 use crate::error::{PhError, PhResult, RuntimeError};
 use crate::frame::FrameToken;
-use crate::heap::{InstanceObject, ObjRef, Object};
+use crate::heap::ObjRef;
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, CallOutcome, InvocationLayout};
 use crate::typing::RuntimeTypeRef;
@@ -64,10 +64,8 @@ impl Transfer {
                 }
             }
             Transfer::Raise(err) => {
-                if let PhError::Runtime(RuntimeError::Raise { error, .. }) = err {
-                    if let Some(obj) = error.as_obj() {
-                        push(obj);
-                    }
+                if let Some(obj) = err.raised_value().and_then(|value| value.as_obj()) {
+                    push(obj);
                 }
             }
             Transfer::OperatorDecline { .. } => {}
@@ -199,10 +197,8 @@ impl ControlPhase {
                 if let Some(obj) = error.as_obj() {
                     push(obj);
                 }
-                if let PhError::Runtime(RuntimeError::Raise { error: err_val, .. }) = original_err {
-                    if let Some(obj) = err_val.as_obj() {
-                        push(obj);
-                    }
+                if let Some(obj) = original_err.raised_value().and_then(|value| value.as_obj()) {
+                    push(obj);
                 }
             }
             ControlPhase::OnHandler { original_error } => {
@@ -620,6 +616,7 @@ impl VM {
         // later unrelated frame push can never inherit it.
         if matches!(transfer, Transfer::Raise(_)) {
             self.pending_candidate_probe = None;
+            crate::vm_counter!(self, frame.exception_unwinds);
         }
         // A fatal fault is never delivered to the reducer: no `on` handler,
         // `ensure` cleanup, or probe may observe it. Pending controls are dropped
@@ -664,67 +661,8 @@ impl VM {
                             return self.complete_control_activation(destination, checked_return, val, base_frames);
                         }
                         Transfer::Raise(err) => {
-                            let (mut err, native_origin) = err.into_underlying();
-                            // Extract surface error value and ensure traceback is captured.
-                            let mut captured_tb = self.capture_frames(callback_floor);
-                            if let Some(origin) = native_origin {
-                                captured_tb.push(crate::error::FrameRecord::Native {
-                                    class: origin.class,
-                                    selector: origin.selector,
-                                });
-                            }
-                            let error_val = match &err {
-                                PhError::Runtime(RuntimeError::Raise { error, .. }) => *error,
-                                _ => {
-                                    let error_class = self.universe.classes.error_class;
-                                    let field_count = self.heap.class(error_class).field_count;
-                                    let mut inst = InstanceObject::new(error_class, field_count);
-                                    inst.slots[0] = self.alloc_string_value(err.to_string());
-                                    Value::obj(self.heap.alloc(Object::Instance(inst)))
-                                }
-                            };
-                            match err {
-                                PhError::Runtime(RuntimeError::Raise {
-                                    error,
-                                    rendered,
-                                    mut traceback,
-                                    help,
-                                }) => {
-                                    if traceback.is_none() {
-                                        traceback = Some(captured_tb);
-                                    } else if let (Some(origin), Some(records)) = (native_origin, traceback.as_mut()) {
-                                        if !records.iter().any(|record| {
-                                            matches!(
-                                                record,
-                                                crate::error::FrameRecord::Native { class, selector }
-                                                    if *class == origin.class && *selector == origin.selector
-                                            )
-                                        }) {
-                                            records.push(crate::error::FrameRecord::Native {
-                                                class: origin.class,
-                                                selector: origin.selector,
-                                            });
-                                        }
-                                    }
-                                    err = PhError::Runtime(RuntimeError::Raise {
-                                        error,
-                                        rendered,
-                                        traceback,
-                                        help,
-                                    });
-                                }
-                                _ => {
-                                    let rendered = err.to_string();
-                                    err = PhError::Runtime(RuntimeError::Raise {
-                                        error: error_val,
-                                        rendered,
-                                        traceback: Some(captured_tb),
-                                        help: None,
-                                    });
-                                }
-                            }
-
-                            // Unwind down to the protected region's base before dynamic `is` matching.
+                            let error_val = self.capture_error_value(&err);
+                            let err = self.capture_guest_raise(err, error_val, callback_floor);
                             self.unwind_to(stack_base, callback_floor);
 
                             // Push updated control record in OnMatch phase.
@@ -810,11 +748,18 @@ impl VM {
                 }
                 ControlPhase::EnsureBody { cleanup } => {
                     let cleanup_val = *cleanup;
-                    // Unwind any leftover child frames down to callback floor.
+                    // Cleanup may be the first destructive unwind. Capture
+                    // the original producer while its frames are still live.
+                    let saved = match transfer {
+                        Transfer::Raise(error) => {
+                            let payload = self.capture_error_value(&error);
+                            Transfer::Raise(self.capture_guest_raise(error, payload, callback_floor))
+                        }
+                        other => other,
+                    };
                     self.unwind_to(stack_base, callback_floor);
-
                     control.phase = ControlPhase::EnsureCleanup {
-                        saved_transfer: Box::new(transfer.clone()),
+                        saved_transfer: Box::new(saved),
                     };
                     self.control_stack.records.push(control);
 
@@ -1001,6 +946,7 @@ impl VM {
                             .last_mut()
                             .ok_or_else(|| RuntimeError::Internal("bilateral probe has no owner frame".into()))?;
                         frame.ip = *decline_ip;
+                        crate::vm_counter!(self, bilateral.outcome_fallback);
                         return Ok(ControlStepOutcome::Continued);
                     }
                     _ => continue,
@@ -1184,6 +1130,7 @@ impl VM {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::heap::Object;
     use crate::method::RuntimeAccessOrigin;
     use crate::value::Value;
 
@@ -1231,6 +1178,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })))
     }
 
@@ -1277,6 +1225,11 @@ mod tests {
         assert_eq!(vm.frames.len(), 1, "the candidate frame is unwound");
         assert_eq!(vm.frames[0].ip, 77, "the attempting frame resumes at the decline destination");
         assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
+        #[cfg(feature = "runtime-counters")]
+        {
+            assert_eq!(vm.runtime_counters.bilateral.outcome_fallback, 1);
+            assert_eq!(vm.runtime_counters.frame.exception_unwinds, 0);
+        }
     }
 
     #[test]
@@ -1444,6 +1397,50 @@ mod tests {
             ControlDestination::StackOperand { target_index: 0 },
             phase,
         );
+    }
+
+    #[test]
+    fn cleanup_roots_native_wrapped_guest_values_during_collection() {
+        let mut vm = VM::new_kernel();
+        let payload = vm.alloc_string_value("owned by saved transfer".into());
+        let failure = PhError::Runtime(VM::raise_structured(payload, "test".into())).with_native_origin(crate::error::NativeFrameIdentity {
+            class: vm.get_or_intern("Fault"),
+            selector: vm.get_or_intern("raise()"),
+        });
+        push_control(&mut vm, ControlPhase::EnsureCleanup {
+            saved_transfer: Box::new(Transfer::Raise(failure)),
+        });
+        vm.force_gc();
+        assert_eq!(vm.heap.string(payload.as_obj().unwrap()).as_str(), "owned by saved transfer");
+    }
+
+    #[test]
+    fn cleanup_captures_guest_origin_before_unwind_and_keeps_it_through_a_miss() {
+        let (mut vm, _) = vm_with_frames(3);
+        let payload = vm.alloc_string_value("failure".into());
+        let origin = crate::error::NativeFrameIdentity {
+            class: vm.get_or_intern("Fault"),
+            selector: vm.get_or_intern("raise()"),
+        };
+        let failure = PhError::Runtime(VM::raise_structured(payload, "test".into())).with_native_origin(origin);
+        let module = vm.create_module("cleanup_test", "cleanup_test");
+        let cleanup = Value::obj(test_closure(&mut vm, module));
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup });
+        vm.control_stack.records.last_mut().unwrap().callback_floor = 1;
+        assert!(matches!(vm.step_control_transfer(Transfer::Raise(failure)).unwrap(), ControlStepOutcome::Continued));
+        let ControlPhase::EnsureCleanup { saved_transfer } = &vm.control_stack.records.last().unwrap().phase else {
+            panic!("expected the saved body transfer")
+        };
+        let Transfer::Raise(saved) = saved_transfer.as_ref() else { panic!("lost body failure") };
+        let saved = saved.clone();
+        assert_eq!(saved.raised_value(), Some(payload));
+        let recaptured = vm.capture_guest_raise(saved, payload, 0);
+        let PhError::Runtime(RuntimeError::Raise { traceback: Some(records), .. }) = recaptured else {
+            panic!("lost the original traceback")
+        };
+        assert_eq!(records.len(), 3, "two body frames and one native producer");
+        assert!(matches!(records.last(), Some(crate::error::FrameRecord::Native { class, selector })
+            if *class == origin.class && *selector == origin.selector));
     }
 
     #[test]
@@ -1618,6 +1615,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })))
     }
 
@@ -1662,6 +1660,11 @@ mod tests {
             .expect("the candidate declines to its caller's decline point and the caller returns");
         let _ = result;
         assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
+        #[cfg(feature = "runtime-counters")]
+        {
+            assert_eq!(vm.runtime_counters.bilateral.outcome_fallback, 1);
+            assert_eq!(vm.runtime_counters.frame.exception_unwinds, 0);
+        }
         assert!(vm.fatal_fault().is_none());
     }
 
@@ -1701,6 +1704,8 @@ mod tests {
             source_range: SourceRange::default(),
         });
         let _ = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("x".into()).into()));
+        #[cfg(feature = "runtime-counters")]
+        assert_eq!(vm.runtime_counters.frame.exception_unwinds, 1);
         assert!(vm.pending_candidate_probe.is_none());
     }
 }

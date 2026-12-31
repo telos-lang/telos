@@ -30,6 +30,32 @@ pub fn install_registered_primitives(vm: &mut VM) -> PhResult<()> {
     Ok(())
 }
 
+/// Install only a detached method. The conformance, never a class method
+/// table, selects which receiver may invoke this entry.
+pub(crate) fn install_trait_default(vm: &mut VM, descriptor: &super::TraitDefaultPrimitiveDescriptor, module: crate::heap::ObjRef) -> crate::heap::ObjRef {
+    let signature = super::descriptor::detached_signature(vm, descriptor.key.selector);
+    let mut method = MethodObject::new_single(
+        signature,
+        crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(descriptor.entry)),
+    );
+    method.origin = crate::method::RuntimeAccessOrigin::universe();
+    method.origin.module = Some(module);
+    let method = vm.heap.alloc(Object::Method(Box::new(method)));
+    vm.typing_registry.method_implementations.insert(
+        method,
+        crate::typing::side_table::RuntimeImplementationRef {
+            kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
+            key: None,
+            module_function: None,
+            trait_default: Some(descriptor.key),
+            intrinsic: None,
+            abi: Some(telos_native_meta::PrimitiveAbi::Value),
+            source: Some(descriptor.source),
+        },
+    );
+    method
+}
+
 /// Builds and binds the primitive method for one exact canonical module
 /// function on its already-materialized synthetic module behavior class.
 pub fn install_module_function_primitive(
@@ -70,6 +96,7 @@ pub fn install_module_function_primitive(
             kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
             key: None,
             module_function: Some(descriptor.key),
+            trait_default: None,
             intrinsic: None,
             abi: Some(telos_native_meta::PrimitiveAbi::Value),
             source: Some(descriptor.source),
@@ -337,6 +364,7 @@ fn build_method(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::heap::Cla
             kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
             key: Some(desc.surface.key),
             module_function: None,
+            trait_default: None,
             intrinsic: desc.surface.intrinsic,
             abi: Some(desc.abi),
             source: Some(desc.source),
@@ -386,6 +414,7 @@ fn install_one_on_owner(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::h
             kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
             key: Some(desc.surface.key),
             module_function: None,
+            trait_default: None,
             intrinsic: desc.surface.intrinsic,
             abi: Some(desc.abi),
             source: Some(desc.source),

@@ -1490,7 +1490,7 @@ mod send_site_attachment_tests {
             .insert(CallEnvironmentSite::source_range(internal_range), sample_checked_site());
         let target_callable = CallableId::new(
             DeclarationId::new(module_id, "Target".into()),
-            telos_common::selector::Selector::getter("pick").expect("selector"),
+            telos_common::selector::Selector::method("pick", vec![telos_common::selector::SelectorSlot::Positional]).expect("selector"),
             DispatchSide::Instance,
         );
         lowering.call_environment_recipes.insert(

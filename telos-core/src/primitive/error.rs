@@ -52,36 +52,89 @@ pub(crate) fn native_error_new(vm: &mut VM, receiver: &Value, args: &[Value]) ->
     Ok(Value::obj(vm.heap.alloc(Object::Instance(instance))))
 }
 
-/// Signature: `Error::raise()` — unwinds the stack with `self` as a surface
-/// `Error` ([ADR-0008](../../../docs/adr/accepted/0008-layered-exceptions-and-result.md);
-/// `throw expr` desugars to this send per
-/// [ADR-0031](../../../docs/adr/accepted/0031-error-handling-surface-syntax.md) §1).
-/// Only `Error` and its subclasses respond to `raise` — the primitive is
-/// installed on `Error` only, so a non-`Error` receiver misses (dNU →
-/// `MessageNotUnderstood`), realizing the runtime half of R-INV-6.3.
-///
-/// Renders `rendered` via the receiver's own `message` send (rather than
-/// reading slot 0 directly) so a future computed override on a user `Error`
-/// subclass is honored; re-entering the VM here is safe (the stack is healthy
-/// — this runs inside a live primitive, before any unwind), the same pattern
-/// [`object_perform_shape`](crate::primitive::object::object_perform_shape) uses.
-///
-/// # Errors
-///
-/// Always returns [`RuntimeError::Raise`] carrying `self` as the raised
-/// `error` value — the `Raise` payload of the unified unwind. A future
-/// `on(_)`/`ensure` (ADR-0031) or a fiber's result-slot capture intercepts it;
-/// uncaught, it renders and exits exactly like the retired native
-/// `MessageNotUnderstood` did.
+/// Construct the current source-owned class payload by declaration and
+/// field identity. A producer may run before the error module's first use.
+pub(super) fn returned_failure(vm: &mut VM, declaration: &telos_modules::DeclarationId, message: &str, fields: &[(&str, Value)]) -> PhResult<Value> {
+    let class = vm.resolve_declaration_class(declaration)?;
+    let mut failure = InstanceObject::new(class, vm.heap.class(class).field_count);
+    for &(name, value) in fields {
+        let field = vm.get_or_intern(name);
+        let slot = vm
+            .heap
+            .class(class)
+            .field_slots
+            .get(&field)
+            .ok_or_else(|| RuntimeError::Internal(format!("missing field {declaration:?}.{name}")))?;
+        failure.slots[usize::from(*slot)] = value;
+    }
+    failure.slots[0] = vm.alloc_string_value(message.to_owned());
+    let payload = Value::obj(vm.heap.alloc(Object::Instance(failure)));
+    returned_result(vm, Err(payload))
+}
+
+/// One payload, one Result case. A decoder failure never enters the unwinder.
+pub(super) fn returned_result(vm: &mut VM, result: Result<Value, Value>) -> PhResult<Value> {
+    let (case, value) = match result {
+        Ok(value) => ("Ok", value),
+        Err(value) => ("Error", value),
+    };
+    vm.stack.push(value);
+    let result = crate::modules::reflection_cache::ReflectionCache::universe_variant_id_with_arity(vm, telos_native_meta::UniverseKey::Result, case, 1)
+        .and_then(|variant| vm.construct_variant_value(variant, vec![value]));
+    vm.stack.pop();
+    Ok(result?)
+}
+
+/// Start a guest raise without invoking any guest methods. The transitional
+/// class layout can supply an already stored string. Computed presentation
+/// belongs to an explicit sink and cannot replace the failure during transfer.
 #[telos_native_macros::primitive(Error, "raise()")]
 pub fn error_raise(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let message_sym = vm.get_or_intern("message");
-    let rendered = vm.send_dynamic(*receiver, message_sym, &[])?.to_string(vm);
-    Err(RuntimeError::Raise {
-        error: *receiver,
-        rendered,
-        traceback: None,
-        help: None,
+    let rendered = receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_instance(id))
+        .and_then(|instance| instance.slots.first())
+        .and_then(|value| value.as_obj())
+        .and_then(|id| vm.heap.as_string(id))
+        .map_or_else(|| vm.heap.class(receiver.class(vm)).name.to_string(), |text| text.value());
+    Err(VM::raise_structured(*receiver, rendered).into())
+}
+
+/// Whether a checked throw of `value` still belongs to the native Error class.
+///
+/// An override of `raise()` disqualifies the value: it is ordinary guest code,
+/// not the primitive that ends the current activation.
+pub(crate) fn raises_through_transitional_class(vm: &mut VM, value: Value, target: &telos_semantic::traits::TraitRef) -> bool {
+    if *target != telos_semantic::core_surface::registered_error_trait() {
+        return false;
     }
-    .into())
+    let error_class = vm.universe.classes.error_class;
+    let class = value.class(vm);
+    if !vm.is_subclass_of(class, error_class) {
+        return false;
+    }
+    let selector = vm.interner.intern("raise()");
+    vm.capture_dispatch_world()
+        .world()
+        .lookup_method(&vm.heap, class, selector)
+        .is_some_and(|binding| vm.heap.method(binding.head()).holder == Some(error_class))
+}
+
+#[linkme::distributed_slice(crate::native::TRAIT_DEFAULT_PRIMITIVES)]
+static ERROR_RAISE_DEFAULT: crate::native::TraitDefaultPrimitiveDescriptor = crate::native::TraitDefaultPrimitiveDescriptor {
+    key: telos_native_surface::ERROR_RAISE_DEFAULT,
+    entry: raise_default,
+    source: telos_native_meta::NativeSourceSpec {
+        module_path: module_path!(),
+        rust_name: "raise_default",
+        file: file!(),
+        line: line!(),
+    },
+};
+
+fn raise_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    // A witnessed receiver has no prescribed field layout. Do not call
+    // Display or read arbitrary payload slots while transferring control.
+    let name = vm.heap.class(receiver.class(vm)).name.to_string();
+    Err(VM::raise_structured(*receiver, name).into())
 }

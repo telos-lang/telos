@@ -14,8 +14,41 @@ pub static PRIMITIVES: [PrimitiveDescriptor];
 #[distributed_slice]
 pub static MODULE_FUNCTION_PRIMITIVES: [ModuleFunctionPrimitiveDescriptor];
 
+#[distributed_slice]
+pub static TRAIT_DEFAULT_PRIMITIVES: [super::descriptor::TraitDefaultPrimitiveDescriptor];
+
+pub fn trait_default_binding_key(key: telos_native_meta::NativeTraitDefaultKey) -> String {
+    format!(
+        "universe:trait:{}:{}/{}:{}/instance/{}:{}",
+        key.module_path.len(),
+        key.module_path,
+        key.trait_name.len(),
+        key.trait_name,
+        key.selector.len(),
+        key.selector
+    )
+}
+
+pub use telos_semantic::core_surface::trait_default_callable;
+
+pub fn trait_default_primitive_for_callable(callable: &CallableId) -> Option<&'static super::descriptor::TraitDefaultPrimitiveDescriptor> {
+    TRAIT_DEFAULT_PRIMITIVES
+        .iter()
+        .find(|descriptor| trait_default_callable(descriptor.key).as_ref() == Ok(callable))
+}
+
 /// Validates that all registered descriptors have unique (owner, side, selector) keys.
 pub fn validate_registry() {
+    let mut defaults = std::collections::BTreeSet::new();
+    for descriptor in TRAIT_DEFAULT_PRIMITIVES {
+        assert!(defaults.insert(descriptor.key), "duplicate native trait default {:?}", descriptor.key);
+        trait_default_callable(descriptor.key).expect("invalid native trait default identity");
+    }
+    assert_eq!(
+        defaults,
+        telos_native_surface::NATIVE_TRAIT_DEFAULTS.iter().copied().collect(),
+        "native trait defaults differ from catalog"
+    );
     let mut seen = HashSet::new();
     for desc in PRIMITIVES {
         let key = desc.surface.key.sort_key();
@@ -65,13 +98,7 @@ pub fn module_function_binding_key(key: telos_native_meta::NativeModuleFunctionK
 
 /// Resolves the canonical Universe module identity for a native module function key.
 pub fn module_function_module_id(key: telos_native_meta::NativeModuleFunctionKey) -> Result<telos_modules::ModuleId, String> {
-    let components = key
-        .module_path
-        .split('.')
-        .map(telos_modules::ModuleComponent::from_identifier)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("invalid native module path '{}': {error}", key.module_path))?;
-    Ok(telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(components)))
+    telos_semantic::core_surface::native_universe_module_id(key.module_path)
 }
 
 /// Returns whether descriptor installation covers the canonical native surface

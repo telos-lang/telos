@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 //! Native primitives on `Tuple`.
 //!
 //! Realizes the [ADR-0039](../../../docs/adr/accepted/0039-amend-floor-admit-collection-container-primitives.md)
@@ -210,6 +211,7 @@ pub(crate) fn tuple_symbol_lookup(vm: &VM, receiver: Value, key: Value) -> PhRes
 /// a separately authenticated, instantiated checked result recipe, not from
 /// the receiver's runtime shape or the selected value. This is not yet a
 /// public native entry or a call-site recipe authority.
+#[allow(dead_code)]
 pub(crate) fn tuple_at_with_payload(vm: &mut VM, receiver: Value, key: Value, payload_type: crate::typing::RuntimeTypeRef) -> PhResult<Value> {
     let payload = tuple_integer_lookup(vm, receiver, key)?;
     crate::typing::membership::build_exact_option(vm, payload_type, payload).map_err(Into::into)

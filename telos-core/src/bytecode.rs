@@ -1,182 +1,3 @@
-/// Every [`Bytecode`] variant's name, indexed by [`Bytecode::index`].
-///
-/// Kept adjacent to the enum so the two move together; [`Bytecode::index`]'s
-/// exhaustive `match` is what forces this array to stay in sync when a variant is
-/// added (a new variant fails to compile there, not here — see its doc).
-pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
-    "Constant",
-    "Nil",
-    "True",
-    "False",
-    "Pop",
-    "GetLocal",
-    "SetLocal",
-    "DefineGlobal",
-    "GetGlobal",
-    "SetGlobal",
-    "GetField",
-    "SetField",
-    "GetSelf",
-    "Invoke",
-    "SuperSend",
-    "Class",
-    "Method",
-    "Return",
-    "ReturnNonLocal",
-    "Closure",
-    "GetUpvalue",
-    "SetUpvalue",
-    "CloseUpvalue",
-    "Jump",
-    "JumpIfFalse",
-    "JumpIfNone",
-    "Loop",
-    "GuardBool",
-    "GuardBlock",
-    "NewInstance",
-    "Dup",
-    "WrapSome",
-    "GetLinked",
-    "MakeFamily",
-    "FinalizeClass",
-    "InvokeLocal",
-    "InvokeConst",
-    "GuardSymbol",
-    "BuildTuple",
-    "BuildRecord",
-    "BeginMapLiteral",
-    "MapLiteralInsertUnique",
-    "FinishMapLiteral",
-    "BeginSetLiteral",
-    "SetLiteralAdd",
-    "FinishSetLiteral",
-    "BuildRange",
-    "InvokeCompilerInternal",
-    "BuildList",
-    "NewArgumentPack",
-    "PackPushPositional",
-    "PackReserveStaticLabel",
-    "PackReserveComputedLabel",
-    "PackFillReservedLabel",
-    "PackExpandLabels",
-    "PackExpandComplete",
-    "PackTryExpandTuplePositionals",
-    "InvokePack",
-    "SuperSendPack",
-    "FinishTuplePack",
-    "ReserveScratchLocal",
-    "ReleaseScratchLocal",
-    "BeginListLiteral",
-    "ListLiteralAppend",
-    "FinishListLiteral",
-    "ListTryExpandTuplePositionals",
-    "NewRecordLiteralBuilder",
-    "RecordLiteralAppend",
-    "RecordLiteralExpandLabels",
-    "FinishRecordLiteral",
-    "MapLiteralExpandLabels",
-    "GetEllipsis",
-    "BilateralPreferReflected",
-    "TryInvokeExact",
-    "JumpIfUnsupported",
-    "ValidateOrdering",
-    "Same",
-    "RaiseUnsupported",
-    "RaiseNonIterableStarOperand",
-    "Enum",
-    "VariantMethod",
-    "FinalizeEnum",
-    "LoadVariantSingleton",
-    "ConstructVariant",
-    "MakeResolvedBoundMethod",
-    "InvokeResolvedAssociated",
-    "MakeAssociatedFamily",
-    "InvokeAssociatedFamilyStatic",
-    "InvokeAssociatedFamilyPack",
-    "IsVariant",
-    "GetVariantPayload",
-    "MatchInvariantFailure",
-    "InvokeSubscriptSetPack",
-    "Data",
-    "FinalizeData",
-    "LoadDataSingleton",
-    "ConstructData",
-    "GetDataComponent",
-    "BuildStaticTuple",
-    "BuildStaticRecord",
-    "InvokeConditional",
-    "MakeConditionalFamily",
-    "InvokeSpecialized",
-    "InvokeTraitSelected",
-    "InvokeTraitRequirement",
-    "MakeTraitBoundMethod",
-    "GetDataProductSlot",
-    "UninitializedBinding",
-    "GetLocalChecked",
-    "GetUpvalueChecked",
-    "GetGlobalChecked",
-    "GetFieldChecked",
-    "FinishPack",
-    "BuildStaticPack",
-    "BuildPack",
-    "GuardFieldKey",
-    "RecordLiteralCheckKey",
-    "LoadTypeParameterClass",
-    "BuildArray",
-    "BeginArrayLiteral",
-    "ArrayLiteralAppend",
-    "FinishArrayLiteral",
-    "ArrayTryExpandTuplePositionals",
-    "BuildVector",
-    "VectorExpandExactPositionals",
-    "FinishVectorLiteral",
-    "BeginVectorLiteral",
-    "CopyVector",
-    "TypeTestClasses",
-    "LoadStaticConstant",
-    "TypeTestAnyOf",
-    "PackExistential",
-    "InvokeExistentialRequirement",
-    "BottomIntrinsic",
-    "ArmBilateralCandidate",
-    "DisarmBilateralCandidate",
-    "RouteArm",
-    "RouteArmSlot",
-    "LoadCallKeySelector",
-    "TypeTestSurface",
-    "TypeTestReified",
-    "RetainRuntimeType",
-    "BuildFrozenArray",
-    "MakeAcquiredFamily",
-    "MakeAssumedFamily",
-    "MakeExistentialFamily",
-    "MakeUnboundFamily",
-    "TypeTestRuntime",
-    "RuntimeTestAsTest",
-    "RuntimeTestAdmits",
-    "RuntimeTestNarrow",
-    "ReifyTypeForm",
-    "RuntimeTypeUnion",
-    "RuntimeTypeOp",
-    "RuntimeTypeIntersection",
-    "InvokeCaseTraitRequirement",
-    "TryRuntimeIntrinsic",
-    "RuntimeIntrinsic",
-    "GetTupleSlot",
-    "TryGetTupleLabel",
-    "RestWindowCount",
-    "RestWindowPositionalCount",
-    "RestWindowLabeledCount",
-    "RestWindowAt",
-    "RestWindowLookup",
-    "ReflectTupleCount",
-    "ReflectTupleLookup",
-    "ObserveSite",
-    "NewTuplePack",
-    "InvokeIntrinsic",
-    "InvokeIntrinsicPack",
-];
-
 /// Compiler-owned runtime operation on reified type-form denotations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeTypeOperation {
@@ -304,6 +125,11 @@ pub enum Bytecode {
     /// Packs the value on top of stack into an existential type carrier.
     /// 0: index of the `ExistentialPackSpec` in executable semantics.
     PackExistential(u16),
+
+    /// Proves the `Dynamic` value on top of stack against an existential target
+    /// and packs it with its own witness, or raises a boundary `TypeError`.
+    /// 0: index of the `CheckedExistentialPackSpec` in executable semantics.
+    PackExistentialChecked(u16),
 
     /// Invokes a trait requirement on an existential receiver value using the
     /// existential's packed evidence bundle.
@@ -736,12 +562,12 @@ pub enum Bytecode {
     RetainRuntimeType(u16),
     /// Push a reified type denotation using a canonical executable recipe.
     ReifyTypeForm(u16),
-    /// Canonical proper-type union: [left, right] -> [descriptor].
+    /// Canonical proper-type union: `[left, right] -> [descriptor]`.
     RuntimeTypeUnion,
     /// Compiler-owned type-form operation. Subtype/equivalence/equality
-    /// consume [left, right] and push Bool; hash consumes [receiver] and pushes Int.
+    /// consume `[left, right]` and push `Bool`; hash consumes `[receiver]` and pushes `Int`.
     RuntimeTypeOp(RuntimeTypeOperation),
-    /// Canonical bounded proper-type intersection: [left, right] -> [descriptor].
+    /// Canonical bounded proper-type intersection: `[left, right] -> [descriptor]`.
     /// Invoke a unary requirement using the matched heap case's own evidence.
     InvokeCaseTraitRequirement {
         slot: u16,
@@ -1025,6 +851,60 @@ pub enum Bytecode {
     ReflectTupleCount,
     /// Read element at popped key (Int or Symbol) from a runtime Tuple/MetadataTuple (`167`).
     ReflectTupleLookup,
+    /// Pure integer range pattern test (`171`).
+    MatchIntRange {
+        has_lower: bool,
+        has_upper: bool,
+        inclusive_upper: bool,
+    },
+    /// Pure Unicode scalar range pattern test (`172`).
+    /// Packed into 6 bytes (two 24-bit little-endian scalars) to keep `Bytecode` at 8 bytes.
+    MatchCharRange(PackedCharRange),
+    /// Pure selector pattern test against a `SelectorPattern` constant (`173`).
+    MatchSelectorPattern(u16),
+    /// Pure Tuple shape check (`174`).
+    MatchTupleShape {
+        min_pos: u16,
+        pos_open: bool,
+        min_lab: u16,
+        lab_open: bool,
+    },
+    /// Pure Tuple labeled-slot name check (`175`).
+    CheckTupleLabelAt {
+        index: u16,
+        label: u16,
+    },
+    /// Pure Tuple rest slice (`176`; `mode`: 0=PositionalTail, 1=LabeledTail, 2=CompleteTail).
+    SliceTupleRest {
+        pos_skip: u16,
+        lab_skip: u16,
+        mode: u8,
+    },
+    /// Pure Record shape check (`177`).
+    MatchRecordShape {
+        min_fields: u16,
+        open: bool,
+    },
+    /// Pure Record field lookup pushing `(value_or_nil, found_bool)` (`178`).
+    TryGetRecordField,
+    /// Pure Record rest projection excluding `excluded_count` popped keys (`179`).
+    SliceRecordRest(u16),
+    /// Pure Sequence (`List=1`, `Array=2`, `Vector=4`) shape check (`180`).
+    MatchSequenceShape {
+        min_len: u16,
+        open: bool,
+        owner_mask: u8,
+    },
+    /// Pure O(1) Sequence element read (`181`).
+    GetSequenceElement(u16),
+    /// Pure Sequence rest slice (`182`).
+    SliceSequenceRest(u16),
+    /// Pure immutable `Map` shape check (`183`).
+    MatchMapShape {
+        empty_only: bool,
+    },
+    /// Pure immutable `Map` static-key HAMT lookup with `SameValueZero` (`184`).
+    TryGetMapStaticKey,
 
     /// Invokes a conditional inherent method with runtime override preservation.
     /// `invocation` indexes the chunk's `executable_semantics.conditional_invocations`
@@ -1105,196 +985,253 @@ pub enum Bytecode {
     ObserveSite(u32),
 }
 
-const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
+/// Two Unicode scalar values (`0..=0x10_FFFF`) packed into 6 bytes so
+/// [`Bytecode::MatchCharRange`] preserves the 8-byte instruction size.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct PackedCharRange {
+    bytes: [u8; 6],
+}
 
-impl Bytecode {
-    /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
-    /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 171;
-
-    /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
-    ///
-    /// The `match` is exhaustive and deliberately not a catch-all: adding a
-    /// [`Bytecode`] variant must fail to compile *here*, which is the prompt to
-    /// extend [`BYTECODE_NAMES`] and bump [`Self::VARIANTS`] with it. A default arm
-    /// would silently alias a new opcode onto an existing bucket and quietly
-    /// corrupt every histogram that followed.
-    pub fn index(&self) -> usize {
-        match self {
-            Bytecode::Constant(..) => 0,
-            Bytecode::Nil => 1,
-            Bytecode::True => 2,
-            Bytecode::False => 3,
-            Bytecode::Pop => 4,
-            Bytecode::GetLocal(..) => 5,
-            Bytecode::SetLocal(..) => 6,
-            Bytecode::DefineGlobal(..) => 7,
-            Bytecode::GetGlobal(..) => 8,
-            Bytecode::SetGlobal(..) => 9,
-            Bytecode::GetField(..) => 10,
-            Bytecode::SetField(..) => 11,
-            Bytecode::GetSelf => 12,
-            Bytecode::Invoke(..) => 13,
-            Bytecode::SuperSend(..) => 14,
-            Bytecode::Class(..) => 15,
-            Bytecode::Method(..) => 16,
-            Bytecode::Return => 17,
-            Bytecode::ReturnNonLocal => 18,
-            Bytecode::Closure(..) => 19,
-            Bytecode::GetUpvalue(..) => 20,
-            Bytecode::SetUpvalue(..) => 21,
-            Bytecode::CloseUpvalue(..) => 22,
-            Bytecode::Jump(..) => 23,
-            Bytecode::JumpIfFalse(..) => 24,
-            Bytecode::JumpIfNone(..) => 25,
-            Bytecode::Loop(..) => 26,
-            Bytecode::GuardBool(..) => 27,
-            Bytecode::GuardBlock(..) => 28,
-            Bytecode::NewInstance => 29,
-            Bytecode::Dup => 30,
-            Bytecode::WrapSome => 31,
-            Bytecode::GetLinked(..) => 32,
-            Bytecode::MakeFamily { .. } => 33,
-            Bytecode::FinalizeClass => 34,
-            Bytecode::InvokeLocal(..) => 35,
-            Bytecode::InvokeConst(..) => 36,
-            Bytecode::GuardSymbol => 37,
-            Bytecode::BuildTuple { .. } => 38,
-            Bytecode::BuildRecord { .. } => 39,
-            Bytecode::BuildStaticTuple { .. } => 97,
-            Bytecode::BuildStaticRecord { .. } => 98,
-            Bytecode::BeginMapLiteral => 40,
-            Bytecode::MapLiteralInsertUnique => 41,
-            Bytecode::FinishMapLiteral => 42,
-            Bytecode::BeginSetLiteral => 43,
-            Bytecode::SetLiteralAdd => 44,
-            Bytecode::FinishSetLiteral => 45,
-            Bytecode::BuildRange { .. } => 46,
-            Bytecode::InvokeCompilerInternal(..) => 47,
-            Bytecode::BuildList(..) => 48,
-            Bytecode::NewArgumentPack => 49,
-            Bytecode::PackPushPositional => 50,
-            Bytecode::PackReserveStaticLabel(..) => 51,
-            Bytecode::PackReserveComputedLabel => 52,
-            Bytecode::PackFillReservedLabel => 53,
-            Bytecode::PackExpandLabels => 54,
-            Bytecode::PackExpandComplete => 55,
-            Bytecode::PackTryExpandTuplePositionals => 56,
-            Bytecode::InvokePack { .. } => 57,
-            Bytecode::SuperSendPack { .. } => 58,
-            Bytecode::FinishTuplePack => 59,
-            Bytecode::ReserveScratchLocal(..) => 60,
-            Bytecode::ReleaseScratchLocal(..) => 61,
-            Bytecode::BeginListLiteral => 62,
-            Bytecode::ListLiteralAppend => 63,
-            Bytecode::FinishListLiteral => 64,
-            Bytecode::ListTryExpandTuplePositionals => 65,
-            Bytecode::NewRecordLiteralBuilder => 66,
-            Bytecode::RecordLiteralAppend => 67,
-            Bytecode::RecordLiteralExpandLabels => 68,
-            Bytecode::FinishRecordLiteral => 69,
-            Bytecode::MapLiteralExpandLabels => 70,
-            Bytecode::GetEllipsis => 71,
-            Bytecode::BilateralPreferReflected(..) => 72,
-            Bytecode::TryInvokeExact { .. } => 73,
-            Bytecode::JumpIfUnsupported(..) => 74,
-            Bytecode::ValidateOrdering { .. } => 75,
-            Bytecode::Same => 76,
-            Bytecode::RaiseUnsupported { .. } => 77,
-            Bytecode::RaiseNonIterableStarOperand => 105,
-            Bytecode::Enum(..) => 78,
-            Bytecode::VariantMethod { .. } => 79,
-            Bytecode::FinalizeEnum(..) => 80,
-            Bytecode::LoadVariantSingleton(..) => 81,
-            Bytecode::ConstructVariant { .. } => 82,
-            Bytecode::MakeResolvedBoundMethod(..) => 83,
-            Bytecode::InvokeResolvedAssociated { .. } => 84,
-            Bytecode::MakeAssociatedFamily(..) => 85,
-            Bytecode::InvokeAssociatedFamilyStatic { .. } => 86,
-            Bytecode::InvokeAssociatedFamilyPack { .. } => 87,
-            Bytecode::IsVariant(..) => 88,
-            Bytecode::GetVariantPayload(..) => 89,
-            Bytecode::MatchInvariantFailure => 90,
-            Bytecode::InvokeSubscriptSetPack { .. } => 91,
-            Bytecode::Data(..) => 92,
-            Bytecode::FinalizeData(..) => 93,
-            Bytecode::LoadDataSingleton(..) => 94,
-            Bytecode::ConstructData { .. } => 95,
-            Bytecode::GetDataComponent(..) => 96,
-            Bytecode::InvokeConditional { .. } => 99,
-            Bytecode::MakeConditionalFamily { .. } => 100,
-            Bytecode::InvokeSpecialized(..) => 101,
-            Bytecode::InvokeTraitSelected { .. } => 102,
-            Bytecode::InvokeTraitRequirement { .. } => 103,
-            Bytecode::MakeTraitBoundMethod(..) => 104,
-            Bytecode::GetDataProductSlot(..) => 106,
-            Bytecode::UninitializedBinding => 107,
-            Bytecode::GetLocalChecked(..) => 108,
-            Bytecode::GetUpvalueChecked(..) => 109,
-            Bytecode::GetGlobalChecked(..) => 110,
-            Bytecode::GetFieldChecked(..) => 111,
-            Bytecode::FinishPack => 112,
-            Bytecode::BuildStaticPack { .. } => 113,
-            Bytecode::BuildPack { .. } => 114,
-            Bytecode::GuardFieldKey => 115,
-            Bytecode::RecordLiteralCheckKey => 116,
-            Bytecode::LoadTypeParameterClass(..) => 117,
-            Bytecode::BuildArray(..) => 118,
-            Bytecode::BeginArrayLiteral => 119,
-            Bytecode::ArrayLiteralAppend => 120,
-            Bytecode::FinishArrayLiteral => 121,
-            Bytecode::ArrayTryExpandTuplePositionals => 122,
-            Bytecode::BuildVector(..) => 123,
-            Bytecode::VectorExpandExactPositionals { .. } => 124,
-            Bytecode::FinishVectorLiteral(..) => 125,
-            Bytecode::BeginVectorLiteral => 126,
-            Bytecode::CopyVector => 127,
-            Bytecode::TypeTestClasses { .. } => 128,
-            Bytecode::LoadStaticConstant(..) => 129,
-            Bytecode::TypeTestAnyOf { .. } => 130,
-            Bytecode::PackExistential(..) => 131,
-            Bytecode::InvokeExistentialRequirement { .. } => 132,
-            Bytecode::BottomIntrinsic(..) => 133,
-            Bytecode::ArmBilateralCandidate { .. } => 134,
-            Bytecode::DisarmBilateralCandidate => 135,
-            Bytecode::RouteArm { .. } => 136,
-            Bytecode::RouteArmSlot { .. } => 137,
-            Bytecode::LoadCallKeySelector(..) => 138,
-            Bytecode::TypeTestSurface { .. } => 139,
-            Bytecode::TypeTestReified { .. } => 140,
-            Bytecode::RetainRuntimeType(..) => 141,
-            Bytecode::BuildFrozenArray(..) => 142,
-            Bytecode::MakeAcquiredFamily { .. } => 143,
-            Bytecode::MakeAssumedFamily(..) => 144,
-            Bytecode::MakeExistentialFamily(..) => 145,
-            Bytecode::MakeUnboundFamily { .. } => 146,
-            Bytecode::TypeTestRuntime { .. } => 147,
-            Bytecode::RuntimeTestAsTest { .. } => 148,
-            Bytecode::RuntimeTestAdmits { .. } => 149,
-            Bytecode::RuntimeTestNarrow { .. } => 150,
-            Bytecode::ReifyTypeForm(..) => 151,
-            Bytecode::RuntimeTypeUnion => 152,
-            Bytecode::RuntimeTypeOp(..) => 153,
-            Bytecode::RuntimeTypeIntersection => 154,
-            Bytecode::InvokeCaseTraitRequirement { .. } => 155,
-            Bytecode::TryRuntimeIntrinsic { .. } => 156,
-            Bytecode::RuntimeIntrinsic { .. } => 157,
-            Bytecode::GetTupleSlot { .. } => 158,
-            Bytecode::TryGetTupleLabel(..) => 159,
-            Bytecode::RestWindowCount(..) => 160,
-            Bytecode::RestWindowPositionalCount(..) => 161,
-            Bytecode::RestWindowLabeledCount(..) => 162,
-            Bytecode::RestWindowAt(..) => 163,
-            Bytecode::RestWindowLookup(..) => 164,
-            Bytecode::ReflectTupleCount => 165,
-            Bytecode::ReflectTupleLookup => 166,
-            Bytecode::ObserveSite(..) => 167,
-            Bytecode::NewTuplePack => 168,
-            Bytecode::InvokeIntrinsic { .. } => 169,
-            Bytecode::InvokeIntrinsicPack { .. } => 170,
+impl PackedCharRange {
+    /// Packs `min_scalar` and `max_scalar` (each `<= 0xFF_FFFF`).
+    #[inline]
+    pub const fn new(min_scalar: u32, max_scalar: u32) -> Self {
+        let min = min_scalar.to_le_bytes();
+        let max = max_scalar.to_le_bytes();
+        Self {
+            bytes: [min[0], min[1], min[2], max[0], max[1], max[2]],
         }
     }
 
+    #[inline]
+    pub const fn min_scalar(self) -> u32 {
+        u32::from_le_bytes([self.bytes[0], self.bytes[1], self.bytes[2], 0])
+    }
+
+    #[inline]
+    pub const fn max_scalar(self) -> u32 {
+        u32::from_le_bytes([self.bytes[3], self.bytes[4], self.bytes[5], 0])
+    }
+}
+
+const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
+
+// The dense histogram index is independent of declaration and wire order.
+// Generate both consumers from the exhaustive match. A duplicate or out-of-range
+// index must fail at compile time, even in builds without opcode statistics.
+macro_rules! opcode_indices {
+    ($(Bytecode::$name:ident $(($tuple:tt))? $({$fields:tt})? => $index:literal,)*) => {
+        impl Bytecode {
+            pub const VARIANTS: usize = [$(stringify!($name)),*].len();
+
+            pub fn index(&self) -> usize {
+                match self {
+                    $(Bytecode::$name $(($tuple))? $({$fields})? => $index,)*
+                }
+            }
+        }
+
+        pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = {
+            let mut names = [""; Bytecode::VARIANTS];
+            $(
+                assert!(names[$index].is_empty());
+                names[$index] = stringify!($name);
+            )*
+            names
+        };
+    };
+}
+
+opcode_indices! {
+    Bytecode::Constant(..) => 0,
+    Bytecode::Nil => 1,
+    Bytecode::True => 2,
+    Bytecode::False => 3,
+    Bytecode::Pop => 4,
+    Bytecode::GetLocal(..) => 5,
+    Bytecode::SetLocal(..) => 6,
+    Bytecode::DefineGlobal(..) => 7,
+    Bytecode::GetGlobal(..) => 8,
+    Bytecode::SetGlobal(..) => 9,
+    Bytecode::GetField(..) => 10,
+    Bytecode::SetField(..) => 11,
+    Bytecode::GetSelf => 12,
+    Bytecode::Invoke(..) => 13,
+    Bytecode::SuperSend(..) => 14,
+    Bytecode::Class(..) => 15,
+    Bytecode::Method(..) => 16,
+    Bytecode::Return => 17,
+    Bytecode::ReturnNonLocal => 18,
+    Bytecode::Closure(..) => 19,
+    Bytecode::GetUpvalue(..) => 20,
+    Bytecode::SetUpvalue(..) => 21,
+    Bytecode::CloseUpvalue(..) => 22,
+    Bytecode::Jump(..) => 23,
+    Bytecode::JumpIfFalse(..) => 24,
+    Bytecode::JumpIfNone(..) => 25,
+    Bytecode::Loop(..) => 26,
+    Bytecode::GuardBool(..) => 27,
+    Bytecode::GuardBlock(..) => 28,
+    Bytecode::NewInstance => 29,
+    Bytecode::Dup => 30,
+    Bytecode::WrapSome => 31,
+    Bytecode::GetLinked(..) => 32,
+    Bytecode::MakeFamily { .. } => 33,
+    Bytecode::FinalizeClass => 34,
+    Bytecode::InvokeLocal(..) => 35,
+    Bytecode::InvokeConst(..) => 36,
+    Bytecode::GuardSymbol => 37,
+    Bytecode::BuildTuple { .. } => 38,
+    Bytecode::BuildRecord { .. } => 39,
+    Bytecode::BuildStaticTuple { .. } => 97,
+    Bytecode::BuildStaticRecord { .. } => 98,
+    Bytecode::BeginMapLiteral => 40,
+    Bytecode::MapLiteralInsertUnique => 41,
+    Bytecode::FinishMapLiteral => 42,
+    Bytecode::BeginSetLiteral => 43,
+    Bytecode::SetLiteralAdd => 44,
+    Bytecode::FinishSetLiteral => 45,
+    Bytecode::BuildRange { .. } => 46,
+    Bytecode::InvokeCompilerInternal(..) => 47,
+    Bytecode::BuildList(..) => 48,
+    Bytecode::NewArgumentPack => 49,
+    Bytecode::PackPushPositional => 50,
+    Bytecode::PackReserveStaticLabel(..) => 51,
+    Bytecode::PackReserveComputedLabel => 52,
+    Bytecode::PackFillReservedLabel => 53,
+    Bytecode::PackExpandLabels => 54,
+    Bytecode::PackExpandComplete => 55,
+    Bytecode::PackTryExpandTuplePositionals => 56,
+    Bytecode::InvokePack { .. } => 57,
+    Bytecode::SuperSendPack { .. } => 58,
+    Bytecode::FinishTuplePack => 59,
+    Bytecode::ReserveScratchLocal(..) => 60,
+    Bytecode::ReleaseScratchLocal(..) => 61,
+    Bytecode::BeginListLiteral => 62,
+    Bytecode::ListLiteralAppend => 63,
+    Bytecode::FinishListLiteral => 64,
+    Bytecode::ListTryExpandTuplePositionals => 65,
+    Bytecode::NewRecordLiteralBuilder => 66,
+    Bytecode::RecordLiteralAppend => 67,
+    Bytecode::RecordLiteralExpandLabels => 68,
+    Bytecode::FinishRecordLiteral => 69,
+    Bytecode::MapLiteralExpandLabels => 70,
+    Bytecode::GetEllipsis => 71,
+    Bytecode::BilateralPreferReflected(..) => 72,
+    Bytecode::TryInvokeExact { .. } => 73,
+    Bytecode::JumpIfUnsupported(..) => 74,
+    Bytecode::ValidateOrdering { .. } => 75,
+    Bytecode::Same => 76,
+    Bytecode::RaiseUnsupported { .. } => 77,
+    Bytecode::RaiseNonIterableStarOperand => 105,
+    Bytecode::Enum(..) => 78,
+    Bytecode::VariantMethod { .. } => 79,
+    Bytecode::FinalizeEnum(..) => 80,
+    Bytecode::LoadVariantSingleton(..) => 81,
+    Bytecode::ConstructVariant { .. } => 82,
+    Bytecode::MakeResolvedBoundMethod(..) => 83,
+    Bytecode::InvokeResolvedAssociated { .. } => 84,
+    Bytecode::MakeAssociatedFamily(..) => 85,
+    Bytecode::InvokeAssociatedFamilyStatic { .. } => 86,
+    Bytecode::InvokeAssociatedFamilyPack { .. } => 87,
+    Bytecode::IsVariant(..) => 88,
+    Bytecode::GetVariantPayload(..) => 89,
+    Bytecode::MatchInvariantFailure => 90,
+    Bytecode::InvokeSubscriptSetPack { .. } => 91,
+    Bytecode::Data(..) => 92,
+    Bytecode::FinalizeData(..) => 93,
+    Bytecode::LoadDataSingleton(..) => 94,
+    Bytecode::ConstructData { .. } => 95,
+    Bytecode::GetDataComponent(..) => 96,
+    Bytecode::InvokeConditional { .. } => 99,
+    Bytecode::MakeConditionalFamily { .. } => 100,
+    Bytecode::InvokeSpecialized(..) => 101,
+    Bytecode::InvokeTraitSelected { .. } => 102,
+    Bytecode::InvokeTraitRequirement { .. } => 103,
+    Bytecode::MakeTraitBoundMethod(..) => 104,
+    Bytecode::GetDataProductSlot(..) => 106,
+    Bytecode::UninitializedBinding => 107,
+    Bytecode::GetLocalChecked(..) => 108,
+    Bytecode::GetUpvalueChecked(..) => 109,
+    Bytecode::GetGlobalChecked(..) => 110,
+    Bytecode::GetFieldChecked(..) => 111,
+    Bytecode::FinishPack => 112,
+    Bytecode::BuildStaticPack { .. } => 113,
+    Bytecode::BuildPack { .. } => 114,
+    Bytecode::GuardFieldKey => 115,
+    Bytecode::RecordLiteralCheckKey => 116,
+    Bytecode::LoadTypeParameterClass(..) => 117,
+    Bytecode::BuildArray(..) => 118,
+    Bytecode::BeginArrayLiteral => 119,
+    Bytecode::ArrayLiteralAppend => 120,
+    Bytecode::FinishArrayLiteral => 121,
+    Bytecode::ArrayTryExpandTuplePositionals => 122,
+    Bytecode::BuildVector(..) => 123,
+    Bytecode::VectorExpandExactPositionals { .. } => 124,
+    Bytecode::FinishVectorLiteral(..) => 125,
+    Bytecode::BeginVectorLiteral => 126,
+    Bytecode::CopyVector => 127,
+    Bytecode::TypeTestClasses { .. } => 128,
+    Bytecode::LoadStaticConstant(..) => 129,
+    Bytecode::TypeTestAnyOf { .. } => 130,
+    Bytecode::PackExistential(..) => 131,
+    Bytecode::InvokeExistentialRequirement { .. } => 132,
+    Bytecode::BottomIntrinsic(..) => 133,
+    Bytecode::ArmBilateralCandidate { .. } => 134,
+    Bytecode::DisarmBilateralCandidate => 135,
+    Bytecode::RouteArm { .. } => 136,
+    Bytecode::RouteArmSlot { .. } => 137,
+    Bytecode::LoadCallKeySelector(..) => 138,
+    Bytecode::TypeTestSurface { .. } => 139,
+    Bytecode::TypeTestReified { .. } => 140,
+    Bytecode::RetainRuntimeType(..) => 141,
+    Bytecode::BuildFrozenArray(..) => 142,
+    Bytecode::MakeAcquiredFamily { .. } => 143,
+    Bytecode::MakeAssumedFamily(..) => 144,
+    Bytecode::MakeExistentialFamily(..) => 145,
+    Bytecode::MakeUnboundFamily { .. } => 146,
+    Bytecode::TypeTestRuntime { .. } => 147,
+    Bytecode::RuntimeTestAsTest { .. } => 148,
+    Bytecode::RuntimeTestAdmits { .. } => 149,
+    Bytecode::RuntimeTestNarrow { .. } => 150,
+    Bytecode::ReifyTypeForm(..) => 151,
+    Bytecode::RuntimeTypeUnion => 152,
+    Bytecode::RuntimeTypeOp(..) => 153,
+    Bytecode::RuntimeTypeIntersection => 154,
+    Bytecode::InvokeCaseTraitRequirement { .. } => 155,
+    Bytecode::TryRuntimeIntrinsic { .. } => 156,
+    Bytecode::RuntimeIntrinsic { .. } => 157,
+    Bytecode::GetTupleSlot { .. } => 158,
+    Bytecode::TryGetTupleLabel(..) => 159,
+    Bytecode::RestWindowCount(..) => 160,
+    Bytecode::RestWindowPositionalCount(..) => 161,
+    Bytecode::RestWindowLabeledCount(..) => 162,
+    Bytecode::RestWindowAt(..) => 163,
+    Bytecode::RestWindowLookup(..) => 164,
+    Bytecode::ReflectTupleCount => 165,
+    Bytecode::ReflectTupleLookup => 166,
+    Bytecode::ObserveSite(..) => 167,
+    Bytecode::NewTuplePack => 168,
+    Bytecode::InvokeIntrinsic { .. } => 169,
+    Bytecode::InvokeIntrinsicPack { .. } => 170,
+    Bytecode::MatchIntRange { .. } => 171,
+    Bytecode::MatchCharRange { .. } => 172,
+    Bytecode::MatchSelectorPattern(..) => 173,
+    Bytecode::MatchTupleShape { .. } => 174,
+    Bytecode::CheckTupleLabelAt { .. } => 175,
+    Bytecode::SliceTupleRest { .. } => 176,
+    Bytecode::MatchRecordShape { .. } => 177,
+    Bytecode::TryGetRecordField => 178,
+    Bytecode::SliceRecordRest(..) => 179,
+    Bytecode::MatchSequenceShape { .. } => 180,
+    Bytecode::GetSequenceElement(..) => 181,
+    Bytecode::SliceSequenceRest(..) => 182,
+    Bytecode::MatchMapShape { .. } => 183,
+    Bytecode::TryGetMapStaticKey => 184,
+    Bytecode::PackExistentialChecked(..) => 185,
+}
+
+impl Bytecode {
     /// This opcode's name, as it appears in a histogram dump.
     pub fn name(&self) -> &'static str {
         BYTECODE_NAMES[self.index()]
@@ -1340,6 +1277,7 @@ impl Bytecode {
             | Bytecode::InvokeTraitSelected { .. }
             | Bytecode::InvokeTraitRequirement { .. }
             | Bytecode::PackExistential(..)
+            | Bytecode::PackExistentialChecked(..)
             | Bytecode::InvokeExistentialRequirement { .. }
             | Bytecode::BottomIntrinsic(..)
             | Bytecode::DisarmBilateralCandidate
@@ -1469,6 +1407,20 @@ impl Bytecode {
             | Bytecode::RestWindowLookup(..)
             | Bytecode::ReflectTupleCount
             | Bytecode::ReflectTupleLookup
+            | Bytecode::MatchIntRange { .. }
+            | Bytecode::MatchCharRange { .. }
+            | Bytecode::MatchSelectorPattern(..)
+            | Bytecode::MatchTupleShape { .. }
+            | Bytecode::CheckTupleLabelAt { .. }
+            | Bytecode::SliceTupleRest { .. }
+            | Bytecode::MatchRecordShape { .. }
+            | Bytecode::TryGetRecordField
+            | Bytecode::SliceRecordRest(..)
+            | Bytecode::MatchSequenceShape { .. }
+            | Bytecode::GetSequenceElement(..)
+            | Bytecode::SliceSequenceRest(..)
+            | Bytecode::MatchMapShape { .. }
+            | Bytecode::TryGetMapStaticKey
             | Bytecode::GetDataProductSlot(..)
             | Bytecode::InvokeConditional { .. }
             | Bytecode::MakeConditionalFamily { .. }

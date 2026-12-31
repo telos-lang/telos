@@ -33,6 +33,7 @@ struct TupleActivation {
 }
 
 pub(super) struct TupleBody<'a> {
+    #[allow(dead_code)]
     pub(super) root: usize,
     pub(super) stable: StableCallableRef,
     pub(super) callable: CallableId,
@@ -246,11 +247,17 @@ impl TupleFlows {
         // become admission requirements merely because a child captures from
         // the same frame.
         let mut needed = vec![false; image.prototypes.len()];
+        let has_expression_tuple_slot =
+            |prototype: &telos_compiler_artifact::executable::prototype::PortablePrototypeV1| {
+                prototype.code.iter().enumerate().any(|(ip, op)| {
+                    matches!(op, Op::GetTupleSlot { .. }) && !prototype.code[..ip].iter().any(|prev| matches!(prev, Op::MatchTupleShape { .. }))
+                })
+            };
         for (index, prototype) in image.prototypes.iter().enumerate() {
             let has_tuple_site = has_scalar_site(prototype)
                 || prototype.has_checked_pack_call_environments()
                 || prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
-                || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+                || has_expression_tuple_slot(prototype);
             if !has_tuple_site {
                 continue;
             }
@@ -330,7 +337,7 @@ impl TupleFlows {
             let has_tuple_site = has_scalar_site(prototype)
                 || prototype.has_checked_pack_call_environments()
                 || prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
-                || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+                || has_expression_tuple_slot(prototype);
             if has_tuple_site && flows[index].is_none() {
                 return Err(ExecutableValidationError::InvalidInstruction {
                     prototype: index,

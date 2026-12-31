@@ -42,10 +42,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
-use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_SOURCE};
+use telos_compiler_artifact::digest::ArtifactDigest;
+#[cfg(test)]
+use telos_compiler_artifact::digest::DOMAIN_SOURCE;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::presentation::DocumentationRetentionV1;
-use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+use telos_modules::UniverseSourceProvider;
 use telos_producer_fingerprint::PRODUCER;
 
 /// Environment variable naming the shared `universe.telosc` file.
@@ -104,7 +106,7 @@ pub fn configured_universe_artifact_path() -> Option<PathBuf> {
 ///
 /// Matches the `source_digest` a source-built `universe.telosc` records in its
 /// header: every Universe module with source text, in module-id order, hashed
-/// as length-prefixed module id and source text under [`DOMAIN_SOURCE`].
+/// as length-prefixed module id and source text under `DOMAIN_SOURCE`.
 pub fn universe_source_digest() -> ArtifactDigest {
     UniverseSourceProvider::new()
         .source_digest()

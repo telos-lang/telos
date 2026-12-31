@@ -6,11 +6,12 @@
 //! dictionary symbol, and the positional and label views. Equality and hashing
 //! are derived from the data fields (SEL-DERIVED-EQ).
 
-use crate::adt::RuntimeVariantId;
+use super::error::{returned_failure, returned_result};
 use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_common::selector::{Selector, SelectorSlot, is_selector_pattern_syntax};
+use telos_semantic::core_surface::CoreDeclarationIds;
 
 fn string_argument(vm: &VM, arg: &Value) -> PhResult<String> {
     arg.as_obj().and_then(|id| vm.heap.as_string(id)).map(|string| string.value()).ok_or_else(|| {
@@ -32,15 +33,7 @@ fn receiver_selector(vm: &VM, receiver: &Value) -> PhResult<Selector> {
     })
 }
 
-/// Resolves a one-payload `Result` variant (`Ok(_)` or `Error(_)`); payload
-/// variants are keyed by their method selector, not a getter.
-fn result_variant(vm: &VM, name: &str) -> Result<RuntimeVariantId, RuntimeError> {
-    crate::modules::reflection_cache::ReflectionCache::universe_variant_id_with_arity(vm, telos_native_meta::UniverseKey::Result, name, 1)
-}
-
-/// Signature: `Selector.parse(_)`
-///
-/// Parse failures raise; the typed `SelectorSyntaxError` payload is not built natively yet.
+/// Parse exact selectors without echoing rejected input in the diagnostic.
 #[telos_native_macros::primitive(Selector, "parse(_)", side = class)]
 pub fn selector_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(arg) = args.first() else {
@@ -53,19 +46,21 @@ pub fn selector_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResul
     };
     let text = string_argument(vm, arg)?;
     if is_selector_pattern_syntax(&text) || text.contains("...") {
-        return Err(RuntimeError::Message("Cannot parse a selector pattern as a Selector. Use SelectorPattern.parse.".into()).into());
+        return returned_failure(
+            vm,
+            &CoreDeclarationIds::default().selector_syntax_error,
+            "expected an exact selector, found a pattern",
+            &[],
+        );
     }
-    let selector = Selector::try_decode_exact(&text).map_err(|error| RuntimeError::Message(format!("Invalid selector syntax: {error}")))?;
+    let Ok(selector) = Selector::try_decode_exact(&text) else {
+        return returned_failure(vm, &CoreDeclarationIds::default().selector_syntax_error, "invalid selector syntax", &[]);
+    };
     let value = vm.selector_data_value(&selector)?;
-    vm.stack.push(value);
-    let ok = result_variant(vm, "Ok").and_then(|variant| vm.construct_variant_value(variant, vec![value]));
-    vm.stack.pop();
-    Ok(ok?)
+    returned_result(vm, Ok(value))
 }
 
-/// Signature: `Selector.make(base:kind:slots:)`
-///
-/// Formation failures raise; the typed `SelectorFormationError` payload is not built natively yet.
+/// A malformed arrangement of the supplied components is a returned failure.
 #[telos_native_macros::primitive(Selector, "make(base,kind,slots)", side = class)]
 pub fn selector_make(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [base, kind, slots] = args else {
@@ -76,14 +71,16 @@ pub fn selector_make(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult
         }
         .into());
     };
-    let selector = vm
-        .decode_selector_parts(*base, *kind, *slots)
-        .ok_or_else(|| RuntimeError::Message("selector components do not form a valid exact selector".into()))?;
+    let Some(selector) = vm.decode_selector_parts(*base, *kind, *slots) else {
+        return returned_failure(
+            vm,
+            &CoreDeclarationIds::default().selector_formation_error,
+            "invalid selector component combination",
+            &[],
+        );
+    };
     let value = vm.selector_data_value(&selector)?;
-    vm.stack.push(value);
-    let ok = result_variant(vm, "Ok").and_then(|variant| vm.construct_variant_value(variant, vec![value]));
-    vm.stack.pop();
-    Ok(ok?)
+    returned_result(vm, Ok(value))
 }
 
 /// Signature: `Selector.toString`

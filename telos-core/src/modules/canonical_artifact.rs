@@ -1707,15 +1707,18 @@ mod temporary_loaded_publication_allocation_census {
     use super::*;
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use telos_semantic::artifact::import::validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget;
+    use telos_semantic::artifact::import::validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget;
 
     struct CountingAllocator;
 
     static MEASURING: AtomicBool = AtomicBool::new(false);
     static REQUESTED_BYTES: AtomicUsize = AtomicUsize::new(0);
+    thread_local! {
+        static IN_MEASURE_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
 
     fn record_request(bytes: usize) {
-        if MEASURING.load(Ordering::Relaxed) {
+        if MEASURING.load(Ordering::Relaxed) && IN_MEASURE_THREAD.try_with(std::cell::Cell::get).unwrap_or(false) {
             REQUESTED_BYTES.fetch_add(bytes, Ordering::Relaxed);
         }
     }
@@ -1748,9 +1751,11 @@ mod temporary_loaded_publication_allocation_census {
     fn measure_stage<T>(name: &'static str, allocations: &mut AllocationBudget, operation: impl FnOnce(&mut AllocationBudget) -> T) -> (T, usize, isize) {
         let ledger_before = allocations.requested();
         REQUESTED_BYTES.store(0, Ordering::Relaxed);
+        IN_MEASURE_THREAD.with(|active| active.set(true));
         MEASURING.store(true, Ordering::Relaxed);
         let output = operation(allocations);
         MEASURING.store(false, Ordering::Relaxed);
+        IN_MEASURE_THREAD.with(|active| active.set(false));
         let observed = observed_requested_bytes();
         let ledger_delta = allocations.requested() - ledger_before;
         let signed_delta = observed as isize - ledger_delta as isize;
@@ -1814,6 +1819,7 @@ mod temporary_loaded_publication_allocation_census {
         let module_bytes = parsed.require_section(SectionKind::ModuleWorld).expect("MODULE_WORLD section");
         let semantic_bytes = parsed.require_section(SectionKind::SemanticWorld).expect("SEMANTIC_WORLD section");
         let query_bytes = parsed.require_section(SectionKind::QueryImage).expect("QUERY_IMAGE section");
+        let attributes_bytes = parsed.get_section(SectionKind::Attributes);
         let metadata_bytes = parsed.require_section(SectionKind::Metadata).expect("METADATA section");
 
         let (module_dto_result, observed, signed) = measure_stage("B MODULE_WORLD DTO decode", &mut allocations, |budget| {
@@ -1837,6 +1843,20 @@ mod temporary_loaded_publication_allocation_census {
         signed_stage_total += signed;
         let semantic_dto = semantic_dto_result.expect("SEMANTIC_WORLD DTO decode must succeed");
 
+        let (attributes_dto_result, observed, signed) = measure_stage("D2 execution authority + ATTRIBUTES decode", &mut allocations, |budget| {
+            module_dto
+                .module_world
+                .module_world
+                .validate_execution_authority_with_allocation_budget(&semantic_dto.module_execution_authority, budget)?;
+            attributes_bytes
+                .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, &limits, &AttributeSectionLimitsV1::default(), budget))
+                .transpose()
+                .map_err(TeloscArtifactError::from)
+        });
+        independent_total += observed;
+        signed_stage_total += signed;
+        let attributes_dto = attributes_dto_result.expect("ATTRIBUTES DTO decode must succeed");
+
         let (query_dto_result, observed, signed) = measure_stage("F QUERY_IMAGE DTO decode", &mut allocations, |budget| {
             QueryImageV4::decode_with_allocation_budget(query_bytes, &limits, budget)
         });
@@ -1852,8 +1872,9 @@ mod temporary_loaded_publication_allocation_census {
             .expect("query_dto portable fingerprints must succeed");
 
         let (semantic_result, observed, signed) = measure_stage("E semantic native import", &mut allocations, |budget| {
-            validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget(
+            validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
                 semantic_dto,
+                attributes_dto.as_ref(),
                 &module_dto.module_world.module_world,
                 modules.linked().universe.as_ref(),
                 &limits,
@@ -2083,9 +2104,11 @@ mod temporary_loaded_publication_allocation_census {
         drop(loaded);
 
         REQUESTED_BYTES.store(0, Ordering::Relaxed);
+        IN_MEASURE_THREAD.with(|active| active.set(true));
         MEASURING.store(true, Ordering::Relaxed);
         let (production_result, production_ledger) = load_universe_telosc_from_bytes_with_allocation_summary(&artifact_bytes, &limits);
         MEASURING.store(false, Ordering::Relaxed);
+        IN_MEASURE_THREAD.with(|active| active.set(false));
         let production_observed = observed_requested_bytes();
         drop(production_result.expect("production whole load must succeed"));
         let whole_signed = production_observed as isize - production_ledger as isize;
@@ -2386,7 +2409,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         }
         prototype.spans.splice(
             insertion..insertion,
-            std::iter::repeat(telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }).take(count),
+            std::iter::repeat_n(telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }, count),
         );
         insertion
     }
@@ -2427,8 +2450,8 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         let image = decode_executable(&built.bytes, &limits);
         assert_eq!(
             image.compatibility.executable_schema,
-            telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V31,
-            "compiler-derived direct-case rows use the V31 executable schema"
+            telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V49,
+            "compiler-derived direct-case rows use the V49 executable schema"
         );
         let case_prototype_index = direct_case_prototype(&image);
         let case_prototype = &image.prototypes[case_prototype_index];

@@ -281,8 +281,26 @@ impl Universe {
         if heap.class(c.error_class).superclass != Some(c.object_class) {
             return Err("Error.superclass should be Object (U-CORE-6)".to_string());
         }
+        if heap.class(c.error_class).stratum != InstanceStratum::Object {
+            return Err("transitional Error class stratum should be Object".to_string());
+        }
+        if !heap.class(c.error_class).is_base {
+            return Err("transitional Error class should retain base policy".to_string());
+        }
         if heap.class(c.message_not_understood_class).superclass != Some(c.error_class) {
             return Err("MessageNotUnderstood.superclass should be Error (U-CORE-6)".to_string());
+        }
+
+        // Result remains an abstract SumData root distinct from the
+        // transitional native Error class layout.
+        if c.result_class == c.error_class {
+            return Err("Result and transitional Error must be distinct classes".to_string());
+        }
+        if !heap.class(c.result_class).is_abstract {
+            return Err("Result should be abstract".to_string());
+        }
+        if heap.class(c.result_class).superclass != Some(c.sum_data_class) {
+            return Err("Result.superclass should be SumData".to_string());
         }
 
         // Every metaclass's superclass chain terminates (bounded walk guards

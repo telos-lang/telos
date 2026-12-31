@@ -427,22 +427,58 @@ impl VM {
     /// every numeric failure goes through here so the surface `error.kind` is
     /// always set at the moment of raise, not deferred to a fiber-boundary wrap.
     pub fn raise_numeric_error(&mut self, err: RuntimeError) -> crate::error::PhError {
-        let rendered = err.to_string();
-        let kind_val = self.error_kind_symbol(&err);
-        let error_cls = self.universe.classes.error_class;
-        let field_count = self.heap.class(error_cls).field_count;
-        let mut inst = crate::heap::InstanceObject::new(error_cls, field_count);
-        inst.slots[0] = self.alloc_string_value(rendered.clone());
-        if let Some(k) = kind_val {
-            inst.slots[1] = k;
+        let error = crate::error::PhError::Runtime(err);
+        let value = self.capture_error_value(&error);
+        Self::raise_structured(value, error.to_string()).into()
+    }
+
+    /// Materialize only an already classified guest failure. Handler and
+    /// fiber boundaries use the same payload and native kind policy.
+    pub(super) fn capture_error_value(&mut self, failure: &crate::error::PhError) -> Value {
+        if let Some(value) = failure.raised_value() {
+            return value;
         }
-        let error = Value::obj(self.heap.alloc(crate::heap::Object::Instance(inst)));
-        crate::error::PhError::Runtime(RuntimeError::Raise {
-            error,
-            rendered,
-            traceback: None,
-            help: None,
-        })
+        let failure = failure.underlying();
+        let class = self.universe.classes.error_class;
+        let mut instance = crate::heap::InstanceObject::new(class, self.heap.class(class).field_count);
+        instance.slots[0] = self.alloc_string_value(failure.to_string());
+        if let crate::error::PhError::Runtime(err) = failure
+            && let Some(kind) = self.error_kind_symbol(err)
+        {
+            instance.slots[1] = kind;
+        }
+        Value::obj(self.heap.alloc(Object::Instance(instance)))
+    }
+
+    /// Snapshot the producer before a callback floor is unwound. A miss or
+    /// a second cleanup reuses the captured records without another stack walk.
+    pub(super) fn capture_guest_raise(
+        &mut self,
+        failure: crate::error::PhError,
+        payload: Value,
+        floor: usize,
+    ) -> crate::error::PhError {
+        use crate::error::{FrameRecord, PhError};
+        let (failure, origin) = failure.into_underlying();
+        let mut raised = match failure {
+            PhError::Runtime(raised @ RuntimeError::Raise { .. }) => raised,
+            other => Self::raise_structured(payload, other.to_string()),
+        };
+        if let RuntimeError::Raise { traceback, .. } = &mut raised {
+            let records = traceback.get_or_insert_with(|| self.capture_frames(floor));
+            if let Some(origin) = origin
+                && !records.iter().any(|record| {
+                    matches!(record, FrameRecord::Native { class, selector }
+                        if *class == origin.class && *selector == origin.selector)
+                })
+            {
+                records.push(FrameRecord::Native {
+                    class: origin.class,
+                    selector: origin.selector,
+                });
+            }
+        }
+        PhError::Runtime(raised)
     }
 
     /// Pushes a call frame, refusing once the `.telos` call-depth ceiling is reached.
@@ -467,6 +503,8 @@ impl VM {
         }
         self.validate_runtime_intrinsic_entry_guards(&frame)?;
         let armed = self.pending_candidate_probe.filter(|pending| pending.frames_before == self.frames.len());
+        #[cfg(feature = "runtime-counters")]
+        self.count_frame_push(&frame);
         self.frames.push(frame);
         if let Some(pending) = armed {
             self.pending_candidate_probe = None;

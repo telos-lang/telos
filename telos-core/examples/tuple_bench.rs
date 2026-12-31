@@ -54,6 +54,7 @@ fn rest(_ n: Int) -> Int {
 let initialized = true
 "#;
 
+#[allow(clippy::assertions_on_constants)]
 fn main() {
     let counters = cfg!(feature = "runtime-counters");
     assert!(counters || !cfg!(debug_assertions), "timing requires release");

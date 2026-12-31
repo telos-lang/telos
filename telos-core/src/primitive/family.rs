@@ -48,7 +48,10 @@ fn selector_pattern_from_exact_symbol(vm: &mut VM, symbol: crate::interner::Symb
     let text = vm.resolve_symbol(symbol).to_string();
     let selector = Selector::try_decode_exact(&text).map_err(|_| RuntimeError::Internal(format!("selector `{text}` is not an exact selector")))?;
     let pattern = SelectorPattern::new(
-        selector.base,
+        match selector.base {
+            SelectorBase::Named(name) => telos_common::selector::SelectorBasePattern::Named(name),
+            SelectorBase::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
+        },
         SelectorKindPattern::Exact(selector.kind),
         selector.slots.to_vec(),
         Vec::new(),
@@ -217,7 +220,10 @@ pub fn associated_family_spec(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
         && let Some(selector) = associated_entry_selector(vm, entry)
     {
         SelectorPattern::new(
-            selector.base,
+            match selector.base {
+                SelectorBase::Named(name) => telos_common::selector::SelectorBasePattern::Named(name),
+                SelectorBase::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
+            },
             SelectorKindPattern::Exact(selector.kind),
             selector.slots.to_vec(),
             Vec::new(),
@@ -225,16 +231,21 @@ pub fn associated_family_spec(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
         )
         .map_err(|error| RuntimeError::Internal(format!("invalid associated family selector pattern: {error}")))?
     } else if let Some(first) = entries.first().and_then(|entry| associated_entry_selector(vm, entry)) {
-        let base = first.base;
-        let kind = match &base {
-            SelectorBase::Named(_) => SelectorKindPattern::AnyNamed,
-            SelectorBase::Subscript => SelectorKindPattern::AnySubscript,
+        let (base, kind) = match first.base {
+            SelectorBase::Named(name) => (telos_common::selector::SelectorBasePattern::Named(name), SelectorKindPattern::AnyNamed),
+            SelectorBase::Subscript => (telos_common::selector::SelectorBasePattern::Subscript, SelectorKindPattern::AnySubscript),
         };
         SelectorPattern::new(base, kind, Vec::new(), Vec::new(), true)
             .map_err(|error| RuntimeError::Internal(format!("invalid associated family pattern: {error}")))?
     } else {
-        SelectorPattern::new(SelectorBase::Named("".into()), SelectorKindPattern::AnyNamed, Vec::new(), Vec::new(), true)
-            .map_err(|error| RuntimeError::Internal(format!("invalid empty associated family pattern: {error}")))?
+        SelectorPattern::new(
+            telos_common::selector::SelectorBasePattern::Named("".into()),
+            SelectorKindPattern::AnyNamed,
+            Vec::new(),
+            Vec::new(),
+            true,
+        )
+        .map_err(|error| RuntimeError::Internal(format!("invalid empty associated family pattern: {error}")))?
     };
     let compiled = SelectorPatternObject::compile(pattern, &mut vm.interner);
     let pat_ref = vm.heap.alloc(Object::SelectorPattern(Box::new(compiled)));

@@ -122,6 +122,7 @@ impl RuntimeMetadataHierarchy {
                 for declaration in loaded.bundle.declarations.iter() {
                     let Some(sub) = adapter.declaration(&declaration.declaration) else { continue };
                     declarations.insert(sub.clone());
+                    let _ = adapter.intern_declaration_parameters(&declaration.declaration, None);
                     if let Some(node) = declaration.superclass_template
                         && hierarchy.supertype_template(&sub).is_none()
                         && let Some(supertype) = adapter.ty(RuntimeTypeRef::Base { pool: loaded.id, node })
@@ -785,7 +786,8 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                                     return None;
                                 }
                                 (environment, substitution)
-                            } else if let Some(mut source_surface) = proxy_source {
+                            } else {
+                                let mut source_surface = proxy_source?;
                                 // A nominal ProxyStub lives on generated Proxy<Target>, whose
                                 // inheritance chain is Proxy<Target> -> Object -> Any rather than Target.
                                 // Unwrap any `SurfaceOf` wrapper so `adapter.ty` yields the nominal/applied target.
@@ -842,8 +844,6 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                                 proxy_env_storage = resolved_env;
                                 proxy_subst_storage = TypeSubstitution::new();
                                 (&proxy_env_storage, &proxy_subst_storage)
-                            } else {
-                                return None;
                             };
                         let specialize = |store: &mut TypeStore, ty| {
                             if let Some(environment) = environment {
@@ -1316,15 +1316,15 @@ pub(crate) fn value_satisfies_runtime_surface(
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    let decision = relation_outcome_to_decision(check_subtype_bounded(
+
+    relation_outcome_to_decision(check_subtype_bounded(
         &mut adapter.store,
         &hierarchy,
         left_id,
         right_id,
         &mut budget,
         &cancellation,
-    ));
-    decision
+    ))
 }
 
 /// Checks whether a runtime value type `left_actual` (or its behavioral class)
@@ -1779,8 +1779,8 @@ impl<'a> RuntimeTypes<'a> {
         let mut adapter = Self {
             context,
             registry,
-            store: snapshot.map(|s| (*s.store).clone()).unwrap_or_else(TypeStore::new),
-            value_store: snapshot.map(|s| (*s.static_values).clone()).unwrap_or_else(StaticValueStore::new),
+            store: snapshot.map(|s| (*s.store).clone()).unwrap_or_default(),
+            value_store: snapshot.map(|s| (*s.static_values).clone()).unwrap_or_default(),
             baseline: None,
             parameter_records: registry.parameter_records(),
             static_domains: registry.static_domains(),
@@ -1863,6 +1863,7 @@ impl<'a> RuntimeTypes<'a> {
         Some(DeclarationId::new(module, name.clone()))
     }
 
+    #[allow(dead_code)]
     pub(crate) fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
         Self::module_identity(self.registry, module)
     }
@@ -1892,6 +1893,7 @@ impl<'a> RuntimeTypes<'a> {
         Some(VariantId::new(owner, selector))
     }
 
+    #[allow(dead_code)]
     pub(crate) fn impl_id(&self, implementation: &StableImplRef) -> Option<ImplId> {
         let module = self.module(&implementation.module)?;
         Some(ImplId::new(module, ImplLocalId(implementation.local_id)))
@@ -2823,6 +2825,16 @@ impl<'a> RuntimeTypes<'a> {
                             telos_type_meta::type_node::SelfRoleRef::ReceiverValue => telos_semantic::types::parameter::SelfRole::ReceiverValue,
                         };
                         self.store.self_type(telos_semantic::types::parameter::SelfTypeTerm { owner, side, role })
+                    }
+                    TypeNode::Existential { trait_application, associated } => {
+                        let declaration = self.declaration(&trait_application.declaration)?;
+                        let args = trait_application.arguments.iter().map(|&arg| self.ty(child(arg))).collect::<Option<Vec<_>>>()?;
+                        let mut bindings = Vec::with_capacity(associated.len());
+                        for binding in associated {
+                            let requirement = self.associated_type_requirement(&binding.requirement)?;
+                            bindings.push((requirement, self.ty(child(binding.ty))?));
+                        }
+                        self.store.existential(telos_semantic::traits::TraitRef::new(declaration, args), bindings)
                     }
                     TypeNode::AssociatedProjection {
                         subject,

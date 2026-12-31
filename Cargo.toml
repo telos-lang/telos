@@ -112,6 +112,12 @@ overflow-checks = false
 incremental = false
 strip = "symbols"
 
+[profile.release-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 [workspace.dependencies]
 bitflags = "2.9"
 blake3 = "1"

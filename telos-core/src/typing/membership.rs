@@ -1530,6 +1530,45 @@ pub(crate) fn reflected_value_membership_with_viewer(vm: &mut VM, value: Value, 
                     ReflectedMembership::Unavailable
                 }
                 TypeNode::Applied { .. } => check_applied_membership(vm, value, target, viewer),
+                TypeNode::Existential { trait_application, associated } => {
+                    use super::runtime_conformance::{
+                        check_runtime_conformance_constraint, lacks_nominal_conformance, reduce_associated_projection_runtime, value_receiver_runtime_type,
+                    };
+
+                    let value = vm.unwrap_existential(value);
+                    if lacks_nominal_conformance(vm, value) {
+                        return ReflectedMembership::NotMember;
+                    }
+                    let subject = value_receiver_runtime_type(vm, value);
+                    let declaration = &trait_application.declaration;
+                    let arguments = trait_application
+                        .arguments
+                        .iter()
+                        .map(|&node| RuntimeTypeRef::Base { pool, node })
+                        .collect::<Vec<_>>();
+                    match check_runtime_conformance_constraint(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, subject, declaration, &arguments) {
+                        None => return ReflectedMembership::Unavailable,
+                        Some(false) => return ReflectedMembership::NotMember,
+                        Some(true) => {}
+                    }
+                    for binding in associated {
+                        let Some(actual) = reduce_associated_projection_runtime(
+                            subject,
+                            declaration,
+                            &arguments,
+                            &binding.requirement,
+                            &mut vm.runtime_typing_context,
+                            &vm.typing_registry,
+                        ) else {
+                            return ReflectedMembership::Unavailable;
+                        };
+                        let expected = RuntimeTypeRef::Base { pool, node: binding.ty };
+                        if !super::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, expected) {
+                            return ReflectedMembership::NotMember;
+                        }
+                    }
+                    ReflectedMembership::Member
+                }
                 TypeNode::Surface(_) | TypeNode::RecursiveSurface(_) => check_reified_surface_membership(vm, value, target, viewer),
                 // A closed `X::Surface` published in a pool is the same type as
                 // the runtime `SurfaceOf(X)` that instantiation builds.
@@ -1836,7 +1875,7 @@ fn project_applied_subject_to_target(vm: &mut VM, actual: RuntimeTypeRef, target
                 return None;
             }
             let mut bindings = Vec::with_capacity(parameters.len());
-            for (param, arg) in parameters.iter().zip(args.into_iter()) {
+            for (param, arg) in parameters.iter().zip(args) {
                 let ty = match arg {
                     RuntimeStaticArgument::Term(ty) => ty,
                     RuntimeStaticArgument::DynamicType => vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Dynamic".into())),
@@ -1913,7 +1952,7 @@ fn fill_mixed_wildcard_target(vm: &mut VM, projected_actual: RuntimeTypeRef, tar
         },
     };
     let mut filled = Vec::with_capacity(target_args.len());
-    for (target_arg, actual_arg) in target_args.into_iter().zip(actual_args.into_iter()) {
+    for (target_arg, actual_arg) in target_args.into_iter().zip(actual_args) {
         if matches!(target_arg, RuntimeStaticArgument::DynamicType) {
             filled.push(actual_arg);
         } else {

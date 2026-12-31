@@ -7,7 +7,7 @@ use crate::error::{PhError, PhResult, RuntimeError};
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionKind, AnonymousProductConstructionLoweringSpec, DataComponentLoweringSpec, DataConstructionLoweringSpec,
     DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidate, ExecutableFamilyCandidateSet, ExecutableFamilyDescriptor, ExecutableFamilyEntry,
-    ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, ExistentialEvidenceRecipe, ExistentialPackRecipe, ExistentialPackSpec,
+    ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, ExistentialEvidenceRecipe, ExistentialPackRecipe, CheckedExistentialPackSpec, ExistentialPackSpec,
     ExistentialRequirementInvocationSpec, ExistentialViewRecipe, RuntimeDiscriminator, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
     VariantFieldLoweringSpec, VariantLoweringSpec,
 };
@@ -303,6 +303,12 @@ impl<'a> SemanticPoolRelocator<'a> {
             let target_decl = from_stable_declaration(&row.target_trait_ref).map_err(internal)?;
             let pack_spec = self.existential_pack(row, target_decl)?;
             output.existential_packs.push(pack_spec);
+        }
+        for row in &self.source.checked_existential_packs {
+            output.checked_existential_packs.push(CheckedExistentialPackSpec {
+                target_trait_ref: telos_semantic::traits::TraitRef::new(from_stable_declaration(&row.target_trait_ref).map_err(internal)?, []),
+                target: self.runtime_type_recipe(&row.target)?,
+            });
         }
         for row in &self.source.type_tests {
             output.type_tests.push(Arc::new(crate::typing::membership::ReifiedTypeTestSpec {
@@ -1353,13 +1359,14 @@ fn exact_selector_pattern(row: &SelectorPatternV1) -> PhResult<Selector> {
             SelectorKindV1::SubscriptGet => SelectorKind::SubscriptGet,
             SelectorKindV1::SubscriptSet => SelectorKind::SubscriptSet,
         },
-        SelectorKindPatternV1::AnyNamed | SelectorKindPatternV1::NamedAccessors | SelectorKindPatternV1::AnySubscript => {
+        SelectorKindPatternV1::Any | SelectorKindPatternV1::AnyNamed | SelectorKindPatternV1::NamedAccessors | SelectorKindPatternV1::AnySubscript => {
             return Err(internal("runtime conformance selector pattern is not exact"));
         }
     };
     let base = match &row.base {
         SelectorBaseV1::Named { name } => SelectorBase::Named(name.clone()),
         SelectorBaseV1::Subscript => SelectorBase::Subscript,
+        SelectorBaseV1::Any => return Err(internal("runtime conformance selector base must not be wildcard")),
     };
     let slots = row
         .prefix

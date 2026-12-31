@@ -65,6 +65,17 @@ impl<'vm> Compiler<'vm> {
                     // Success path: commit bindings to visible locals
                     self.commit_pattern_frame(&frame, arm.range)?;
 
+                    if let Some(guard) = arm.guard {
+                        let guard_class = arm_spec.guard.unwrap_or(telos_semantic::match_semantics::GuardClassification::RuntimeDependent);
+                        if matches!(guard_class, telos_semantic::match_semantics::GuardClassification::ProvenFalse) {
+                            failure_jumps.push(self.emit_forward_jump(Bytecode::Jump, guard.range));
+                        } else if !matches!(&*guard.condition, Expr::Boolean { value: true, .. }) {
+                            self.compile_expr(*guard.condition)?;
+                            let guard_fail = self.emit_forward_jump(Bytecode::JumpIfFalse, guard.range);
+                            failure_jumps.push(guard_fail);
+                        }
+                    }
+
                     // Compile arm branch (inline for block, expr otherwise)
                     self.compile_match_branch(arm.branch, arm.range)?;
                     self.emit(Bytecode::SetLocal(result_slot), arm.range);
@@ -218,18 +229,46 @@ impl<'vm> Compiler<'vm> {
             // Success path: commit bindings to visible locals
             self.commit_pattern_frame(&frame, arm.range)?;
 
+            // Evaluate match guard after committing staged bindings (`guards-and-coverage.md` §1.1, R9).
+            // Non-trivial `ProvenTrue` guards still execute so side effects are preserved.
+            let mut guard_failure_jumps = Vec::new();
+            let mut guard_proven_false = false;
+            if let Some(guard) = arm.guard {
+                let guard_class = arm_spec.guard.unwrap_or(telos_semantic::match_semantics::GuardClassification::RuntimeDependent);
+                if matches!(guard_class, telos_semantic::match_semantics::GuardClassification::ProvenFalse) {
+                    guard_proven_false = true;
+                } else if !matches!(&*guard.condition, Expr::Boolean { value: true, .. }) {
+                    self.compile_expr(*guard.condition)?;
+                    guard_failure_jumps.push(self.emit_forward_jump(Bytecode::JumpIfFalse, guard.range));
+                }
+            }
+
             // Compile arm branch (inline for block, expr otherwise)
-            self.functions.last_mut().unwrap().case_witness_scopes.push(super::state::CaseWitnessScope {
-                match_range: range,
-                match_expression: spec.expression,
-                callable: spec.callable.clone(),
-                arm_index: arm_spec.arm_index,
-                case_local: scrutinee_slot,
-            });
-            self.compile_match_branch(arm.branch, arm.range)?;
-            self.functions.last_mut().unwrap().case_witness_scopes.pop();
-            self.emit(Bytecode::SetLocal(result_slot), arm.range);
-            self.emit(Bytecode::Pop, arm.range);
+            if guard_proven_false {
+                guard_failure_jumps.push(self.emit_forward_jump(Bytecode::Jump, arm.range));
+            } else {
+                self.functions.last_mut().unwrap().case_witness_scopes.push(super::state::CaseWitnessScope {
+                    match_range: range,
+                    match_expression: spec.expression,
+                    callable: spec.callable.clone(),
+                    arm_index: arm_spec.arm_index,
+                    case_local: scrutinee_slot,
+                });
+                self.compile_match_branch(arm.branch, arm.range)?;
+                self.functions.last_mut().unwrap().case_witness_scopes.pop();
+                self.emit(Bytecode::SetLocal(result_slot), arm.range);
+                self.emit(Bytecode::Pop, arm.range);
+            }
+
+            let captured_to_close: Vec<u16> = {
+                let func = self.functions.last().unwrap();
+                frame
+                    .visible_slots
+                    .iter()
+                    .copied()
+                    .filter(|&slot| func.locals.get(slot as usize).is_some_and(|local| local.is_captured))
+                    .collect()
+            };
 
             self.end_scope(arm.range);
             self.emit_release_scratch_range(frame.scope_start, arm_scratch_count, arm.range);
@@ -237,10 +276,19 @@ impl<'vm> Compiler<'vm> {
             let jump_end = self.emit_forward_jump(Bytecode::Jump, arm.range);
             end_jumps.push(jump_end);
 
-            // Failure path: next arm
+            // Failure path: close any upvalues captured by a failing guard, then release scratch and try next arm
             let next_arm_label = self.chunk_len();
             for jump in failure_jumps {
                 self.patch_forward_jump_to(jump, next_arm_label);
+            }
+            if !guard_failure_jumps.is_empty() {
+                let guard_fail_label = self.chunk_len();
+                for jump in guard_failure_jumps {
+                    self.patch_forward_jump_to(jump, guard_fail_label);
+                }
+                for slot in captured_to_close {
+                    self.emit(Bytecode::CloseUpvalue(slot), arm.range);
+                }
             }
             self.emit_release_scratch_range(frame.scope_start, arm_scratch_count, arm.range);
         }
@@ -279,7 +327,14 @@ impl<'vm> Compiler<'vm> {
     ) -> Result<(), CompilerError> {
         match pattern {
             ExecutablePattern::Wildcard => Ok(()),
-            ExecutablePattern::Char(_) => {
+            ExecutablePattern::Bool(_)
+            | ExecutablePattern::Char(_)
+            | ExecutablePattern::Int(_)
+            | ExecutablePattern::String(_)
+            | ExecutablePattern::Symbol(_)
+            | ExecutablePattern::IntRange { .. }
+            | ExecutablePattern::CharRange { .. }
+            | ExecutablePattern::SelectorPattern(_) => {
                 failures.push(self.emit_forward_jump(Bytecode::Jump, range));
                 Ok(())
             }

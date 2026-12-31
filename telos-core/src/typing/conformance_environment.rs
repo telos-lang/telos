@@ -102,6 +102,7 @@ impl RuntimeConformanceEnvironment {
     /// Full slot equality includes selection, frozen routes and nested
     /// environment identities. Sparse indices, including trailing holes,
     /// remain unchanged.
+    #[allow(dead_code)]
     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
         let len = self.slots.len().max(supplement.slots.len());
         let mut slots = Vec::with_capacity(len);

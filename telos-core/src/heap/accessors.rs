@@ -279,7 +279,7 @@ impl Heap {
         }
     }
 
-    /// Borrows the [`BufferObject`] behind `id`.
+    /// Borrows the `BufferObject` behind `id`.
     ///
     /// # Panics
     ///
@@ -291,7 +291,7 @@ impl Heap {
         }
     }
 
-    /// Mutably borrows the [`BufferObject`] behind `id`.
+    /// Mutably borrows the `BufferObject` behind `id`.
     ///
     /// # Panics
     ///
@@ -488,7 +488,7 @@ impl Heap {
         }
     }
 
-    /// Borrows the persistent [`PersistentKeyedObject`] behind `id`, treating it
+    /// Borrows the persistent `PersistentKeyedObject` behind `id`, treating it
     /// as an [`Object::Set`].
     ///
     /// # Panics
@@ -510,7 +510,7 @@ impl Heap {
         }
     }
 
-    /// Borrows the persistent [`PersistentKeyedObject`] behind `id`, treating it
+    /// Borrows the persistent `PersistentKeyedObject` behind `id`, treating it
     /// as an [`Object::Map`].
     ///
     /// # Panics

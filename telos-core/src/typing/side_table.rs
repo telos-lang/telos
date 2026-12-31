@@ -101,6 +101,7 @@ pub struct RuntimeImplementationRef {
     pub key: Option<PrimitiveKey>,
     /// Exact canonical module-function identity for native module methods.
     pub module_function: Option<NativeModuleFunctionKey>,
+    pub trait_default: Option<telos_native_meta::NativeTraitDefaultKey>,
     pub intrinsic: Option<NativeIntrinsicId>,
     pub abi: Option<PrimitiveAbi>,
     pub source: Option<NativeSourceSpec>,

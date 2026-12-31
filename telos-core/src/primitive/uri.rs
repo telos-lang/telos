@@ -1,7 +1,7 @@
 //! Parsing of URI text into the structured, validated `Uri` data.
 //!
 //! The Telos `Uri` data (`packages/universe/src/reflect/uri.telos`) cannot
-//! express an invalid URI, so every `Uri` value is built from a [`ParsedUri`]
+//! express an invalid URI, so every `Uri` value is built from a `ParsedUri`
 //! produced here. Parsing lowercases the scheme and host and splits the text
 //! into the three forms the `Uri` sum distinguishes.
 

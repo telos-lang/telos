@@ -89,6 +89,18 @@ pub(crate) struct PendingRoutePredicates {
     pub(crate) range: SourceRange,
 }
 
+/// Lowering plan for a primary-header `is Parent(...)` superclass delegation
+/// targeting a parent with a unique primary constructor (`ConstructorOrigin::PrimaryHeader`).
+#[derive(Clone, Debug)]
+pub(crate) struct SuperDelegationPlan {
+    pub(crate) parent_init_selector: String,
+    /// Canonical parent parameter slots (`0..arity`), each holding either an
+    /// expression to evaluate (`Some((source_order, expr))`) or `None` when
+    /// omitted / `_`-selected (emits `Bytecode::Nil` so Parent evaluates its
+    /// own default once under Parent authority).
+    pub(crate) slots: Vec<Option<(usize, Expr)>>,
+}
+
 pub(crate) struct Compiler<'vm> {
     pub(crate) vm: &'vm mut VM,
     module: ObjRef,
@@ -241,6 +253,15 @@ pub(crate) struct Compiler<'vm> {
     pub(crate) product_optimization_mode: product_opt::ProductOptimizationMode,
     /// Whether the expression currently being compiled is the receiver of a class-side invocation.
     pub(crate) is_class_side_receiver: bool,
+    /// Rule B Phase 1 child header defaults keyed by synthesized primary-header
+    /// initializer span, consumed when that initializer body compiles.
+    pub(crate) pending_primary_header_defaults: HashMap<SourceRange, Vec<(String, Expr)>>,
+    /// Active Rule B Phase 1 parameter defaults to emit at the top of the
+    /// initializer currently being compiled.
+    pub(crate) pending_initializer_defaults: Vec<(String, Expr)>,
+    /// Canonical superclass delegation plans for primary-header subclasses,
+    /// keyed by `del.range` of the synthesized `super."init call"(...)` call.
+    pub(crate) pending_super_delegations: HashMap<SourceRange, SuperDelegationPlan>,
 }
 
 impl<'vm> Compiler<'vm> {
@@ -298,6 +319,9 @@ impl<'vm> Compiler<'vm> {
             unit_route_classes: std::collections::HashMap::new(),
             product_optimization_mode,
             is_class_side_receiver: false,
+            pending_primary_header_defaults: HashMap::new(),
+            pending_initializer_defaults: Vec::new(),
+            pending_super_delegations: HashMap::new(),
             static_const_scopes: vec![std::collections::HashSet::new()],
             global_static_constants: std::collections::HashSet::new(),
             predeclared_static_constants: std::collections::HashSet::new(),
@@ -661,6 +685,26 @@ impl<'vm> Compiler<'vm> {
             }
         }
 
+        // Rule B Phase 1: evaluate omitted / `_`-selected child primary-header
+        // parameter defaults in declaration order BEFORE Phase 2 (`super`),
+        // storing each resolved default into its parameter local slot.
+        let pending_defaults = std::mem::take(&mut self.pending_initializer_defaults);
+        for (param_name, default_expr) in pending_defaults {
+            let default_range = default_expr.range();
+            let param_sym = self.vm.interner.intern(&param_name);
+            if let Some(slot) = self.resolve_local(param_sym) {
+                let slot = slot as u16;
+                self.emit(Bytecode::GetLocal(slot), default_range);
+                self.emit(Bytecode::Nil, default_range);
+                self.emit(Bytecode::Same, default_range);
+                let skip = self.emit_forward_jump(Bytecode::JumpIfFalse, default_range);
+                self.compile_expr(default_expr)?;
+                self.emit(Bytecode::SetLocal(slot), default_range);
+                self.emit(Bytecode::Pop, default_range);
+                self.patch_forward_jump(skip);
+            }
+        }
+
         let len = statements.len();
         let mut last_is_return = false;
         // Track whether the last statement leaves a value on the operand stack.
@@ -761,6 +805,7 @@ impl<'vm> Compiler<'vm> {
             foreign_receiver_guard: None,
             needs_intrinsic_context,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
         Ok(closure)
     }
@@ -828,6 +873,7 @@ impl<'vm> Compiler<'vm> {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         }))))
     }
 
@@ -908,6 +954,7 @@ impl<'vm> Compiler<'vm> {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
 
         let module_obj = self.vm.heap.module_mut(self.module);
@@ -1015,22 +1062,38 @@ impl<'vm> Compiler<'vm> {
 
         fn collect_pattern(pattern: &telos_ast::ast::Pattern, out: &mut Vec<String>) {
             match pattern {
-                telos_ast::ast::Pattern::Name { name, .. } | telos_ast::ast::Pattern::TypeTest { name, .. } => out.push(name.clone()),
-                telos_ast::ast::Pattern::Tuple { entries, .. } => {
-                    for entry in entries {
-                        match entry {
-                            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => {
-                                collect_pattern(pattern, out)
-                            }
-                        }
+                telos_ast::ast::Pattern::Name { name, .. } => out.push(name.clone()),
+                telos_ast::ast::Pattern::TypeTest { inner, .. } => collect_pattern(inner, out),
+                telos_ast::ast::Pattern::Tuple {
+                    positionals,
+                    positional_rest,
+                    labeled,
+                    labeled_rest,
+                    complete_rest,
+                    ..
+                } => {
+                    for pattern in positionals {
+                        collect_pattern(pattern, out);
+                    }
+                    if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                        collect_pattern(pattern, out);
+                    }
+                    for entry in labeled {
+                        collect_pattern(&entry.pattern, out);
+                    }
+                    if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                        collect_pattern(pattern, out);
+                    }
+                    if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                        collect_pattern(pattern, out);
                     }
                 }
                 telos_ast::ast::Pattern::List { elements, rest, .. } => {
                     for element in elements {
                         collect_pattern(element, out);
                     }
-                    if let Some(rest) = rest {
-                        collect_pattern(rest, out);
+                    if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                        collect_pattern(pattern, out);
                     }
                 }
                 telos_ast::ast::Pattern::QualifiedProduct { shape, .. } => collect_pattern(shape, out),
@@ -1052,7 +1115,14 @@ impl<'vm> Compiler<'vm> {
                         collect_pattern(p, out);
                     }
                 }
-                telos_ast::ast::Pattern::Wildcard { .. } | telos_ast::ast::Pattern::Char { .. } => {}
+                telos_ast::ast::Pattern::Wildcard { .. }
+                | telos_ast::ast::Pattern::Char { .. }
+                | telos_ast::ast::Pattern::Bool { .. }
+                | telos_ast::ast::Pattern::Int { .. }
+                | telos_ast::ast::Pattern::String { .. }
+                | telos_ast::ast::Pattern::Symbol { .. }
+                | telos_ast::ast::Pattern::Selector { .. }
+                | telos_ast::ast::Pattern::Range { .. } => {}
                 telos_ast::ast::Pattern::Record { entries, .. } => {
                     for entry in entries {
                         collect_pattern(&entry.pattern, out);
@@ -1133,40 +1203,45 @@ impl<'vm> Compiler<'vm> {
             Statement::Let(binding) => {
                 let range = binding.range;
                 if binding.kind == BindingKind::Const {
-                    let Pattern::Name { name, .. } = &binding.pattern else {
+                    if let Pattern::Name { name, .. } = &binding.pattern {
                         if binding.value.is_none() {
-                            return Err(CompilerError::DestructuringWithoutInitializer(binding.pattern.range()));
+                            return Err(CompilerError::ConstWithoutInitializer(name.clone()));
                         }
-                        return Err(CompilerError::StaticConstUnmaterialized("<destructured const>".into()));
-                    };
+                        let name_sym = self.vm.interner.intern(name);
+                        let as_global = self.functions.last().unwrap().scope_depth == 0;
+                        if as_global {
+                            if self.global_bindings.contains_key(&name_sym) || self.global_static_constants.contains(&name_sym) {
+                                return Err(CompilerError::BindingRedeclared(name.clone()));
+                            }
+                            self.global_static_constants.insert(name_sym);
+                        } else {
+                            let is_local_redeclared = self
+                                .functions
+                                .last()
+                                .unwrap()
+                                .locals
+                                .iter()
+                                .take(self.functions.last().unwrap().num_locals)
+                                .any(|l| l.name == name_sym)
+                                || self.static_const_scopes.last().is_some_and(|s| s.contains(&name_sym));
+                            if is_local_redeclared {
+                                return Err(CompilerError::BindingRedeclared(name.clone()));
+                            }
+                            if let Some(scope) = self.static_const_scopes.last_mut() {
+                                scope.insert(name_sym);
+                            }
+                        }
+                        return Ok(());
+                    }
                     if binding.value.is_none() {
-                        return Err(CompilerError::ConstWithoutInitializer(name.clone()));
+                        return Err(CompilerError::DestructuringWithoutInitializer(binding.pattern.range()));
                     }
-                    let name_sym = self.vm.interner.intern(name);
-                    let as_global = self.functions.last().unwrap().scope_depth == 0;
-                    if as_global {
-                        if self.global_bindings.contains_key(&name_sym) || self.global_static_constants.contains(&name_sym) {
-                            return Err(CompilerError::BindingRedeclared(name.clone()));
-                        }
-                        self.global_static_constants.insert(name_sym);
-                    } else {
-                        let is_local_redeclared = self
-                            .functions
-                            .last()
-                            .unwrap()
-                            .locals
-                            .iter()
-                            .take(self.functions.last().unwrap().num_locals)
-                            .any(|l| l.name == name_sym)
-                            || self.static_const_scopes.last().is_some_and(|s| s.contains(&name_sym));
-                        if is_local_redeclared {
-                            return Err(CompilerError::BindingRedeclared(name.clone()));
-                        }
-                        if let Some(scope) = self.static_const_scopes.last_mut() {
-                            scope.insert(name_sym);
-                        }
+                    if self.functions.last().unwrap().scope_depth == 0 {
+                        return Err(CompilerError::StaticConstUnmaterialized("<destructured const>".into()));
                     }
-                    return Ok(());
+                    // Local destructured `const` bindings are already proven irrefutable and
+                    // immutable by semantic checking; lower them through the same immutable
+                    // pattern-binding path as `let` so their leaves occupy local slots.
                 }
                 let facts = binding.value.as_ref().map(|expr| self.const_facts_for(expr));
                 // `let` is runtime immutable and requires an initializer.
@@ -1283,17 +1358,11 @@ impl<'vm> Compiler<'vm> {
                         self.emit(Bytecode::Nil, range);
                     }
                 }
-                // A `return` inside a block literal is a *non-local* return: it
-                // unwinds to the block's enclosing method activation, not just
-                // the block's own frame (blocks.md §5, ADR-0013). A method or
-                // constructor body keeps the ordinary single-frame `Return`.
-                // Constructors are never block bodies (`is_constructor` always
-                // accompanies `is_method`), so `is_block` is the sole gate.
-                if self.functions.last().unwrap().is_block {
-                    self.emit(Bytecode::ReturnNonLocal, range);
-                } else {
-                    self.emit(Bytecode::Return, range);
-                }
+                // Per `EXEC-RETURN-LOCAL` and `CLO-RETURN-LOCAL`, `return`
+                // exits only the currently executing callable activation
+                // (method, constructor, or closure); Telos has no implicit
+                // non-local return across callable boundaries.
+                self.emit(Bytecode::Return, range);
             }
             Statement::Class(class_def) => {
                 self.compile_class(class_def)?;
@@ -1359,32 +1428,9 @@ impl<'vm> Compiler<'vm> {
                 self.compile_continue(range)?;
             }
             Statement::Throw { expr, range } => {
-                // The compile-time half of error-handling.md §1: a
-                // syntactically-literal non-`Error` operand is rejected before
-                // lowering (the runtime half — a genuine `doesNotUnderstand`
-                // miss on `raise()` — already exists via U-CORE-6's `Error`
-                // primitive, and covers everything this static check can't
-                // prove, e.g. `throw someVariable`).
-                if is_non_error_literal(&expr) {
-                    return Err(CompilerError::ThrowNonError(range));
-                }
-                // `throw expr` is surface sugar for `expr.raise()`
-                // (ADR-0031 §1) — reuse the ordinary `MethodCall` lowering
-                // rather than hand-rolling an `Invoke`, so it gets the same
-                // selector encoding / IC treatment as a written `.raise()`
-                // send. `raise()` always unwinds (never returns normally), so
-                // its "value" never materialises; `emit_pop` is honored purely
-                // to keep the stack discipline uniform with every other
-                // statement, not because a value is meaningfully produced.
-                let call = Expr::MethodCall(Box::new(MethodCallExpr {
-                    object: expr,
-                    method: "raise".to_string(),
-                    method_range: None,
-                    args: Vec::new(),
-                    type_arguments: None,
-                    invocation_authority: Default::default(),
-                    range,
-                }));
+                // The semantic call site carries the same selection, witness and
+                // invocation authority as an explicit send.
+                let call = telos_semantic::core_surface::throw_expression(expr, range);
                 self.compile_expr_want(call, !emit_pop)?;
                 if emit_pop {
                     self.emit(Bytecode::Pop, range);
@@ -1418,21 +1464,6 @@ impl<'vm> Compiler<'vm> {
     pub(crate) fn check_bounded_expansion(&self, source: &Expr, range: SourceRange) -> Result<(), CompilerError> {
         boundedness::require_exhaustible(source, range, &self.const_fact_env())
     }
-}
-
-/// Reports whether `expr` is a syntactically detectable non-`Error` literal —
-/// a `Number`/`String`/`Boolean` literal, none of which can ever answer
-/// `raise()` (only `Error` and its subclasses do). Guards `throw`'s
-/// compile-time half of error-handling.md §1 ("`throw "oops"` is a compile
-/// error"); a non-literal operand (a variable, a list/map-literal send, a
-/// user `Error` construction) cannot be statically classified and defers to
-/// the runtime `doesNotUnderstand` miss on `raise()` instead — deliberately no
-/// flow typing (U-ERR plan §2.2).
-fn is_non_error_literal(expr: &Expr) -> bool {
-    matches!(
-        expr,
-        Expr::Int { .. } | Expr::Float { .. } | Expr::String { .. } | Expr::Char { .. } | Expr::Boolean { .. } | Expr::Symbol(_)
-    )
 }
 
 /// Name of the runtime class a top-level statement defines, if any.

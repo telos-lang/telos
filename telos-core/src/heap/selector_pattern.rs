@@ -1,6 +1,6 @@
 //! VM-native runtime representation and matching for selector patterns.
 
-use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+use telos_common::selector::{SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 
 use crate::interner::{Interner, Symbol};
 
@@ -15,10 +15,12 @@ use crate::interner::{Interner, Symbol};
 pub(crate) enum RuntimeSelectorBase {
     Named(Symbol),
     Subscript,
+    Any,
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum RuntimeSelectorKindPattern {
+    Any,
     AnyNamed,
     NamedAccessors,
     AnySubscript,
@@ -43,11 +45,13 @@ pub(crate) struct RuntimeSelectorPattern {
 impl RuntimeSelectorPattern {
     pub(crate) fn compile(pattern: &SelectorPattern, interner: &mut Interner) -> Self {
         let base = match &pattern.base {
-            SelectorBase::Named(name) => RuntimeSelectorBase::Named(interner.intern(name)),
-            SelectorBase::Subscript => RuntimeSelectorBase::Subscript,
+            SelectorBasePattern::Named(name) => RuntimeSelectorBase::Named(interner.intern(name)),
+            SelectorBasePattern::Subscript => RuntimeSelectorBase::Subscript,
+            SelectorBasePattern::Any => RuntimeSelectorBase::Any,
         };
 
         let kind = match pattern.kind {
+            SelectorKindPattern::Any => RuntimeSelectorKindPattern::Any,
             SelectorKindPattern::AnyNamed => RuntimeSelectorKindPattern::AnyNamed,
             SelectorKindPattern::NamedAccessors => RuntimeSelectorKindPattern::NamedAccessors,
             SelectorKindPattern::AnySubscript => RuntimeSelectorKindPattern::AnySubscript,
@@ -99,6 +103,7 @@ impl RuntimeSelectorPattern {
     /// resolve `sym` and compare strings).
     pub(crate) fn matches_call(&self, kind: SelectorKind, positional_count: usize, labels: &[Symbol]) -> bool {
         match self.kind {
+            RuntimeSelectorKindPattern::Any => {}
             RuntimeSelectorKindPattern::AnyNamed => {
                 if !matches!(kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method) {
                     return false;
@@ -143,6 +148,64 @@ impl RuntimeSelectorPattern {
             }
         }
 
+        true
+    }
+
+    /// Checks whether an exact decoded [`Selector`] matches this pattern,
+    /// including base, kind, and slot structure.
+    pub(crate) fn matches_selector(&self, selector: &telos_common::selector::Selector, interner: &Interner) -> bool {
+        let base_ok = match (self.base, &selector.base) {
+            (RuntimeSelectorBase::Any, _) => true,
+            (RuntimeSelectorBase::Subscript, telos_common::selector::SelectorBase::Subscript) => true,
+            (RuntimeSelectorBase::Named(sym), telos_common::selector::SelectorBase::Named(name)) => interner.lookup(sym) == name,
+            _ => false,
+        };
+        if !base_ok {
+            return false;
+        }
+        let kind_ok = match self.kind {
+            RuntimeSelectorKindPattern::Any => true,
+            RuntimeSelectorKindPattern::AnyNamed => {
+                matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter | SelectorKind::Method)
+            }
+            RuntimeSelectorKindPattern::NamedAccessors => {
+                matches!(selector.kind, SelectorKind::Getter | SelectorKind::Setter)
+            }
+            RuntimeSelectorKindPattern::AnySubscript => {
+                matches!(selector.kind, SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)
+            }
+            RuntimeSelectorKindPattern::Exact(expected) => selector.kind == expected,
+        };
+        if !kind_ok {
+            return false;
+        }
+        let actual_len = selector.slots.len();
+        let min_len = self.prefix.len() + self.suffix.len();
+        if (self.has_gap && actual_len < min_len) || (!self.has_gap && actual_len != min_len) {
+            return false;
+        }
+        let slot_matches = |expected: RuntimeSelectorSlot, actual: &SelectorSlot| match (expected, actual) {
+            (RuntimeSelectorSlot::Positional, SelectorSlot::Positional) => true,
+            (RuntimeSelectorSlot::Label(sym), SelectorSlot::Label(label)) => interner.lookup(sym) == label,
+            _ => false,
+        };
+        for (i, expected) in self.prefix.iter().enumerate() {
+            let Some(actual) = selector.slots.get(i) else {
+                return false;
+            };
+            if !slot_matches(*expected, actual) {
+                return false;
+            }
+        }
+        let suffix_start = actual_len - self.suffix.len();
+        for (i, expected) in self.suffix.iter().enumerate() {
+            let Some(actual) = selector.slots.get(suffix_start + i) else {
+                return false;
+            };
+            if !slot_matches(*expected, actual) {
+                return false;
+            }
+        }
         true
     }
 }
@@ -257,11 +320,12 @@ mod tests {
             for (kind, pos_count, label_strs, slots) in &call_scenarios {
                 let sym_labels: Vec<Symbol> = label_strs.iter().map(|s| interner.intern(s)).collect();
                 let name = match &pattern.base {
-                    SelectorBase::Named(n) => n.clone(),
-                    SelectorBase::Subscript => "subscript".to_string(),
+                    telos_common::selector::SelectorBasePattern::Named(n) => n.clone(),
+                    telos_common::selector::SelectorBasePattern::Subscript => "subscript".to_string(),
+                    telos_common::selector::SelectorBasePattern::Any => "any".to_string(),
                 };
 
-                let rich_selector = Selector::new(SelectorBase::Named(name), *kind, slots.clone().into());
+                let rich_selector = Selector::new(telos_common::selector::SelectorBase::Named(name), *kind, slots.clone().into());
 
                 let rich_match = rich_selector.is_ok_and(|s| pattern.matches(&s));
                 let runtime_match = runtime.matches_call(*kind, *pos_count, &sym_labels);
@@ -295,10 +359,10 @@ mod tests {
     #[test]
     fn test_exact_getter_setter_structural_arity() {
         let mut interner = Interner::with_capacity(32);
-        let rich_getter = SelectorPattern::named("width", SelectorKindPattern::Exact(SelectorKind::Getter), vec![], vec![], true).unwrap();
+        let rich_getter = SelectorPattern::exact(&Selector::getter("width").unwrap());
         let runtime_getter = RuntimeSelectorPattern::compile(&rich_getter, &mut interner);
 
-        let rich_setter = SelectorPattern::named("width", SelectorKindPattern::Exact(SelectorKind::Setter), vec![], vec![], true).unwrap();
+        let rich_setter = SelectorPattern::exact(&Selector::setter("width").unwrap());
         let runtime_setter = RuntimeSelectorPattern::compile(&rich_setter, &mut interner);
 
         // Getters and setters have structural arity 0 (positional = 0, labels = [])
@@ -332,5 +396,66 @@ mod tests {
         // A call shaped like foo() — correct shape, wrong base from caller's perspective
         // is still accepted because matches_call doesn't see the base.
         assert!(pattern.matches_call(SelectorKind::Method, 0, &[]));
+    }
+
+    #[test]
+    fn matches_selector_checks_base_kind_and_wildcards() {
+        let mut interner = Interner::with_capacity(32);
+
+        // Named pattern rejects wrong base and accepts exact base + slots.
+        let named_pat = SelectorPattern::named_method("move", vec![SelectorSlot::Positional], vec![SelectorSlot::Label("duration".into())], true).unwrap();
+        let runtime_named = RuntimeSelectorPattern::compile(&named_pat, &mut interner);
+
+        let matching_sel = Selector::new(
+            telos_common::selector::SelectorBase::Named("move".into()),
+            SelectorKind::Method,
+            Box::new([
+                SelectorSlot::Positional,
+                SelectorSlot::Label("to".into()),
+                SelectorSlot::Label("duration".into()),
+            ]),
+        )
+        .unwrap();
+        let wrong_base_sel = Selector::new(
+            telos_common::selector::SelectorBase::Named("jump".into()),
+            SelectorKind::Method,
+            Box::new([SelectorSlot::Positional, SelectorSlot::Label("duration".into())]),
+        )
+        .unwrap();
+        let subscript_sel = Selector::new(
+            telos_common::selector::SelectorBase::Subscript,
+            SelectorKind::SubscriptGet,
+            Box::new([SelectorSlot::Positional]),
+        )
+        .unwrap();
+
+        assert!(runtime_named.matches_selector(&matching_sel, &interner));
+        assert!(!runtime_named.matches_selector(&wrong_base_sel, &interner));
+        assert!(!runtime_named.matches_selector(&subscript_sel, &interner));
+
+        // Wildcard base + wildcard kind matches both named and subscript selectors.
+        let any_pat = SelectorPattern {
+            base: SelectorBasePattern::Any,
+            kind: SelectorKindPattern::Any,
+            prefix: Box::new([]),
+            suffix: Box::new([]),
+            has_gap: true,
+        };
+        let runtime_any = RuntimeSelectorPattern::compile(&any_pat, &mut interner);
+        assert!(runtime_any.matches_selector(&matching_sel, &interner));
+        assert!(runtime_any.matches_selector(&wrong_base_sel, &interner));
+        assert!(runtime_any.matches_selector(&subscript_sel, &interner));
+
+        // Subscript pattern matches subscript selectors only.
+        let sub_pat = SelectorPattern {
+            base: SelectorBasePattern::Subscript,
+            kind: SelectorKindPattern::AnySubscript,
+            prefix: Box::new([SelectorSlot::Positional]),
+            suffix: Box::new([]),
+            has_gap: false,
+        };
+        let runtime_sub = RuntimeSelectorPattern::compile(&sub_pat, &mut interner);
+        assert!(runtime_sub.matches_selector(&subscript_sel, &interner));
+        assert!(!runtime_sub.matches_selector(&matching_sel, &interner));
     }
 }

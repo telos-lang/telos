@@ -557,7 +557,7 @@ impl ExecutableInterceptionHandlerSpec {
 ///
 /// Retained in [`ExecutableSemanticPool::runtime_intrinsic_proofs`] for
 /// disassembly, diagnostics, and portable artifact capture. Hot VM execution
-/// reads only the parallel compact [`ResolvedRuntimeIntrinsic`] table on
+/// reads only the parallel compact `ResolvedRuntimeIntrinsic` table on
 /// [`Chunk`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExecutableRuntimeIntrinsicProof {
@@ -605,6 +605,8 @@ pub struct ExecutableSemanticPool {
     pub trait_requirement_invocations: Vec<TraitRequirementInvocationSpec>,
     pub existential_requirement_invocations: Vec<ExistentialRequirementInvocationSpec>,
     pub existential_packs: Vec<ExistentialPackSpec>,
+    /// Runtime-checked openings addressed by PackExistentialChecked.
+    pub checked_existential_packs: Vec<crate::modules::semantic_lowering::CheckedExistentialPackSpec>,
     pub type_parameter_class_receivers: Vec<StableTypeParameterRef>,
     /// Certified reified membership targets addressed by TypeTestReified.
     pub type_tests: Vec<Arc<crate::typing::membership::ReifiedTypeTestSpec>>,
@@ -901,6 +903,23 @@ impl ExecutableSemanticPool {
 
     pub fn existential_pack(&self, index: u16) -> &ExistentialPackSpec {
         &self.existential_packs[index as usize]
+    }
+
+    pub fn add_checked_existential_pack(
+        &mut self,
+        spec: crate::modules::semantic_lowering::CheckedExistentialPackSpec,
+        span: SourceRange,
+    ) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.checked_existential_packs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "CheckedExistentialPack",
+            span,
+        })?;
+        self.checked_existential_packs.push(spec);
+        Ok(index)
+    }
+
+    pub fn checked_existential_pack(&self, index: u16) -> &crate::modules::semantic_lowering::CheckedExistentialPackSpec {
+        &self.checked_existential_packs[index as usize]
     }
 
     pub fn add_type_parameter_class_receiver(&mut self, parameter: StableTypeParameterRef, span: SourceRange) -> Result<u16, CompilerError> {
@@ -1576,7 +1595,7 @@ impl Chunk {
     /// is a review-blockable offense from U-TRACE T1 on: [`Self::spans`] is 2× the
     /// size of [`Self::code`] (`size_of::<SourceRange>() == 16` vs
     /// `size_of::<Bytecode>() == 8`) before counting the sibling `ip`-indexed
-    /// [`Self::caches`]/[`Self::gcaches`] tables, so a future delta-encoded line
+    /// `caches`/`gcaches` tables, so a future delta-encoded line
     /// table + binary search changes only this method's body.
     ///
     /// Clamps rather than panics: `ip == 0` (a frame that has not executed any of
@@ -2063,10 +2082,17 @@ mod tests {
             }
         }
 
+        // `Bytecode::ObserveSite` is intentionally in-memory-only and forbidden in `.telosc` artifacts.
+        const IN_MEMORY_ONLY_OPCODES: usize = 1;
         assert_eq!(
-            seen_indices.len(),
+            crate::artifact::instruction::portable_from_chunk_instruction(Bytecode::ObserveSite(7), &pool),
+            Err(7),
+            "ObserveSite must stay forbidden in portable bytecode"
+        );
+        assert_eq!(
+            seen_indices.len() + IN_MEMORY_ONLY_OPCODES,
             Bytecode::VARIANTS,
-            "portable manifest must cover every in-memory Bytecode variant (update test if in-memory-only opcodes are added)"
+            "portable manifest must cover every portable in-memory Bytecode variant"
         );
     }
 

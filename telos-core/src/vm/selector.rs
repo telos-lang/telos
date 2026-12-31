@@ -34,6 +34,7 @@ fn kind_variant_name(kind: &SelectorKind) -> &'static str {
 
 impl VM {
     /// Whether the active Universe has registered the `Selector` data declaration.
+    #[allow(dead_code)]
     pub(crate) fn selector_declaration_registered(&self) -> bool {
         self.data_registry
             .declaration(&telos_semantic::core_surface::universe_declaration(UniverseKey::Selector))

@@ -468,6 +468,7 @@ impl VM {
                 vm.bind_semantic_roots_from_universe_exports()?;
 
                 vm.verify_canonical_none_global()?;
+                vm.verify_canonical_error_surface()?;
 
                 vm.universe.verify_invariants(&vm.heap).map_err(crate::error::VmBootstrapError::Invariant)?;
 
@@ -507,6 +508,157 @@ impl VM {
                 "None global must not resolve to the None class object".into(),
             ));
         }
+        Ok(())
+    }
+
+    /// Returns the detached method object registered for `callable`, if any.
+    pub fn detached_method_object(&self, callable: &telos_semantic::identity::CallableId) -> Option<crate::heap::ObjRef> {
+        self.detached_method_objects.get(callable).copied()
+    }
+
+    /// Verifies the canonical Error trait, `AnyError` existential alias, final
+    /// native `Error#raise()` default, and `Result` variant identities after
+    /// Universe bootstrap. Shared by cold source bootstrap and strict artifact
+    /// bootstrap; diagnosing a violation allocates no guest `Error`.
+    pub fn verify_canonical_error_surface(&self) -> Result<(), crate::error::VmBootstrapError> {
+        use crate::error::VmBootstrapError;
+
+        let error_trait = telos_semantic::core_surface::registered_error_trait();
+        let error_class_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Error);
+        if error_trait.declaration == error_class_decl {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error trait identity must remain distinct from transitional Error class".into(),
+            ));
+        }
+        let stable_error_trait = telos_semantic::metadata::stable_identity::to_stable_declaration(&error_trait.declaration);
+        if self
+            .typing_registry
+            .declaration_identity(&error_trait.declaration.module, &error_trait.declaration.name)
+            != Some(&stable_error_trait)
+        {
+            return Err(VmBootstrapError::Invariant("canonical Error trait identity is not registered".into()));
+        }
+        if self.typing_registry.resolve_nominal(&stable_error_trait).is_some() {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error trait must not bind to a runtime class layout".into(),
+            ));
+        }
+
+        let any_error_decl = telos_semantic::identity::DeclarationId::new(error_trait.declaration.module.clone(), "AnyError".into());
+        let stable_any_error = telos_semantic::metadata::stable_identity::to_stable_declaration(&any_error_decl);
+        if self.typing_registry.resolve_nominal(&stable_any_error).is_some() {
+            return Err(VmBootstrapError::Invariant(
+                "canonical AnyError alias must not bind to a runtime class layout".into(),
+            ));
+        }
+        let matching_any_error_aliases = self
+            .typing_registry
+            .pools()
+            .iter()
+            .flat_map(|pool| pool.bundle.aliases.iter().map(move |alias| (pool, alias)))
+            .filter(|(_, alias)| alias.declaration == stable_any_error)
+            .collect::<Vec<_>>();
+        if matching_any_error_aliases.len() != 1 {
+            return Err(VmBootstrapError::Invariant(format!(
+                "canonical AnyError alias must be registered once, found {}",
+                matching_any_error_aliases.len()
+            )));
+        }
+        let (any_error_pool, any_error_record) = matching_any_error_aliases[0];
+        if any_error_record.generic_signature.is_some() {
+            return Err(VmBootstrapError::Invariant(
+                "canonical AnyError alias must not carry generic parameters".into(),
+            ));
+        }
+        let Some(any_error_node) = any_error_pool.bundle.types.get(any_error_record.target.0 as usize) else {
+            return Err(VmBootstrapError::Invariant(
+                "canonical AnyError alias points to an absent metadata type node".into(),
+            ));
+        };
+        let is_canonical_existential = matches!(
+            &any_error_node.form,
+            telos_type_meta::type_node::TypeNode::Existential {
+                trait_application,
+                associated,
+            } if trait_application.declaration == stable_error_trait
+                && trait_application.arguments.is_empty()
+                && associated.is_empty()
+        );
+        if !is_canonical_existential {
+            return Err(VmBootstrapError::Invariant(
+                "canonical AnyError alias must resolve to `any Error` for the canonical Error trait".into(),
+            ));
+        }
+
+        let raise_callable = crate::native::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).map_err(VmBootstrapError::Invariant)?;
+        let raise_method = self
+            .detached_method_objects
+            .get(&raise_callable)
+            .copied()
+            .ok_or_else(|| VmBootstrapError::Invariant("canonical Error#raise() trait default is not installed".into()))?;
+        let method_obj = self.heap.method(raise_method);
+        if !matches!(method_obj.kind, crate::method::MethodKind::Primitive(_)) {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error#raise() trait default must be a native primitive".into(),
+            ));
+        }
+        if method_obj.holder.is_some() || method_obj.access_owner.is_some() {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error#raise() trait default must remain detached with no class holder".into(),
+            ));
+        }
+        let protocol_module = self
+            .module_registry
+            .get(&error_trait.declaration.module)
+            .ok_or_else(|| VmBootstrapError::Invariant("canonical Error trait module is not materialized".into()))?
+            .object;
+        if method_obj.origin.module != Some(protocol_module) {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error#raise() trait default origin disagrees with its declaring module".into(),
+            ));
+        }
+        let Some(implementation) = self.typing_registry.method_implementations.get(raise_method) else {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error#raise() trait default has no implementation provenance".into(),
+            ));
+        };
+        if implementation.trait_default != Some(telos_native_surface::ERROR_RAISE_DEFAULT) || implementation.key.is_some() {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Error#raise() trait default provenance must not use a class primitive key".into(),
+            ));
+        }
+        if let Some(raise_sym) = self.interner.find("raise()")
+            && let Some(class_raise) = self.heap.class(self.universe.classes.error_class).get_method(raise_sym)
+            && (class_raise == raise_method
+                || self
+                    .typing_registry
+                    .method_implementations
+                    .get(class_raise)
+                    .is_some_and(|entry| entry.trait_default.is_some()))
+        {
+            return Err(VmBootstrapError::Invariant(
+                "transitional Error class raise() must stay separate from the canonical Error trait default".into(),
+            ));
+        }
+
+        let result_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Result);
+        let ok_selector = telos_common::selector::Selector::method("Ok", [telos_common::selector::SelectorSlot::Positional])
+            .map_err(|error| VmBootstrapError::Invariant(format!("invalid canonical Result::Ok selector: {error}")))?;
+        let err_selector = telos_common::selector::Selector::method("Error", [telos_common::selector::SelectorSlot::Positional])
+            .map_err(|error| VmBootstrapError::Invariant(format!("invalid canonical Result::Error selector: {error}")))?;
+        let ok_variant = telos_semantic::identity::VariantId::new(result_decl.clone(), ok_selector);
+        let err_variant = telos_semantic::identity::VariantId::new(result_decl, err_selector);
+        if self.adt_registry.variant_by_semantic(&ok_variant).is_none() || self.adt_registry.variant_by_semantic(&err_variant).is_none() {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Result::Ok and Result::Error variants must remain registered".into(),
+            ));
+        }
+        if self.interner.find("Err").and_then(|sym| self.prelude_variant_bindings.get(&sym)) != Some(&err_variant) {
+            return Err(VmBootstrapError::Invariant(
+                "canonical Err compatibility alias must resolve to Result::Error".into(),
+            ));
+        }
+
         Ok(())
     }
 
@@ -1488,8 +1640,13 @@ mod tests {
         let _counter_scope = UniverseBootstrapCounterScope::enter();
         let canonical = crate::modules::canonical_universe_program().expect("canonical Universe compiler product");
         let modules_per_vm = canonical.bootstrap_order().len();
+        let source_index_builds_before = crate::modules::canonical_universe::SOURCE_INDEX_BUILDS.load(Ordering::Relaxed);
+        let native_verifications_before = crate::modules::canonical_universe::NATIVE_CONTRACT_VERIFICATIONS.load(Ordering::Relaxed);
         let canonical_links_before = crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed);
         let canonical_analyses_before = crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed);
+        let formal_image_builds_before = telos_semantic::canonical_image::canonical_universe_formal_image_build_count();
+        let complete_updates_before = telos_semantic::canonical_image::canonical_universe_complete_update_count();
+        let program_projections_before = crate::modules::canonical_universe::CANONICAL_PROGRAM_PROJECTIONS.load(Ordering::Relaxed);
         let compile_before = UNIVERSE_AST_COMPILATIONS.load(Ordering::Relaxed);
         let execute_before = UNIVERSE_INITIALIZER_EXECUTIONS.load(Ordering::Relaxed);
         let full_bootstraps_before = crate::instrumentation::full_vm_bootstrap_count();
@@ -1500,8 +1657,14 @@ mod tests {
         let _b = VM::new_from_source();
         let _c = VM::new_from_source();
 
-        assert_eq!(crate::modules::canonical_universe::SOURCE_INDEX_BUILDS.load(Ordering::Relaxed), 1);
-        assert_eq!(crate::modules::canonical_universe::NATIVE_CONTRACT_VERIFICATIONS.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            crate::modules::canonical_universe::SOURCE_INDEX_BUILDS.load(Ordering::Relaxed),
+            source_index_builds_before
+        );
+        assert_eq!(
+            crate::modules::canonical_universe::NATIVE_CONTRACT_VERIFICATIONS.load(Ordering::Relaxed),
+            native_verifications_before
+        );
         assert_eq!(
             crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed),
             canonical_links_before
@@ -1510,9 +1673,18 @@ mod tests {
             crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed),
             canonical_analyses_before
         );
-        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 1);
-        assert_eq!(telos_semantic::canonical_image::canonical_universe_complete_update_count(), 1);
-        assert_eq!(crate::modules::canonical_universe::CANONICAL_PROGRAM_PROJECTIONS.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            telos_semantic::canonical_image::canonical_universe_formal_image_build_count(),
+            formal_image_builds_before
+        );
+        assert_eq!(
+            telos_semantic::canonical_image::canonical_universe_complete_update_count(),
+            complete_updates_before
+        );
+        assert_eq!(
+            crate::modules::canonical_universe::CANONICAL_PROGRAM_PROJECTIONS.load(Ordering::Relaxed),
+            program_projections_before
+        );
         assert_eq!(UNIVERSE_AST_COMPILATIONS.load(Ordering::Relaxed) - compile_before, modules_per_vm * 3);
         assert_eq!(UNIVERSE_INITIALIZER_EXECUTIONS.load(Ordering::Relaxed) - execute_before, modules_per_vm * 3);
         assert!(crate::instrumentation::full_vm_bootstrap_count() >= full_bootstraps_before + 3);

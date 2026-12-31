@@ -3394,14 +3394,14 @@ class Compare {
         ];
         prototype.case_trait_sites[0].instruction = 19;
         prototype.case_provenance_anchors = vec![
-            previous_anchors[0].clone(),
-            previous_anchors[1].clone(),
-            previous_anchors[0].clone(),
-            previous_anchors[1].clone(),
-            previous_anchors[2].clone(),
-            previous_anchors[3].clone(),
-            previous_anchors[4].clone(),
-            previous_anchors[5].clone(),
+            previous_anchors[0],
+            previous_anchors[1],
+            previous_anchors[0],
+            previous_anchors[1],
+            previous_anchors[2],
+            previous_anchors[3],
+            previous_anchors[4],
+            previous_anchors[5],
         ];
         for (anchor, instruction) in prototype.case_provenance_anchors.iter_mut().zip([2, 3, 6, 7, 10, 14, 17, 18]) {
             anchor.instruction = instruction;

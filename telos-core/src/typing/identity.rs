@@ -812,6 +812,14 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
                 map(&mut field.ty);
             }
         }
+        TypeNode::Existential { trait_application, associated } => {
+            for argument in &mut trait_application.arguments {
+                map(argument);
+            }
+            for binding in associated {
+                map(&mut binding.ty);
+            }
+        }
         TypeNode::AssociatedProjection {
             subject, trait_application, ..
         } => {
@@ -1106,6 +1114,7 @@ fn map_scoped_children(
                 }
             }
         }
+        ScopedTypeNode::ExactCase { enum_type, .. } => map(enum_type),
     }
 }
 

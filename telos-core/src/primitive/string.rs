@@ -68,6 +68,7 @@ pub fn string_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
         let first = crate::primitive::expect_str(&vm.heap, receiver)?;
         let second = crate::primitive::expect_str(&vm.heap, &args[0])?;
         crate::vm_counter!(vm, string.borrowed_reads, 2);
+        crate::vm_counter!(vm, string.input_bytes_copied, first.len() + second.len());
         let mut out = String::with_capacity(first.len() + second.len());
         out.push_str(first);
         out.push_str(second);
@@ -217,6 +218,7 @@ pub fn string_raw_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
             .into());
         }
 
+        crate::vm_counter!(vm, string.input_bytes_copied, end - start);
         s[start..end].to_owned()
     };
     Ok(vm.alloc_string_value(sliced))
@@ -418,6 +420,8 @@ pub fn string_class_raw_join(vm: &mut VM, _receiver: &Value, args: &[Value]) -> 
             total_len = total_len.saturating_add(s.len());
         }
         crate::vm_counter!(vm, string.borrowed_reads, elements.len() as u64);
+        crate::vm_counter!(vm, string.join_list_borrows);
+        crate::vm_counter!(vm, string.input_bytes_copied, total_len);
         let mut res = String::with_capacity(total_len);
         for elem in elements {
             let s = crate::primitive::expect_str(&vm.heap, elem)?;

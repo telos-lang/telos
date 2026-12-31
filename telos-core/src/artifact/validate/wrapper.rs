@@ -13,7 +13,7 @@ use telos_semantic::runtime_intrinsic::{RuntimeIntrinsicWrapperTarget, WRAPPER_S
 const WRAPPER_COMPILER_NORMALIZATION_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct WrapperBodyEvidence {
+pub(crate) struct WrapperBodyEvidence {
     pub wrapper: StableCallableRef,
     pub delegated: StableCallableRef,
     pub operation: RuntimeIntrinsicOperation,

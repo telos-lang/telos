@@ -70,7 +70,7 @@ impl VM {
     /// The rendering is produced natively from the payload identity. No guest
     /// `message` send runs, so a user-overridable `message` can neither fail nor
     /// re-enter guest code during error construction.
-    fn raise_structured(error: Value, rendered: String) -> RuntimeError {
+    pub(crate) fn raise_structured(error: Value, rendered: String) -> RuntimeError {
         RuntimeError::Raise {
             error,
             rendered,
@@ -207,12 +207,6 @@ impl VM {
         actual: Value,
         expected: crate::typing::RuntimeTypeRef,
     ) -> crate::error::PhResult<RuntimeError> {
-        eprintln!(
-            "DEBUG_ROUTE_TYPE_ERROR selector={} actual={} expected={:?}",
-            self.interner.lookup(selector),
-            actual.to_string(self),
-            crate::typing::inspect::overlay_node(&self.runtime_typing_context, expected)
-        );
         let ids = CoreDeclarationIds::default();
         let data = self
             .data_registry
@@ -256,6 +250,40 @@ impl VM {
             let actual_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, actual_type);
             let rendered = format!("expected {expected_text}, got {actual_text} at {} slot {slot}", self.selector_display(selector));
             Ok(Self::raise_structured(error, rendered))
+        })();
+        self.stack.truncate(original_len);
+        result
+    }
+
+    /// Constructs `TypeError(site: Boundary)` for a `Dynamic` value that a typed
+    /// boundary rejected, without invoking guest code.
+    pub(crate) fn boundary_type_error(&mut self, actual: Value, expected: crate::typing::RuntimeTypeRef) -> crate::error::PhResult<RuntimeError> {
+        let ids = CoreDeclarationIds::default();
+        let data = self
+            .data_registry
+            .descriptor_by_declaration(&ids.type_error)
+            .ok_or_else(|| RuntimeError::Internal("canonical TypeError is not registered".into()))?;
+        let selector =
+            telos_common::selector::Selector::getter("Boundary").map_err(|error| RuntimeError::Internal(format!("invalid TypeCheckSite selector: {error}")))?;
+        let variant = self
+            .adt_registry
+            .variant_by_semantic(&VariantId::new(ids.type_check_site, selector))
+            .ok_or_else(|| RuntimeError::Internal("canonical TypeCheckSite::Boundary is not registered".into()))?;
+        let original_len = self.stack.len();
+        self.stack.push(actual);
+        let result = (|| -> crate::error::PhResult<RuntimeError> {
+            let expected_descriptor = self.reify_error_type_descriptor(expected)?;
+            self.stack.push(expected_descriptor);
+            let actual_type = crate::typing::reify::runtime_type_of_value(self, actual);
+            let actual_descriptor = self.reify_error_type_descriptor(actual_type)?;
+            self.stack.push(actual_descriptor);
+            let site = self.construct_variant_value(variant, Vec::new())?;
+            self.stack.push(site);
+            let error = self.construct_data_value(data, vec![expected_descriptor, actual_descriptor, site])?;
+            self.stack.push(error);
+            let expected_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, expected);
+            let actual_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, actual_type);
+            Ok(Self::raise_structured(error, format!("expected {expected_text}, got {actual_text}")))
         })();
         self.stack.truncate(original_len);
         result
@@ -673,6 +701,7 @@ impl VM {
                         foreign_receiver_guard: None,
                         needs_intrinsic_context: false,
                         intrinsic_context: None,
+                        bilateral_capture: None,
                     })));
 
                     let method = crate::method::MethodObject::new(

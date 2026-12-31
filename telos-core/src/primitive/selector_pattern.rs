@@ -5,7 +5,7 @@ use crate::heap::Object;
 use crate::heap::selector_pattern::SelectorPatternObject;
 use crate::value::Value;
 use crate::vm::VM;
-use telos_common::selector::{Selector, SelectorBase, SelectorPattern, is_exact_selector_syntax};
+use telos_common::selector::{Selector, SelectorPattern, is_exact_selector_syntax};
 
 fn extract_symbol_or_string(vm: &VM, arg: &Value) -> PhResult<String> {
     if let Some(sym) = arg.symbol_value() {
@@ -214,8 +214,15 @@ pub fn selector_pattern_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> 
 pub fn selector_pattern_base(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let pattern = expect_selector_pattern(vm, receiver)?;
     let base_str = match &pattern.pattern.base {
-        SelectorBase::Named(name) => name.as_str(),
-        SelectorBase::Subscript => "[]",
+        telos_common::selector::SelectorBasePattern::Named(name) => name.as_str(),
+        telos_common::selector::SelectorBasePattern::Subscript => "[]",
+        telos_common::selector::SelectorBasePattern::Any => {
+            if matches!(pattern.pattern.kind, telos_common::selector::SelectorKindPattern::Any) {
+                "..."
+            } else {
+                "_"
+            }
+        }
     };
     Ok(Value::symbol(vm.get_or_intern(base_str)))
 }

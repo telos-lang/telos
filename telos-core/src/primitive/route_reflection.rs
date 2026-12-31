@@ -152,6 +152,7 @@ fn alloc_object(vm: &mut VM, class: ClassId, payload: RouteReflectionPayload) ->
 /// `class` selects the view class (for example
 /// `vm.universe.classes.dynamic_method_view_class`). Elements must already be
 /// filtered for the viewer that will receive the view.
+#[allow(dead_code)]
 pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> Value {
     let backing: Arc<[Value]> = elements.into();
     alloc_object(vm, class, RouteReflectionPayload::View(RouteView::new(backing)))
@@ -3170,14 +3171,7 @@ pub(crate) fn instantiate_route_arm_result_with_environment(
         .get(environment_id)
         .cloned()
         .ok_or_else(|| RuntimeError::Internal(format!("{context}: missing result environment")))?;
-    let result_template = if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub) {
-        vm.typing_registry
-            .method_semantics
-            .result_override(arm)
-            .or_else(|| arm_result_template(vm, arm))
-    } else {
-        arm_result_template(vm, arm)
-    };
+    let result_template = route_arm_result_template(vm, arm);
     Ok(result_template.and_then(|template| {
         crate::typing::instantiate_type_recipe(
             crate::typing::RuntimeTypeRecipe::Template(template),
@@ -3205,6 +3199,7 @@ pub(crate) fn instantiate_route_arm_result(
 /// rest lane or an unpublished slot) and the instantiated declared result
 /// (`None` when unpublished). Unlike [`instantiate_route_arm`] it checks no
 /// evaluated argument, so it describes arms that were not selected.
+#[allow(dead_code)]
 pub(crate) fn instantiate_route_arm_contract(
     vm: &mut VM,
     candidates: &[ObjRef],
@@ -3243,14 +3238,7 @@ pub(crate) fn instantiate_route_arm_contract_with_receiver(
     let contract = argument_contract(vm, arm, &environment, selector, arity, false)?
         .ok_or_else(|| RuntimeError::Message(format!("{context}: declared arm does not match the exact selector")))?;
     let argument_types = project_argument_slots(vm, &contract, selector);
-    let result_template = if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub) {
-        vm.typing_registry
-            .method_semantics
-            .result_override(arm)
-            .or_else(|| arm_result_template(vm, arm))
-    } else {
-        arm_result_template(vm, arm)
-    };
+    let result_template = route_arm_result_template(vm, arm);
     let result_type = result_template.and_then(|template| {
         crate::typing::instantiate_type_recipe(
             crate::typing::RuntimeTypeRecipe::Template(template),
@@ -4381,6 +4369,53 @@ pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typi
     }
 }
 
+/// Result template of a route arm that is about to run or be compared.
+///
+/// A generated proxy stub's own override wins over its source method. An arm
+/// declared `-> Dynamic` publishes no type form, yet it does publish a
+/// contract: any value may come back. Routes state that as `Any`, the bound
+/// that call sites without a projected result already use. An unknown or
+/// unavailable result stays `None`, so callers keep failing closed.
+///
+/// Reflection must use [`arm_result_template`], which never turns `Dynamic`
+/// into a type.
+fn route_arm_result_template(vm: &mut VM, arm: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+    if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub)
+        && let Some(result) = vm.typing_registry.method_semantics.result_override(arm)
+    {
+        return Some(result);
+    }
+    arm_result_template(vm, arm).or_else(|| {
+        declares_dynamic_result(vm, arm).then(|| {
+            vm.runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into()))
+        })
+    })
+}
+
+/// Whether the arm's published declaration states a `Dynamic` result.
+///
+/// False for a structural proxy stub, whose arms carry their own signature.
+fn declares_dynamic_result(vm: &VM, method: ObjRef) -> bool {
+    let Some(method) = inherited_alias_leaf(vm, method) else {
+        return false;
+    };
+    if vm.heap.method(method).proxy_stub.as_ref().is_some_and(|spec| spec.exposed_arms.is_some()) {
+        return false;
+    }
+    vm.typing_registry
+        .method_semantics
+        .get(method)
+        .and_then(|callable| vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize))
+        .is_some_and(|record| {
+            matches!(
+                record.declared_return_type.as_ref().unwrap_or(&record.return_type),
+                telos_type_meta::declaration::PublishedTypeSlot::Dynamic { .. }
+            )
+        })
+}
+
 /// Uninstantiated parameter templates of one arm, by selector slot, up to its
 /// first rest lane (rest slots never observe).
 pub(crate) fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeTypeRef)> {
@@ -4752,7 +4787,7 @@ pub(crate) fn checked_route_arm_as(
     if !value_contract_admits(vm, &contract, selector, arguments, viewer.as_ref())? {
         return Ok(None);
     }
-    let result_type = match arm_result_template(vm, arm) {
+    let result_type = match route_arm_result_template(vm, arm) {
         Some(template) => Some(
             crate::typing::instantiate_type_recipe(
                 crate::typing::RuntimeTypeRecipe::Template(template),

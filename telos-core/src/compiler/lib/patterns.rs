@@ -27,7 +27,17 @@ pub(crate) struct CasePatternAnchorContext {
 
 pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
     match pattern {
-        ExecutablePattern::Wildcard | ExecutablePattern::Char(_) | ExecutablePattern::Binding { .. } | ExecutablePattern::TypeTest { .. } => 0,
+        ExecutablePattern::Wildcard
+        | ExecutablePattern::Bool(_)
+        | ExecutablePattern::Char(_)
+        | ExecutablePattern::Int(_)
+        | ExecutablePattern::String(_)
+        | ExecutablePattern::Symbol(_)
+        | ExecutablePattern::IntRange { .. }
+        | ExecutablePattern::CharRange { .. }
+        | ExecutablePattern::SelectorPattern(_)
+        | ExecutablePattern::Binding { .. } => 0,
+        ExecutablePattern::TypeTest { inner, .. } => count_pattern_temp_depth(inner),
         ExecutablePattern::Variant { candidates } => candidates
             .iter()
             .map(|c| {
@@ -46,27 +56,39 @@ pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
             .max()
             .unwrap_or(0),
         ExecutablePattern::Product { fields, .. } => fields.iter().map(|(_, child)| 1 + count_pattern_temp_depth(child)).max().unwrap_or(0),
-        ExecutablePattern::Tuple { entries } => entries
-            .iter()
-            .map(|entry| {
-                let scratch = match &entry.coordinate {
-                    crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { .. } => 1,
-                    crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { .. } => 2,
-                };
-                scratch + count_pattern_temp_depth(&entry.child)
-            })
-            .max()
-            .unwrap_or(0),
-        ExecutablePattern::List { elements, rest } => {
+        ExecutablePattern::Tuple {
+            entries,
+            pos_rest,
+            lab_rest,
+            complete_rest,
+        } => {
+            let entries_depth = entries.iter().map(|entry| 1 + count_pattern_temp_depth(&entry.child)).max().unwrap_or(0);
+            let rest_depth = [pos_rest, lab_rest, complete_rest]
+                .into_iter()
+                .flatten()
+                .filter(|r| !matches!(r.as_ref(), ExecutablePattern::Wildcard))
+                .map(|r| 1 + count_pattern_temp_depth(r))
+                .max()
+                .unwrap_or(0);
+            entries_depth.max(rest_depth)
+        }
+        ExecutablePattern::List { elements, rest, .. } => {
             let elem_max = elements.iter().map(|e| 1 + count_pattern_temp_depth(e)).max().unwrap_or(0);
-            // A rest extraction holds both the newly built tail list and the
-            // copying-loop index. Its child pattern starts at depth + 1 and
-            // can reuse the index slot only after the copy loop completes.
-            let rest_max = rest.as_ref().map_or(0, |r| 2.max(1 + count_pattern_temp_depth(r)));
+            let rest_max = rest
+                .as_ref()
+                .filter(|r| !matches!(r.as_ref(), ExecutablePattern::Wildcard))
+                .map_or(0, |r| 1 + count_pattern_temp_depth(r));
             elem_max.max(rest_max)
         }
-        ExecutablePattern::Record { entries } => entries.iter().map(|(_, e)| 2 + count_pattern_temp_depth(e)).max().unwrap_or(0),
-        ExecutablePattern::Map { entries } => entries.iter().map(|(_, e)| 2 + count_pattern_temp_depth(e)).max().unwrap_or(0),
+        ExecutablePattern::Record { entries, rest } => {
+            let entries_depth = entries.iter().map(|(_, e)| 2 + count_pattern_temp_depth(e)).max().unwrap_or(0);
+            let rest_depth = rest
+                .as_ref()
+                .filter(|r| !matches!(r.as_ref(), ExecutablePattern::Wildcard))
+                .map_or(0, |r| 1 + count_pattern_temp_depth(r));
+            entries_depth.max(rest_depth)
+        }
+        ExecutablePattern::Map { entries, .. } => entries.iter().map(|(_, e)| 2 + count_pattern_temp_depth(e)).max().unwrap_or(0),
         ExecutablePattern::Or { alternatives } => alternatives.iter().map(count_pattern_temp_depth).max().unwrap_or(0),
     }
 }
@@ -82,6 +104,17 @@ impl<'vm> Compiler<'vm> {
                 l.pattern_sites
                     .iter()
                     .find(|(site, _)| site.range == range && site.kind == kind)
+                    .map(|(_, spec)| spec.clone())
+            })
+            .ok_or(CompilerError::MissingPatternSiteLoweringSemantics(range))
+    }
+
+    pub(crate) fn match_test_spec(&self, range: SourceRange) -> Result<crate::modules::semantic_lowering::MatchTestLoweringSpec, CompilerError> {
+        self.lowering()
+            .and_then(|l| {
+                l.match_tests
+                    .iter()
+                    .find(|(site, _)| site.range == range && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::MatchTest)
                     .map(|(_, spec)| spec.clone())
             })
             .ok_or(CompilerError::MissingPatternSiteLoweringSemantics(range))
@@ -253,11 +286,96 @@ impl<'vm> Compiler<'vm> {
     ) -> Result<(), CompilerError> {
         match pattern {
             ExecutablePattern::Wildcard => Ok(()),
+            ExecutablePattern::Bool(value) => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                if *value {
+                    self.emit(Bytecode::True, range);
+                } else {
+                    self.emit(Bytecode::False, range);
+                }
+                self.emit(Bytecode::Same, range);
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
             ExecutablePattern::Char(value) => {
                 let constant = self.add_constant(crate::value::Value::char(*value), range)?;
                 self.emit(Bytecode::GetLocal(value_slot), range);
                 self.emit(Bytecode::Constant(constant), range);
                 self.emit(Bytecode::Same, range);
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
+            ExecutablePattern::Int(value) => {
+                let runtime_val = match value.try_to_i64() {
+                    Some(i) => crate::value::Value::int(i),
+                    None => Value::obj(self.vm.heap.alloc(crate::heap::Object::LargeInt(value.to_bigint()))),
+                };
+                let constant = self.add_constant(runtime_val, range)?;
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(Bytecode::Constant(constant), range);
+                self.emit(Bytecode::Same, range);
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
+            ExecutablePattern::String(value) => {
+                let string_val = self.vm.alloc_string_value(value.as_ref().to_string());
+                let constant = self.add_constant(string_val, range)?;
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(Bytecode::Constant(constant), range);
+                self.emit(Bytecode::Same, range);
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
+            ExecutablePattern::Symbol(value) => {
+                let sym = self.vm.interner.intern(value.as_ref());
+                let constant = self.add_constant(Value::symbol(sym), range)?;
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(Bytecode::Constant(constant), range);
+                self.emit(Bytecode::Same, range);
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
+            ExecutablePattern::IntRange { lower, upper, inclusive_upper } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                if let Some(lo) = lower {
+                    let runtime_val = match lo.try_to_i64() {
+                        Some(i) => crate::value::Value::int(i),
+                        None => Value::obj(self.vm.heap.alloc(crate::heap::Object::LargeInt(lo.to_bigint()))),
+                    };
+                    let constant = self.add_constant(runtime_val, range)?;
+                    self.emit(Bytecode::Constant(constant), range);
+                }
+                if let Some(hi) = upper {
+                    let runtime_val = match hi.try_to_i64() {
+                        Some(i) => crate::value::Value::int(i),
+                        None => Value::obj(self.vm.heap.alloc(crate::heap::Object::LargeInt(hi.to_bigint()))),
+                    };
+                    let constant = self.add_constant(runtime_val, range)?;
+                    self.emit(Bytecode::Constant(constant), range);
+                }
+                self.emit(
+                    Bytecode::MatchIntRange {
+                        has_lower: lower.is_some(),
+                        has_upper: upper.is_some(),
+                        inclusive_upper: *inclusive_upper,
+                    },
+                    range,
+                );
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
+            ExecutablePattern::CharRange { min_scalar, max_scalar } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(Bytecode::MatchCharRange(crate::bytecode::PackedCharRange::new(*min_scalar, *max_scalar)), range);
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                Ok(())
+            }
+            ExecutablePattern::SelectorPattern(pattern) => {
+                let pattern_object = crate::heap::SelectorPatternObject::compile(pattern.clone(), &mut self.vm.interner);
+                let object = self.vm.heap.alloc(crate::heap::Object::SelectorPattern(Box::new(pattern_object)));
+                let constant = self.add_constant(Value::obj(object), range)?;
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(Bytecode::MatchSelectorPattern(constant), range);
                 failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
                 Ok(())
             }
@@ -270,9 +388,9 @@ impl<'vm> Compiler<'vm> {
                 Ok(())
             }
             ExecutablePattern::TypeTest {
-                binding_index,
                 target_binding,
                 operation,
+                inner,
             } => {
                 self.emit(Bytecode::GetLocal(value_slot), range);
                 if let crate::modules::semantic_lowering::TypeTestLoweringOperation::RuntimeCarrier(carrier_spec) = operation {
@@ -288,12 +406,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit_type_test_operation_on_stack(operation, false, range)?;
                 }
                 failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
-                if let Some(&stage_slot) = frame.staging_slots.get(*binding_index as usize) {
-                    self.emit(Bytecode::GetLocal(value_slot), range);
-                    self.emit(Bytecode::SetLocal(stage_slot), range);
-                    self.emit(Bytecode::Pop, range);
-                }
-                Ok(())
+                self.emit_executable_pattern_at_depth(inner, value_slot, frame, failures, depth, range, case)
             }
             ExecutablePattern::Variant { candidates } => {
                 let mut candidate_success_jumps = Vec::new();
@@ -456,59 +569,193 @@ impl<'vm> Compiler<'vm> {
                 }
                 Ok(())
             }
-            ExecutablePattern::Tuple { entries } => {
-                self.emit_class_test(value_slot, "Tuple", failures, range)?;
-                self.emit_size_test(value_slot, entries.len(), false, failures, range)?;
+            ExecutablePattern::Tuple {
+                entries,
+                pos_rest,
+                lab_rest,
+                complete_rest,
+            } => {
+                let min_pos = entries
+                    .iter()
+                    .filter(|e| matches!(e.coordinate, crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { .. }))
+                    .count();
+                let min_lab = entries
+                    .iter()
+                    .filter(|e| matches!(e.coordinate, crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { .. }))
+                    .count();
+                let pos_open = pos_rest.is_some() || complete_rest.is_some();
+                let lab_open = lab_rest.is_some() || complete_rest.is_some();
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(
+                    Bytecode::MatchTupleShape {
+                        min_pos: u16::try_from(min_pos).map_err(|_| CompilerError::Message("tuple pattern too wide".into()))?,
+                        pos_open,
+                        min_lab: u16::try_from(min_lab).map_err(|_| CompilerError::Message("tuple pattern too wide".into()))?,
+                        lab_open,
+                    },
+                    range,
+                );
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                let mut labeled_ord = 0u16;
                 for entry in entries.iter() {
                     match &entry.coordinate {
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { index } => {
+                            if matches!(entry.child, ExecutablePattern::Wildcard) {
+                                continue;
+                            }
                             self.emit(Bytecode::GetLocal(value_slot), range);
-                            let idx_const = self.add_constant(Value::int(*index as i64), range)?;
-                            self.emit(Bytecode::Constant(idx_const), range);
-                            self.emit(Bytecode::ReflectTupleLookup, range);
-                            let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_element", range)?;
+                            self.emit(
+                                Bytecode::GetTupleSlot {
+                                    labeled: false,
+                                    index: *index as u32,
+                                },
+                                range,
+                            );
+                            let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_tuple_pos", range)?;
                             self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range, case)?;
                         }
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { label } => {
-                            let child = self.emit_labeled_tuple_value_temp_at_depth(frame, depth, value_slot, label, failures, range)?;
-                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 2, range, case)?;
+                            let label_sym = self.vm.interner.intern(label);
+                            let label_const = self.add_constant(Value::symbol(label_sym), range)?;
+                            self.emit(Bytecode::GetLocal(value_slot), range);
+                            self.emit(
+                                Bytecode::CheckTupleLabelAt {
+                                    index: labeled_ord,
+                                    label: label_const,
+                                },
+                                range,
+                            );
+                            failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                            if !matches!(entry.child, ExecutablePattern::Wildcard) {
+                                self.emit(Bytecode::GetLocal(value_slot), range);
+                                self.emit(
+                                    Bytecode::GetTupleSlot {
+                                        labeled: true,
+                                        index: u32::from(labeled_ord),
+                                    },
+                                    range,
+                                );
+                                let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_tuple_lab", range)?;
+                                self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range, case)?;
+                            }
+                            labeled_ord += 1;
                         }
+                    }
+                }
+                let pos_skip = u16::try_from(min_pos).map_err(|_| CompilerError::Message("tuple pattern too wide".into()))?;
+                let lab_skip = u16::try_from(min_lab).map_err(|_| CompilerError::Message("tuple pattern too wide".into()))?;
+                for (rest_opt, mode) in [(pos_rest, 0u8), (lab_rest, 1u8), (complete_rest, 2u8)] {
+                    if let Some(rest_pat) = rest_opt
+                        && !matches!(rest_pat.as_ref(), ExecutablePattern::Wildcard)
+                    {
+                        self.emit(Bytecode::GetLocal(value_slot), range);
+                        self.emit(Bytecode::SliceTupleRest { pos_skip, lab_skip, mode }, range);
+                        let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_tuple_rest", range)?;
+                        self.emit_executable_pattern_at_depth(rest_pat, child, frame, failures, depth + 1, range, case)?;
                     }
                 }
                 Ok(())
             }
-            ExecutablePattern::List { elements, rest } => {
-                self.emit_class_test(value_slot, "List", failures, range)?;
-                self.emit_size_test(value_slot, elements.len(), rest.is_some(), failures, range)?;
+            ExecutablePattern::List { owner_mask, elements, rest } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(
+                    Bytecode::MatchSequenceShape {
+                        min_len: u16::try_from(elements.len()).map_err(|_| CompilerError::Message("sequence pattern too wide".into()))?,
+                        open: rest.is_some(),
+                        owner_mask: *owner_mask,
+                    },
+                    range,
+                );
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
                 for (index, element) in elements.iter().enumerate() {
-                    let child = self.emit_element_temp_at_depth(frame, depth, value_slot, index, range)?;
+                    if matches!(element, ExecutablePattern::Wildcard) {
+                        continue;
+                    }
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    self.emit(
+                        Bytecode::GetSequenceElement(u16::try_from(index).map_err(|_| CompilerError::Message("sequence index too wide".into()))?),
+                        range,
+                    );
+                    let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_seq_elem", range)?;
                     self.emit_executable_pattern_at_depth(element, child, frame, failures, depth + 1, range, case)?;
                 }
-                if let Some(rest_pattern) = rest {
-                    let child = self.emit_list_rest_temp_at_depth(frame, depth, value_slot, elements.len(), range)?;
+                if let Some(rest_pattern) = rest
+                    && !matches!(rest_pattern.as_ref(), ExecutablePattern::Wildcard)
+                {
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    self.emit(
+                        Bytecode::SliceSequenceRest(u16::try_from(elements.len()).map_err(|_| CompilerError::Message("sequence skip too wide".into()))?),
+                        range,
+                    );
+                    let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_seq_rest", range)?;
                     self.emit_executable_pattern_at_depth(rest_pattern, child, frame, failures, depth + 1, range, case)?;
                 }
                 Ok(())
             }
-            ExecutablePattern::Record { entries } => {
-                self.emit_class_test(value_slot, "Record", failures, range)?;
-                for (label, child_pat) in entries.iter() {
-                    let key = Value::symbol(self.vm.interner.intern(label));
-                    let option = self.emit_lookup_temp_at_depth(frame, depth, value_slot, key, range)?;
-                    self.emit_option_test(option, true, failures, range)?;
-                    let child = self.emit_option_value_temp_at_depth(frame, depth + 1, option, range)?;
-                    self.emit_executable_pattern_at_depth(child_pat, child, frame, failures, depth + 2, range, case)?;
+            ExecutablePattern::Record { entries, rest } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(
+                    Bytecode::MatchRecordShape {
+                        min_fields: u16::try_from(entries.len()).map_err(|_| CompilerError::Message("record pattern too wide".into()))?,
+                        open: rest.is_some(),
+                    },
+                    range,
+                );
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                for (key, child_pat) in entries.iter() {
+                    let key_val = self.field_key_value(key);
+                    let key_const = self.add_constant(key_val, range)?;
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    self.emit(Bytecode::Constant(key_const), range);
+                    self.emit(Bytecode::TryGetRecordField, range);
+                    let found_slot = self.claim_pattern_temp_at_depth(frame, depth, "$record_found", range)?;
+                    let val_slot = self.claim_pattern_temp_at_depth(frame, depth + 1, "$record_val", range)?;
+                    self.emit(Bytecode::GetLocal(found_slot), range);
+                    failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                    if !matches!(child_pat, ExecutablePattern::Wildcard) {
+                        self.emit_executable_pattern_at_depth(child_pat, val_slot, frame, failures, depth + 2, range, case)?;
+                    }
+                }
+                if let Some(rest_pat) = rest
+                    && !matches!(rest_pat.as_ref(), ExecutablePattern::Wildcard)
+                {
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    for (key, _) in entries.iter() {
+                        let key_val = self.field_key_value(key);
+                        let key_const = self.add_constant(key_val, range)?;
+                        self.emit(Bytecode::Constant(key_const), range);
+                    }
+                    self.emit(
+                        Bytecode::SliceRecordRest(u16::try_from(entries.len()).map_err(|_| CompilerError::Message("record pattern too wide".into()))?),
+                        range,
+                    );
+                    let rest_slot = self.claim_pattern_temp_at_depth(frame, depth, "$record_rest", range)?;
+                    self.emit_executable_pattern_at_depth(rest_pat, rest_slot, frame, failures, depth + 1, range, case)?;
                 }
                 Ok(())
             }
-            ExecutablePattern::Map { entries } => {
-                self.emit_class_test(value_slot, "Map", failures, range)?;
+            ExecutablePattern::Map { mode, entries } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(
+                    Bytecode::MatchMapShape {
+                        empty_only: matches!(mode, telos_semantic::match_semantics::MapPatternMode::ExactEmpty),
+                    },
+                    range,
+                );
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
                 for (key_pattern, child_pat) in entries.iter() {
                     let key = self.pattern_key_value(key_pattern);
-                    let option = self.emit_lookup_temp_at_depth(frame, depth, value_slot, key, range)?;
-                    self.emit_option_test(option, true, failures, range)?;
-                    let child = self.emit_option_value_temp_at_depth(frame, depth + 1, option, range)?;
-                    self.emit_executable_pattern_at_depth(child_pat, child, frame, failures, depth + 2, range, case)?;
+                    let key_const = self.add_constant(key, range)?;
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    self.emit(Bytecode::Constant(key_const), range);
+                    self.emit(Bytecode::TryGetMapStaticKey, range);
+                    let found_slot = self.claim_pattern_temp_at_depth(frame, depth, "$map_found", range)?;
+                    let val_slot = self.claim_pattern_temp_at_depth(frame, depth + 1, "$map_val", range)?;
+                    self.emit(Bytecode::GetLocal(found_slot), range);
+                    failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                    if !matches!(child_pat, ExecutablePattern::Wildcard) {
+                        self.emit_executable_pattern_at_depth(child_pat, val_slot, frame, failures, depth + 2, range, case)?;
+                    }
                 }
                 Ok(())
             }
@@ -516,16 +763,6 @@ impl<'vm> Compiler<'vm> {
     }
 
     // (legacy refutable pattern methods retired in favor of staged ExecutablePattern execution)
-
-    fn emit_class_test(&mut self, value_slot: u16, class_name: &str, failures: &mut Vec<usize>, range: SourceRange) -> Result<(), CompilerError> {
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit_getter_send("class", range)?;
-        let class_symbol = self.vm.interner.intern(class_name);
-        self.emit_global_reference(class_symbol, range)?;
-        self.emit(Bytecode::Same, range);
-        failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
-        Ok(())
-    }
 
     fn emit_required_class_check(&mut self, value_slot: u16, class_name: &str, range: SourceRange) -> Result<(), CompilerError> {
         self.emit(Bytecode::GetLocal(value_slot), range);
@@ -554,23 +791,6 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-    fn emit_size_test(&mut self, value_slot: u16, expected: usize, at_least: bool, failures: &mut Vec<usize>, range: SourceRange) -> Result<(), CompilerError> {
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit_getter_send("size", range)?;
-        let count = self.add_constant(Value::int(expected as i64), range)?;
-        self.emit(Bytecode::Constant(count), range);
-        self.emit_operator_send(if at_least { ">=" } else { "==" }, 1, range)?;
-        failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
-        Ok(())
-    }
-
-    fn emit_option_test(&mut self, value_slot: u16, some: bool, failures: &mut Vec<usize>, range: SourceRange) -> Result<(), CompilerError> {
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit_getter_send(if some { "isSome" } else { "isNone" }, range)?;
-        failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
-        Ok(())
-    }
-
     fn claim_pattern_temp(&mut self, prefix: &str, range: SourceRange) -> Result<u16, CompilerError> {
         let slot = self.reserve_pack_scratch(prefix, range)?;
         self.emit(Bytecode::SetLocal(slot), range);
@@ -591,121 +811,6 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::SetLocal(slot), range);
         self.emit(Bytecode::Pop, range);
         Ok(slot)
-    }
-
-    fn emit_element_temp_at_depth(
-        &mut self,
-        frame: &PatternExecutionFrame,
-        depth: usize,
-        value_slot: u16,
-        index: usize,
-        range: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        self.emit_element_read(value_slot, index, range)?;
-        self.claim_pattern_temp_at_depth(frame, depth, "$pattern_element", range)
-    }
-
-    fn emit_labeled_tuple_value_temp_at_depth(
-        &mut self,
-        frame: &PatternExecutionFrame,
-        depth: usize,
-        tuple_slot: u16,
-        label: &str,
-        failures: &mut Vec<usize>,
-        range: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        let label_symbol = self.vm.interner.intern(label);
-        let label_const = self.add_constant(Value::symbol(label_symbol), range)?;
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit(Bytecode::TryGetTupleLabel(label_const), range);
-        let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-        let value_slot = frame
-            .temp_slots
-            .get(depth + 1)
-            .copied()
-            .ok_or_else(|| CompilerError::Message(format!("tuple label value scratch layout under-provisioned at depth {}", depth + 1)))?;
-        self.emit(Bytecode::SetLocal(value_slot), range);
-        self.emit(Bytecode::Pop, range);
-        let done = self.emit_forward_jump(Bytecode::Jump, range);
-        let missing_label = self.chunk_len();
-        self.patch_forward_jump_to(not_found, missing_label);
-        self.emit(Bytecode::Pop, range);
-        let failure = self.emit_forward_jump(Bytecode::Jump, range);
-        failures.push(failure);
-        self.patch_forward_jump_to(done, self.chunk_len());
-        Ok(value_slot)
-    }
-
-    fn emit_option_value_temp_at_depth(
-        &mut self,
-        frame: &PatternExecutionFrame,
-        depth: usize,
-        value_slot: u16,
-        range: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit(Bytecode::Nil, range);
-        self.emit_operator_send("unwrapOr", 1, range)?;
-        self.claim_pattern_temp_at_depth(frame, depth, "$pattern_option_value", range)
-    }
-
-    fn emit_lookup_temp_at_depth(
-        &mut self,
-        frame: &PatternExecutionFrame,
-        depth: usize,
-        value_slot: u16,
-        key: Value,
-        range: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        let key_idx = self.add_constant(key, range)?;
-        self.emit(Bytecode::Constant(key_idx), range);
-        self.emit_operator_send("get", 1, range)?;
-        self.claim_pattern_temp_at_depth(frame, depth, "$pattern_lookup", range)
-    }
-
-    fn emit_list_rest_temp_at_depth(
-        &mut self,
-        frame: &PatternExecutionFrame,
-        depth: usize,
-        value_slot: u16,
-        fixed_count: usize,
-        range: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        // Same hand-rolled copy loop as [`Self::emit_list_rest_temp`], but the
-        // rest list and its loop counter claim frame temporaries (counter at
-        // `depth + 1`, one deeper than the rest list itself) so repeated
-        // pattern execution stays reserve/release-free.
-        let list_sym = self.vm.interner.intern("List");
-        self.emit_global_reference(list_sym, range)?;
-        self.emit_operator_send("call", 0, range)?;
-        let rest_slot = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_rest", range)?;
-        self.begin_scope();
-        let start = self.add_constant(Value::int(fixed_count as i64), range)?;
-        self.emit(Bytecode::Constant(start), range);
-        let counter = self.claim_pattern_temp_at_depth(frame, depth + 1, "$pattern_rest_index", range)?;
-        let loop_start = self.chunk_len();
-        self.emit(Bytecode::GetLocal(counter), range);
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit_getter_send("size", range)?;
-        self.emit_operator_send("<", 1, range)?;
-        let done = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-        self.emit(Bytecode::GetLocal(rest_slot), range);
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit(Bytecode::GetLocal(counter), range);
-        self.emit_operator_send("at", 1, range)?;
-        self.emit_operator_send("append", 1, range)?;
-        self.emit(Bytecode::Pop, range);
-        self.emit(Bytecode::GetLocal(counter), range);
-        let one = self.add_constant(Value::int(1), range)?;
-        self.emit(Bytecode::Constant(one), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit(Bytecode::SetLocal(counter), range);
-        self.emit(Bytecode::Pop, range);
-        self.emit_backward_loop(loop_start, range);
-        self.patch_forward_jump_to(done, self.chunk_len());
-        self.end_scope(range);
-        Ok(rest_slot)
     }
 
     fn emit_option_value_temp(&mut self, value_slot: u16, range: SourceRange) -> Result<u16, CompilerError> {
@@ -782,11 +887,27 @@ impl<'vm> Compiler<'vm> {
         self.claim_pattern_temp("$pattern_record_rest", range)
     }
 
+    fn field_key_value(&mut self, key: &telos_semantic::field_key::FieldKey) -> Value {
+        match key {
+            telos_semantic::field_key::FieldKey::Symbol(s) => Value::symbol(self.vm.interner.intern(s)),
+            telos_semantic::field_key::FieldKey::String(s) => self.vm.alloc_string_value(s.as_ref().to_string()),
+            telos_semantic::field_key::FieldKey::Int(v) => match v.try_to_i64() {
+                Some(i) => Value::int(i),
+                None => Value::obj(self.vm.heap.alloc(crate::heap::Object::LargeInt(v.to_bigint()))),
+            },
+            telos_semantic::field_key::FieldKey::Bool(b) => Value::bool(*b),
+        }
+    }
+
     fn pattern_key_value(&mut self, key: &MapPatternKey) -> Value {
         match key {
             MapPatternKey::Symbol(symbol) => Value::symbol(self.vm.interner.intern(symbol)),
+            MapPatternKey::Bool(b) => Value::bool(*b),
             MapPatternKey::String(string) => self.vm.alloc_string_value(string.clone()),
-            MapPatternKey::Int { digits, radix } => Value::int(i64::from_str_radix(digits, *radix).unwrap_or_default()),
+            MapPatternKey::Int { digits, radix, negative } => {
+                let v = i64::from_str_radix(digits, *radix).unwrap_or_default();
+                Value::int(if *negative { -v } else { v })
+            }
         }
     }
 
@@ -817,6 +938,9 @@ impl<'vm> Compiler<'vm> {
             return Err(CompilerError::InvalidExecutablePattern(pattern.range()));
         }
         match pattern {
+            Pattern::Bool { .. } | Pattern::Int { .. } | Pattern::String { .. } | Pattern::Symbol { .. } | Pattern::Selector { .. } | Pattern::Range { .. } => {
+                Err(CompilerError::InvalidExecutablePattern(pattern.range()))
+            }
             Pattern::Name { name, range } => {
                 let name_sym = self.vm.interner.intern(name);
                 if as_global {
@@ -865,9 +989,6 @@ impl<'vm> Compiler<'vm> {
         as_global: bool,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
-        if !matches!(&spec.pattern, ExecutablePattern::Product { .. }) {
-            return Err(CompilerError::InvalidExecutablePattern(range));
-        }
         let scope_start = self.functions.last().unwrap().num_locals as u16;
         let mut visible_slots = Vec::new();
         if !as_global {
@@ -905,7 +1026,7 @@ impl<'vm> Compiler<'vm> {
         for jump in failures {
             self.patch_forward_jump_to(jump, failure);
         }
-        self.emit_pattern_mismatch_raise("certified nominal product declaration did not match".into(), range)?;
+        self.emit(Bytecode::MatchInvariantFailure, range);
         let commit = self.chunk_len();
         self.patch_forward_jump_to(success, commit);
         if as_global {
@@ -948,36 +1069,47 @@ impl<'vm> Compiler<'vm> {
             Pattern::Name { .. } => {
                 let range = pattern.range();
                 self.emit(Bytecode::GetLocal(value_slot), range);
-                self.compile_pattern_bind_top_of_stack(pattern, mutable, as_global)
+                self.compile_pattern_bind_top_of_stack(pattern, mutable, as_global)?;
+                if !as_global {
+                    self.emit(Bytecode::Pop, range);
+                }
+                Ok(())
             }
             Pattern::Wildcard { .. } => Ok(()),
-            Pattern::QualifiedProduct { .. } | Pattern::Char { .. } | Pattern::TypeTest { .. } => Err(CompilerError::InvalidExecutablePattern(pattern.range())),
+            Pattern::QualifiedProduct { .. }
+            | Pattern::Char { .. }
+            | Pattern::TypeTest { .. }
+            | Pattern::Bool { .. }
+            | Pattern::Int { .. }
+            | Pattern::String { .. }
+            | Pattern::Symbol { .. }
+            | Pattern::Selector { .. }
+            | Pattern::Range { .. } => Err(CompilerError::InvalidExecutablePattern(pattern.range())),
             Pattern::Or { alternatives, .. } => {
                 for p in alternatives {
                     self.compile_pattern_bind_from_slot(p, value_slot, mutable, as_global)?;
                 }
                 Ok(())
             }
-            Pattern::Tuple { entries, range } => {
-                self.emit_required_class_check(value_slot, "Tuple", *range)?;
-                let message = format!("destructuring pattern expected a {}-element Tuple", entries.len());
-                self.emit_pattern_arity_check(value_slot, entries.len(), false, message, *range)?;
-                let mut positional_index = 0usize;
-                for entry in entries {
-                    match entry {
-                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
-                            self.emit(Bytecode::GetLocal(value_slot), pattern.range());
-                            let idx_const = self.add_constant(Value::int(positional_index as i64), pattern.range())?;
-                            self.emit(Bytecode::Constant(idx_const), pattern.range());
-                            self.emit(Bytecode::ReflectTupleLookup, pattern.range());
-                            positional_index += 1;
-                            self.compile_pattern_bind_top_of_stack(pattern, mutable, as_global)?;
-                        }
-                        telos_ast::ast::TuplePatternEntry::Labeled { label, pattern, range } => {
-                            let child = self.emit_required_labeled_tuple_value(value_slot, label, *range)?;
-                            self.compile_pattern_bind_from_slot(pattern, child, mutable, as_global)?;
-                        }
+            Pattern::Tuple { positionals, labeled, .. } => {
+                let range = pattern.range();
+                let total = positionals.len() + labeled.len();
+                self.emit_required_class_check(value_slot, "Tuple", range)?;
+                let message = format!("destructuring pattern expected a {total}-element Tuple");
+                self.emit_pattern_arity_check(value_slot, total, false, message, range)?;
+                for (positional_index, child_pattern) in positionals.iter().enumerate() {
+                    self.emit(Bytecode::GetLocal(value_slot), child_pattern.range());
+                    let idx_const = self.add_constant(Value::int(positional_index as i64), child_pattern.range())?;
+                    self.emit(Bytecode::Constant(idx_const), child_pattern.range());
+                    self.emit(Bytecode::ReflectTupleLookup, child_pattern.range());
+                    self.compile_pattern_bind_top_of_stack(child_pattern, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, child_pattern.range());
                     }
+                }
+                for entry in labeled {
+                    let child = self.emit_required_labeled_tuple_value(value_slot, &entry.label, entry.range)?;
+                    self.compile_pattern_bind_from_slot(&entry.pattern, child, mutable, as_global)?;
                 }
                 Ok(())
             }
@@ -992,8 +1124,11 @@ impl<'vm> Compiler<'vm> {
                 for (index, elem) in elements.iter().enumerate() {
                     self.emit_list_element_read(value_slot, index, elem.range())?;
                     self.compile_pattern_bind_top_of_stack(elem, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, elem.range());
+                    }
                 }
-                if let Some(rest_pattern) = rest {
+                if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern: rest_pattern, .. }) = rest {
                     self.compile_list_rest_and_bind(value_slot, elements.len(), rest_pattern, mutable, as_global, *range)?;
                 }
                 Ok(())
@@ -1052,14 +1187,14 @@ impl<'vm> Compiler<'vm> {
                     let child = self.emit_required_lookup_value(value_slot, key_sym, entry.range, format!("destructuring record missing field `{}`", label))?;
                     self.compile_pattern_bind_from_slot(&entry.pattern, child, mutable, as_global)?;
                 }
-                if let Some(rest_pattern) = rest {
+                if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern: rest_pattern, .. }) = rest {
                     let matched: Vec<String> = entries.iter().filter_map(|e| e.label().map(|s| s.to_string())).collect();
                     let rest_slot = self.emit_record_rest_temp(value_slot, &matched, rest_pattern.range())?;
                     self.compile_pattern_bind_from_slot(rest_pattern, rest_slot, mutable, as_global)?;
                 }
                 Ok(())
             }
-            Pattern::Map { entries, range } => {
+            Pattern::Map { entries, range, .. } => {
                 self.emit_required_class_check(value_slot, "Map", *range)?;
                 for entry in entries {
                     let key_val = self.pattern_key_value(&entry.key);
@@ -1095,6 +1230,7 @@ impl<'vm> Compiler<'vm> {
     fn emit_required_labeled_tuple_value(&mut self, tuple_slot: u16, label: &str, range: SourceRange) -> Result<u16, CompilerError> {
         let label_symbol = self.vm.interner.intern(label);
         let label_const = self.add_constant(Value::symbol(label_symbol), range)?;
+        let value_slot = self.reserve_pack_scratch("$destructure_tuple_label_value", range)?;
         self.emit(Bytecode::GetLocal(tuple_slot), range);
         self.emit(Bytecode::TryGetTupleLabel(label_const), range);
         let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
@@ -1105,7 +1241,8 @@ impl<'vm> Compiler<'vm> {
         self.emit_pattern_mismatch_raise(format!("destructuring pattern missing Tuple label `{label}`"), range)?;
         let skip_read = self.emit_forward_jump(Bytecode::Jump, range);
         self.patch_forward_jump_to(skip_raise, self.chunk_len());
-        let value_slot = self.claim_pattern_temp("$destructure_tuple_label_value", range)?;
+        self.emit(Bytecode::SetLocal(value_slot), range);
+        self.emit(Bytecode::Pop, range);
         self.patch_forward_jump_to(skip_read, self.chunk_len());
         Ok(value_slot)
     }
@@ -1237,12 +1374,24 @@ impl<'vm> Compiler<'vm> {
 fn contains_char_literal(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Char { .. } => true,
-        Pattern::Tuple { entries, .. } => entries.iter().any(|entry| match entry {
-            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => {
-                contains_char_literal(pattern)
-            }
-        }),
-        Pattern::List { elements, rest, .. } => elements.iter().any(contains_char_literal) || rest.as_deref().is_some_and(contains_char_literal),
+        Pattern::Tuple {
+            positionals,
+            positional_rest,
+            labeled,
+            labeled_rest,
+            complete_rest,
+            ..
+        } => {
+            positionals.iter().any(contains_char_literal)
+                || matches!(positional_rest, Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) if contains_char_literal(pattern))
+                || labeled.iter().any(|entry| contains_char_literal(&entry.pattern))
+                || matches!(labeled_rest, Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) if contains_char_literal(pattern))
+                || matches!(complete_rest, Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) if contains_char_literal(pattern))
+        }
+        Pattern::List { elements, rest, .. } => {
+            elements.iter().any(contains_char_literal)
+                || matches!(rest, Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) if contains_char_literal(pattern))
+        }
         Pattern::QualifiedProduct { shape, .. } => contains_char_literal(shape),
         Pattern::Variant(variant) => match &variant.mode {
             telos_ast::ast::VariantPatternMode::ExactCall { arguments } => arguments.iter().any(|argument| contains_char_literal(&argument.pattern)),
@@ -1253,10 +1402,19 @@ fn contains_char_literal(pattern: &Pattern) -> bool {
         },
         Pattern::Or { alternatives, .. } => alternatives.iter().any(contains_char_literal),
         Pattern::Record { entries, rest, .. } => {
-            entries.iter().any(|entry| contains_char_literal(&entry.pattern)) || rest.as_deref().is_some_and(contains_char_literal)
+            entries.iter().any(|entry| contains_char_literal(&entry.pattern))
+                || matches!(rest, Some(telos_ast::ast::RecordPatternRest::Capture { pattern, .. }) if contains_char_literal(pattern))
         }
         Pattern::Map { entries, .. } => entries.iter().any(|entry| contains_char_literal(&entry.pattern)),
-        Pattern::Name { .. } | Pattern::TypeTest { .. } | Pattern::Wildcard { .. } => false,
+        Pattern::Name { .. }
+        | Pattern::TypeTest { .. }
+        | Pattern::Wildcard { .. }
+        | Pattern::Bool { .. }
+        | Pattern::Int { .. }
+        | Pattern::String { .. }
+        | Pattern::Symbol { .. }
+        | Pattern::Selector { .. }
+        | Pattern::Range { .. } => false,
     }
 }
 
@@ -1272,30 +1430,34 @@ mod pattern_temp_depth_tests {
     }
 
     #[test]
-    fn list_rest_reserves_tail_and_copy_counter_even_for_binding() {
+    fn list_rest_reserves_single_tail_slot_for_slice_opcode() {
         let pattern = ExecutablePattern::List {
+            owner_mask: telos_semantic::match_semantics::SequenceOwnerMask::ALL.0,
             elements: Box::new([]),
             rest: Some(Box::new(rest_binding())),
         };
-        assert_eq!(count_pattern_temp_depth(&pattern), 2);
+        assert_eq!(count_pattern_temp_depth(&pattern), 1);
     }
 
     #[test]
-    fn nested_list_rest_uses_one_slot_per_nested_frame_plus_copy_counter() {
+    fn nested_list_rest_uses_one_slot_per_nested_frame() {
         let inner = ExecutablePattern::List {
+            owner_mask: telos_semantic::match_semantics::SequenceOwnerMask::ALL.0,
             elements: Box::new([]),
             rest: Some(Box::new(rest_binding())),
         };
         let outer = ExecutablePattern::List {
+            owner_mask: telos_semantic::match_semantics::SequenceOwnerMask::ALL.0,
             elements: Box::new([]),
             rest: Some(Box::new(inner)),
         };
-        assert_eq!(count_pattern_temp_depth(&outer), 3);
+        assert_eq!(count_pattern_temp_depth(&outer), 2);
     }
 
     #[test]
     fn list_without_rest_needs_only_element_projection_temp() {
         let pattern = ExecutablePattern::List {
+            owner_mask: telos_semantic::match_semantics::SequenceOwnerMask::ALL.0,
             elements: vec![rest_binding()].into_boxed_slice(),
             rest: None,
         };

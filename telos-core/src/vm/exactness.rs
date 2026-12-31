@@ -26,6 +26,9 @@ impl VM {
     /// components. Existential carriers do not introduce identity. Ordinary
     /// object instances compare by allocation identity.
     pub fn semantic_same(&mut self, lhs: Value, rhs: Value) -> VmDriveResult<bool> {
+        if lhs.is_nil() || rhs.is_nil() {
+            return Ok(lhs.is_nil() && rhs.is_nil());
+        }
         let lhs = self.unwrap_existential(lhs);
         let rhs = self.unwrap_existential(rhs);
         if lhs.same_as(&rhs) {

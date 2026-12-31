@@ -519,6 +519,117 @@ fn nominal_behavior_class(vm: &VM, value: Value) -> Option<crate::heap::ClassId>
 /// implementation using a fresh `universe.text.builder::StringBuilder`.
 /// Returns `Ok(None)` when `value` has no `format(_)` method/witness or when
 /// `StringBuilder` is unavailable in the active VM bootstrap tier.
+/// Resolves the detached witness method object for `trait_name::selector` on
+/// `target_class`, falling back to canonical `conformance_witness_plans` when
+/// the VM was hydrated from a `.telosc` artifact rather than compiled from source.
+fn lookup_trait_witness_method(
+    vm: &mut VM,
+    target_class: crate::heap::ClassId,
+    trait_name: &str,
+    selector: &telos_common::selector::Selector,
+    is_display: bool,
+) -> Option<crate::heap::ObjRef> {
+    let (defining_module, class_name) = {
+        let cls = vm.heap.class(target_class);
+        (cls.defining_module.clone(), cls.name.clone())
+    };
+    let key = (defining_module.clone(), class_name.clone());
+    let cached = {
+        let table = if is_display {
+            &vm.display_witness_callables
+        } else {
+            &vm.debug_witness_callables
+        };
+        table.get(&key).cloned()
+    };
+    if let Some(cid) = cached {
+        return vm.detached_method_objects.get(&cid).copied();
+    }
+    let target_module = defining_module?;
+    let mut found: Option<telos_semantic::CallableId> = None;
+    let format_module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+        telos_modules::ModuleComponent::from_identifier("text").expect("text"),
+        telos_modules::ModuleComponent::from_identifier("format").expect("format"),
+    ]));
+    let is_target_trait = |decl: &telos_semantic::identity::DeclarationId| decl.name.as_ref() == trait_name && decl.module == format_module;
+    for snapshot in vm.typing_registry.semantic_snapshots() {
+        for (_head, plan) in snapshot.conformance_witness_plans.iter() {
+            if !is_target_trait(&plan.trait_ref_template.declaration) {
+                continue;
+            }
+            let Some(origin) = snapshot.store.nominal_origin_declaration(plan.target_template) else {
+                continue;
+            };
+            if origin.module != target_module || origin.name.as_ref() != class_name {
+                continue;
+            }
+            for (req, sel) in plan.requirements.iter() {
+                if req.selector != *selector {
+                    continue;
+                }
+                if let telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable } = sel {
+                    found = Some(callable.clone());
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let cid = found?;
+    let method_obj = vm.detached_method_objects.get(&cid).copied()?;
+    if is_display {
+        vm.display_witness_callables.insert(key, cid);
+    } else {
+        vm.debug_witness_callables.insert(key, cid);
+    }
+    Some(method_obj)
+}
+
+/// Packs a `StringBuilder` instance into an `any TextWriter` existential carrier
+/// using the canonical `TextWriter` trait surface slot layout.
+fn pack_string_builder_as_text_writer(vm: &mut VM, sb: Value) -> Value {
+    let Some(sb_class_id) = nominal_behavior_class(vm, sb) else {
+        return sb;
+    };
+    let writer_mod_id = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+        telos_modules::ModuleComponent::from_identifier("text").expect("text"),
+        telos_modules::ModuleComponent::from_identifier("writer").expect("writer"),
+    ]));
+    let text_writer_decl = telos_semantic::identity::DeclarationId::new(writer_mod_id, "TextWriter".into());
+    let requirement_selectors: Option<Vec<telos_common::selector::Selector>> = vm.typing_registry.semantic_snapshots().find_map(|snapshot| {
+        let surface = snapshot.trait_surfaces.get(&text_writer_decl)?;
+        Some(surface.iter().map(|(req, _)| req.selector.clone()).collect())
+    });
+    let Some(selectors) = requirement_selectors else {
+        return sb;
+    };
+    let mut slots = Vec::with_capacity(selectors.len());
+    for sel in &selectors {
+        let sym = vm.interner.intern(&sel.encode());
+        let slot = crate::heap::lookup_method_in_hierarchy(&vm.heap, sb_class_id, sym).map(|method| {
+            crate::typing::conformance_environment::RuntimeConformanceSlot::direct(
+                method,
+                crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            )
+        });
+        slots.push(slot);
+    }
+    let view = crate::typing::conformance_environment::RuntimeExistentialView::new(telos_semantic::traits::TraitRef::new(text_writer_decl, Vec::new()), slots);
+    let evidence = crate::typing::conformance_environment::RuntimeExistentialEvidence::new(vec![view]);
+    let evidence_id = vm.runtime_existential_evidence.intern(evidence);
+    let carrier_ref = vm.heap.alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
+        underlying: sb,
+        evidence: evidence_id,
+    })));
+    Value::existential(carrier_ref)
+}
+
 fn try_display_format(vm: &mut VM, value: Value) -> PhResult<Option<String>> {
     let Some(target_class) = nominal_behavior_class(vm, value) else {
         return Ok(None);
@@ -526,13 +637,7 @@ fn try_display_format(vm: &mut VM, value: Value) -> PhResult<Option<String>> {
     let format_sel =
         telos_common::selector::Selector::method("format", vec![telos_common::selector::SelectorSlot::Positional]).expect("valid format(_) selector");
     let format_sym = vm.interner.intern(&format_sel.encode());
-    let detached_method = {
-        let cls = vm.heap.class(target_class);
-        let key = (cls.defining_module.clone(), cls.name.clone());
-        vm.display_witness_callables
-            .get(&key)
-            .and_then(|cid| vm.detached_method_objects.get(cid).copied())
-    };
+    let detached_method = lookup_trait_witness_method(vm, target_class, "Display", &format_sel, true);
     let has_class_method = crate::heap::lookup_method_in_hierarchy(&vm.heap, target_class, format_sym).is_some();
     if detached_method.is_none() && !has_class_method {
         return Ok(None);
@@ -555,10 +660,11 @@ fn try_display_format(vm: &mut VM, value: Value) -> PhResult<Option<String>> {
         Err(crate::error::VmDriveError::Guest(err)) => return Err(err),
         Err(_) => return Ok(None),
     };
+    let writer = pack_string_builder_as_text_writer(vm, sb);
     let call_res = if let Some(method_obj) = detached_method {
-        vm.invoke_method_object(method_obj, value, &[sb])
+        vm.invoke_method_object(method_obj, value, &[writer])
     } else {
-        vm.send_dynamic(value, format_sym, &[sb])
+        vm.send_dynamic(value, format_sym, &[writer])
     };
     match call_res {
         Ok(_) => {}
@@ -580,7 +686,7 @@ pub(crate) fn try_debug_format_doc(
     value: Value,
     config: &ExecutablePrettyConfig,
     depth: usize,
-    ancestors: &mut Vec<crate::heap::ObjRef>,
+    ancestors: &mut [crate::heap::ObjRef],
 ) -> PhResult<Option<crate::value::pretty::PrettyDoc>> {
     let Some(target_class) = nominal_behavior_class(vm, value) else {
         return Ok(None);
@@ -588,13 +694,7 @@ pub(crate) fn try_debug_format_doc(
     let debug_sel =
         telos_common::selector::Selector::method("debugFormat", vec![telos_common::selector::SelectorSlot::Positional]).expect("valid debugFormat(_) selector");
     let debug_sym = vm.interner.intern(&debug_sel.encode());
-    let detached_method = {
-        let cls = vm.heap.class(target_class);
-        let key = (cls.defining_module.clone(), cls.name.clone());
-        vm.debug_witness_callables
-            .get(&key)
-            .and_then(|cid| vm.detached_method_objects.get(cid).copied())
-    };
+    let detached_method = lookup_trait_witness_method(vm, target_class, "Debug", &debug_sel, false);
     let has_class_method = crate::heap::lookup_method_in_hierarchy(&vm.heap, target_class, debug_sym).is_some();
     if detached_method.is_none() && !has_class_method {
         return Ok(None);
@@ -603,7 +703,7 @@ pub(crate) fn try_debug_format_doc(
         config.clone(),
         depth,
         config.expand || depth > 0,
-        ancestors.clone(),
+        ancestors.to_vec(),
     ))));
     let fmt_val = Value::obj(fmt_obj);
     let state_rc = vm.heap.debug_formatter(fmt_obj).state.clone();
@@ -1276,6 +1376,7 @@ mod tests {
             (Value::int(8), ArgFormatDispatch::FastInt, "#o", "0o10"),
             (Value::int(255), ArgFormatDispatch::FastInt, "X", "FF"),
             (Value::float(-0.0), ArgFormatDispatch::FastFloat, ".2", "-0.00"),
+            #[allow(clippy::approx_constant)]
             (Value::float(3.14159), ArgFormatDispatch::FastFloat, ".2", "3.14"),
             (Value::float(f64::NAN), ArgFormatDispatch::FastFloat, "05", "  NaN"),
             (Value::float(f64::INFINITY), ArgFormatDispatch::FastFloat, "+011", "  +Infinity"),
@@ -1292,6 +1393,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::approx_constant)]
     fn float_display_preserves_decimal_point_and_special_values() {
         assert_eq!(format_float_display(1.0), "1.0");
         assert_eq!(format_float_display(0.0), "0.0");

@@ -441,25 +441,16 @@ impl<'vm> Compiler<'vm> {
     }
 
     fn compile_resolved_module_pack_send(&mut self, spec: ResolvedInvocationSpec, args: Vec<PackItem>, range: SourceRange) -> Result<(), CompilerError> {
-        use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
-        let ExecutableInvocationTarget::Behavioral {
-            callable,
-            rest_mode: ExecutableRestMode::Complete,
-            ..
-        } = spec.target
-        else {
-            return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
+        use crate::modules::semantic_lowering::ExecutableInvocationTarget;
+        let ExecutableInvocationTarget::Behavioral { callable, .. } = spec.target else {
+            return Err(CompilerError::Message("checked module pack call lacks a behavioral target".into()));
         };
-        if spec.arity != 0 || !callable.is_module_function() {
-            return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
+        if !callable.is_module_function() {
+            return Err(CompilerError::Message("checked module pack call is not a module function".into()));
         }
         let telos_common::selector::SelectorBase::Named(base) = &callable.selector.base else {
             return Err(CompilerError::Message("checked module pack call lacks a named selector".into()));
         };
-        let environment = spec
-            .call_environment_recipe
-            .filter(|recipe| recipe.bindings.len() == 1 && recipe.conformance_slots.is_empty())
-            .ok_or_else(|| CompilerError::Message("checked complete-rest pack call lacks its single generic environment".into()))?;
         self.compile_dynamic_method_send_with_environment(
             PackReceiver::CanonicalModule(callable.module().clone()),
             base.to_string(),
@@ -467,7 +458,7 @@ impl<'vm> Compiler<'vm> {
             PackSendKind::Method,
             PackAccess::Ordinary,
             range,
-            Some(environment),
+            spec.call_environment_recipe,
         )
     }
 
@@ -559,6 +550,197 @@ impl<'vm> Compiler<'vm> {
         let slot = (self.functions.last().unwrap().num_locals - 1) as u16;
         self.emit(Bytecode::ReserveScratchLocal(slot), range);
         Ok(slot)
+    }
+
+    fn map_primary_header_call_slots(
+        &self,
+        factory: &telos_semantic::identity::CallableId,
+        args: Vec<PackItem>,
+    ) -> Option<(String, Vec<Option<(usize, Expr)>>)> {
+        let lowering = self.lowering()?;
+        let sig = lowering.callable_signatures.get(factory)?;
+        let param_labels: Vec<Option<&str>> = sig.parameters.iter().map(|p| p.external_label.as_deref()).collect();
+        let pos_indices: Vec<usize> = param_labels.iter().enumerate().filter(|(_, l)| l.is_none()).map(|(i, _)| i).collect();
+        let mut slots: Vec<Option<(usize, Expr)>> = vec![None; param_labels.len()];
+        let mut next_pos = 0usize;
+        let mut source_order = 0usize;
+        for item in args {
+            match item {
+                PackItem::Positional { expr, .. } => {
+                    let is_default = matches!(&expr, Expr::Var { value, .. } if value == "_");
+                    if !is_default && let Some(&slot_idx) = pos_indices.get(next_pos) {
+                        slots[slot_idx] = Some((source_order, expr));
+                        source_order += 1;
+                    }
+                    next_pos += 1;
+                }
+                PackItem::Labeled { label, value, .. } => {
+                    let is_default = matches!(&value, Expr::Var { value: v, .. } if v == "_");
+                    if !is_default
+                        && let PackLabel::Static { text, .. } = label
+                        && let Some(slot_idx) = param_labels.iter().position(|l| *l == Some(text.as_str()))
+                    {
+                        slots[slot_idx] = Some((source_order, value));
+                        source_order += 1;
+                    }
+                }
+                PackItem::Expand { .. } => return None,
+            }
+        }
+        Some((factory.selector.encode(), slots))
+    }
+
+    fn slots_in_source_order(slots: &[Option<(usize, Expr)>]) -> bool {
+        let mut last = None;
+        for (order, _) in slots.iter().flatten() {
+            if last.is_some_and(|prev| *order < prev) {
+                return false;
+            }
+            last = Some(*order);
+        }
+        true
+    }
+
+    fn emit_canonical_call_with_receiver(
+        &mut self,
+        emit_receiver: impl FnOnce(&mut Self) -> Result<(), CompilerError>,
+        slots: Vec<Option<(usize, Expr)>>,
+        selector: &str,
+        range: SourceRange,
+        emit_call: impl FnOnce(&mut Self, u8, u16) -> Result<(), CompilerError>,
+    ) -> Result<(), CompilerError> {
+        let arity = checked_send_arity("primary constructor call", slots.len(), range)?;
+        let selector_sym = self.vm.interner.intern(selector);
+        let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
+
+        if Self::slots_in_source_order(&slots) {
+            emit_receiver(self)?;
+            for entry in slots {
+                if let Some((_, expr)) = entry {
+                    self.compile_expr(expr)?;
+                } else {
+                    self.emit(Bytecode::Nil, range);
+                }
+            }
+            emit_call(self, arity, selector_idx)
+        } else {
+            let recv_slot = self.reserve_pack_scratch("$prim_recv", range)?;
+            emit_receiver(self)?;
+            self.emit(Bytecode::SetLocal(recv_slot), range);
+            self.emit(Bytecode::Pop, range);
+
+            let total_slots = slots.len();
+            let mut supplied: Vec<(usize, usize, Expr)> = slots
+                .into_iter()
+                .enumerate()
+                .filter_map(|(slot_idx, entry)| entry.map(|(order, expr)| (order, slot_idx, expr)))
+                .collect();
+            supplied.sort_by_key(|(order, _, _)| *order);
+
+            let supplied_count = supplied.len();
+            let mut slot_to_local: Vec<Option<u16>> = vec![None; total_slots];
+            for (_, slot_idx, expr) in supplied {
+                let arg_slot = self.reserve_pack_scratch("$prim_arg", range)?;
+                self.compile_expr(expr)?;
+                self.emit(Bytecode::SetLocal(arg_slot), range);
+                self.emit(Bytecode::Pop, range);
+                slot_to_local[slot_idx] = Some(arg_slot);
+            }
+
+            self.emit(Bytecode::GetLocal(recv_slot), range);
+            for local_opt in slot_to_local {
+                if let Some(arg_slot) = local_opt {
+                    self.emit(Bytecode::GetLocal(arg_slot), range);
+                } else {
+                    self.emit(Bytecode::Nil, range);
+                }
+            }
+            emit_call(self, arity, selector_idx)?;
+            self.release_pack_scratch_from(recv_slot, 1 + supplied_count, range);
+            Ok(())
+        }
+    }
+
+    fn compile_primary_header_unqualified_call(
+        &mut self,
+        factory: &telos_semantic::identity::CallableId,
+        name: &str,
+        name_range: SourceRange,
+        resolution: BareNameResolution,
+        args: Vec<PackItem>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        let Some((selector, slots)) = self.map_primary_header_call_slots(factory, args) else {
+            return Err(CompilerError::Message(format!(
+                "primary constructor call `{}` missing canonical signature in lowering",
+                factory.selector.encode()
+            )));
+        };
+        self.emit_canonical_call_with_receiver(
+            |compiler| compiler.emit_unqualified_callee(name, name_range, resolution, range),
+            slots,
+            &selector,
+            range,
+            |compiler, arity, selector_idx| {
+                if !compiler.emit_proven_invoke_if_present(arity, selector_idx, range)? {
+                    compiler.emit_invoke(arity, selector_idx, range, InvocationAuthority::Ordinary)?;
+                }
+                Ok(())
+            },
+        )
+    }
+
+    fn compile_primary_header_method_call(
+        &mut self,
+        factory: &telos_semantic::identity::CallableId,
+        object: Expr,
+        args: Vec<PackItem>,
+        range: SourceRange,
+        authority: InvocationAuthority,
+    ) -> Result<(), CompilerError> {
+        let Some((selector, slots)) = self.map_primary_header_call_slots(factory, args) else {
+            return Err(CompilerError::Message(format!(
+                "primary constructor call `{}` missing canonical signature in lowering",
+                factory.selector.encode()
+            )));
+        };
+        let is_class_side = self.is_class_side_invocation(range, None);
+        self.emit_canonical_call_with_receiver(
+            |compiler| compiler.compile_invocation_receiver(object, is_class_side),
+            slots,
+            &selector,
+            range,
+            |compiler, arity, selector_idx| compiler.emit_invoke(arity, selector_idx, range, authority),
+        )
+    }
+
+    fn compile_primary_header_super_delegation(&mut self, plan: super::SuperDelegationPlan, range: SourceRange) -> Result<(), CompilerError> {
+        self.current_class.ok_or(CompilerError::SuperOutsideMethod)?;
+        self.emit_canonical_call_with_receiver(
+            |compiler| {
+                compiler.emit_self(range);
+                Ok(())
+            },
+            plan.slots,
+            &plan.parent_init_selector,
+            range,
+            |compiler, arity, selector_idx| {
+                compiler.emit(Bytecode::SuperSend(arity, selector_idx), range);
+                compiler.attach_send_site_at_range(range)?;
+                let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+                let recipe = compiler
+                    .lowering()
+                    .filter(|lowering| lowering.constructor_super_initializers.contains_key(&range))
+                    .and_then(|lowering| lowering.call_environment_recipes.get(&site))
+                    .cloned();
+                if let Some(recipe) = recipe {
+                    let chunk = &mut compiler.functions.last_mut().expect("active compiler function").chunk;
+                    let index = chunk.executable_semantics.add_call_environment_recipe(recipe, range)?;
+                    chunk.register_resolved_call_environment_at(chunk.code.len() - 1, index);
+                }
+                Ok(())
+            },
+        )
     }
 
     pub(crate) fn emit_release_scratch_range(&mut self, first_slot: u16, count: usize, range: SourceRange) {
@@ -1354,6 +1536,17 @@ impl<'vm> Compiler<'vm> {
 
     pub(crate) fn emit_existential_pack_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
         let Some(lowering) = self.lowering() else { return Ok(()) };
+        if let Some(spec) = lowering.checked_existential_packs.get(&range).cloned() {
+            let index = self
+                .functions
+                .last_mut()
+                .expect("compiler always has an active function")
+                .chunk
+                .executable_semantics
+                .add_checked_existential_pack(spec, range)?;
+            self.emit(Bytecode::PackExistentialChecked(index), range);
+            return Ok(());
+        }
         let Some(spec) = lowering.existential_packs.get(&range).cloned() else {
             return Ok(());
         };
@@ -1956,6 +2149,18 @@ impl<'vm> Compiler<'vm> {
                         return Ok(());
                     }
                 }
+                if let Some(factory) = self.lowering().and_then(|l| l.primary_header_calls.get(&call.range).cloned())
+                    && !Self::needs_dynamic_pack(&call.args)
+                {
+                    return self.compile_primary_header_unqualified_call(
+                        &factory,
+                        &call.name,
+                        call.name_range.unwrap_or(call.range),
+                        resolution,
+                        call.args,
+                        call.range,
+                    );
+                }
                 match resolution {
                     BareNameResolution::Local(_)
                     | BareNameResolution::Upvalue(_)
@@ -2326,6 +2531,9 @@ impl<'vm> Compiler<'vm> {
                 // keyed on the receiver's static type (U-INH §3.4).
                 if matches!(&method_call.object, Expr::SuperVar { .. }) {
                     let mc = *method_call;
+                    if let Some(plan) = self.pending_super_delegations.remove(&mc.range) {
+                        return self.compile_primary_header_super_delegation(plan, mc.range);
+                    }
                     let selected_constructor_initializer = self
                         .lowering()
                         .and_then(|lowering| lowering.constructor_super_initializers.get(&mc.range))
@@ -2430,6 +2638,18 @@ impl<'vm> Compiler<'vm> {
                         return self.compile_sacred_call_want(sacred, range, want_value);
                     }
                     inliner::Recognition::Ordinary(method_call) => {
+                        if method_call.method == "call"
+                            && let Some(factory) = self.lowering().and_then(|l| l.primary_header_calls.get(&method_call.range).cloned())
+                            && !Self::needs_dynamic_pack(&method_call.args)
+                        {
+                            return self.compile_primary_header_method_call(
+                                &factory,
+                                method_call.object,
+                                method_call.args,
+                                method_call.range,
+                                method_call.invocation_authority,
+                            );
+                        }
                         let receiver_class_sym = match &method_call.object {
                             Expr::Var { value, .. } => Some(self.vm.interner.intern(value)),
                             _ => None,
@@ -3007,13 +3227,13 @@ impl<'vm> Compiler<'vm> {
                                     value,
                                     range,
                                 },
-                                telos_semantic::checker::TupleConstructionContribution::Labeled { label, .. },
-                            ) if matches!(
-                                label,
-                                telos_semantic::checker::TupleConstructionLabelEvidence::Runtime { .. }
-                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact { key_expression: Some(_), .. }
-                            ) =>
-                            {
+                                telos_semantic::checker::TupleConstructionContribution::Labeled {
+                                    label:
+                                        telos_semantic::checker::TupleConstructionLabelEvidence::Runtime { .. }
+                                        | telos_semantic::checker::TupleConstructionLabelEvidence::Exact { key_expression: Some(_), .. },
+                                    ..
+                                },
+                            ) => {
                                 // The key executes before payload reservation/fill exactly as checked.
                                 self.compile_expr(*expr)?;
                                 self.emit(Bytecode::GetLocal(builder_slot), range);
@@ -3860,6 +4080,41 @@ impl<'vm> Compiler<'vm> {
 
                 self.release_pack_scratch_from(left_slot, 2, range);
             }
+            Expr::MatchTest(test) => {
+                let range = test.range;
+                let spec = self.match_test_spec(range)?;
+                self.begin_scope();
+                self.compile_expr(test.subject)?;
+                if let Some(constant) = spec.constant_result {
+                    // Always evaluate subject once (`MATCH-I02`), preserving side effects/throws/divergence.
+                    self.emit(Bytecode::Pop, range);
+                    self.emit(if constant { Bytecode::True } else { Bytecode::False }, range);
+                    self.end_scope(range);
+                } else {
+                    let value_slot = self.reserve_pack_scratch("$match_test_value", range)?;
+                    self.emit(Bytecode::SetLocal(value_slot), range);
+                    self.emit(Bytecode::Pop, range);
+                    let frame = self.setup_pattern_frame(&[], &spec.pattern, test.pattern.range())?;
+                    let mut failures = Vec::new();
+                    self.emit_executable_pattern(&spec.pattern, value_slot, &frame, &mut failures, test.pattern.range())?;
+                    let pattern_scratch_count = self.functions.last().unwrap().num_locals - frame.scope_start as usize;
+                    self.emit_release_scratch_range(frame.scope_start, pattern_scratch_count, range);
+                    self.emit_release_scratch_range(value_slot, 1, range);
+                    self.emit(if spec.negated { Bytecode::False } else { Bytecode::True }, range);
+                    let success_end = self.emit_forward_jump(Bytecode::Jump, range);
+
+                    let failure_label = self.chunk_len();
+                    for jump in failures {
+                        self.patch_forward_jump_to(jump, failure_label);
+                    }
+                    self.emit_release_scratch_range(frame.scope_start, pattern_scratch_count, range);
+                    self.emit_release_scratch_range(value_slot, 1, range);
+                    self.emit(if spec.negated { Bytecode::True } else { Bytecode::False }, range);
+                    let end = self.chunk_len();
+                    self.patch_forward_jump_to(success_end, end);
+                    self.end_scope(range);
+                }
+            }
             Expr::TypeTest(test) => {
                 let test = *test;
                 let spec = self
@@ -3919,6 +4174,12 @@ impl<'vm> Compiler<'vm> {
             Expr::SelfClass { range } => {
                 let class = self.current_class.ok_or(CompilerError::SuperOutsideMethod)?;
                 self.emit_global_reference(class.name, range)?;
+            }
+            Expr::CatchAllTarget { range } => {
+                // The existing control reducer recognizes this canonical root
+                // as admitting every guest raise, including data values.
+                let index = self.add_constant(Value::obj(self.vm.universe.classes.error_class), range)?;
+                self.emit(Bytecode::Constant(index), range);
             }
             Expr::CurrentModule { range } => {
                 if self
@@ -4002,17 +4263,10 @@ impl<'vm> Compiler<'vm> {
                                 self.emit_operator_send(binary_op_selector_name(op), 1, chain.range)?;
                             }
                         }
-                        telos_ast::ast::RelationOp::Matches => {
-                            // `candidate matches pattern` owns matching on
-                            // RHS: lower to `pattern.matches(candidate)`.
-                            self.emit(Bytecode::GetLocal(operand_slots[index]), chain.range);
-                            self.emit(Bytecode::GetLocal(operand_slots[index - 1]), chain.range);
-                            self.emit_operator_send("matches", 1, chain.range)?;
-                        }
                         telos_ast::ast::RelationOp::Understands => {
                             self.emit(Bytecode::GetLocal(operand_slots[index - 1]), chain.range);
                             self.emit(Bytecode::GetLocal(operand_slots[index]), chain.range);
-                            self.emit_operator_send("understands", 1, chain.range)?;
+                            self.emit_compiler_internal_operator_send("understands", 1, chain.range)?;
                         }
                     }
                     let result_slot = self.reserve_pack_scratch("$chain_result", chain.range)?;
@@ -4967,6 +5221,7 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    #[allow(dead_code)]
     fn compile_product_label(
         &mut self,
         label: ProductLabel,

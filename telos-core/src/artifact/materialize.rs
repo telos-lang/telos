@@ -132,6 +132,7 @@ pub(crate) fn bootstrap_vm_with_output(
     vm.bind_universe_metadata_callables().map_err(VmBootstrapError::Runtime)?;
     vm.bind_semantic_roots_from_universe_exports()?;
     vm.verify_canonical_none_global()?;
+    vm.verify_canonical_error_surface()?;
     vm.universe.verify_invariants(&vm.heap).map_err(VmBootstrapError::Invariant)?;
     Ok(vm)
 }
@@ -667,6 +668,12 @@ impl<'a> ExecutableMaterializer<'a> {
             .ok_or_else(|| internal(format!("artifact prototype {} is absent", prototype.0)))?
             .needs_intrinsic_context;
         let callable = self.materialize_callable(prototype, module)?;
+        let bilateral_capture = match &self.image.prototypes[prototype.0 as usize].owner {
+            PrototypeOwnerV1::Callable { callable: owner } if crate::vm::retained_bilateral::is_order_factory(owner) => {
+                Some(crate::vm::retained_bilateral::order_factory(&self.vm.heap, &callable, owner.clone()).map_err(internal)?)
+            }
+            _ => None,
+        };
         Ok(self.vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
             callable,
             module,
@@ -676,6 +683,7 @@ impl<'a> ExecutableMaterializer<'a> {
             foreign_receiver_guard: None,
             needs_intrinsic_context,
             intrinsic_context: None,
+            bilateral_capture,
         }))))
     }
 
@@ -1362,6 +1370,13 @@ impl<'a> ExecutableMaterializer<'a> {
                     .ok_or_else(|| internal("artifact native anchor is absent"))?
                     .clone();
                 let selector = self.vm.interner.intern(&anchor.signature.selector);
+                if let Some(descriptor) = crate::native::TRAIT_DEFAULT_PRIMITIVES
+                    .iter()
+                    .find(|descriptor| crate::native::trait_default_binding_key(descriptor.key) == anchor.binding_key)
+                {
+                    let module = self.resolve_module(&anchor.owner.declaration.module)?;
+                    return Ok(crate::native::install_trait_default(self.vm, descriptor, module));
+                }
                 if matches!(anchor.owner.declaration.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
                     && anchor.owner.side == StableDispatchSide::Instance
                 {
@@ -1392,6 +1407,7 @@ impl<'a> ExecutableMaterializer<'a> {
                             kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
                             key: None,
                             module_function: Some(descriptor.key),
+                            trait_default: None,
                             intrinsic: None,
                             abi: Some(abi),
                             source: Some(descriptor.source),
@@ -1531,17 +1547,19 @@ fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
 pub(super) fn portable_selector_pattern(
     pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1,
 ) -> PhResult<telos_common::selector::SelectorPattern> {
-    use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+    use telos_common::selector::{SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorSlotV1};
     let slot = |slot| match slot {
         SelectorSlotV1::Positional => SelectorSlot::Positional,
         SelectorSlotV1::Label { label } => SelectorSlot::Label(label),
     };
     let base = match pattern.base {
-        SelectorBaseV1::Named { name } => SelectorBase::Named(name),
-        SelectorBaseV1::Subscript => SelectorBase::Subscript,
+        SelectorBaseV1::Named { name } => SelectorBasePattern::Named(name),
+        SelectorBaseV1::Subscript => SelectorBasePattern::Subscript,
+        SelectorBaseV1::Any => SelectorBasePattern::Any,
     };
     let kind = match pattern.kind {
+        SelectorKindPatternV1::Any => SelectorKindPattern::Any,
         SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
         SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
         SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,

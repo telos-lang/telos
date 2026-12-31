@@ -83,6 +83,7 @@ impl Value {
     }
 
     /// Peels exactly one `Some` layer for the native `Option.match` primitive.
+    #[allow(dead_code)]
     pub(crate) fn option_case(self) -> OptionCase {
         if self.is_none() {
             OptionCase::None

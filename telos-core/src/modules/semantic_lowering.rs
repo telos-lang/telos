@@ -75,6 +75,7 @@ pub enum LoweringSiteKind {
     WhileLetPattern,
     ForLanePattern,
     DeclarationPattern,
+    MatchTest,
     ResolvedInvoke,
 }
 
@@ -573,7 +574,7 @@ pub enum CallableReferenceLoweringSpec {
     /// trait-dispatch evidence and still constructs a live `Object::Family`.
     MakeBoundFamily {
         spec: BehavioralFamilySpec,
-        /// Exact checked nominal Family<P> result retained on the runtime capability.
+        /// Exact checked nominal `Family<P>` result retained on the runtime capability.
         result_type: Option<RuntimeTypeRecipe>,
         admitted_members: Box<[ExecutableAcquiredFamilyMember]>,
         conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
@@ -714,17 +715,32 @@ pub struct ExecutableTuplePatternEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExecutablePattern {
     Wildcard,
+    Bool(bool),
     Char(char),
+    Int(telos_semantic::scalar::StaticInt),
+    String(Box<str>),
+    Symbol(Box<str>),
+    IntRange {
+        lower: Option<telos_semantic::scalar::StaticInt>,
+        upper: Option<telos_semantic::scalar::StaticInt>,
+        inclusive_upper: bool,
+    },
+    CharRange {
+        min_scalar: u32,
+        max_scalar: u32,
+    },
+    /// Exact selector or wildcard/named/subscript selector pattern (`MATCH-I18`).
+    SelectorPattern(telos_common::selector::SelectorPattern),
     Binding {
         binding_index: u32,
         name: Box<str>,
     },
-    /// Positive semantic membership pattern `name is T`. The operation is
-    /// projected from the same checker classification as expression `is`.
+    /// Positive semantic membership pattern `P is T` / `is T` / `(P is T) is U`.
+    /// The operation is projected from the same checker classification as expression `is`.
     TypeTest {
-        binding_index: u32,
         target_binding: Option<(Box<str>, SourceRange)>,
         operation: TypeTestLoweringOperation,
+        inner: Box<ExecutablePattern>,
     },
     Variant {
         candidates: Box<[ExecutableVariantCandidate]>,
@@ -739,15 +755,21 @@ pub enum ExecutablePattern {
     },
     Tuple {
         entries: Box<[ExecutableTuplePatternEntry]>,
+        pos_rest: Option<Box<ExecutablePattern>>,
+        lab_rest: Option<Box<ExecutablePattern>>,
+        complete_rest: Option<Box<ExecutablePattern>>,
     },
     List {
+        owner_mask: u8,
         elements: Box<[ExecutablePattern]>,
         rest: Option<Box<ExecutablePattern>>,
     },
     Record {
-        entries: Box<[(Box<str>, ExecutablePattern)]>,
+        entries: Box<[(telos_semantic::field_key::FieldKey, ExecutablePattern)]>,
+        rest: Option<Box<ExecutablePattern>>,
     },
     Map {
+        mode: telos_semantic::match_semantics::MapPatternMode,
         entries: Box<[(telos_ast::ast::MapPatternKey, ExecutablePattern)]>,
     },
 }
@@ -758,6 +780,7 @@ pub struct ExecutableMatchArm {
     pub arm_index: u32,
     pub pattern: ExecutablePattern,
     pub bindings: Box<[ExecutableBindingSpec]>,
+    pub guard: Option<telos_semantic::match_semantics::GuardClassification>,
 }
 
 /// Match expression lowering specification.
@@ -783,6 +806,17 @@ pub struct MatchLoweringSpec {
 pub struct PatternSiteLoweringSpec {
     pub pattern: ExecutablePattern,
     pub bindings: Box<[ExecutableBindingSpec]>,
+}
+
+/// Frozen semantic projection for a compiler-owned `x matches P` / `x not matches P`
+/// predicate expression (`MATCH-I19`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MatchTestLoweringSpec {
+    pub negated: bool,
+    /// Statically decided outcome (already incorporating `negated`). Subject MUST
+    /// still be evaluated once before returning this constant (`MATCH-I02`).
+    pub constant_result: Option<bool>,
+    pub pattern: ExecutablePattern,
 }
 
 /// Case evidence attached to one exact source arm and operation.
@@ -1305,6 +1339,18 @@ pub enum ExistentialPackRecipe {
 pub struct ExistentialPackSpec {
     pub target_trait_ref: telos_semantic::traits::TraitRef,
     pub recipe: ExistentialPackRecipe,
+}
+
+/// Lowered opening of a `Dynamic` value at `any Tr`.
+///
+/// It names the obligation only. The VM proves the actual receiver against the
+/// trait and materializes that receiver's witness, or raises a boundary error.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedExistentialPackSpec {
+    /// Trait whose evidence the packed carrier must hold.
+    pub target_trait_ref: telos_semantic::traits::TraitRef,
+    /// The `any Tr` type itself, reported as the expected type on rejection.
+    pub target: RuntimeTypeRecipe,
 }
 
 /// One executable requirement used by the canonical `for` lowering.
@@ -2201,6 +2247,12 @@ pub struct ModuleLoweringSemantics {
     /// Semantic direct-parent initializer selections keyed by their exact
     /// explicit `super` call sites.
     pub constructor_super_initializers: BTreeMap<SourceRange, CallableId>,
+    /// Canonical `ConstructorOrigin::PrimaryHeader` factory selections keyed by
+    /// call-site range, enabling single-schema omission, `_` default selection,
+    /// and order-independent labeled arguments without exponential overloads.
+    pub primary_header_calls: BTreeMap<SourceRange, CallableId>,
+    /// Direct superclass declaration identity for classes declared in this module.
+    pub class_superclasses: BTreeMap<DeclarationId, DeclarationId>,
     /// Canonical local-binding attachments keyed by their current source
     /// ranges. The compiler may use these facts to classify AST uses, but it
     /// never resolves names or scopes independently.
@@ -2249,6 +2301,7 @@ pub struct ModuleLoweringSemantics {
     pub family_applications: BTreeMap<LoweringSite, FamilyApplicationLoweringSpec>,
     pub matches: BTreeMap<LoweringSite, MatchLoweringSpec>,
     pub pattern_sites: BTreeMap<LoweringSite, PatternSiteLoweringSpec>,
+    pub match_tests: BTreeMap<LoweringSite, MatchTestLoweringSpec>,
     pub conditional_invocations: BTreeMap<LoweringSite, ConditionalInvocationSpec>,
     pub trait_invocations: BTreeMap<LoweringSite, TraitInvocationSpec>,
     pub trait_requirement_invocations: BTreeMap<LoweringSite, TraitRequirementInvocationSpec>,
@@ -2264,6 +2317,8 @@ pub struct ModuleLoweringSemantics {
     pub case_trait_invocations: BTreeMap<SourceRange, CaseTraitInvocationSpec>,
     pub existential_requirement_invocations: BTreeMap<LoweringSite, ExistentialRequirementInvocationSpec>,
     pub existential_packs: BTreeMap<SourceRange, ExistentialPackSpec>,
+    /// Runtime-checked openings of `Dynamic` values, keyed by operand range.
+    pub checked_existential_packs: BTreeMap<SourceRange, CheckedExistentialPackSpec>,
     pub for_iteration_lanes: BTreeMap<SourceRange, ForIterationLoweringSpec>,
     pub positional_expansions: BTreeMap<SourceRange, PositionalExpansionLoweringSpec>,
     pub known_invalid_positional_expansions: BTreeMap<SourceRange, TypeId>,
@@ -2458,16 +2513,7 @@ pub struct ProxyCreationSpec {
 /// The closed reserved root selector set (surfaces.md, "The implicit routed
 /// `Any` base"). Reserved operations act on the proxy itself and never
 /// receive a forwarding stub.
-pub(crate) const RESERVED_ROOT_SELECTORS: [&str; 8] = [
-    "class",
-    "toString",
-    "==(_)",
-    "!=(_)",
-    "matches(_)",
-    "send(_,with)",
-    "doesNotUnderstand(_)",
-    "methodFor(_)",
-];
+pub(crate) use telos_common::selector::RESERVED_ROOT_SELECTOR_ENCODINGS as RESERVED_ROOT_SELECTORS;
 
 /// Whether `selector` names the instance-side body of an initializer.
 ///
@@ -2972,6 +3018,8 @@ impl ModuleLoweringSemantics {
             attribute_registrations: Box::new([]),
             declaration_reflections: BTreeMap::new(),
             constructor_super_initializers: BTreeMap::new(),
+            primary_header_calls: BTreeMap::new(),
+            class_superclasses: BTreeMap::new(),
             bindings: BTreeMap::new(),
             bottom_intrinsics: BTreeMap::new(),
             bilateral_plans: BTreeMap::new(),
@@ -2997,6 +3045,7 @@ impl ModuleLoweringSemantics {
             family_applications: BTreeMap::new(),
             matches: BTreeMap::new(),
             pattern_sites: BTreeMap::new(),
+            match_tests: BTreeMap::new(),
             conditional_invocations: BTreeMap::new(),
             trait_invocations: BTreeMap::new(),
             trait_requirement_invocations: BTreeMap::new(),
@@ -3007,6 +3056,7 @@ impl ModuleLoweringSemantics {
             case_trait_invocations: BTreeMap::new(),
             existential_requirement_invocations: BTreeMap::new(),
             existential_packs: BTreeMap::new(),
+            checked_existential_packs: BTreeMap::new(),
             for_iteration_lanes: BTreeMap::new(),
             positional_expansions: BTreeMap::new(),
             known_invalid_positional_expansions: BTreeMap::new(),
@@ -3937,7 +3987,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         if module == &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple).module {
             telos_semantic::core_surface::tuple_calls::validate_canonical_tuple_endpoint_obligations(snapshot).map_err(ProjectionError::DataTypeMetadata)?;
         }
-        let mut budget = telos_semantic::types::outcome::QueryBudget::new(1_000_000);
+        let mut budget = telos_semantic::types::outcome::QueryBudget::artifact_validation_default();
         let cancel = telos_semantic::types::outcome::CancellationToken::new();
         telos_semantic::core_surface::tuple_calls::validate_tuple_at_observation_prefix(snapshot, snapshot, &mut budget, &cancel)
             .map_err(ProjectionError::DataTypeMetadata)?;
@@ -3954,17 +4004,34 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     };
 
     let mut constructor_super_initializers = BTreeMap::new();
+    let mut primary_header_calls = BTreeMap::new();
     for (_, analysis) in module_analyses {
-        let Some(resolution) = analysis.constructor_super_initializer.as_ref() else {
-            continue;
-        };
-        if constructor_super_initializers
-            .insert(resolution.call_range, resolution.initializer.clone())
-            .is_some()
-        {
-            return Err(ProjectionError::AmbiguousConstructorSuperInitializerAttachment(resolution.call_range));
+        if let Some(resolution) = analysis.constructor_super_initializer.as_ref() {
+            if constructor_super_initializers
+                .insert(resolution.call_range, resolution.initializer.clone())
+                .is_some()
+            {
+                return Err(ProjectionError::AmbiguousConstructorSuperInitializerAttachment(resolution.call_range));
+            }
+        }
+        for expression in analysis.expressions.values() {
+            if let Some(callable) = &expression.callable
+                && snapshot
+                    .constructor_initializations
+                    .get(callable)
+                    .is_some_and(|product| product.origin == telos_semantic::signature::ConstructorOrigin::PrimaryHeader)
+            {
+                primary_header_calls.insert(expression.range, callable.clone());
+            }
         }
     }
+    let class_superclasses: BTreeMap<DeclarationId, DeclarationId> = snapshot
+        .hierarchy
+        .superclasses
+        .iter()
+        .filter(|(child, _)| child.module == *module)
+        .map(|(child, parent)| (child.clone(), parent.clone()))
+        .collect();
 
     // Project canonical binding identity once at the semantic/codegen
     // boundary. Declaration sites come from the formal callable attachment;
@@ -4223,6 +4290,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     let mut family_applications = BTreeMap::new();
     let mut matches = BTreeMap::new();
     let mut pattern_sites = BTreeMap::new();
+    let mut match_tests = BTreeMap::new();
     let mut conditional_invocations = BTreeMap::new();
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
@@ -4231,6 +4299,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         project_case_provenance_sites(module, snapshot, &case_trait_invocations)?;
     let mut existential_requirement_invocations = BTreeMap::new();
     let mut existential_packs = BTreeMap::new();
+    let mut checked_existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();
     let mut for_iteration_lanes = BTreeMap::new();
     let mut positional_expansions = BTreeMap::new();
@@ -4274,6 +4343,12 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             if let telos_ast::ast::Statement::Function(function) = statement
                 && let Some(callable) = telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function)
             {
+                let is_bodyless_universe_intrinsic = !function.behavior.body().is_executable()
+                    && function.behavior.implementation() == telos_common::modifier::ImplementationKind::Intrinsic
+                    && module.project.is_universe();
+                if is_bodyless_universe_intrinsic {
+                    continue;
+                }
                 let authorized = if let Some(table) = snapshot.module_function_tables.get(module) {
                     table
                         .by_selector(&callable.selector)
@@ -4849,6 +4924,22 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             pattern_sites.insert(site, spec);
         }
 
+        // 3c. Project compiler-owned `matches` / `not matches` predicates (`MATCH-I19`)
+        for match_test in analysis.match_test_resolutions.values() {
+            let site = LoweringSite::new(source_id.clone(), match_test.source_range, LoweringSiteKind::MatchTest);
+            let constant_result = match_test.observed_constant_bool();
+            let pattern = project_pattern_resolution(&match_test.pattern, &[], &analysis.bindings, snapshot, module, runtime_data_type_roots)?;
+            let spec = MatchTestLoweringSpec {
+                negated: match_test.negated,
+                constant_result,
+                pattern,
+            };
+            if match_tests.contains_key(&site) {
+                return Err(ProjectionError::AmbiguousLoweringSiteAttachment(site));
+            }
+            match_tests.insert(site, spec);
+        }
+
         // 4. Project Conditional Inherent Invocations & Resolved Module Function Invocations
         for expression in analysis.expressions.values() {
             if let Some(selection) = &expression.conditional_dispatch {
@@ -4908,9 +4999,18 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         }
 
         for (range, coercion) in analysis.existential_coercions.iter() {
-            if coercion.kind == telos_semantic::checker::existential_coercion::ExistentialCoercionKind::Pack {
-                let spec = project_existential_pack(coercion, callable_id, &generic_evidence, snapshot)?;
-                existential_packs.insert(*range, spec);
+            use telos_semantic::checker::existential_coercion::ExistentialCoercionKind;
+            match coercion.kind {
+                ExistentialCoercionKind::Pack => {
+                    let spec = project_existential_pack(coercion, callable_id, &generic_evidence, snapshot)?;
+                    existential_packs.insert(*range, spec);
+                }
+                ExistentialCoercionKind::Checked => {
+                    let spec = project_checked_existential_pack(coercion, runtime_data_type_roots, snapshot)?;
+                    checked_existential_packs.insert(*range, spec);
+                }
+                // An upcast value already carries evidence for every supertrait.
+                ExistentialCoercionKind::Upcast => {}
             }
         }
     }
@@ -5162,6 +5262,8 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         attribute_registrations: attribute_registrations.into_boxed_slice(),
         declaration_reflections,
         constructor_super_initializers,
+        primary_header_calls,
+        class_superclasses,
         bindings,
         bottom_intrinsics,
         bilateral_plans,
@@ -5187,6 +5289,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         family_applications,
         matches,
         pattern_sites,
+        match_tests,
         conditional_invocations,
         trait_invocations,
         trait_requirement_invocations,
@@ -5197,6 +5300,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         case_trait_invocations,
         existential_requirement_invocations,
         existential_packs,
+        checked_existential_packs,
         for_iteration_lanes,
         positional_expansions,
         known_invalid_positional_expansions,
@@ -6764,6 +6868,15 @@ pub(super) fn collect_type_test_runtime_roots(
     out
 }
 
+/// Types a runtime-checked existential pack reports when it rejects a value.
+pub(super) fn collect_checked_existential_roots(analysis: &telos_semantic::checker::CallableAnalysis) -> impl Iterator<Item = (SourceRange, TypeId)> + '_ {
+    analysis
+        .existential_coercions
+        .iter()
+        .filter(|(_, coercion)| coercion.kind == telos_semantic::checker::existential_coercion::ExistentialCoercionKind::Checked)
+        .map(|(range, coercion)| (*range, coercion.target_type))
+}
+
 /// Collect applied product and type-test targets recursively, including nested observations.
 pub(super) fn collect_product_pattern_type_roots<R, S, K>(
     store: &telos_semantic::types::store::TypeStore,
@@ -6794,34 +6907,49 @@ pub(super) fn collect_product_pattern_type_roots<R, S, K>(
             }
         }
         P::Or(or) => {
-            for child in &or.alternatives {
+            for alt in &or.alternatives {
+                visit(&alt.pattern);
+            }
+        }
+        P::Tuple(tuple) => {
+            for entry in &tuple.positional {
+                visit(&entry.child);
+            }
+            if let Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) = &tuple.positional_rest {
+                visit(pattern);
+            }
+            for entry in &tuple.labeled {
+                visit(&entry.child);
+            }
+            if let Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) = &tuple.labeled_rest {
+                visit(pattern);
+            }
+            if let Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) = &tuple.complete_rest {
+                visit(pattern);
+            }
+        }
+        P::Sequence(seq) => {
+            for child in &seq.prefix {
                 visit(child);
             }
+            if let Some(telos_semantic::match_semantics::SequenceRestResolution::Capture { pattern, .. }) = &seq.rest {
+                visit(pattern);
+            }
         }
-        P::Tuple(entries) => {
-            for entry in entries {
+        P::Record(rec) => {
+            for entry in &rec.fields {
+                visit(&entry.child);
+            }
+            if let Some(telos_semantic::match_semantics::RecordRestResolution::Capture { pattern, .. }) = &rec.rest {
+                visit(pattern);
+            }
+        }
+        P::Map(map) => {
+            for entry in &map.entries {
                 visit(&entry.child);
             }
         }
-        P::List(list) => {
-            for child in &list.prefix {
-                visit(child);
-            }
-            if let Some(rest) = &list.rest {
-                visit(rest);
-            }
-        }
-        P::Record(entries) => {
-            for entry in entries {
-                visit(&entry.child);
-            }
-        }
-        P::Map(entries) => {
-            for entry in entries {
-                visit(&entry.child);
-            }
-        }
-        P::Wildcard | P::Char(_) | P::Binding { .. } => {}
+        P::Wildcard | P::Literal(_) | P::Range(_) | P::Selector(_) | P::SelectorPattern(_) | P::Binding { .. } => {}
     }
 }
 
@@ -7465,6 +7593,47 @@ fn substitute_supertrait_ref(
     telos_semantic::generic_evidence::substitute_trait_ref(supertrait_ref, &subst, &mut store)
 }
 
+/// Trait applications held by one `any Tr` evidence bundle: `Tr` itself, then
+/// its transitive supertraits in surface order. Requirement invocations address
+/// views by this order. Returns `None` when `Tr` has no published surface.
+pub(crate) fn existential_view_trait_refs(
+    target_trait_ref: &telos_semantic::traits::TraitRef,
+    snapshot: &SemanticSnapshot,
+) -> Option<Vec<telos_semantic::traits::TraitRef>> {
+    let surface = snapshot.trait_surfaces.get(&target_trait_ref.declaration)?;
+    let mut views = Vec::with_capacity(1 + surface.transitive_supertraits.len());
+    views.push(target_trait_ref.clone());
+    for supertrait in surface.transitive_supertraits.iter() {
+        views.push(substitute_supertrait_ref(surface, &target_trait_ref.arguments, supertrait, &snapshot.store));
+    }
+    Some(views)
+}
+
+fn project_checked_existential_pack(
+    coercion: &telos_semantic::checker::existential_coercion::ExistentialCoercionAnalysis,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    snapshot: &SemanticSnapshot,
+) -> Result<CheckedExistentialPackSpec, ProjectionError> {
+    // The portable row names only the trait declaration, so an applied or
+    // associated-bound target could not be checked faithfully after loading.
+    let target_trait_ref = match snapshot.store.get(coercion.target_type) {
+        TypeData::Existential { trait_ref, associated } if trait_ref.arguments.is_empty() && associated.is_empty() => trait_ref.clone(),
+        _ => {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "checked existential pack requires an unapplied `any Tr` target".into(),
+            ));
+        }
+    };
+    let target = runtime_types
+        .get(&coercion.target_type)
+        .copied()
+        .ok_or_else(|| ProjectionError::DataTypeMetadata(format!("missing checked pack target {}", snapshot.store.format_type(coercion.target_type))))?;
+    Ok(CheckedExistentialPackSpec {
+        target_trait_ref,
+        target: RuntimeTypeRecipe::Template(target),
+    })
+}
+
 fn project_existential_pack(
     coercion: &telos_semantic::checker::existential_coercion::ExistentialCoercionAnalysis,
     caller_callable: &CallableId,
@@ -7479,16 +7648,8 @@ fn project_existential_pack(
             ));
         }
     };
-    let target_surface = snapshot
-        .trait_surfaces
-        .get(&target_trait_ref.declaration)
+    let all_views = existential_view_trait_refs(&target_trait_ref, snapshot)
         .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", target_trait_ref.declaration)))?;
-
-    let mut all_views = Vec::with_capacity(1 + target_surface.transitive_supertraits.len());
-    all_views.push(target_trait_ref.clone());
-    for st in target_surface.transitive_supertraits.iter() {
-        all_views.push(substitute_supertrait_ref(target_surface, &target_trait_ref.arguments, st, &snapshot.store));
-    }
 
     let recipe = match snapshot.store.get(coercion.subject_type) {
         TypeData::Union(members) => {
@@ -8188,11 +8349,12 @@ fn project_header_witness_slot(
     snapshot: &SemanticSnapshot,
 ) -> Result<u16, ProjectionError> {
     let mut store = (*snapshot.store).clone();
+    let mut budget = super::compile::package_semantic_query_budget();
     let layout = generic_evidence
         .plan_header_witness_layout(
             &mut store,
             &snapshot.trait_surfaces,
-            &mut telos_semantic::types::outcome::QueryBudget::default(),
+            &mut budget,
             &telos_semantic::types::outcome::CancellationToken::new(),
         )
         .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("header witness layout: {error:?}")))?;
@@ -8388,7 +8550,9 @@ fn project_slot_repr(declared_type: &telos_semantic::DeclaredTypeFact, snapshot:
 enum AnonymousProductSource {
     Tuple {
         range: SourceRange,
+        #[allow(dead_code)]
         positional_len: u32,
+        #[allow(dead_code)]
         labels: Vec<Box<str>>,
         component_ranges: Vec<SourceRange>,
     },
@@ -8719,6 +8883,7 @@ fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, o
         | Expr::SelfVar { .. }
         | Expr::SelfClass { .. }
         | Expr::CurrentModule { .. }
+        | Expr::CatchAllTarget { .. }
         | Expr::SuperVar { .. }
         | Expr::Ellipsis { .. }
         | Expr::Symbol(_)
@@ -8726,6 +8891,7 @@ fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, o
         | Expr::Membership(_)
         | Expr::IsMembership(_) => {}
         Expr::TypeTest(e) => collect_anonymous_product_expr(&e.subject, out),
+        Expr::MatchTest(e) => collect_anonymous_product_expr(&e.subject, out),
     }
 }
 
@@ -9500,7 +9666,7 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
         .executable_analyses()
         .filter(|(callable, _)| callable.owner.module() == module)
         .collect::<Vec<_>>();
-    analyses.sort_by(|(left, _), (right, _)| left.cmp(right));
+    analyses.sort_by_key(|(left, _)| *left);
     for (_, analysis) in analyses {
         for resolution in analysis.associated_resolutions.values() {
             collect_associated_data_construction_roots(resolution, snapshot, &mut seen, &mut roots)?;
@@ -10262,7 +10428,7 @@ fn project_slot_repr_type(ty: TypeId, store: &TypeStore) -> crate::product::Prod
     }
 }
 
-fn project_match_resolution<R, S, K>(
+fn project_match_resolution<R, S, K: LoweringPatternRecordKey>(
     callable: CallableId,
     expression: ExpressionId,
     scrutinee_expression: Option<ExpressionId>,
@@ -10303,6 +10469,7 @@ fn project_match_resolution<R, S, K>(
             arm_index: arm.arm_index,
             pattern,
             bindings,
+            guard: arm.guard.as_ref().map(|g| g.classification),
         });
     }
 
@@ -10316,7 +10483,7 @@ fn project_match_resolution<R, S, K>(
     })
 }
 
-fn project_pattern_site_resolution<R, S, K>(
+fn project_pattern_site_resolution<R, S, K: LoweringPatternRecordKey>(
     site: &telos_semantic::match_semantics::PatternSiteResolution<R, S, K>,
     analysis_bindings: &telos_semantic::checker::analysis::BindingAnalysisIndex,
     snapshot: &SemanticSnapshot,
@@ -10339,7 +10506,34 @@ fn project_pattern_site_resolution<R, S, K>(
     Ok(PatternSiteLoweringSpec { pattern, bindings })
 }
 
-fn project_pattern_resolution<R, S, K>(
+trait LoweringPatternRecordKey {
+    fn to_field_key(&self) -> telos_semantic::field_key::FieldKey;
+}
+
+impl LoweringPatternRecordKey for telos_semantic::field_key::FieldKey {
+    fn to_field_key(&self) -> telos_semantic::field_key::FieldKey {
+        self.clone()
+    }
+}
+
+impl LoweringPatternRecordKey for telos_semantic::types::proof::ProofFieldKey {
+    fn to_field_key(&self) -> telos_semantic::field_key::FieldKey {
+        match self {
+            Self::Symbol(s) => telos_semantic::field_key::FieldKey::symbol(s.as_ref()),
+            Self::String(s) => telos_semantic::field_key::FieldKey::string(s.as_ref()),
+            Self::Int(s) => {
+                let cleaned = s.replace('_', "");
+                let parsed = num_bigint::BigInt::parse_bytes(cleaned.as_bytes(), 10)
+                    .map(telos_semantic::scalar::StaticInt::new)
+                    .unwrap_or(telos_semantic::scalar::StaticInt::Small(0));
+                telos_semantic::field_key::FieldKey::Int(parsed)
+            }
+            Self::Bool(b) => telos_semantic::field_key::FieldKey::Bool(*b),
+        }
+    }
+}
+
+fn project_pattern_resolution<R, S, K: LoweringPatternRecordKey>(
     pattern: &telos_semantic::match_semantics::PatternResolution<R, S, K>,
     bindings: &[telos_semantic::match_semantics::PatternBindingResolution<R, K>],
     analysis_bindings: &telos_semantic::checker::analysis::BindingAnalysisIndex,
@@ -10349,7 +10543,59 @@ fn project_pattern_resolution<R, S, K>(
 ) -> Result<ExecutablePattern, ProjectionError> {
     match pattern {
         telos_semantic::match_semantics::PatternResolution::Wildcard => Ok(ExecutablePattern::Wildcard),
-        telos_semantic::match_semantics::PatternResolution::Char(value) => Ok(ExecutablePattern::Char(*value)),
+        telos_semantic::match_semantics::PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::Bool(value)) => {
+            Ok(ExecutablePattern::Bool(*value))
+        }
+        telos_semantic::match_semantics::PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::Char(value)) => {
+            Ok(ExecutablePattern::Char(*value))
+        }
+        telos_semantic::match_semantics::PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::Int(value)) => {
+            Ok(ExecutablePattern::Int(value.clone()))
+        }
+        telos_semantic::match_semantics::PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::String(value)) => {
+            Ok(ExecutablePattern::String(value.clone()))
+        }
+        telos_semantic::match_semantics::PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::Symbol(value)) => {
+            Ok(ExecutablePattern::Symbol(value.clone()))
+        }
+        telos_semantic::match_semantics::PatternResolution::Literal(telos_semantic::match_semantics::ResolvedLiteralPattern::Unit) => {
+            Ok(ExecutablePattern::Tuple {
+                entries: Box::new([]),
+                pos_rest: None,
+                lab_rest: None,
+                complete_rest: None,
+            })
+        }
+        telos_semantic::match_semantics::PatternResolution::Range(telos_semantic::match_semantics::ResolvedRangePattern::Int { start, end, inclusive }) => {
+            Ok(ExecutablePattern::IntRange {
+                lower: start.clone(),
+                upper: end.clone(),
+                inclusive_upper: *inclusive,
+            })
+        }
+        telos_semantic::match_semantics::PatternResolution::Range(telos_semantic::match_semantics::ResolvedRangePattern::Char { start, end, inclusive }) => {
+            let min_scalar = start.map_or(0, |c| c as u32);
+            let max_scalar = match end {
+                Some(hi) if *inclusive => *hi as u32,
+                Some(hi) => {
+                    let s = *hi as u32;
+                    if s == 0xE000 {
+                        0xD7FF
+                    } else {
+                        s.checked_sub(1).ok_or(ProjectionError::InvalidTypePatternSpec)?
+                    }
+                }
+                None => 0x10_FFFF,
+            };
+            if min_scalar > max_scalar {
+                return Err(ProjectionError::InvalidTypePatternSpec);
+            }
+            Ok(ExecutablePattern::CharRange { min_scalar, max_scalar })
+        }
+        telos_semantic::match_semantics::PatternResolution::Selector(selector) => {
+            Ok(ExecutablePattern::SelectorPattern(telos_common::selector::SelectorPattern::exact(selector)))
+        }
+        telos_semantic::match_semantics::PatternResolution::SelectorPattern(pattern) => Ok(ExecutablePattern::SelectorPattern(pattern.clone())),
         telos_semantic::match_semantics::PatternResolution::Binding { binding, name, .. } => {
             let index = bindings
                 .iter()
@@ -10363,11 +10609,7 @@ fn project_pattern_resolution<R, S, K>(
         }
         telos_semantic::match_semantics::PatternResolution::TypeTest(pattern) => {
             let classification = pattern.classification.as_ref().map_err(|_| ProjectionError::InvalidTypePatternSpec)?;
-            let index = bindings
-                .iter()
-                .position(|binding| binding.binding == pattern.binding)
-                .ok_or(ProjectionError::MissingPatternBinding(pattern.binding))?;
-            let binding_index = u32::try_from(index).map_err(|_| ProjectionError::PatternBindingIndexOverflow(index))?;
+            let inner = project_pattern_resolution(&pattern.inner, bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
             let target_binding = match classification {
                 telos_semantic::checker::type_test::TypeTestClassification::Runtime(
                     telos_semantic::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier { binding, .. },
@@ -10379,9 +10621,9 @@ fn project_pattern_resolution<R, S, K>(
             };
             let operation = project_type_test_operation(classification, &snapshot.store, runtime_types)?;
             Ok(ExecutablePattern::TypeTest {
-                binding_index,
                 target_binding,
                 operation,
+                inner: Box::new(inner),
             })
         }
         telos_semantic::match_semantics::PatternResolution::Variant(var_pat) => {
@@ -10429,12 +10671,16 @@ fn project_pattern_resolution<R, S, K>(
                     .store
                     .applied_nominal_static_parts(product.ty)
                     .is_none_or(|(owner, _)| owner != product.owner)
-                || product.fields.len() != info.components.iter().filter(|component| component.is_projectable()).count()
+                || (!product.has_rest && product.fields.len() != info.components.iter().filter(|component| component.is_projectable()).count())
             {
                 return Err(ProjectionError::InvalidAnonymousProductSpec);
             }
             let mut fields = Vec::with_capacity(product.fields.len());
+            let mut seen_components = std::collections::HashSet::with_capacity(product.fields.len());
             for field in product.fields.iter() {
+                if !seen_components.insert(field.component.index) {
+                    return Err(ProjectionError::InvalidAnonymousProductSpec);
+                }
                 let component = info
                     .components
                     .get(field.component.index as usize)
@@ -10467,68 +10713,146 @@ fn project_pattern_resolution<R, S, K>(
         telos_semantic::match_semantics::PatternResolution::Or(or_pat) => {
             let mut alts = Vec::with_capacity(or_pat.alternatives.len());
             for alt in or_pat.alternatives.iter() {
-                alts.push(project_pattern_resolution(alt, bindings, analysis_bindings, snapshot, viewer, runtime_types)?);
-            }
-            Ok(ExecutablePattern::Or {
-                alternatives: alts.into_boxed_slice(),
-            })
-        }
-        telos_semantic::match_semantics::PatternResolution::Tuple(entries) => {
-            let mut projected = Vec::with_capacity(entries.len());
-            for entry in entries.iter() {
-                let coordinate = match &entry.coordinate {
-                    telos_semantic::match_semantics::TuplePatternCoordinate::Positional { index } => ExecutableTupleCoordinate::Positional { index: *index },
-                    telos_semantic::match_semantics::TuplePatternCoordinate::Labeled { label } => ExecutableTupleCoordinate::Labeled { label: label.clone() },
-                };
-                projected.push(ExecutableTuplePatternEntry {
-                    coordinate,
-                    component_index: entry.component_index,
-                    child: project_pattern_resolution(&entry.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?,
-                });
-            }
-            Ok(ExecutablePattern::Tuple {
-                entries: projected.into_boxed_slice(),
-            })
-        }
-        telos_semantic::match_semantics::PatternResolution::List(list_pat) => {
-            let mut elems = Vec::with_capacity(list_pat.prefix.len());
-            for elem in list_pat.prefix.iter() {
-                elems.push(project_pattern_resolution(elem, bindings, analysis_bindings, snapshot, viewer, runtime_types)?);
-            }
-            let rest = if let Some(r) = &list_pat.rest {
-                Some(Box::new(project_pattern_resolution(
-                    r,
+                alts.push(project_pattern_resolution(
+                    &alt.pattern,
                     bindings,
                     analysis_bindings,
                     snapshot,
                     viewer,
                     runtime_types,
-                )?))
-            } else {
-                None
+                )?);
+            }
+            Ok(ExecutablePattern::Or {
+                alternatives: alts.into_boxed_slice(),
+            })
+        }
+        telos_semantic::match_semantics::PatternResolution::Tuple(tuple) => {
+            let mut projected = Vec::with_capacity(tuple.positional.len() + tuple.labeled.len());
+            for entry in tuple.positional.iter() {
+                projected.push(ExecutableTuplePatternEntry {
+                    coordinate: ExecutableTupleCoordinate::Positional { index: entry.index },
+                    component_index: entry.component_index,
+                    child: project_pattern_resolution(&entry.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?,
+                });
+            }
+            for entry in tuple.labeled.iter() {
+                projected.push(ExecutableTuplePatternEntry {
+                    coordinate: ExecutableTupleCoordinate::Labeled { label: entry.label.clone() },
+                    component_index: entry.component_index,
+                    child: project_pattern_resolution(&entry.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?,
+                });
+            }
+            let pos_rest = match &tuple.positional_rest {
+                None => None,
+                Some(telos_semantic::match_semantics::TupleRestResolution::Discard) => Some(Box::new(ExecutablePattern::Wildcard)),
+                Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) => Some(Box::new(project_pattern_resolution(
+                    pattern,
+                    bindings,
+                    analysis_bindings,
+                    snapshot,
+                    viewer,
+                    runtime_types,
+                )?)),
+            };
+            let lab_rest = match &tuple.labeled_rest {
+                None => None,
+                Some(telos_semantic::match_semantics::TupleRestResolution::Discard) => Some(Box::new(ExecutablePattern::Wildcard)),
+                Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) => Some(Box::new(project_pattern_resolution(
+                    pattern,
+                    bindings,
+                    analysis_bindings,
+                    snapshot,
+                    viewer,
+                    runtime_types,
+                )?)),
+            };
+            let complete_rest = match &tuple.complete_rest {
+                None => None,
+                Some(telos_semantic::match_semantics::TupleRestResolution::Discard) => Some(Box::new(ExecutablePattern::Wildcard)),
+                Some(telos_semantic::match_semantics::TupleRestResolution::Capture { pattern, .. }) => Some(Box::new(project_pattern_resolution(
+                    pattern,
+                    bindings,
+                    analysis_bindings,
+                    snapshot,
+                    viewer,
+                    runtime_types,
+                )?)),
+            };
+            Ok(ExecutablePattern::Tuple {
+                entries: projected.into_boxed_slice(),
+                pos_rest,
+                lab_rest,
+                complete_rest,
+            })
+        }
+        telos_semantic::match_semantics::PatternResolution::Sequence(seq_pat) => {
+            let mut elems = Vec::with_capacity(seq_pat.prefix.len());
+            for elem in seq_pat.prefix.iter() {
+                elems.push(project_pattern_resolution(elem, bindings, analysis_bindings, snapshot, viewer, runtime_types)?);
+            }
+            let rest = match &seq_pat.rest {
+                Some(telos_semantic::match_semantics::SequenceRestResolution::Discard) => Some(Box::new(ExecutablePattern::Wildcard)),
+                Some(telos_semantic::match_semantics::SequenceRestResolution::Capture { pattern, .. }) => Some(Box::new(project_pattern_resolution(
+                    pattern,
+                    bindings,
+                    analysis_bindings,
+                    snapshot,
+                    viewer,
+                    runtime_types,
+                )?)),
+                None => None,
             };
             Ok(ExecutablePattern::List {
+                owner_mask: seq_pat.admitted_owners.0,
                 elements: elems.into_boxed_slice(),
                 rest,
             })
         }
-        telos_semantic::match_semantics::PatternResolution::Record(fields) => {
-            let mut entries = Vec::with_capacity(fields.len());
-            for f in fields.iter() {
+        telos_semantic::match_semantics::PatternResolution::Record(rec) => {
+            let mut entries = Vec::with_capacity(rec.fields.len());
+            for f in rec.fields.iter() {
                 let child = project_pattern_resolution(&f.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
-                entries.push((f.label.clone(), child));
+                entries.push((f.key.to_field_key(), child));
             }
+            let rest = match &rec.rest {
+                None => None,
+                Some(telos_semantic::match_semantics::RecordRestResolution::Discard) => Some(Box::new(ExecutablePattern::Wildcard)),
+                Some(telos_semantic::match_semantics::RecordRestResolution::Capture { pattern, .. }) => Some(Some(Box::new(project_pattern_resolution(
+                    pattern,
+                    bindings,
+                    analysis_bindings,
+                    snapshot,
+                    viewer,
+                    runtime_types,
+                )?)))
+                .flatten(),
+            };
             Ok(ExecutablePattern::Record {
                 entries: entries.into_boxed_slice(),
+                rest,
             })
         }
-        telos_semantic::match_semantics::PatternResolution::Map(entries_pat) => {
-            let mut entries = Vec::with_capacity(entries_pat.len());
-            for e in entries_pat.iter() {
+        telos_semantic::match_semantics::PatternResolution::Map(map) => {
+            let mut entries = Vec::with_capacity(map.entries.len());
+            for e in map.entries.iter() {
                 let child = project_pattern_resolution(&e.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
-                entries.push((e.key.clone(), child));
+                let key = match &e.key {
+                    telos_semantic::match_semantics::ResolvedMapKey::Symbol(s) => telos_ast::ast::MapPatternKey::Symbol(s.to_string()),
+                    telos_semantic::match_semantics::ResolvedMapKey::String(s) => telos_ast::ast::MapPatternKey::String(s.to_string()),
+                    telos_semantic::match_semantics::ResolvedMapKey::Int(v) => {
+                        let s = v.to_string();
+                        let (negative, digits) = match s.strip_prefix('-') {
+                            Some(rest) => (true, rest.to_string()),
+                            None => (false, s),
+                        };
+                        telos_ast::ast::MapPatternKey::Int { digits, radix: 10, negative }
+                    }
+                    telos_semantic::match_semantics::ResolvedMapKey::Bool(b) => telos_ast::ast::MapPatternKey::Bool(*b),
+                };
+                entries.push((key, child));
             }
             Ok(ExecutablePattern::Map {
+                mode: map.mode,
                 entries: entries.into_boxed_slice(),
             })
         }
@@ -10905,7 +11229,12 @@ pub(crate) fn project_acquired_family_members(
                     use telos_ast::ast::RestMode;
                     let positional = ty.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
                     let labeled = ty.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
-                    let selector = Selector::new(pattern.base.clone(), member.operation.kind, member.operation.slots.clone())
+                    let base = match &pattern.base {
+                        telos_common::selector::SelectorBasePattern::Named(name) => telos_common::selector::SelectorBase::Named(name.clone()),
+                        telos_common::selector::SelectorBasePattern::Subscript => telos_common::selector::SelectorBase::Subscript,
+                        telos_common::selector::SelectorBasePattern::Any => return Err(ProjectionError::InvalidCallableReferenceSpec),
+                    };
+                    let selector = Selector::new(base, member.operation.kind, member.operation.slots.clone())
                         .map_err(|_| ProjectionError::InvalidCallableReferenceSpec)?;
                     let domain = if positional || labeled {
                         telos_common::selector::SelectorDomain::with_rest(selector, positional, labeled)
@@ -11650,38 +11979,80 @@ fn project_antecedent_slots_inner(
                         let prerequisite = prerequisite_proofs
                             .get(&proof_key)
                             .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing published exact proof for {proof_key:?}")))?;
-                        let telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(prerequisite_exact) = prerequisite else {
-                            return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
-                                "exact trait-header projection requires direct exact prerequisite proofs",
-                            ));
-                        };
-                        let nested = if exact_prerequisite_has_flat_runtime_environment(prerequisite_exact) {
-                            Box::new([])
-                        } else {
-                            project_antecedent_slots_inner(prerequisite, snapshot, active, depth + 1)?
-                        };
-                        for (slot_key, target_slot) in nested_layout.layout().slots.iter().filter(|(slot_key, _)| slot_key.conformance == layout_key) {
-                            let selection = prerequisite_exact
-                                .requirements
-                                .get(&slot_key.requirement)
-                                .cloned()
-                                .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(slot_key.requirement.clone()))?;
-                            if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
-                                || matches!(
-                                    selection,
-                                    telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. }
-                                )
-                            {
+                        match prerequisite {
+                            telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(prerequisite_exact) => {
+                                let nested = if exact_prerequisite_has_flat_runtime_environment(prerequisite_exact) {
+                                    Box::new([])
+                                } else {
+                                    project_antecedent_slots_inner(prerequisite, snapshot, active, depth + 1)?
+                                };
+                                for (slot_key, target_slot) in nested_layout.layout().slots.iter().filter(|(slot_key, _)| slot_key.conformance == layout_key) {
+                                    let selection = prerequisite_exact
+                                        .requirements
+                                        .get(&slot_key.requirement)
+                                        .cloned()
+                                        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(slot_key.requirement.clone()))?;
+                                    if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
+                                        || matches!(
+                                            selection,
+                                            telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. }
+                                        )
+                                    {
+                                        return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                            "conditional inherent selections in exact antecedent slots are not supported without specialized runtime environment",
+                                        ));
+                                    }
+                                    antecedent_slots.push(ProjectedAntecedentSlot::Selection {
+                                        slot: *target_slot,
+                                        selection,
+                                        selector: slot_key.requirement.selector.clone(),
+                                        nested: nested.clone(),
+                                    });
+                                }
+                            }
+                            telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(prerequisite_derived) => {
+                                if derived_prerequisite_has_runtime_environment(prerequisite_derived)
+                                    && !derived_prerequisite_slots_are_receiver_dispatched(prerequisite_derived, &layout_key, nested_layout.layout())
+                                {
+                                    return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                        "nested derived conformance runtime environments with non-empty nested evidence or type bindings are not supported",
+                                    ));
+                                }
+                                for (slot_key, target_slot) in nested_layout.layout().slots.iter().filter(|(slot_key, _)| slot_key.conformance == layout_key) {
+                                    let selection = prerequisite_derived
+                                        .requirements()
+                                        .get(&slot_key.requirement)
+                                        .cloned()
+                                        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(slot_key.requirement.clone()))?;
+                                    if telos_semantic::trait_dispatch::selected_callable(&selection).is_none() {
+                                        return Err(ProjectionError::GenericEvidenceLayout(format!(
+                                            "exact trait-header derived prerequisite selects non-callable runtime requirement {:?}",
+                                            slot_key.requirement
+                                        )));
+                                    }
+                                    if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
+                                        || matches!(
+                                            selection,
+                                            telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. }
+                                        )
+                                    {
+                                        return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                            "conditional inherent selections in derived antecedent slots are not supported without specialized runtime environment",
+                                        ));
+                                    }
+                                    antecedent_slots.push(ProjectedAntecedentSlot::Selection {
+                                        slot: *target_slot,
+                                        selection,
+                                        selector: slot_key.requirement.selector.clone(),
+                                        nested: Box::new([]),
+                                    });
+                                }
+                            }
+                            _ => {
                                 return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
-                                    "conditional inherent selections in exact antecedent slots are not supported without specialized runtime environment",
+                                    "exact trait-header projection requires direct exact or receiver-dispatched derived prerequisite proofs",
                                 ));
                             }
-                            antecedent_slots.push(ProjectedAntecedentSlot::Selection {
-                                slot: *target_slot,
-                                selection,
-                                selector: slot_key.requirement.selector.clone(),
-                                nested: nested.clone(),
-                            });
                         }
                     }
                     (
@@ -11902,11 +12273,12 @@ pub(crate) fn evidence_prefix_with_header_suffix(
     snapshot: &SemanticSnapshot,
 ) -> Result<usize, ProjectionError> {
     let mut store = (*snapshot.store).clone();
+    let mut budget = super::compile::package_semantic_query_budget();
     let header_layout = evidence
         .plan_header_witness_layout(
             &mut store,
             &snapshot.trait_surfaces,
-            &mut telos_semantic::types::outcome::QueryBudget::default(),
+            &mut budget,
             &telos_semantic::types::outcome::CancellationToken::new(),
         )
         .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("header witness layout: {error:?}")))?;
@@ -13764,6 +14136,7 @@ mod tests {
             family_applications: Default::default(),
             match_resolutions: Default::default(),
             pattern_site_resolutions: Default::default(),
+            match_test_resolutions: Default::default(),
             local_proof_graph: Default::default(),
             flow_graph: Default::default(),
             entry_flow: Default::default(),
@@ -13890,6 +14263,7 @@ mod tests {
             family_applications: Default::default(),
             match_resolutions: Default::default(),
             pattern_site_resolutions: Default::default(),
+            match_test_resolutions: Default::default(),
             local_proof_graph: Default::default(),
             flow_graph: Default::default(),
             entry_flow: Default::default(),
@@ -13976,10 +14350,10 @@ mod tests {
             telos_modules::identity::ModulePath::root(),
         );
         let source = r#"
-class Capture {
+class Capture() {
     capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
 }
-class Probe {
+class Probe() {
     Self.run(_ flag: Bool) -> Unit {
         let result = Capture().capture(0, "text", ready: flag, name: #key)
     }
@@ -14018,8 +14392,8 @@ class Probe {
             })
             .collect();
         let ordinals = std::cell::OnceCell::new();
-        assert!(super::project_actual_scalar_arguments(&ordinals, &snapshot, analysis, call, &BTreeMap::new()).is_none());
-        let spec = super::project_actual_scalar_arguments(&ordinals, &snapshot, analysis, call, &roots).unwrap();
+        assert!(super::project_actual_scalar_arguments(&ordinals, snapshot, analysis, call, &BTreeMap::new()).is_none());
+        let spec = super::project_actual_scalar_arguments(&ordinals, snapshot, analysis, call, &roots).unwrap();
         assert_eq!(spec.contributions.len(), 4);
         let flag = &spec.contributions[2];
         assert_eq!(flag.label.as_deref(), Some("ready"));
@@ -14029,7 +14403,7 @@ class Probe {
         let mut invalid = call.clone();
         let shape = Arc::make_mut(invalid.actual_scalar_arguments.as_mut().unwrap());
         shape.contributions[2].ty = shape.contributions[1].ty;
-        assert!(super::project_actual_scalar_arguments(&ordinals, &snapshot, analysis, &invalid, &roots).is_none());
+        assert!(super::project_actual_scalar_arguments(&ordinals, snapshot, analysis, &invalid, &roots).is_none());
         let _ = ProjectUniverse::new();
     }
 
@@ -14334,6 +14708,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
                 family_applications: Default::default(),
                 match_resolutions: Default::default(),
                 pattern_site_resolutions: Default::default(),
+                match_test_resolutions: Default::default(),
                 local_proof_graph: Default::default(),
                 flow_graph: Default::default(),
                 entry_flow: Default::default(),
@@ -14555,6 +14930,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
                 family_applications: Default::default(),
                 match_resolutions: Default::default(),
                 pattern_site_resolutions: Default::default(),
+                match_test_resolutions: Default::default(),
                 local_proof_graph: Default::default(),
                 flow_graph: Default::default(),
                 entry_flow: Default::default(),

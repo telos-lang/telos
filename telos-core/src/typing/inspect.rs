@@ -108,6 +108,15 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
         RuntimeTypeRef::Base { pool, node } => {
             let entry = &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form;
             match entry {
+                TypeNode::Existential { trait_application, associated } => Some(
+                    trait_application
+                        .arguments
+                        .iter()
+                        .copied()
+                        .chain(associated.iter().map(|binding| binding.ty))
+                        .map(|node| RuntimeTypeRef::Base { pool, node })
+                        .collect(),
+                ),
                 TypeNode::Applied { origin, arguments } => {
                     let mut children = Vec::with_capacity(arguments.len() + 1);
                     children.push(RuntimeTypeRef::Base { pool, node: *origin });
@@ -800,6 +809,22 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 TypeNode::Parameter(parameter) => format!("T{}", parameter.index),
                 TypeNode::SelfType(_) => "Self".to_string(),
                 TypeNode::TypeLambda(_) => "<type-lambda>".to_string(),
+                TypeNode::Existential { trait_application, associated } => {
+                    let name = trait_application.declaration.path.last().map_or("<trait>", |name| name.as_ref());
+                    let mut arguments = Vec::new();
+                    for &node in &trait_application.arguments {
+                        arguments.push(display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node }, depth + 1));
+                    }
+                    for binding in associated {
+                        let ty = display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: binding.ty }, depth + 1);
+                        arguments.push(format!("#{} = {ty}", binding.requirement.index));
+                    }
+                    if arguments.is_empty() {
+                        format!("any {name}")
+                    } else {
+                        format!("any {name}<{}>", arguments.join(", "))
+                    }
+                }
                 TypeNode::AssociatedProjection {
                     subject,
                     trait_application,

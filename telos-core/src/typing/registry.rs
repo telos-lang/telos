@@ -244,6 +244,61 @@ impl RuntimeTypingRegistry {
         self.pools.len()
     }
 
+    /// Returns a `(MetadataPoolId, StaticValueNodeId)` representing `StaticInt::Small(value)`.
+    ///
+    /// Reuses an existing canonical pool entry when present; otherwise registers
+    /// a minimal synthetic metadata pool carrying the single integer static value.
+    pub fn intern_static_int(&mut self, value: i64) -> (MetadataPoolId, telos_type_meta::static_value::StaticValueNodeId) {
+        use telos_type_meta::bundle::SemanticMetadataBundle;
+        use telos_type_meta::fingerprint::Fingerprint128;
+        use telos_type_meta::header::{
+            ArtifactIdentityScheme, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity, SEMANTIC_MODEL_VERSION,
+            SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION,
+        };
+        use telos_type_meta::scalar::StaticInt;
+        use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeEntry, StaticValueNodeId, compute_static_value_fingerprint};
+
+        let node = StaticValueNode::Int(StaticInt::Small(value));
+        let structural_fingerprint = compute_static_value_fingerprint(&node, |_| Fingerprint128::ZERO, |_| Fingerprint128::ZERO);
+        let digest = executable_static_value_digest(structural_fingerprint);
+        if let Some(existing) = self.canonical_value_digests.get(&digest) {
+            return (existing.pool, existing.node);
+        }
+        let bundle = SemanticMetadataBundle {
+            header: SemanticMetadataHeader {
+                schema_version: TYPE_METADATA_SCHEMA_VERSION,
+                semantic_model_version: SEMANTIC_MODEL_VERSION,
+                producer: ProducerIdentity("telos-vm-runtime".into()),
+                producer_version: "1".into(),
+                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
+                profile: MetadataProfile::RuntimePublic,
+                features: MetadataFeatures::default(),
+                identity_scheme: ArtifactIdentityScheme::V1Standard,
+                source_fingerprint: Fingerprint128::ZERO,
+                interface_fingerprint: Fingerprint128::ZERO,
+            },
+            kinds: Box::new([]),
+            types: Box::new([]),
+            scoped_types: Box::new([]),
+            parameters: Box::new([]),
+            generic_signatures: Box::new([]),
+            declarations: Box::new([]),
+            static_domains: Box::new([]),
+            aliases: Box::new([]),
+            callables: Box::new([]),
+            fields: Box::new([]),
+            module_roots: Box::new([]),
+            runtime_roots: Box::new([]),
+            occurrences: Box::new([]),
+            static_values: Box::new([StaticValueNodeEntry { node, structural_fingerprint }]),
+            static_constants: Box::new([]),
+            static_definitions: Box::new([]),
+            extensions: Box::new([]),
+        };
+        let pool_id = self.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(self.pools.len() as u32), Arc::new(bundle)));
+        (pool_id, StaticValueNodeId(0))
+    }
+
     /// Marks one exact runtime method as receiver-conditional.
     pub fn mark_method_conditional(&mut self, method: crate::heap::ObjRef) {
         self.conditional_methods.insert(method);
@@ -290,6 +345,7 @@ impl RuntimeTypingRegistry {
         self.canonical_value_digests.get(digest).copied()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {
         self.callable_specializations.get(key).map(|(environment, _)| *environment)
     }

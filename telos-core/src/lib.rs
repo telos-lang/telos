@@ -1,4 +1,8 @@
 #![allow(unused_variables)]
+#![allow(clippy::large_enum_variant)]
+#![allow(clippy::result_large_err)]
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::type_complexity)]
 extern crate core;
 
 pub mod adt;

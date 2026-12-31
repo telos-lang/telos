@@ -1127,6 +1127,7 @@ fn node_shape(node: &TypeNode) -> &'static str {
         TypeNode::GeneralRecord(_) => "GeneralRecord",
         TypeNode::SelfType(_) => "SelfType",
         TypeNode::TypeLambda(_) => "TypeLambda",
+        TypeNode::Existential { .. } => "Existential",
         TypeNode::AssociatedProjection { .. } => "AssociatedProjection",
         TypeNode::TypePack(_) => "TypePack",
         TypeNode::OpenTypePack { .. } => "OpenTypePack",

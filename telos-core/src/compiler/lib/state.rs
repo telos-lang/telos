@@ -66,19 +66,20 @@ pub(crate) struct FunctionState {
     /// instance-side initializer without changing ordinary `super` sends made
     /// from constructor bodies.
     pub(super) constructor_name: Option<String>,
-    /// Whether this body compiles a **block literal** (rather than a method,
-    /// module function, or constructor body).
+    /// Whether this body compiles a **closure/block literal** (rather than a
+    /// method, module function, or constructor body).
     ///
-    /// Gates [`telos_ast::ast::Statement::Return`]'s opcode choice: a `return` in a block body emits
-    /// [`crate::bytecode::Bytecode::ReturnNonLocal`] (unwind to the enclosing method/function), while a
-    /// `return` in a method or module function body keeps [`crate::bytecode::Bytecode::Return`] (blocks.md §5,
-    /// [ADR-0013](../../../docs/adr/accepted/0013-block-closure-upvalues.md)).
+    /// Governs upvalue `self` capture, lexical tuple-projection ownership, and
+    /// block-specific slot/optimization rules. Per `EXEC-RETURN-LOCAL` and
+    /// `CLO-RETURN-LOCAL`, `return` inside a block still emits local
+    /// [`crate::bytecode::Bytecode::Return`].
     pub(super) is_block: bool,
     /// Whether this lexical body can access a class/trait `self` receiver.
     /// True for `MethodSelf` and blocks enclosed by a `has_source_self` body;
     /// false for `HiddenModule` (and blocks inside `HiddenModule`) and `ModuleInit`.
     pub(super) has_source_self: bool,
     /// Whether this block body inherits source `self` capture from an enclosing method.
+    #[allow(dead_code)]
     pub(super) captures_source_self: bool,
     /// All local variable names declared inside this function.
     pub(super) local_names: Vec<Symbol>,

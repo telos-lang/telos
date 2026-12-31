@@ -362,11 +362,13 @@ impl VM {
 }
 
 /// RAII guard restoring `VM::temp_roots` depth on drop (including early error returns).
+#[allow(dead_code)]
 pub(crate) struct TempRootGuard<'vm> {
     vm: &'vm mut VM,
     depth: usize,
 }
 
+#[allow(dead_code)]
 impl<'vm> TempRootGuard<'vm> {
     #[inline]
     pub(crate) fn new(vm: &'vm mut VM) -> Self {

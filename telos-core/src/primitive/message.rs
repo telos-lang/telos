@@ -13,7 +13,7 @@
 //! the caller's `TSel`, `A` and `R` come from its generic environment.
 //! `argumentTypes` and `decode<B>()` project the closed pack types `A` and `B`
 //! onto the message's values in selector slot order (see
-//! [`aligned_lane_types`]).
+//! `aligned_lane_types`).
 
 use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
@@ -366,15 +366,14 @@ mod tests {
                 from universe.reflect.type_descriptor import TypeDescriptor
                 from universe.selector import Selector
                 from universe.message import Message
-                from universe.pack import Pack
-                class Probe {
+                class Probe() {
                     echo<T>(_ value: T) -> TypeDescriptor = TypeDescriptor.reflect<T>()
                 }
                 let probe = Probe()
                 let selector = Selector.parse("echo(_)").unwrap
                 let descriptor = probe.methodFor(selector).unwrap
                 let acquired = Probe.acquire(descriptor).unwrap
-                let empty = Message<Selector, Pack<Int>, TypeDescriptor>(for: selector, with: Pack(5)).unwrap.typeArguments.size
+                let empty = Message<Selector, (Int,), TypeDescriptor>(for: selector, with: (5,)).unwrap.typeArguments.size
             "#,
             )
             .unwrap();
@@ -415,7 +414,7 @@ mod tests {
     #[test]
     fn checked_message_admits_complete_and_split_rest_values() {
         let source = r#"
-class Router {
+class Router() {
   collect(***items: Int) -> Int { items.size }
   split(_ first: Int, *rest: Int, **opts: Int) -> Int { rest.size * 10 + opts.size }
 }
@@ -451,7 +450,7 @@ let router = Router()
     #[test]
     fn checked_message_infers_from_fixed_label_after_rest() {
         let source = r#"
-class Router {
+class Router() {
   pick<T>(*rest: Any, value: T) -> T = value
   lane(*rest: *(Int, Bool)) -> Int = rest.size
   genericLane<T>(*rest: *(T, Bool), value: T) -> T = value
@@ -544,10 +543,10 @@ let router = Router()
     #[test]
     fn message_send_to_matches_direct_typed_route_selection() {
         let source = r#"
-base class A {}
-class A1 is A {}
+base class A() {}
+class A1() is A() {}
 
-class Router {
+class Router() {
   route(_ x: A) -> Int = 1
   route(_ x: A1) -> Int = 2
 }

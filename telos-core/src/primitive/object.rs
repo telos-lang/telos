@@ -302,11 +302,32 @@ pub fn object_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::e
     effects = pure
 )]
 pub fn object_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let selector = args.first().and_then(|value| value.symbol_value()).ok_or_else(|| RuntimeError::Type {
+    let rhs = args.first().copied().ok_or(RuntimeError::Type {
         expected: "Symbol",
-        found: args.first().map_or("missing", Value::type_name),
+        found: "missing",
     })?;
     let receiver_class = receiver.class(vm);
+    if let Some(id) = rhs.as_obj()
+        && let Some(pattern_obj) = vm.heap.as_selector_pattern(id)
+    {
+        let mut class = Some(receiver_class);
+        while let Some(c) = class {
+            let class_obj = vm.heap.class(c);
+            for &sel_sym in class_obj.methods.keys() {
+                if let Ok(sel) = telos_common::selector::Selector::try_decode_exact(vm.resolve_symbol(sel_sym))
+                    && pattern_obj.runtime.matches_selector(&sel, &vm.interner)
+                {
+                    return Ok(Value::bool(true));
+                }
+            }
+            class = class_obj.superclass;
+        }
+        return Ok(Value::bool(false));
+    }
+    let selector = rhs.symbol_value().ok_or_else(|| RuntimeError::Type {
+        expected: "Symbol",
+        found: rhs.type_name(),
+    })?;
     let capture = vm.capture_dispatch_world();
     if capture.world().lookup_method(&vm.heap, receiver_class, selector).is_some() {
         return Ok(Value::bool(true));
@@ -521,13 +542,22 @@ pub(crate) fn message_not_understood(vm: &mut VM, receiver: &Value, selector: Op
     }
     let rendered = format!("{receiver_name} does not understand '{selector}'");
 
-    // Collect candidates from receiver's class and ancestors
+    // Only the first binding in the captured world can be called. A hidden
+    // override must also hide the corresponding ancestor from suggestions.
+    let (caller, origin) = vm.current_native_caller_authority();
+    let mut seen = std::collections::HashSet::new();
     let capture = vm.capture_dispatch_world();
     let mut cand_strings = Vec::new();
     let mut current_class_id = Some(receiver.class(vm));
     while let Some(cls_id) = current_class_id {
-        for (sym, _) in capture.world().local_methods(cls_id) {
-            cand_strings.push(vm.resolve_symbol(sym).to_string());
+        for (sym, binding) in capture.world().local_methods(cls_id) {
+            if !seen.insert(sym) || vm.authorize_method_access_as(binding.head(), caller, origin).is_err() {
+                continue;
+            }
+            let name = vm.resolve_symbol(sym);
+            if !crate::modules::semantic_lowering::is_initializer_body_selector(name) {
+                cand_strings.push(name.to_owned());
+            }
         }
         current_class_id = vm.heap.class(cls_id).superclass;
     }
@@ -536,13 +566,14 @@ pub(crate) fn message_not_understood(vm: &mut VM, receiver: &Value, selector: Op
 
     let help = crate::diagnostics::suggest::suggest_selector(&selector, cand_strings.into_iter());
 
-    // Reify the surface MessageNotUnderstood: slot 0 = message string, slot 1
-    // = the reified `Message<A, R>` (floor-census §2.14).
+    // The sent message follows all inherited metadata, including _kind.
     let mnu_class = vm.universe.classes.message_not_understood_class;
-    let field_count = vm.heap.class(mnu_class).field_count; // == 2 (Phase E)
-    let mut inst = InstanceObject::new(mnu_class, field_count);
+    let reified = vm.get_or_intern("_reifiedMessage");
+    let layout = vm.heap.class(mnu_class);
+    let slot = usize::from(layout.field_slots[&reified]);
+    let mut inst = InstanceObject::new(mnu_class, layout.field_count);
     inst.slots[0] = vm.alloc_string_value(rendered.clone());
-    inst.slots[1] = message;
+    inst.slots[slot] = message;
     let mnu = Value::obj(vm.heap.alloc(Object::Instance(inst)));
 
     // Raise it through the unified unwind (NOT the retired native

@@ -81,8 +81,7 @@ pub fn build_package_artifact_incremental(
     state_dir: &Path,
     force_cold: bool,
 ) -> Result<crate::incremental::BuildReport, PlanExecutionError> {
-    use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder, ResolvedDependencyArtifact};
-    use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+    use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder};
 
     let graph = crate::perf_span_result!(
         telos_observability::PerfPhase::PackageGraphRealization,

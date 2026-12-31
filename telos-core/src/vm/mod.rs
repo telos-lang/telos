@@ -30,8 +30,10 @@ pub(crate) mod intrinsic_test_probe;
 mod launch_context;
 pub(crate) mod message;
 mod output;
+mod pattern_ops;
 pub mod proxy;
 pub(crate) mod rest_window;
+pub(crate) mod retained_bilateral;
 #[cfg(feature = "runtime-counters")]
 pub mod runtime_counters;
 pub(crate) mod runtime_intrinsic;
@@ -59,7 +61,7 @@ use telos_common::range::SourceRange;
 use telos_semantic::identity::CallableId;
 
 /// Maximum depth of the `.telos` call-frame stack before
-/// [`RuntimeError::DepthExceeded`](crate::error::RuntimeError::DepthExceeded).
+/// [`RuntimeError::DepthExceeded`].
 ///
 /// Set well above Python's default of 1000 and Ruby's comparable ceiling, because
 /// Telos's message-send idiom is frame-hungry — a `for` body already costs several
@@ -75,7 +77,7 @@ use telos_semantic::identity::CallableId;
 pub const MAX_CALL_DEPTH: usize = 10_000;
 
 /// Maximum nesting of re-entrant native `run_until` calls before
-/// [`RuntimeError::DepthExceeded`](crate::error::RuntimeError::DepthExceeded).
+/// [`RuntimeError::DepthExceeded`].
 ///
 /// Far below [`MAX_CALL_DEPTH`] because each native re-entry consumes a real
 /// **Rust** stack frame. Overflowing that aborts the process — an abort
@@ -305,7 +307,7 @@ pub struct VM {
     /// [`Self::current`]'s stack, mirroring [`Self::frames`] (see its doc).
     pub(crate) stack: Vec<Value>,
     /// Active VM-owned control continuations and pending transfers — live mirror
-    /// of [`Self::current`]'s control stack.
+    /// of `Self::current`'s control stack.
     pub control_stack: control::ControlStack,
     /// The currently-running [`crate::heap::Object::Fiber`]
     /// ([ADR-0030](../../../docs/adr/0030-fibers-and-futures-cooperative-concurrency.md)
@@ -863,6 +865,7 @@ impl VM {
 
         self.heap.fiber_mut(callee_ref).status = FiberStatus::Running;
         self.heap.fiber_mut(callee_ref).floor_depth = self.native_reentry_depth;
+        crate::vm_counter!(self, frame.fiber_switches);
         self.current = callee_ref;
         self.switch_pending = true;
         Ok(())

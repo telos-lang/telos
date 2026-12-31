@@ -151,6 +151,31 @@ impl<'vm> Compiler<'vm> {
                     (member, super::state::ActivationReceiverMode::HiddenModule, is_exported)
                 }
             };
+            if matches!(&spec.source, crate::modules::semantic_lowering::DetachedMethodSource::TraitDefault { .. })
+                && !member.body().is_executable()
+                && member.implementation() == telos_common::modifier::ImplementationKind::Native
+            {
+                let descriptor = crate::native::trait_default_primitive_for_callable(&spec.callable)
+                    .ok_or_else(|| CompilerError::Message(format!("native trait default {:?} has no exact canonical implementation", spec.callable)))?;
+                let method = if let Some(&cached) = self.vm.detached_method_objects.get(&spec.callable) {
+                    let method = self.vm.heap.method(cached);
+                    if method.holder.is_some()
+                        || !method.is_primitive()
+                        || method.origin.module != Some(self.module)
+                        || self.vm.typing_registry.method_implementations.get(cached).and_then(|entry| entry.trait_default) != Some(descriptor.key)
+                    {
+                        return Err(CompilerError::Message(format!(
+                            "native trait default {:?} conflicts with cached method",
+                            spec.callable
+                        )));
+                    }
+                    cached
+                } else {
+                    crate::native::install_trait_default(self.vm, descriptor, self.module)
+                };
+                self.register_detached_method_metadata(&spec.callable, method)?;
+                continue;
+            }
             let native_module_key = if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
                 && !member.body().is_executable()
                 && member.implementation() == telos_common::modifier::ImplementationKind::Native

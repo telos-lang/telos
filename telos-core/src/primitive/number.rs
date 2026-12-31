@@ -1084,7 +1084,7 @@ mod tests {
             i128::MIN,
             i128::from(i64::MIN) * i128::from(i64::MIN), // 2^126 (127 bits)
             i128::from(i64::MAX) * i128::from(i64::MAX), // 126 bits
-            i128::from(i64::MIN) * -1,                   // 2^63 (64 bits, overflows i64)
+            -i128::from(i64::MIN),                       // 2^63 (64 bits, overflows i64)
             i128::from(i64::MIN) - 1,                    // -(2^63 + 1) (64 bits)
             i128::from(i64::MIN),                        // -2^63 (64 bits, fits i64)
             i128::from(i64::MAX),                        // 2^63 - 1 (63 bits, fits i64)

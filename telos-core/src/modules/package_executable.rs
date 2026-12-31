@@ -1047,7 +1047,7 @@ struct AdmittedPackage {
 
 /// Package artifacts composed over one loaded Universe as a single immutable
 /// semantic base. `packages` is in dependency (installation) order.
-struct AdmittedPackageSet {
+pub(crate) struct AdmittedPackageSet {
     base: Arc<ComposedArtifactSemanticBase>,
     packages: Vec<AdmittedPackage>,
 }
@@ -2346,7 +2346,22 @@ impl LoadedPackageArtifact {
                     "DynamicPropertySession.nextAttempt did not return a List".into(),
                 ))
             })?;
-            let args = vm.heap.list(args_obj).elements().to_vec();
+            let mut args = vm.heap.list(args_obj).elements().to_vec();
+            let core_decls = telos_semantic::core_surface::CoreDeclarationIds::default();
+            for (arg, param) in args.iter_mut().zip(signature.parameters.iter()) {
+                if let telos_semantic::declaration_type::DeclaredTypeState::Known(telos_semantic::types::parameter::TypeTerm::Canonical(param_ty)) =
+                    &param.declared_type.state
+                    && let telos_semantic::types::store::TypeData::Applied { origin, arguments } = semantic_seed.store().get(*param_ty)
+                    && let telos_semantic::types::store::TypeData::Nominal { declaration } = semantic_seed.store().get(*origin)
+                    && *declaration == core_decls.list
+                    && arguments.len() == 1
+                    && let Some(obj) = arg.as_obj()
+                    && matches!(vm.heap.get(obj), crate::heap::Object::List(_))
+                {
+                    let elements = vm.heap.list(obj).elements().to_vec();
+                    *arg = crate::value::Value::obj(vm.heap.alloc_list(elements));
+                }
+            }
             let receiver = if callable.is_module_function() {
                 None
             } else {

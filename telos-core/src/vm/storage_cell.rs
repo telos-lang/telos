@@ -390,6 +390,7 @@ mod tests {
             foreign_receiver_guard: None,
             needs_intrinsic_context: false,
             intrinsic_context: None,
+            bilateral_capture: None,
         })));
         let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
         let activation = frame.token(vm.frames.len());

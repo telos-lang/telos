@@ -111,6 +111,7 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => PortableInstructionV1::TryRuntimeIntrinsic { site, operands, miss_offset },
         Bytecode::RuntimeIntrinsic { site, operands } => PortableInstructionV1::RuntimeIntrinsic { site, operands },
         Bytecode::PackExistential(spec) => PortableInstructionV1::PackExistential { spec },
+        Bytecode::PackExistentialChecked(spec) => PortableInstructionV1::PackExistentialChecked { spec },
         Bytecode::InvokeExistentialRequirement { spec, arity } => PortableInstructionV1::InvokeExistentialRequirement { spec, arity },
         Bytecode::BottomIntrinsic(kind) => PortableInstructionV1::BottomIntrinsic {
             kind: portable_intrinsic(kind),
@@ -276,6 +277,41 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::RestWindowLookup(operand0) => PortableInstructionV1::RestWindowLookup { operand0 },
         Bytecode::ReflectTupleCount => PortableInstructionV1::ReflectTupleCount {},
         Bytecode::ReflectTupleLookup => PortableInstructionV1::ReflectTupleLookup {},
+        Bytecode::MatchIntRange {
+            has_lower,
+            has_upper,
+            inclusive_upper,
+        } => PortableInstructionV1::MatchIntRange {
+            has_lower,
+            has_upper,
+            inclusive_upper,
+        },
+        Bytecode::MatchCharRange(range) => PortableInstructionV1::MatchCharRange {
+            min_scalar: range.min_scalar(),
+            max_scalar: range.max_scalar(),
+        },
+        Bytecode::MatchSelectorPattern(pattern) => PortableInstructionV1::MatchSelectorPattern { pattern },
+        Bytecode::MatchTupleShape {
+            min_pos,
+            pos_open,
+            min_lab,
+            lab_open,
+        } => PortableInstructionV1::MatchTupleShape {
+            min_pos,
+            pos_open,
+            min_lab,
+            lab_open,
+        },
+        Bytecode::CheckTupleLabelAt { index, label } => PortableInstructionV1::CheckTupleLabelAt { index, label },
+        Bytecode::SliceTupleRest { pos_skip, lab_skip, mode } => PortableInstructionV1::SliceTupleRest { pos_skip, lab_skip, mode },
+        Bytecode::MatchRecordShape { min_fields, open } => PortableInstructionV1::MatchRecordShape { min_fields, open },
+        Bytecode::TryGetRecordField => PortableInstructionV1::TryGetRecordField {},
+        Bytecode::SliceRecordRest(excluded_count) => PortableInstructionV1::SliceRecordRest { excluded_count },
+        Bytecode::MatchSequenceShape { min_len, open, owner_mask } => PortableInstructionV1::MatchSequenceShape { min_len, open, owner_mask },
+        Bytecode::GetSequenceElement(index) => PortableInstructionV1::GetSequenceElement { index },
+        Bytecode::SliceSequenceRest(start) => PortableInstructionV1::SliceSequenceRest { start },
+        Bytecode::MatchMapShape { empty_only } => PortableInstructionV1::MatchMapShape { empty_only },
+        Bytecode::TryGetMapStaticKey => PortableInstructionV1::TryGetMapStaticKey {},
         Bytecode::ObserveSite(site) => return Err(site),
         Bytecode::GetDataProductSlot(operand0) => PortableInstructionV1::GetDataProductSlot { operand0 },
         Bytecode::InvokeConditional { arity, invocation } => {
@@ -352,6 +388,7 @@ impl Bytecode {
             PortableInstructionV1::TryRuntimeIntrinsic { site, operands, miss_offset } => Self::TryRuntimeIntrinsic { site, operands, miss_offset },
             PortableInstructionV1::RuntimeIntrinsic { site, operands } => Self::RuntimeIntrinsic { site, operands },
             PortableInstructionV1::PackExistential { spec } => Self::PackExistential(spec),
+            PortableInstructionV1::PackExistentialChecked { spec } => Self::PackExistentialChecked(spec),
             PortableInstructionV1::InvokeExistentialRequirement { spec, arity } => Self::InvokeExistentialRequirement { spec, arity },
             PortableInstructionV1::BottomIntrinsic { kind } => Self::BottomIntrinsic(runtime_intrinsic(kind)),
             PortableInstructionV1::ArmBilateralCandidate { arity, decline_offset } => Self::ArmBilateralCandidate { arity, decline_offset },
@@ -515,6 +552,40 @@ impl Bytecode {
             PortableInstructionV1::RestWindowLookup { operand0 } => Self::RestWindowLookup(operand0),
             PortableInstructionV1::ReflectTupleCount {} => Self::ReflectTupleCount,
             PortableInstructionV1::ReflectTupleLookup {} => Self::ReflectTupleLookup,
+            PortableInstructionV1::MatchIntRange {
+                has_lower,
+                has_upper,
+                inclusive_upper,
+            } => Self::MatchIntRange {
+                has_lower,
+                has_upper,
+                inclusive_upper,
+            },
+            PortableInstructionV1::MatchCharRange { min_scalar, max_scalar } => {
+                Self::MatchCharRange(crate::bytecode::PackedCharRange::new(min_scalar, max_scalar))
+            }
+            PortableInstructionV1::MatchSelectorPattern { pattern } => Self::MatchSelectorPattern(pattern),
+            PortableInstructionV1::MatchTupleShape {
+                min_pos,
+                pos_open,
+                min_lab,
+                lab_open,
+            } => Self::MatchTupleShape {
+                min_pos,
+                pos_open,
+                min_lab,
+                lab_open,
+            },
+            PortableInstructionV1::CheckTupleLabelAt { index, label } => Self::CheckTupleLabelAt { index, label },
+            PortableInstructionV1::SliceTupleRest { pos_skip, lab_skip, mode } => Self::SliceTupleRest { pos_skip, lab_skip, mode },
+            PortableInstructionV1::MatchRecordShape { min_fields, open } => Self::MatchRecordShape { min_fields, open },
+            PortableInstructionV1::TryGetRecordField {} => Self::TryGetRecordField,
+            PortableInstructionV1::SliceRecordRest { excluded_count } => Self::SliceRecordRest(excluded_count),
+            PortableInstructionV1::MatchSequenceShape { min_len, open, owner_mask } => Self::MatchSequenceShape { min_len, open, owner_mask },
+            PortableInstructionV1::GetSequenceElement { index } => Self::GetSequenceElement(index),
+            PortableInstructionV1::SliceSequenceRest { start } => Self::SliceSequenceRest(start),
+            PortableInstructionV1::MatchMapShape { empty_only } => Self::MatchMapShape { empty_only },
+            PortableInstructionV1::TryGetMapStaticKey {} => Self::TryGetMapStaticKey,
             PortableInstructionV1::GetDataProductSlot { operand0 } => Self::GetDataProductSlot(operand0),
             PortableInstructionV1::InvokeConditional {
                 arity,

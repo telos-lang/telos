@@ -84,6 +84,7 @@ fn summarize(samples: &mut [Duration], iterations: i64) -> (f64, f64, f64) {
     (ns(samples[samples.len() / 2]), ns(samples[0]), ns(samples[samples.len() - 1]))
 }
 
+#[allow(clippy::assertions_on_constants)]
 fn main() {
     assert!(!cfg!(debug_assertions), "use release build");
     assert!(

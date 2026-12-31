@@ -196,6 +196,9 @@ pub struct Heap {
     pub product_layouts: crate::product::ProductLayoutRegistry,
     #[cfg(feature = "runtime-counters")]
     pub(crate) counters: crate::vm::runtime_counters::HeapCounters,
+    // Weak diagnostic provenance. Never part of the root set or call dispatch.
+    #[cfg(feature = "runtime-counters")]
+    pub(crate) generated_getters: SecondaryMap<ObjRef, ()>,
 }
 
 fn estimated_object_bytes(object: &Object) -> u64 {
@@ -278,6 +281,8 @@ impl Heap {
             product_layouts: crate::product::ProductLayoutRegistry::new(),
             #[cfg(feature = "runtime-counters")]
             counters: crate::vm::runtime_counters::HeapCounters::default(),
+            #[cfg(feature = "runtime-counters")]
+            generated_getters: SecondaryMap::new(),
         }
     }
 
@@ -892,6 +897,8 @@ impl Heap {
     /// Runs **no finalizers** and resurrects nothing: there is zero `impl Drop` on
     /// the object graph (Invariant M4).
     pub fn collect(&mut self, roots: &[ObjRef]) -> usize {
+        #[cfg(feature = "runtime-counters")]
+        let started = std::time::Instant::now();
         // DEC-GC-D option B: a per-collection local, not a persistent field — no
         // stale-marks invariant to hold between cycles.
         let mut marked: SecondaryMap<ObjRef, ()> = SecondaryMap::new();
@@ -962,9 +969,19 @@ impl Heap {
         };
         self.next_gc = std::cmp::max(INITIAL_GC_THRESHOLD, (live as f64 * factor) as usize);
         self.gc_pending = false;
+        #[cfg(feature = "runtime-counters")]
+        {
+            self.generated_getters.retain(|id, _| marked.contains_key(id));
+            self.counters.gc_collections += 1;
+            self.counters.gc_marked_objects += live as u64;
+            self.counters.gc_swept_objects += (before - live) as u64;
+            self.counters.gc_total_ns = self.counters.gc_total_ns.saturating_add(started.elapsed().as_nanos() as u64);
+        }
         before - live
     }
 }
+
+pub(crate) use object::{ExactFamilyAuthority, PatternFamilyAuthority, PatternFamilyPublicationLease};
 
 #[cfg(test)]
 mod gc_stress_tests {
@@ -985,6 +1002,25 @@ mod gc_stress_tests {
         let replacement = heap.alloc_list(Vec::new());
         assert_ne!(object, replacement);
         assert_eq!(heap.retained_runtime_type(replacement), None);
+    }
+
+    #[cfg(feature = "runtime-counters")]
+    #[test]
+    fn collection_counters_count_survivors_and_reclaimed_objects_after_reset() {
+        let mut heap = Heap::new();
+        let kept = heap.alloc_list(Vec::new());
+        let dropped = heap.alloc_list(Vec::new());
+        heap.generated_getters.insert(dropped, ());
+        heap.counters.reset();
+        assert_eq!(heap.collect(&[kept, kept]), 1);
+        assert_eq!(heap.counters.gc_collections, 1);
+        assert_eq!(heap.counters.gc_marked_objects, 1);
+        assert_eq!(heap.counters.gc_swept_objects, 1);
+        assert_eq!(heap.counters.total_allocations, 0);
+        assert!(heap.generated_getters.is_empty());
+        heap.counters.reset();
+        assert_eq!(heap.counters.gc_collections, 0);
+        assert_eq!(heap.counters.gc_total_ns, 0);
     }
 
     fn heap_with_stress(interval: Option<usize>) -> Heap {
@@ -1028,5 +1064,3 @@ mod gc_stress_tests {
         assert_eq!(parse_gc_stress_interval(Some("100")), Some(100));
     }
 }
-
-pub(crate) use object::{ExactFamilyAuthority, PatternFamilyAuthority, PatternFamilyPublicationLease};

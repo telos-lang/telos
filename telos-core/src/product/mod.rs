@@ -262,6 +262,11 @@ pub(crate) fn finish_tuple_with_exact_type(
     let pos_len = positionals.len() as u32 - labels.len() as u32;
     let shape = ProductShape::Tuple(TupleProductShape::try_new_trusted_unique(pos_len, labels.into_boxed_slice()));
     let shape_id = vm.product_shapes.register(shape);
+    crate::vm_counter!(
+        vm,
+        tuple.tuple_layout_cache_hits,
+        vm.heap.product_layouts.has_cached_all_value_layout(positionals.len())
+    );
     let layout_id = vm.heap.product_layouts.all_value_layout(positionals.len());
     let layout = vm
         .heap
@@ -295,6 +300,7 @@ pub(crate) fn finish_tuple_from_completed(vm: &mut VM, completed: crate::heap::C
         completed.labels.into_boxed_slice(),
     ));
     let shape_id = vm.product_shapes.register(shape);
+    crate::vm_counter!(vm, tuple.tuple_layout_cache_hits, vm.heap.product_layouts.has_cached_all_value_layout(total));
     let layout_id = vm.heap.product_layouts.all_value_layout(total);
     let layout = vm
         .heap
@@ -497,6 +503,7 @@ pub(crate) fn finish_tuple_from_spec_stack(vm: &mut VM, spec: &AnonymousProductC
     Ok(Value::obj(vm.heap.alloc_tuple_nonempty(descriptor, storage)))
 }
 
+#[allow(dead_code)]
 pub(crate) fn finish_tuple_from_spec(
     vm: &mut VM,
     spec: &AnonymousProductConstructionLoweringSpec,

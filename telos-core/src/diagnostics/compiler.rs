@@ -109,7 +109,6 @@ impl CompilerError {
             BareSuper => ("compiler.bare_super", User, None, no_spans),
             BreakOutsideLoop(span) => ("flow.break_outside_loop", User, Some(*span), no_spans),
             ContinueOutsideLoop(span) => ("flow.continue_outside_loop", User, Some(*span), no_spans),
-            ThrowNonError(span) => ("throw.non_error_literal", User, Some(*span), no_spans),
             ProductLiteralNotLoweredYet(span) => ("compiler.product_literal_not_lowered", Unsupported, Some(*span), no_spans),
             MissingPositionalExpansionLowering(span) => ("compiler.missing_positional_expansion_lowering", Internal, Some(*span), no_spans),
             MissingSequenceLiteralLowering(span) => ("compiler.missing_sequence_literal_lowering", Internal, Some(*span), no_spans),

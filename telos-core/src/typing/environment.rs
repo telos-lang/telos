@@ -120,6 +120,7 @@ impl RuntimeTypeEnvironment {
         self.bindings.is_empty() && self.value_bindings.is_empty() && self.self_type.is_none()
     }
 
+    #[allow(dead_code)]
     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
         self.merge_checked_with(supplement, |left, right| left == right)
     }
@@ -127,6 +128,7 @@ impl RuntimeTypeEnvironment {
     /// Merges late bindings while allowing a caller to prove cross-pool type
     /// identity. Existing projected bindings remain authoritative when an
     /// equivalent receiver binding uses a different metadata handle.
+    #[allow(dead_code)]
     pub(crate) fn merge_checked_with(&self, supplement: &Self, types_equivalent: impl FnMut(RuntimeTypeRef, RuntimeTypeRef) -> bool) -> Option<Self> {
         self.merge_checked_with_values(supplement, types_equivalent, |left, right| left == right)
     }
@@ -225,6 +227,7 @@ impl RuntimeTypeEnvironment {
         })
     }
 
+    #[allow(dead_code)]
     pub(crate) fn with_value_binding_checked(&self, parameter: StableTypeParameterRef, value: RuntimeStaticValueRef) -> Option<Self> {
         if self.get(&parameter).is_some() {
             return None;
@@ -600,7 +603,8 @@ pub(crate) fn materialize_complete_pack_as_tuple(
         RuntimeTypeRef::Base { pool, node } => {
             let loaded = registry.get_pool(pool)?;
             match &loaded.bundle.types.get(node.0 as usize)?.form {
-                telos_type_meta::type_node::TypeNode::CompleteTypePack { positionals, labeled } => {
+                telos_type_meta::type_node::TypeNode::CompleteTypePack { positionals, labeled }
+                | telos_type_meta::type_node::TypeNode::PackFromPacks { positionals, labeled } => {
                     (RuntimeTypeRef::Base { pool, node: *positionals }, RuntimeTypeRef::Base { pool, node: *labeled })
                 }
                 telos_type_meta::type_node::TypeNode::Tuple(_)
@@ -921,6 +925,10 @@ fn instantiate_scoped_type(
             }
             Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Union(instantiated.into_boxed_slice())))
         }
+        ScopedTypeNode::ExactCase { variant, enum_type } => {
+            let enum_type = recurse(enum_type, context)?;
+            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::ExactCase { variant, enum_type }))
+        }
         ScopedTypeNode::Tuple(elements) => {
             let mut instantiated = Vec::with_capacity(elements.len());
             for element in elements.iter() {
@@ -1026,6 +1034,7 @@ fn scoped_type_is_closed(
         }
         ScopedTypeNode::Applied { origin, arguments } => closed(origin, context) && arguments.iter().all(|argument| closed(*argument, context)),
         ScopedTypeNode::Union(members) => members.iter().all(|member| closed(*member, context)),
+        ScopedTypeNode::ExactCase { enum_type, .. } => closed(enum_type, context),
         ScopedTypeNode::Tuple(elements) => elements.iter().all(|element| closed(element.ty, context)),
         ScopedTypeNode::OpenTuple(open) => {
             use telos_type_meta::scoped_type::ScopedAnonymousTupleRemainderRef as R;
@@ -2632,6 +2641,17 @@ fn instantiate_type_ref(
                         )))
                     }
                 }
+                telos_type_meta::type_node::TypeNode::Existential { trait_application, associated } => {
+                    // Closed existential aliases are already ground. Never return an
+                    // open node if substitution would change one of its children.
+                    for node in trait_application.arguments.iter().copied().chain(associated.iter().map(|binding| binding.ty)) {
+                        let original = RuntimeTypeRef::Base { pool, node };
+                        if instantiate_type_ref(original, env, context, registry, mode, depth + 1)? != original {
+                            return None;
+                        }
+                    }
+                    Some(ty)
+                }
                 telos_type_meta::type_node::TypeNode::SurfaceSelf(_) => Some(ty),
                 telos_type_meta::type_node::TypeNode::ExactCase { variant, enum_type } => {
                     let variant = variant.clone();
@@ -3564,7 +3584,7 @@ mod tests {
         assert!(matches!(wrapped, RuntimeTypeRef::Overlay(id) if matches!(
             context.overlay.type_node(id),
             Some(RuntimeOverlayTypeNode::Applied { origin, arguments })
-                if *origin == base(option) && &**arguments == [RuntimeStaticArgument::Term(base(unit))]
+                if *origin == base(option) && **arguments == [RuntimeStaticArgument::Term(base(unit))]
         )));
         let missing = instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(absent)), &env, &mut context, &registry).unwrap();
         assert!(

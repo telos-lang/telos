@@ -661,7 +661,7 @@ pub struct CoreClasses {
     /// `doesNotUnderstand(_:)` handler
     /// ([`crate::primitive::object::object_does_not_understand`])
     /// on a genuine dispatch miss (method-lookup.md §2, ADR-0012, U-CORE-6).
-    /// Adds one field beyond `Error`'s `_message`: `_reifiedMessage` (slot 1),
+    /// Adds `_reifiedMessage` after the four inherited error fields,
     /// the reified `Message<A, R>` that missed (`crate::vm::message`).
     pub message_not_understood_class: ClassId,
     /// `Fiber`, the sole concurrency primitive

@@ -1,7 +1,7 @@
 //! Native primitives for the mutable insertion-ordered hash map `MutMap<K, V>`.
 //!
 //! `MutMap` is the identity-bearing peer of the persistent `Map`. Key equivalence
-//! uses the canonical `Hash<K>` witness through [`crate::primitive::ordered_hash`],
+//! uses the canonical `Hash<K>` witness through `crate::primitive::ordered_hash`,
 //! and storage is updated in place. A structural change, or replacement of a
 //! mapped value by one that is not identical to the previous value, advances
 //! the mutation version that the Telos-side `MutMapIter` compares.

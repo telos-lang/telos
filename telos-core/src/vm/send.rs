@@ -8,7 +8,7 @@ use crate::method::{
 use crate::value::Value;
 use indexmap::IndexMap;
 use telos_common::range::SourceRange;
-use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern};
+use telos_common::selector::{SelectorKind, SelectorKindPattern};
 use telos_semantic::types::family::FamilyOperationShape;
 
 use super::VM;
@@ -31,6 +31,16 @@ pub(super) struct SelectedSend<'a> {
 }
 
 impl DispatchWorldCapture {
+    /// A subclass only has priority if it actually defines the reflected
+    /// operation below the left class, in this particular behavior world.
+    pub(super) fn prefers_reflected(&self, heap: &crate::heap::Heap, left: ClassId, right: ClassId, selector: Symbol) -> bool {
+        is_strict_subclass(heap, right, left)
+            && self
+                .world
+                .lookup_method_with_definer(heap, right, selector)
+                .is_some_and(|(_, defining)| is_strict_subclass(heap, defining, left))
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.world.generation()
     }
@@ -84,7 +94,17 @@ impl VM {
     /// already staged. `BilateralPreferReflected` always uses this path so a
     /// loop re-evaluation cannot inherit a previous iteration's world.
     pub(crate) fn begin_bilateral_dispatch_world(&mut self, source_range: SourceRange) -> DispatchWorldCapture {
-        let capture = self.capture_dispatch_world();
+        // Only the operator activation owns the lease. Ordinary sends and
+        // operators in user callbacks still start in their own current world.
+        let capture = match self
+            .frames
+            .last()
+            .and_then(|frame| self.heap.as_closure(frame.closure))
+            .and_then(|closure| closure.bilateral_capture.as_ref())
+        {
+            Some(super::retained_bilateral::BilateralCapture::Bound(world)) => world.clone(),
+            _ => self.capture_dispatch_world(),
+        };
         if let Some(owner) = self.current_frame_token() {
             self.bilateral_dispatch_world = Some(super::BilateralDispatchWorldLease::new(
                 owner,
@@ -193,7 +213,7 @@ impl VM {
         }
 
         let mut rest_candidates = Vec::new();
-        if let telos_common::selector::SelectorBase::Named(base) = &pattern.base
+        if let telos_common::selector::SelectorBasePattern::Named(base) = &pattern.base
             && matches!(
                 pattern.kind,
                 telos_common::selector::SelectorKindPattern::AnyNamed
@@ -333,6 +353,7 @@ impl VM {
     }
 
     pub(crate) fn enter_native_reentry(&mut self) {
+        crate::vm_counter!(self, frame.native_reentry);
         self.native_reentry_owners
             .push(self.native_method_contexts.last().map(|context| context.activation_id));
         self.native_reentry_depth += 1;
@@ -343,7 +364,7 @@ impl VM {
         self.native_reentry_owners.pop().expect("native re-entry owner stack must match depth");
     }
 
-    pub(super) fn is_subclass_of(&self, mut class: ClassId, ancestor: ClassId) -> bool {
+    pub(crate) fn is_subclass_of(&self, mut class: ClassId, ancestor: ClassId) -> bool {
         loop {
             if class == ancestor {
                 return true;
@@ -412,7 +433,9 @@ impl VM {
         let allowed = match visibility {
             MemberVisibility::Public => true,
             MemberVisibility::Private => owner.is_some() && caller == owner,
-            MemberVisibility::Protected => owner.is_some_and(|owner| caller.is_some_and(|caller| self.is_subclass_of(caller, owner))),
+            MemberVisibility::Protected => {
+                owner.is_some_and(|owner| caller.is_some_and(|caller| self.is_subclass_of(caller, owner) || self.is_subclass_of(owner, caller)))
+            }
             MemberVisibility::Module => caller_origin.module.is_some() && caller_origin.module == origin.module,
             MemberVisibility::Package => caller_origin.package.is_some() && caller_origin.package == origin.package,
             MemberVisibility::Internal => {
@@ -675,6 +698,7 @@ impl VM {
                             .last_mut()
                             .ok_or_else(|| RuntimeError::Internal("candidate continuation has no frame".into()))?
                             .ip = pending.decline_ip;
+                        crate::vm_counter!(self, bilateral.outcome_fallback);
                         Ok(WorldBindingResolution::Consumed)
                     }
                     super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
@@ -1133,25 +1157,38 @@ impl VM {
                                         && crate::typing::runtime_conformance::method_requires_runtime_environment(self, self.stack[receiver_idx], selected_arm)
                                     {
                                         let receiver_ty = self.surface_receiver_type(spec.source_surface);
-                                        let exact = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
-                                        let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
-                                        let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
-                                            self,
-                                            &[selected_arm],
-                                            None,
-                                            Some(receiver_ty),
-                                            &exact,
-                                            &args,
-                                            "checked proxy route",
-                                        )?;
-                                        crate::primitive::route_reflection::route_arm_environment_with_receiver(
-                                            self,
-                                            &[selected_arm],
-                                            selected_arm,
-                                            &generics,
-                                            Some(receiver_ty),
-                                            "checked proxy route",
-                                        )?
+                                        if crate::typing::runtime_conformance::callable_signature_requires_runtime_environment(self, selected_arm) {
+                                            let exact = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+                                            let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
+                                            let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
+                                                self,
+                                                &[selected_arm],
+                                                None,
+                                                Some(receiver_ty),
+                                                &exact,
+                                                &args,
+                                                "checked proxy route",
+                                            )?;
+                                            crate::primitive::route_reflection::route_arm_environment_with_receiver(
+                                                self,
+                                                &[selected_arm],
+                                                selected_arm,
+                                                &generics,
+                                                Some(receiver_ty),
+                                                "checked proxy route",
+                                            )?
+                                        } else {
+                                            self.ensure_method_semantics(selected_arm)?;
+                                            crate::typing::runtime_conformance::specialize_callable_environment(
+                                                self,
+                                                selected_arm,
+                                                Some(receiver_ty),
+                                                &[],
+                                                false,
+                                                "checked proxy route",
+                                            )?
+                                            .type_environment
+                                        }
                                     } else {
                                         type_environment
                                     };
@@ -1290,8 +1327,8 @@ impl VM {
         layout: Option<InvocationLayout>,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
-        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        mut type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        mut conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
         checked_return_override: Option<crate::frame::CheckedReturnBoundary>,
         selected_send: Option<SelectedSend<'_>>,
@@ -1307,6 +1344,10 @@ impl VM {
                 super::dispatch::RouteSelection::Selected(arm) => {
                     if let Some(recipe) = selected_send.as_ref().and_then(|send| send.specialized_call) {
                         self.validate_specialized_call(recipe, arm)?;
+                        let (next_type_env, next_conf_env) =
+                            self.prepare_specialized_call_environments_in_world(recipe, arm, type_environment, conformance_environment)?;
+                        type_environment = next_type_env;
+                        conformance_environment = next_conf_env;
                     }
                     arm
                 }
@@ -1326,6 +1367,7 @@ impl VM {
                         .last_mut()
                         .ok_or_else(|| RuntimeError::Internal("candidate continuation has no frame".into()))?
                         .ip = pending.decline_ip;
+                    crate::vm_counter!(self, bilateral.outcome_fallback);
                     return Ok(());
                 }
                 super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
@@ -1417,31 +1459,45 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
+            crate::vm_counter!(
+                self,
+                send.environment_checks,
+                is_checked_site || is_source_closure || requires_tuple_native_environment
+            );
             if (is_checked_site || is_source_closure || requires_tuple_native_environment)
                 && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf)
             {
+                crate::vm_counter!(self, send.environment_required);
                 let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
-                let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
-                let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
-                let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
-                    self,
-                    &[method],
-                    None,
-                    Some(receiver_ty),
-                    &exact_selector,
-                    &args,
-                    "dynamic send",
-                )
-                .map_err(crate::error::VmDriveError::classify)?;
-                type_environment = crate::primitive::route_reflection::route_arm_environment_with_receiver(
-                    self,
-                    &[method],
-                    method,
-                    &generics,
-                    Some(receiver_ty),
-                    "dynamic send",
-                )
-                .map_err(crate::error::VmDriveError::classify)?;
+                type_environment = if crate::typing::runtime_conformance::callable_signature_requires_runtime_environment(self, leaf) {
+                    let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+                    let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
+                    let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
+                        self,
+                        &[method],
+                        None,
+                        Some(receiver_ty),
+                        &exact_selector,
+                        &args,
+                        "dynamic send",
+                    )
+                    .map_err(crate::error::VmDriveError::classify)?;
+                    crate::primitive::route_reflection::route_arm_environment_with_receiver(
+                        self,
+                        &[method],
+                        method,
+                        &generics,
+                        Some(receiver_ty),
+                        "dynamic send",
+                    )
+                    .map_err(crate::error::VmDriveError::classify)?
+                } else {
+                    self.ensure_method_semantics(leaf)
+                        .map_err(|err| crate::error::VmDriveError::classify(err.into()))?;
+                    crate::typing::runtime_conformance::specialize_callable_environment(self, leaf, Some(receiver_ty), &[], false, "dynamic send")
+                        .map_err(crate::error::VmDriveError::classify)?
+                        .type_environment
+                };
                 let caller_conf = self
                     .frames
                     .last()
@@ -1471,9 +1527,15 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
+            crate::vm_counter!(
+                self,
+                send.environment_checks,
+                is_checked_site || is_source_closure || requires_tuple_native_environment
+            );
             if (is_checked_site || is_source_closure || requires_tuple_native_environment)
                 && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf)
             {
+                crate::vm_counter!(self, send.environment_required);
                 let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
                 let supplement =
                     crate::typing::runtime_conformance::specialize_callable_environment(self, leaf, Some(receiver_ty), &[], false, "method activation")
@@ -1624,7 +1686,17 @@ impl VM {
                                 crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, projected_ty, *receiver_ty)
                                     == Some(true)
                             }
-                            telos_type_meta::generic::VarianceRef::Invariant => false,
+                            telos_type_meta::generic::VarianceRef::Invariant => {
+                                crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, *receiver_ty, projected_ty)
+                                    == Some(true)
+                                    && crate::typing::relation::subtype(
+                                        &self.runtime_typing_context,
+                                        &self.typing_registry,
+                                        &self.heap,
+                                        projected_ty,
+                                        *receiver_ty,
+                                    ) == Some(true)
+                            }
                         };
                         if variance_compatible {
                             variance_retained_any = true;
@@ -1670,7 +1742,22 @@ impl VM {
                                                         *receiver_ty,
                                                     ) == Some(true)
                                                 }
-                                                telos_type_meta::generic::VarianceRef::Invariant => false,
+                                                telos_type_meta::generic::VarianceRef::Invariant => {
+                                                    crate::typing::relation::subtype(
+                                                        &self.runtime_typing_context,
+                                                        &self.typing_registry,
+                                                        &self.heap,
+                                                        *receiver_ty,
+                                                        projected_ty,
+                                                    ) == Some(true)
+                                                        && crate::typing::relation::subtype(
+                                                            &self.runtime_typing_context,
+                                                            &self.typing_registry,
+                                                            &self.heap,
+                                                            projected_ty,
+                                                            *receiver_ty,
+                                                        ) == Some(true)
+                                                }
                                             };
                                     if !compatible {
                                         return Err(RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()).into());
@@ -2075,8 +2162,8 @@ impl VM {
         layout: Option<InvocationLayout>,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
-        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        mut type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        mut conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<CallOutcome> {
         let binding = super::dispatch_world::WorldMethodBinding::capture(&self.heap, method);
         self.dispatch_world_binding_as_with_environments(
@@ -2316,6 +2403,7 @@ impl VM {
     /// publication leases are anchored to the concrete receiver class here;
     /// the viewer/access provenance remains the one captured at acquisition.
     pub(crate) fn bind_unbound_family_value(&mut self, id: ObjRef, bound_receiver: Value) -> Value {
+        crate::vm_counter!(self, callable.unbound_family_bind);
         let unbound = self.heap.unbound_family(id).clone();
         let pattern_authority = unbound.pattern_authority.map(|authority| {
             let target_class = self.unwrap_existential(bound_receiver).class(self);
@@ -2729,6 +2817,7 @@ impl VM {
     }
 
     fn activate_bound_method(&mut self, bound: crate::heap::BoundMethodObject, view: ArgumentView, source_range: SourceRange) -> VmDriveResult<CallOutcome> {
+        crate::vm_counter!(self, callable.bound_method_activation);
         let binding = bound.world_binding();
         self.activate_captured_binding_as_with_environment(
             bound.receiver,
@@ -2802,7 +2891,7 @@ impl VM {
         let labels = view.labels().to_vec();
         let mut candidates = Vec::new();
         match (&pattern.base, &pattern.kind) {
-            (SelectorBase::Named(base), SelectorKindPattern::AnyNamed) => {
+            (telos_common::selector::SelectorBasePattern::Named(base), SelectorKindPattern::AnyNamed) => {
                 if view.has_setter_value() {
                     if view.positional_count() == 0 && labels.is_empty() {
                         let selector = self.get_or_intern(&crate::method::make_signature(base, SignatureKind::Setter));
@@ -2833,7 +2922,7 @@ impl VM {
                     }
                 }
             }
-            (SelectorBase::Named(base), SelectorKindPattern::Exact(SelectorKind::Method)) => {
+            (telos_common::selector::SelectorBasePattern::Named(base), SelectorKindPattern::Exact(SelectorKind::Method)) => {
                 if view.has_setter_value() {
                     return Err(RuntimeError::Arity {
                         signature: "call",
@@ -2855,7 +2944,7 @@ impl VM {
                     candidates.push((selector, view.layout().clone()));
                 }
             }
-            (SelectorBase::Named(base), SelectorKindPattern::Exact(SelectorKind::Getter)) => {
+            (telos_common::selector::SelectorBasePattern::Named(base), SelectorKindPattern::Exact(SelectorKind::Getter)) => {
                 if view.has_setter_value() || view.positional_count() != 0 || !labels.is_empty() {
                     return Err(RuntimeError::Arity {
                         signature: "call",
@@ -2870,7 +2959,7 @@ impl VM {
                     candidates.push((selector, InvocationLayout::ordinary(0, Box::default())));
                 }
             }
-            (SelectorBase::Named(base), SelectorKindPattern::Exact(SelectorKind::Setter)) => {
+            (telos_common::selector::SelectorBasePattern::Named(base), SelectorKindPattern::Exact(SelectorKind::Setter)) => {
                 if !view.has_setter_value() || view.positional_count() != 0 || !labels.is_empty() {
                     return Err(RuntimeError::Arity {
                         signature: "call",
@@ -2885,7 +2974,7 @@ impl VM {
                     candidates.push((selector, InvocationLayout::setter(0, Box::default())));
                 }
             }
-            (SelectorBase::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)) => {
+            (telos_common::selector::SelectorBasePattern::Subscript, SelectorKindPattern::Exact(SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)) => {
                 let is_setter = matches!(&pattern.kind, SelectorKindPattern::Exact(SelectorKind::SubscriptSet));
                 if view.has_setter_value() != is_setter {
                     return Err(RuntimeError::Arity {
@@ -2930,6 +3019,7 @@ impl VM {
         view: ArgumentView,
         source_range: SourceRange,
     ) -> VmDriveResult<CallOutcome> {
+        crate::vm_counter!(self, callable.method_family_activation);
         let family = self.heap.method_family(bound.family).clone();
         for (selector, layout) in self.selectors_for_bound_method_family(family.pattern, view.clone())? {
             let binding = family.exact_methods.get(&selector).cloned().or_else(|| {
@@ -3013,6 +3103,7 @@ impl VM {
         selector: Symbol,
         capture: &DispatchWorldCapture,
     ) -> Option<super::dispatch_world::WorldMethodBinding> {
+        crate::vm_counter!(self, callable.exact_family_method_lookup);
         let receiver_class = receiver.class(self);
         self.lookup_class_family_binding(receiver_class, selector, capture)
     }
@@ -3375,6 +3466,7 @@ impl VM {
     /// Activates a Family after a specialized call site has selected its
     /// runtime member. The recipe remains call-site-specific and is applied
     /// only after live Family routing reaches the captured receiver method.
+    #[allow(dead_code)]
     pub(crate) fn activate_family_with_kind_and_recipe(
         &mut self,
         view: ArgumentView,
@@ -3429,6 +3521,8 @@ impl VM {
         let labels = view.labels();
         let selector = match family.spec {
             crate::heap::FamilySpec::Exact(selector) => {
+                crate::vm_counter!(self, callable.exact_live_family_activation);
+                crate::vm_counter!(self, callable.exact_family_selector_decode);
                 let (base, slots, kind) = decode_selector(self.resolve_symbol(selector));
                 let kind_matches = match invocation {
                     FamilyInvocationKind::Method => matches!(kind, SignatureKind::Method(_)),
@@ -3456,6 +3550,7 @@ impl VM {
                 selector
             }
             crate::heap::FamilySpec::Pattern(pattern_id) => {
+                crate::vm_counter!(self, callable.pattern_family_activation);
                 let selector_kind = match invocation {
                     FamilyInvocationKind::Getter => telos_common::selector::SelectorKind::Getter,
                     FamilyInvocationKind::Setter => telos_common::selector::SelectorKind::Setter,
@@ -3478,7 +3573,7 @@ impl VM {
                     };
                     let base_sym = match pattern.runtime.base {
                         crate::heap::selector_pattern::RuntimeSelectorBase::Named(sym) => Some(sym),
-                        crate::heap::selector_pattern::RuntimeSelectorBase::Subscript => None,
+                        crate::heap::selector_pattern::RuntimeSelectorBase::Subscript | crate::heap::selector_pattern::RuntimeSelectorBase::Any => None,
                     };
                     let matches = pattern.runtime.matches_call(selector_kind, structural_positionals, labels);
                     (base_sym, matches)
@@ -3691,6 +3786,7 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
+        crate::vm_counter!(self, callable.acquired_family_activation);
         let selector = authority.selector;
         let mut receiver = family.receiver;
         let receiver_idx = view.receiver_index();
@@ -3964,6 +4060,7 @@ impl VM {
         source_range: SourceRange,
         capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
+        crate::vm_counter!(self, callable.associated_family_activation);
         let receiver_idx = view.receiver_index();
         let family_id = self.stack[receiver_idx].as_obj().ok_or(RuntimeError::NotAnAssociatedFamily)?;
         let descriptor = match self.heap.get(family_id) {
@@ -4132,6 +4229,7 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: &DispatchWorldCapture,
     ) -> VmDriveResult<()> {
+        crate::vm_counter!(self, send.dnu);
         let receiver = self.stack[receiver_idx];
         if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
             let class = receiver.class(self);
@@ -4284,6 +4382,17 @@ impl VM {
         bindings.push((param_r.clone(), result_type));
         Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings)))
     }
+    fn drive_from_base(&mut self, base_frames: usize) -> VmDriveResult<Value> {
+        if base_frames == 0 && self.native_reentry_depth == 0 && self.native_method_contexts.is_empty() {
+            return self.run_until(0);
+        }
+        self.check_native_reentry()?;
+        self.enter_native_reentry();
+        let result = self.run_until(base_frames);
+        self.leave_native_reentry();
+        result
+    }
+
     /// Sends `selector` to `receiver` with `args`, runs the resolved method to
     /// completion, and returns its result value (messages-and-selectors.md §5).
     pub fn send_dynamic(&mut self, receiver: Value, selector: Symbol, args: &[Value]) -> VmDriveResult<Value> {
@@ -4295,11 +4404,7 @@ impl VM {
 
         let base_frames = self.frames.len();
         self.dispatch_selector_window_as(receiver_idx, selector, layout, SourceRange::default(), self.current_caller_authority())?;
-        self.check_native_reentry()?;
-        self.enter_native_reentry();
-        let result = self.run_until(base_frames);
-        self.leave_native_reentry();
-        result
+        self.drive_from_base(base_frames)
     }
 
     /// Checked Message delivery. A present selector must use one route G
@@ -4395,6 +4500,7 @@ impl VM {
     /// rest declaration was captured. The method's own signature validates that
     /// exact shape before activation; no sibling arm or receiver override is
     /// redispatched.
+    #[allow(dead_code)]
     pub(crate) fn invoke_captured_method_with_selector(
         &mut self,
         method_id: ObjRef,
@@ -4436,11 +4542,7 @@ impl VM {
         let base_frames = self.frames.len();
         let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
         self.activate_captured_method_as_with_environment(receiver, method_id, view, SourceRange::default(), type_environment, conformance_environment)?;
-        self.check_native_reentry()?;
-        self.enter_native_reentry();
-        let result = self.run_until(base_frames);
-        self.leave_native_reentry();
-        result
+        self.drive_from_base(base_frames)
     }
 
     /// Runs exact method `method_id` against `receiver` with `args` for
@@ -4463,11 +4565,7 @@ impl VM {
             let base_frames = self.frames.len();
             let authority = (None, self.access_origin_for_module(module_object));
             self.dispatch_selector_window_as(receiver_idx, call_sym, layout, SourceRange::default(), authority)?;
-            self.check_native_reentry()?;
-            self.enter_native_reentry();
-            let result = self.run_until(base_frames);
-            self.leave_native_reentry();
-            return result;
+            return self.drive_from_base(base_frames);
         }
         self.send_dynamic(Value::obj(class_id), call_sym, &[])
     }
@@ -4619,11 +4717,7 @@ impl VM {
             crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment,
         )?;
-        self.check_native_reentry()?;
-        self.enter_native_reentry();
-        let result = self.run_until(base_frames);
-        self.leave_native_reentry();
-        result
+        self.drive_from_base(base_frames)
     }
 }
 
@@ -5452,13 +5546,15 @@ mod tests {
 
         vm.activate_bound_method_family(bound, view, telos_common::range::SourceRange::default())
             .expect("bound family should match structural index lanes and forward setter RHS");
+        #[cfg(feature = "runtime-counters")]
+        assert_eq!(vm.runtime_counters.callable.method_family_activation, 1);
 
         assert_eq!(vm.heap.instance(receiver_id).slots[0], Value::int(9952));
     }
 
     #[test]
     fn invoke_method_object_rejects_inaccessible_method_without_stack_mutation() {
-        let (mut vm, module) = VM::run_inline_for_test("class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault()\n");
+        let (mut vm, module) = VM::run_inline_for_test("class Vault() {\n  private secret -> Int = 42\n}\nlet vault = Vault()\n");
         let module = module.expect("class and instance should compile and run");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -5478,7 +5574,7 @@ mod tests {
 
     #[test]
     fn compiler_internal_authority_does_not_escape_generated_dispatch() {
-        let (mut vm, module) = VM::run_inline_for_test("class Vault {}\nlet vault = Vault()\n");
+        let (mut vm, module) = VM::run_inline_for_test("class Vault() {}\nlet vault = Vault()\n");
         let module = module.expect("class compilation should use and release its internal authority");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -5495,7 +5591,7 @@ mod tests {
 
     #[test]
     fn module_export_distinguishes_getter_from_zero_argument_method() {
-        let (mut vm, module) = VM::run_inline_for_test("class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable()\n");
+        let (mut vm, module) = VM::run_inline_for_test("class Callable() {\n  call() -> Int = 42\n}\nlet exported = Callable()\n");
         let module = module.expect("callable export fixture should compile and run");
 
         let exported_sym = vm.interner.intern("exported");
@@ -5753,5 +5849,32 @@ let existentialPattern = Capture.existentialPattern(ex)
             Value::int(141),
             "existential pattern Family must observe live detached replacement"
         );
+    }
+
+    #[test]
+    fn top_level_host_drive_preserves_zero_native_reentry_depth() {
+        let mut vm = VM::new();
+        let module = vm.create_module("audit", "top_level_host_drive");
+        let closure = vm
+            .compile_closure(module, "let f = Fiber(|| { Fiber.yield(42) })\nf.call()\n")
+            .expect("fiber closure");
+        let call_sym = vm.get_or_intern("call()");
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(call_sym, SignatureKind::Method(0), 0),
+            MethodKind::Closure(closure),
+        ))));
+        let value = vm
+            .invoke_captured_method_with_selector_as(
+                method,
+                Value::obj(module),
+                call_sym,
+                &[],
+                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                (None, crate::method::RuntimeAccessOrigin::none()),
+            )
+            .expect("top-level host drive should allow fiber switching");
+        assert_eq!(value, Value::int(42));
+        assert_eq!(vm.native_reentry_depth, 0);
     }
 }

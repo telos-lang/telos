@@ -142,6 +142,7 @@ impl VM {
         if positionals.is_empty() && labeled.is_empty() {
             return Ok(Value::unit());
         }
+        crate::vm_counter!(self, tuple.virtual_rest_materializations);
         crate::product::finish_tuple(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Tuple label", error).into())
     }
 
@@ -158,6 +159,7 @@ impl VM {
         if positionals.is_empty() {
             return Ok(Value::unit());
         }
+        crate::vm_counter!(self, tuple.virtual_rest_materializations);
         crate::product::finish_tuple(self, positionals, Vec::new()).map_err(|error| crate::product::runtime_error(self, "Tuple label", error).into())
     }
 
@@ -174,6 +176,7 @@ impl VM {
         if labeled.is_empty() {
             return Ok(Value::unit());
         }
+        crate::vm_counter!(self, tuple.virtual_rest_materializations);
         crate::product::finish_tuple(self, Vec::new(), labeled).map_err(|error| crate::product::runtime_error(self, "Tuple label", error).into())
     }
 
@@ -679,6 +682,7 @@ impl VM {
                         .copied()
                         .zip(arguments[positional_count + ls..positional_count + lab_end].iter().copied())
                         .collect();
+                    crate::vm_counter!(vm, tuple.virtual_rest_materializations);
                     return crate::product::finish_tuple_with_component_types(vm, arguments[ps..pos_end].to_vec(), labeled, &residual_types)
                         .map(Some)
                         .map_err(|error| crate::product::runtime_error(vm, "Tuple scalar rest", error).into());
@@ -694,6 +698,7 @@ impl VM {
             let Some(ls) = (if ln == 0 { Some(0) } else { ls.checked_sub(source.labeled_start) }) else {
                 return Ok(None);
             };
+            crate::vm_counter!(vm, tuple.virtual_rest_forwards);
             crate::product::finish_tuple_slice(vm, source.value, ps as u32, pn as u32, ls as u32, ln as u32)
                 .map(Some)
                 .map_err(|error| crate::product::runtime_error(vm, "Tuple rest slice", error).into())
@@ -734,6 +739,7 @@ impl VM {
             match layout.mode() {
                 crate::method::RestMode::Positional { .. } => {
                     if elide_primary {
+                        crate::vm_counter!(self, tuple.virtual_rest_activations);
                         self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
                             frame_generation: target_generation,
                             slot: rest_slot_primary,
@@ -758,6 +764,7 @@ impl VM {
                         .zip(arguments[positional_count + fixed_labels..].iter().copied())
                         .collect();
                     if elide_primary {
+                        crate::vm_counter!(self, tuple.virtual_rest_activations);
                         self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
                             frame_generation: target_generation,
                             slot: rest_slot_primary,
@@ -775,6 +782,7 @@ impl VM {
                 }
                 crate::method::RestMode::Split { .. } => {
                     if elide_primary {
+                        crate::vm_counter!(self, tuple.virtual_rest_activations);
                         self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
                             frame_generation: target_generation,
                             slot: rest_slot_primary,
@@ -796,6 +804,7 @@ impl VM {
                         .zip(arguments[positional_count + fixed_labels..].iter().copied())
                         .collect();
                     if elide_secondary {
+                        crate::vm_counter!(self, tuple.virtual_rest_activations);
                         self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
                             frame_generation: target_generation,
                             slot: rest_slot_secondary,
@@ -819,6 +828,7 @@ impl VM {
                         .zip(arguments[positional_count + fixed_labels..].iter().copied())
                         .collect();
                     if elide_primary {
+                        crate::vm_counter!(self, tuple.virtual_rest_activations);
                         self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
                             frame_generation: target_generation,
                             slot: rest_slot_primary,
@@ -845,6 +855,7 @@ impl VM {
     /// implementations, or materializes declaration-local Tuple/Unit captures
     /// for bytecode methods.
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(crate) fn activate_rest_method(
         &mut self,
         receiver: &Value,
@@ -869,6 +880,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(crate) fn activate_rest_method_with_environment(
         &mut self,
         receiver: &Value,
@@ -897,6 +909,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(crate) fn activate_rest_method_as(
         &mut self,
         receiver: &Value,
@@ -923,6 +936,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(crate) fn activate_rest_method_as_with_environment(
         &mut self,
         receiver: &Value,
@@ -1031,6 +1045,7 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(crate) fn activate_rest_world_binding_as(
         &mut self,
         receiver: &Value,
@@ -1548,6 +1563,8 @@ impl VM {
                 expected_product = Some(expected.as_ref());
             }
             let mut slots = runtime.slots.iter().map(|(slot, _)| *slot).collect::<Vec<_>>();
+            #[cfg(feature = "runtime-counters")]
+            self.runtime_counters.route.route_slot_sorts.update(|n| n + 1);
             slots.sort_unstable();
             if slots.windows(2).any(|pair| pair[0] == pair[1]) || slots.iter().any(|slot| raw_slot(*slot).is_none()) {
                 return Err(RuntimeError::Internal("typed route predicate slot is invalid".into()));
@@ -1577,6 +1594,8 @@ impl VM {
         }
         for (rank, (_, runtime)) in viable.iter().enumerate() {
             for product in expected {
+                #[cfg(feature = "runtime-counters")]
+                self.runtime_counters.route.route_predicate_linear_scans.update(|n| n + 1);
                 let (_, predicate) = runtime.slots.iter().find(|(slot, _)| *slot == product.slot).expect("slot sets validated");
                 let always = matches!(predicate, crate::method::RuntimeRoutePredicate::Always);
                 if product.arm_always[rank] != always || product.arm_atoms[rank].is_empty() != always {
@@ -1586,6 +1605,8 @@ impl VM {
         }
         let mut oracle = |rank: u16, slot: u16| {
             let (_, runtime) = &viable[usize::from(rank)];
+            #[cfg(feature = "runtime-counters")]
+            self.runtime_counters.route.route_predicate_linear_scans.update(|n| n + 1);
             let predicate = &runtime.slots.iter().find(|(candidate, _)| *candidate == slot).expect("slot sets validated").1;
             let admits = match predicate {
                 crate::method::RuntimeRoutePredicate::Always => true,
@@ -1854,6 +1875,7 @@ impl VM {
             return Err(RuntimeError::DeadFrameError.into());
         }
         let home = self.frames[token.frame_index];
+        crate::vm_counter!(self, frame.non_local_returns);
         let return_value = self.surface_absence(return_value);
         while self.rest_windows.last().is_some_and(|w| w.frame_generation >= home.generation) {
             self.rest_windows.pop();
@@ -2262,46 +2284,9 @@ impl VM {
                         let resumer = consumer.fiber;
                         let mode = consumer.mode;
 
-                        let (native_error, unwrapped_error) = e.into_underlying();
-                        e = native_error;
-                        if !matches!(e, PhError::Runtime(RuntimeError::Raise { .. })) {
-                            let error = error_value;
-                            let rendered = e.to_string();
-                            let mut tb = if failed == self.current {
-                                self.capture_frames(0)
-                            } else {
-                                self.capture_parked_frames(failed)
-                            };
-                            if let Some(origin) = unwrapped_error {
-                                tb.push(crate::error::FrameRecord::Native {
-                                    class: origin.class,
-                                    selector: origin.selector,
-                                });
-                            }
-                            e = PhError::Runtime(RuntimeError::Raise {
-                                error,
-                                rendered,
-                                traceback: Some(tb),
-                                help: None,
-                            });
-                        } else if let Some(origin) = unwrapped_error {
-                            if let PhError::Runtime(RuntimeError::Raise { traceback, .. }) = &mut e {
-                                let records = traceback.get_or_insert_with(Vec::new);
-                                if !records.iter().any(|record| {
-                                    matches!(
-                                        record,
-                                        crate::error::FrameRecord::Native { class, selector }
-                                            if *class == origin.class && *selector == origin.selector
-                                    )
-                                }) {
-                                    records.push(crate::error::FrameRecord::Native {
-                                        class: origin.class,
-                                        selector: origin.selector,
-                                    });
-                                }
-                            }
-                        }
-
+                        // Capture the live producer once. Subsequent hops
+                        // already carry the parked resumer's records below.
+                        e = self.capture_guest_raise(e, error_value, 0);
                         if let PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) = &mut e {
                             let failed_fiber = self.heap.fiber(failed);
                             tb.push(crate::error::FrameRecord::FiberBoundary {
@@ -2424,6 +2409,7 @@ impl VM {
             }
         }
 
+        crate::vm_counter!(self, frame.fiber_switches);
         self.current = target;
         crate::primitive::fiber::load_live_from(self, target);
         let slot = self.heap.fiber(target).resume_slot;
@@ -2446,40 +2432,12 @@ impl VM {
                 tracing::debug!(target: "fibers", "[fiber] restore  #{}  ──→  #{}", from_seq, to_seq);
             }
         }
+        crate::vm_counter!(self, frame.fiber_switches);
         self.current = target;
         crate::primitive::fiber::load_live_from(self, target);
         let slot = self.heap.fiber(target).resume_slot;
         self.stack.truncate(slot);
         self.heap.fiber_mut(target).status = crate::heap::FiberStatus::Running;
-    }
-
-    /// Extracts the surface `Error` [`Value`] a fiber-floor capture stores in
-    /// [`crate::heap::FiberObject::result`] (ADR-0030 §6, spec §3.2).
-    ///
-    /// [`RuntimeError::Raise`]'s `error` is already the surface instance
-    /// (U-CORE-6); any other terminal error (a native VM error with no
-    /// surface reification) is wrapped in a bare [`crate::heap::Object::Instance`]
-    /// of the kernel `Error` class carrying its rendered message, so a
-    /// fiber's failure is always a catchable `Error` value, never a native
-    /// Rust error type leaking across the fiber boundary.
-    fn capture_error_value(&mut self, e: &PhError) -> Value {
-        let mut cur = e;
-        while let PhError::NativeOrigin { source, .. } = cur {
-            cur = source;
-        }
-        if let PhError::Runtime(RuntimeError::Raise { error, .. }) = cur {
-            return *error;
-        }
-        let error_class = self.universe.classes.error_class;
-        let field_count = self.heap.class(error_class).field_count;
-        let mut inst = crate::heap::InstanceObject::new(error_class, field_count);
-        inst.slots[0] = self.alloc_string_value(e.to_string());
-        if let PhError::Runtime(runtime_err) = e {
-            if let Some(kind_val) = self.error_kind_symbol(runtime_err) {
-                inst.slots[1] = kind_val;
-            }
-        }
-        Value::obj(self.heap.alloc(Object::Instance(inst)))
     }
 
     /// Executes one `Invoke`-shaped send: IC probe, exact-selector lookup + refill,
@@ -3293,6 +3251,11 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, method)?;
             }
+            let (call_type_env, call_conf_env) = if let Some(recipe) = call_environment {
+                self.prepare_specialized_call_environments_in_world(recipe, method, type_environment, conformance_environment)?
+            } else {
+                (type_environment, conformance_environment)
+            };
             if self.heap.method(method).signature.rest.is_some() {
                 let positional_count = layout.structural_positionals();
                 let labels = layout.labels();
@@ -3316,8 +3279,8 @@ impl VM {
                     selector_sym,
                     source_range,
                     caller_authority,
-                    type_environment,
-                    conformance_environment,
+                    call_type_env,
+                    call_conf_env,
                     send_site,
                     original_candidate.as_deref(),
                 )?;
@@ -3330,8 +3293,8 @@ impl VM {
                     Some(layout.clone()),
                     source_range,
                     caller_authority,
-                    type_environment,
-                    conformance_environment,
+                    call_type_env,
+                    call_conf_env,
                     send_site,
                 )?;
             }
@@ -3358,6 +3321,13 @@ impl VM {
             {
                 self.validate_specialized_call(recipe, selected)?;
             }
+            let (call_type_env, call_conf_env) = if let Some(recipe) = call_environment
+                && !matches!(self.heap.method(selected).kind, MethodKind::RouteHead)
+            {
+                self.prepare_specialized_call_environments_in_world(recipe, selected, type_environment, conformance_environment)?
+            } else {
+                (type_environment, conformance_environment)
+            };
             self.call_selected_method_at_site(
                 &receiver,
                 selected,
@@ -3366,8 +3336,8 @@ impl VM {
                 Some(layout.clone()),
                 source_range,
                 caller_authority,
-                type_environment,
-                conformance_environment,
+                call_type_env,
+                call_conf_env,
                 send_site,
                 Some(super::send::SelectedSend {
                     binding: &binding,
@@ -3393,7 +3363,7 @@ impl VM {
         };
 
         if let Some(binding) = rest {
-            let selected = match self.resolve_world_binding_method_with_layout(&binding, arity, caller_authority, Some(&layout))? {
+            let selected = match self.resolve_world_binding_method_with_layout(&binding, arity, caller_authority, Some(layout))? {
                 super::send::WorldBindingResolution::Selected(method) => method,
                 super::send::WorldBindingResolution::Consumed => return Ok(()),
             };
@@ -3407,6 +3377,11 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
+            let (call_type_env, call_conf_env) = if let Some(recipe) = call_environment {
+                self.prepare_specialized_call_environments_in_world(recipe, selected, type_environment, conformance_environment)?
+            } else {
+                (type_environment, conformance_environment)
+            };
             let original_candidate = send_site.as_ref().and_then(|site| site.actual_scalar_candidate_arc()).cloned();
             self.activate_rest_method_as_with_environment_at_site(
                 &receiver,
@@ -3417,8 +3392,8 @@ impl VM {
                 selector_sym,
                 source_range,
                 caller_authority,
-                type_environment,
-                conformance_environment,
+                call_type_env,
+                call_conf_env,
                 send_site,
                 original_candidate.as_deref(),
             )?;
@@ -3524,7 +3499,7 @@ impl VM {
                     .method(method)
                     .proxy_stub
                     .as_ref()
-                    .is_some_and(|spec| spec.source_binders.iter().any(|certified| *certified == recipe.callable))
+                    .is_some_and(|spec| spec.source_binders.contains(&recipe.callable))
                 {
                     return Ok(());
                 }
@@ -3576,13 +3551,126 @@ impl VM {
             ) if &variant.owner == decl
         ) && actual.callable.side == recipe.callable.side
             && actual.callable.selector == recipe.callable.selector;
-        if actual.callable != recipe.callable && !is_function_call_trampoline && !is_route_arm_of_entry && !is_inherited_data_impl_method {
+        let is_subclass_override = self.is_verified_subclass_override(&actual.callable, &recipe.callable);
+        if actual.callable != recipe.callable
+            && !is_function_call_trampoline
+            && !is_route_arm_of_entry
+            && !is_inherited_data_impl_method
+            && !is_subclass_override
+        {
             return Err(RuntimeError::Internal(format!(
                 "specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}",
                 actual.callable, recipe.callable
             )));
         }
         Ok(())
+    }
+
+    /// Returns `true` when `actual` is a verified strict-subclass override of
+    /// `recipe` (same dispatch side, matching selector, distinct nominal
+    /// declaration owners, and live superclass chain proves `actual` strictly
+    /// inherits from `recipe`).
+    pub(crate) fn is_verified_subclass_override(
+        &self,
+        actual: &telos_type_meta::identity::StableCallableRef,
+        recipe: &telos_type_meta::identity::StableCallableRef,
+    ) -> bool {
+        if actual.side != recipe.side || actual.selector != recipe.selector {
+            return false;
+        }
+        let (
+            telos_type_meta::identity::StableCallableOwnerRef::Declaration(actual_decl),
+            telos_type_meta::identity::StableCallableOwnerRef::Declaration(recipe_decl),
+        ) = (&actual.owner, &recipe.owner)
+        else {
+            return false;
+        };
+        if actual_decl == recipe_decl {
+            return false;
+        }
+        let (Some(actual_class), Some(recipe_class)) = (
+            self.typing_registry.resolve_nominal(actual_decl),
+            self.typing_registry.resolve_nominal(recipe_decl),
+        ) else {
+            return false;
+        };
+        is_strict_subclass(&self.heap, actual_class, recipe_class)
+    }
+
+    /// Materializes call environments for a verified subclass override, or
+    /// falls back to the caller-materialized environments for exact/other
+    /// recipes.
+    ///
+    /// For a strict subclass override, superclass owner bindings
+    /// (`Declaration(recipe_decl)`) are dropped because `send.rs` derives the
+    /// subclass's own owner type and conformance environments from `receiver`.
+    /// Any method-local bindings (`Callable(_)`) are re-keyed onto the
+    /// override's own generic parameter identities.
+    pub(super) fn prepare_specialized_call_environments_in_world(
+        &mut self,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        selected: crate::heap::ObjRef,
+        default_type_env: crate::typing::RuntimeTypeEnvironmentId,
+        default_conf_env: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> Result<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId), RuntimeError> {
+        let leaf = match self.heap.method(selected).kind {
+            crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
+            _ => selected,
+        };
+        let leaf = self.resolve_inherited_alias_leaf(leaf, "specialized override alias has no delegate")?;
+        let Some(call_ref) = self.typing_registry.method_semantics.get(leaf) else {
+            return Ok((default_type_env, default_conf_env));
+        };
+        let Some((actual_callable, actual_parameters)) = self.typing_registry.get_pool(call_ref.pool).and_then(|pool| {
+            let record = pool.bundle.callables.get(call_ref.record.0 as usize)?;
+            let parameters = record
+                .generic_signature
+                .and_then(|sig_id| pool.bundle.generic_signatures.get(sig_id.0 as usize))
+                .map(|sig| sig.parameters.clone())
+                .unwrap_or_default();
+            Some((record.callable.clone(), parameters))
+        }) else {
+            return Ok((default_type_env, default_conf_env));
+        };
+        if !self.is_verified_subclass_override(&actual_callable, &recipe.callable) {
+            return Ok((default_type_env, default_conf_env));
+        }
+
+        let caller_type_env_id = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        let caller_type_env = self
+            .runtime_type_environments
+            .get(caller_type_env_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal(format!("missing caller runtime type environment {}", caller_type_env_id.0)))?;
+
+        let mut rekeyed = Vec::new();
+        for (parameter, type_recipe) in recipe.bindings.iter().cloned() {
+            let telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(_) = &parameter.owner else {
+                // Drop superclass owner bindings; receiver specialization supplies the subclass owner env.
+                continue;
+            };
+            let target_parameter = actual_parameters.get(parameter.index as usize).cloned().ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "subclass override {:?} lacks method generic parameter at index {}",
+                    actual_callable, parameter.index
+                ))
+            })?;
+            let ty = crate::typing::instantiate_type_recipe(type_recipe, &caller_type_env, &mut self.runtime_typing_context, &self.typing_registry)
+                .ok_or_else(|| RuntimeError::Internal("subclass override method type recipe could not be instantiated against caller environment".into()))?;
+            rekeyed.push((target_parameter, ty));
+        }
+        if rekeyed.is_empty() {
+            return Ok((
+                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            ));
+        }
+        let type_env = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(rekeyed));
+        Ok((type_env, crate::typing::RuntimeConformanceEnvironmentId::EMPTY))
     }
 
     pub(super) fn materialize_call_environment(
@@ -3958,6 +4046,7 @@ impl VM {
         if bindings.is_empty() {
             return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         }
+        crate::vm_counter!(self, send.type_env_materialize);
         // Closed recipes are returned unchanged by instantiate_type_recipe and
         // cannot depend on the parent's bindings or dynamic Self. Templates can
         // yield unresolved projections or erased values, so do not cache them.
@@ -3967,6 +4056,7 @@ impl VM {
                 .runtime_type_environments
                 .closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings)
             {
+                crate::vm_counter!(self, send.closed_binding_reuses);
                 crate::perf_counter!(telos_observability::PerfCounter::RuntimeBindingRecipeCacheHits, 1);
                 crate::perf_counter!(telos_observability::PerfCounter::RuntimeClosedEnvironmentReuses, 1);
                 return Ok(id);
@@ -4070,6 +4160,7 @@ impl VM {
             return Ok(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
         }
 
+        crate::vm_counter!(self, send.conformance_env_materialize);
         let mut slots = Vec::with_capacity(recipe.conformance_slots.len());
         for slot_recipe in recipe.conformance_slots.iter() {
             slots.push(self.materialize_single_conformance_slot_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)?);
@@ -4199,6 +4290,50 @@ impl VM {
         Ok(())
     }
 
+    /// Opens the `Dynamic` value on top of the stack at `any Tr`.
+    ///
+    /// The proof is about the concrete receiver, so a method that merely shares
+    /// a requirement's selector is never consulted, let alone invoked.
+    fn pack_existential_checked(&mut self, callable: &Callable, spec_idx: u16) -> VmDriveResult<()> {
+        let spec = callable.chunk.executable_semantics.checked_existential_pack(spec_idx).clone();
+        // The operand stays on the stack, and so rooted, until it is replaced.
+        let value = *self.stack.last().ok_or_else(|| RuntimeError::Internal("checked existential pack stack underflow".into()))?;
+        // A value packed elsewhere keeps the witness it was packed with.
+        if let Some(evidence) = self
+            .existential_carrier(value)
+            .map(|carrier| carrier.evidence)
+            .and_then(|id| self.runtime_existential_evidence.get(id))
+            && evidence.view_for(&spec.target_trait_ref).is_some()
+        {
+            return Ok(());
+        }
+        let underlying = self.unwrap_existential(value);
+        let evidence = crate::typing::runtime_conformance::prove_runtime_existential_evidence(self, underlying, &spec.target_trait_ref, "checked pack")?;
+        let Some(evidence) = evidence else {
+            // Instances of the transitional Error class have no trait witness.
+            // They raise through the class primitive that static throws select.
+            if crate::primitive::error::raises_through_transitional_class(self, underlying, &spec.target_trait_ref) {
+                crate::primitive::error::error_raise(self, &underlying, &[])?;
+                return Err(RuntimeError::Internal("transitional Error raise returned".into()).into());
+            }
+            let environment = self
+                .frames
+                .last()
+                .and_then(|frame| self.runtime_type_environments.get(frame.type_environment))
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal("checked existential pack has no frame type environment".into()))?;
+            let expected = crate::typing::instantiate_type_recipe(spec.target, &environment, &mut self.runtime_typing_context, &self.typing_registry)
+                .ok_or_else(|| RuntimeError::Internal("checked existential target has no runtime type".into()))?;
+            return Err(self.boundary_type_error(underlying, expected)?.into());
+        };
+        let evidence = self.runtime_existential_evidence.intern(evidence);
+        let carrier = self
+            .heap
+            .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject { underlying, evidence })));
+        *self.stack.last_mut().expect("checked pack operand is still on the stack") = Value::existential(carrier);
+        Ok(())
+    }
+
     fn invoke_existential_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> VmDriveResult<()> {
         let spec = callable.chunk.executable_semantics.existential_requirement_invocation(spec_index).clone();
         let receiver_idx = self
@@ -4301,6 +4436,16 @@ impl VM {
     /// any callee frame executes, so generated helpers cannot confer ambient
     /// internal authority to ordinary user code.
     fn invoke_compiler_internal_at(&mut self, callable: &Callable, cache_ip: usize, arity: u8, selector_idx: u16) -> VmDriveResult<()> {
+        if arity == 1
+            && let Some(sym) = callable.chunk.constants.get(selector_idx as usize).and_then(|v| v.symbol_value())
+            && self.resolve_symbol(sym) == "understands(_)"
+        {
+            let rhs = self.pop()?;
+            let receiver = self.pop()?;
+            let result = crate::primitive::object::object_understands(self, &receiver, &[rhs])?;
+            self.stack.push(result);
+            return Ok(());
+        }
         self.compiler_internal_dispatch_depth += 1;
         let result = self.invoke_at(callable, cache_ip, arity, selector_idx, None);
         self.compiler_internal_dispatch_depth -= 1;
@@ -4443,6 +4588,8 @@ impl VM {
                 && let Some(plan) = callable.chunk.intrinsic_transform_plan_at(ip)
                 && let Some(next_ip) = self.execute_intrinsic_transform(&callable.chunk, plan, stack_offset)?
             {
+                crate::vm_counter!(self, frame.transforms_applied);
+                crate::vm_counter!(self, frame.producers_bypassed, plan.intrinsic_ip - plan.head_ip);
                 self.frames.last_mut().unwrap().ip = next_ip;
                 continue;
             }
@@ -4533,6 +4680,21 @@ impl VM {
                         upvalues.push(cell);
                     }
 
+                    let mut conformance_env = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.conformance_environment)
+                        .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                    let bilateral_capture = if matches!(
+                        self.heap.closure(closure_id).bilateral_capture,
+                        Some(super::retained_bilateral::BilateralCapture::Factory(_))
+                    ) {
+                        let world = self.capture_dispatch_world();
+                        conformance_env = self.refresh_family_witness_environment_in_world(conformance_env, &world)?;
+                        Some(super::retained_bilateral::BilateralCapture::Bound(world))
+                    } else {
+                        None
+                    };
                     let new_closure = self.heap.alloc(Object::Closure(Box::new(ClosureObject {
                         callable,
                         module,
@@ -4542,6 +4704,7 @@ impl VM {
                         foreign_receiver_guard,
                         needs_intrinsic_context,
                         intrinsic_context,
+                        bilateral_capture,
                     })));
                     let token = self
                         .frames
@@ -4554,11 +4717,6 @@ impl VM {
                         .last()
                         .map(|f| f.type_environment)
                         .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY);
-                    let conformance_env = self
-                        .frames
-                        .last()
-                        .map(|frame| frame.conformance_environment)
-                        .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
                     let block = self
                         .heap
                         .alloc(Object::Block(BlockObject::with_environments(new_closure, token, type_env, conformance_env)));
@@ -5672,6 +5830,9 @@ impl VM {
                 Bytecode::PackExistential(spec) => {
                     self.pack_existential(callable, spec)?;
                 }
+                Bytecode::PackExistentialChecked(spec) => {
+                    self.pack_existential_checked(callable, spec)?;
+                }
                 Bytecode::InvokeExistentialRequirement { spec, arity } => {
                     self.invoke_existential_requirement(callable, spec, arity)?;
                 }
@@ -5707,11 +5868,7 @@ impl VM {
                     let rhs_class = rhs.class(self);
                     let source_range = callable.chunk.span_at(ip);
                     let dispatch_world = self.begin_bilateral_dispatch_world(source_range);
-                    let prefer = is_strict_subclass(&self.heap, rhs_class, lhs_class)
-                        && dispatch_world
-                            .world()
-                            .lookup_method_with_definer(&self.heap, rhs_class, reflected)
-                            .is_some_and(|(_, defining)| is_strict_subclass(&self.heap, defining, lhs_class));
+                    let prefer = dispatch_world.prefers_reflected(&self.heap, lhs_class, rhs_class, reflected);
                     self.stack.push(Value::bool(prefer));
                 }
                 Bytecode::TryInvokeExact {
@@ -5756,6 +5913,7 @@ impl VM {
                                     self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
                                     self.stack.truncate(receiver_idx);
                                     self.apply_jump_offset(missing_offset);
+                                    crate::vm_counter!(self, bilateral.outcome_fallback);
                                     continue;
                                 }
                                 let (type_environment, conformance_environment) = if let Some(recipe) = recipe {
@@ -5810,6 +5968,7 @@ impl VM {
                                     Err(error) if error.is_native_decline() => {
                                         self.stack.truncate(receiver_idx);
                                         self.apply_jump_offset(missing_offset);
+                                        crate::vm_counter!(self, bilateral.outcome_fallback);
                                     }
                                     Err(error) => return Err(error),
                                 }
@@ -5818,6 +5977,7 @@ impl VM {
                                 self.native_candidate_boundary = None;
                                 self.stack.truncate(receiver_idx);
                                 self.apply_jump_offset(missing_offset);
+                                crate::vm_counter!(self, bilateral.outcome_fallback);
                             }
                             Err(error) => {
                                 self.native_candidate_boundary = None;
@@ -5827,6 +5987,7 @@ impl VM {
                     } else {
                         self.stack.truncate(receiver_idx);
                         self.apply_jump_offset(missing_offset);
+                        crate::vm_counter!(self, bilateral.outcome_fallback);
                     }
                 }
                 Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => {
@@ -5873,6 +6034,7 @@ impl VM {
                     reflected: _,
                 } => {
                     crate::vm_counter!(self, bilateral.raise_unsupported);
+                    crate::vm_counter!(self, bilateral.outcome_exhausted);
                     self.finish_bilateral_dispatch_world(callable.chunk.span_at(ip));
                     // Bilateral exhaustion: the error carries the original
                     // operands in source order and the direct operator selector.
@@ -6071,6 +6233,7 @@ impl VM {
                     }
                 }
                 Bytecode::LoadDataSingleton(constructor_idx) => {
+                    crate::vm_counter!(self, product.load_singleton);
                     let cache = callable.chunk.executable_semantics.data_construction_cache(constructor_idx);
                     let spec = callable.chunk.executable_semantics.data_construction(constructor_idx);
                     let desc_id = if matches!(spec.type_recipe, crate::typing::RuntimeTypeRecipe::Template(_)) {
@@ -6092,6 +6255,7 @@ impl VM {
                     self.stack.push(Value::data_singleton(desc_id));
                 }
                 Bytecode::ConstructData { constructor, arity } => {
+                    crate::vm_counter!(self, product.construct_data);
                     let cache = callable.chunk.executable_semantics.data_construction_cache(constructor);
                     let spec = callable.chunk.executable_semantics.data_construction(constructor);
                     let desc_id = if matches!(spec.type_recipe, crate::typing::RuntimeTypeRecipe::Template(_)) {
@@ -6165,7 +6329,7 @@ impl VM {
                         }
                         let abs_index = meta
                             .start
-                            .checked_add(index as u32)
+                            .checked_add(index)
                             .ok_or_else(|| crate::error::RuntimeError::Internal("MetadataTuple index overflow".into()))?;
                         let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(self, &meta.sequence, abs_index)?;
                         self.stack.push(value);
@@ -6199,8 +6363,9 @@ impl VM {
                         let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
                         if let Some(slot_idx) = tuple.find_label_offset(label) {
                             let value = tuple
-                                .load_slot_checked(slot_idx)
-                                .map_err(|_| crate::error::RuntimeError::Internal("TryGetTupleLabel slot out of range".into()))?;
+                                .get_labeled_value(slot_idx)
+                                .ok_or_else(|| crate::error::RuntimeError::Internal("TryGetTupleLabel slot out of range".into()))?;
+                            crate::vm_counter!(self, tuple.tuple_pattern_label_hits);
                             self.stack.push(value);
                             self.stack.push(Value::bool(true));
                         } else {
@@ -6208,6 +6373,69 @@ impl VM {
                             self.stack.push(Value::bool(false));
                         }
                     }
+                }
+                Bytecode::MatchIntRange {
+                    has_lower,
+                    has_upper,
+                    inclusive_upper,
+                } => {
+                    self.exec_match_int_range(has_lower, has_upper, inclusive_upper)?;
+                }
+                Bytecode::MatchCharRange(range) => {
+                    self.exec_match_char_range(range.min_scalar(), range.max_scalar())?;
+                }
+                Bytecode::MatchSelectorPattern(pattern_const) => {
+                    let pattern_val = callable
+                        .chunk
+                        .constants
+                        .get(pattern_const as usize)
+                        .copied()
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("MatchSelectorPattern constant out of range".into()))?;
+                    self.exec_match_selector_pattern(pattern_val)?;
+                }
+                Bytecode::MatchTupleShape {
+                    min_pos,
+                    pos_open,
+                    min_lab,
+                    lab_open,
+                } => {
+                    self.exec_match_tuple_shape(min_pos, pos_open, min_lab, lab_open)?;
+                }
+                Bytecode::CheckTupleLabelAt { index, label } => {
+                    let label_val = callable
+                        .chunk
+                        .constants
+                        .get(label as usize)
+                        .copied()
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("CheckTupleLabelAt constant out of range".into()))?;
+                    self.exec_check_tuple_label_at(index, label_val)?;
+                }
+                Bytecode::SliceTupleRest { pos_skip, lab_skip, mode } => {
+                    self.exec_slice_tuple_rest(pos_skip, lab_skip, mode)?;
+                }
+                Bytecode::MatchRecordShape { min_fields, open } => {
+                    self.exec_match_record_shape(min_fields, open)?;
+                }
+                Bytecode::TryGetRecordField => {
+                    self.exec_try_get_record_field()?;
+                }
+                Bytecode::SliceRecordRest(excluded_count) => {
+                    self.exec_slice_record_rest(excluded_count)?;
+                }
+                Bytecode::MatchSequenceShape { min_len, open, owner_mask } => {
+                    self.exec_match_sequence_shape(min_len.into(), open, owner_mask)?;
+                }
+                Bytecode::GetSequenceElement(index) => {
+                    self.exec_get_sequence_element(index.into())?;
+                }
+                Bytecode::SliceSequenceRest(start) => {
+                    self.exec_slice_sequence_rest(start.into())?;
+                }
+                Bytecode::MatchMapShape { empty_only } => {
+                    self.exec_match_map_shape(empty_only)?;
+                }
+                Bytecode::TryGetMapStaticKey => {
+                    self.exec_try_get_map_static_key()?;
                 }
                 Bytecode::RestWindowCount(slot) => {
                     let frame_gen = self.frames.last().expect("active frame").generation;
@@ -6830,6 +7058,13 @@ impl VM {
                     let return_value = self.stack.pop().unwrap_or(Value::nil());
                     let return_value = self.surface_absence(return_value);
                     let popped = self.frames.pop().unwrap();
+                    crate::vm_counter!(self, frame.source_returns);
+                    crate::vm_counter!(self, frame.generated_getter_returns, self.heap.generated_getters.contains_key(popped.closure));
+                    crate::vm_counter!(
+                        self,
+                        frame.getter_shape_returns,
+                        super::runtime_counters::component_body(&callable.chunk.code).is_some()
+                    );
                     while self.rest_windows.last().is_some_and(|w| w.frame_generation == popped.generation) {
                         self.rest_windows.pop();
                     }
@@ -6955,7 +7190,11 @@ impl VM {
                         continue;
                     }
                 }
-                Bytecode::Jump(offset) => self.apply_jump_offset(offset),
+                Bytecode::Jump(offset) => {
+                    #[cfg(feature = "runtime-counters")]
+                    self.runtime_counters.bilateral.success_jump(&callable.chunk, ip, offset);
+                    self.apply_jump_offset(offset);
+                }
                 Bytecode::JumpIfFalse(offset) => {
                     let cond = self.pop()?;
                     match cond.as_bool() {
@@ -8567,6 +8806,12 @@ mod tests {
         assert_eq!(frontier.slot, 1);
         assert_eq!(frontier.actual, second);
         assert_eq!(frontier.viable_ranks, vec![0]);
+        #[cfg(feature = "runtime-counters")]
+        {
+            assert!(vm.runtime_counters.route.route_slot_sorts.get() > 0);
+            assert!(vm.runtime_counters.route.route_predicate_linear_scans.get() > 0);
+            assert_eq!(vm.runtime_counters.route.route_plan_fast_hits, 0);
+        }
     }
 
     #[test]
@@ -8956,7 +9201,7 @@ mod tests {
             .select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 5, Some(&invocation))
             .unwrap();
         assert!(matches!(selected, super::RouteSelection::Selected(arm) if arm == replacement));
-        vm.stack.truncate(0);
+        vm.stack.clear();
         vm.stack.extend([Value::nil(), narrow_value, wide_value]);
         let empty = InvocationLayout::ordinary(1, [mode]);
         assert!(

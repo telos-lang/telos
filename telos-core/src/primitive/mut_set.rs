@@ -2,7 +2,7 @@
 //!
 //! `MutSet` is the identity-bearing peer of the persistent `Set`. Membership
 //! uses the same canonical `Hash` witness through
-//! [`crate::primitive::ordered_hash`], but storage is updated in place. Every
+//! `crate::primitive::ordered_hash`, but storage is updated in place. Every
 //! structural change advances the backing store's mutation version, which the
 //! Telos-side `MutSetIter` compares to fail fast.
 //!
