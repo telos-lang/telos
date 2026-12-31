@@ -15,26 +15,14 @@ use telos_core::toolchain::{BuildAction, CheckDisposition, OutputRequest, Packag
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FileWitness {
     len: u64,
-    #[cfg(unix)]
-    dev: u64,
-    #[cfg(unix)]
-    ino: u64,
-    modified: Option<std::time::SystemTime>,
     blake3: [u8; 32],
 }
 
 impl FileWitness {
     fn from_path_and_bytes(path: &Path, bytes: &[u8]) -> io::Result<Self> {
         let meta = fs::metadata(path)?;
-        #[cfg(unix)]
-        use std::os::unix::fs::MetadataExt;
         Ok(Self {
             len: meta.len(),
-            #[cfg(unix)]
-            dev: meta.dev(),
-            #[cfg(unix)]
-            ino: meta.ino(),
-            modified: meta.modified().ok(),
             blake3: *blake3::hash(bytes).as_bytes(),
         })
     }
@@ -45,17 +33,6 @@ impl FileWitness {
         };
         if meta.len() != self.len {
             return false;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if meta.dev() == self.dev && meta.ino() == self.ino && meta.modified().ok() == self.modified {
-                return true;
-            }
-        }
-        #[cfg(not(unix))]
-        if meta.modified().ok() == self.modified {
-            return true;
         }
         let Ok(mut file) = fs::File::open(path) else {
             return false;

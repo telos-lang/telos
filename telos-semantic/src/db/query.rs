@@ -8110,15 +8110,6 @@ fn query_callable_body_with_requirement_inner(
         }
     };
 
-    // Provisional requests may reuse the final module-environment product.
-    // Relocation must test the same context modes at the retained anchor.
-    let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none()).map(|inputs| {
-        #[cfg(feature = "perf-observability")]
-        if telos_observability::PerfContext::current_thread().collects_details() {
-            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRefinedCalls, 1);
-        }
-        formal_input_at(inputs, body_range, None)
-    });
     let current_source = formal_inputs
         .and_then(|inputs| inputs.sources.get(callable.module()))
         .and_then(|unit| unit.text.get(body_range.start..body_range.end));
@@ -8132,10 +8123,8 @@ fn query_callable_body_with_requirement_inner(
             base
         }
     };
-    let input_fingerprint = match refined_input_fingerprint.map(complete_input) {
-        Some(refined) if db.is_reusable(&key, refined) => refined,
-        _ => complete_input(input_fingerprint),
-    };
+    let current_complete_input = complete_input(input_fingerprint);
+    let input_fingerprint = current_complete_input;
 
     // Reuse also requires the same admission dependency frontier. A body
     // formerly owned by a primary declaration has no definition edge; it
@@ -8166,23 +8155,11 @@ fn query_callable_body_with_requirement_inner(
         let reloc_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyRelocation);
         #[cfg(feature = "perf-observability")]
         if reloc_span.is_some() {
-            telos_observability::PerfContext::current_thread().record_counter(
-                telos_observability::PerfCounter::CallableBodyFingerprintRelocationCalls,
-                if inputs.module_values.is_none() { 4 } else { 2 },
-            );
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRelocationCalls, 1);
         }
         let retained_anchor = cached.body_range;
-        let refined = inputs.module_values.is_none().then(|| {
-            (
-                complete_input(formal_input_at(inputs, retained_anchor, Some(previous_source))),
-                complete_input(formal_input_at(inputs, body_range, None)),
-            )
-        });
-        let ordinary = (
-            complete_input(formal_input_at(inputs, retained_anchor, Some(previous_source))),
-            complete_input(formal_input_at(inputs, body_range, None)),
-        );
-        let (previous_input, current_input) = refined.filter(|(previous, _)| db.is_reusable(&key, *previous)).unwrap_or(ordinary);
+        let previous_input = complete_input(formal_input_at(inputs, retained_anchor, Some(previous_source)));
+        let current_input = current_complete_input;
         if db.is_reusable(&key, previous_input)
             && let Some(refreshed) = crate::checker::provenance::relocate_callable_analysis_with_source(&cached, body_range, previous_source, source)
             && crate::db::fingerprint::callable_body_product_fingerprint(&refreshed, store) == cached.dependency_fingerprint

@@ -1023,13 +1023,7 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
     let mut evidence_for_key = allocations.vector::<Option<usize>>(all_keys.len()).map_err(allocation_error)?;
     evidence_for_key.resize(all_keys.len(), None);
     for (evidence_index, key_index) in evidence_key_indices.iter().copied().enumerate() {
-        evidence_for_key[key_index] = Some(evidence_index);
-    }
-    let mut sorted_evidence_key_indices = allocations.vector::<usize>(evidence_key_indices.len()).map_err(allocation_error)?;
-    sorted_evidence_key_indices.extend_from_slice(&evidence_key_indices);
-    sorted_evidence_key_indices.sort_unstable();
-    for adjacent in sorted_evidence_key_indices.windows(2) {
-        if adjacent[0] == adjacent[1] {
+        if evidence_for_key[key_index].replace(evidence_index).is_some() {
             return Err(incomplete("multiple portable dependency evidence rows relocate to the same live query owner"));
         }
     }

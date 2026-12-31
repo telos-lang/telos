@@ -4,7 +4,7 @@ use super::manifest::{GenerationManifest, MANIFEST_SCHEMA_VERSION};
 use super::state::{PackageStateDir, SourceStatIndex, StateDirError};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 use telos_common::source_layout::{SourceFileName, classify_source_file_name};
 use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE};
@@ -12,6 +12,25 @@ use telos_producer_fingerprint::{PRODUCER, ProducerFamily, ProducerFingerprints}
 use thiserror::Error;
 
 type SourceDigestSummary = (ArtifactDigest, BTreeMap<String, ArtifactDigest>, (usize, usize, usize));
+
+fn same_file_bytes(path: &Path, expected: &[u8]) -> bool {
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    if meta.len() != expected.len() as u64 {
+        return false;
+    }
+    let mut buffer = [0u8; 32768];
+    for chunk in expected.chunks(buffer.len()) {
+        if file.read_exact(&mut buffer[..chunk.len()]).is_err() || &buffer[..chunk.len()] != chunk {
+            return false;
+        }
+    }
+    matches!(file.read(&mut buffer[..1]), Ok(0))
+}
 
 const DOMAIN_BUILD_KEY: &str = "telos:build-key";
 
@@ -519,8 +538,8 @@ impl IncrementalBuilder {
         if generation != key
             || manifest.artifact_digest != object
             || !exact_generation_matches(&manifest, request, key, &modules, &producers)
-            || fs::read(state.object_path(&object)).ok()? != pinned
-            || fs::read(request.projection?).ok()? != pinned
+            || !same_file_bytes(&state.object_path(&object), pinned)
+            || !same_file_bytes(request.projection?, pinned)
         {
             return None;
         }
@@ -898,7 +917,8 @@ impl IncrementalBuilder {
 
     fn scan_and_hash_sources<E>(&self, request: &BuildRequest<'_>, state: &PackageStateDir) -> Result<SourceDigestSummary, BuildError<E>> {
         let index_path = state.sources_index_path();
-        let mut stat_index = SourceStatIndex::load(&index_path).unwrap_or_default();
+        let (mut stat_index, index_healthy) = SourceStatIndex::load_with_health(&index_path).unwrap_or_default();
+        let mut index_dirty = !index_healthy;
 
         if request.package_name == "universe" {
             let provider = telos_modules::UniverseSourceProvider::new();
@@ -920,22 +940,40 @@ impl IncrementalBuilder {
                     hasher.write(source.as_bytes());
                     let computed = hasher.finalize();
 
-                    if let Some(prev) = stat_index.entries.get(&module_name) {
-                        if prev.digest != computed {
-                            changed_count += 1;
+                    let next_entry = super::state::SourceStatEntry {
+                        size: source.len() as u64,
+                        mtime_ns: 0,
+                        inode: 0,
+                        digest: computed,
+                    };
+                    match stat_index.entries.get(&module_name) {
+                        Some(prev) => {
+                            if prev.digest != computed {
+                                changed_count += 1;
+                            }
+                            if prev != &next_entry {
+                                index_dirty = true;
+                            }
                         }
-                    } else {
-                        added_count += 1;
+                        None => {
+                            added_count += 1;
+                            index_dirty = true;
+                        }
                     }
-                    stat_index.update(module_name.clone(), source.len() as u64, 0, 0, computed);
+                    stat_index.entries.insert(module_name.clone(), next_entry);
                     module_fingerprints.insert(module_name, computed);
                 }
             }
 
             let deleted_count = stat_index.entries.keys().filter(|k| !module_fingerprints.contains_key(*k)).count();
+            if deleted_count > 0 {
+                index_dirty = true;
+            }
 
             stat_index.entries.retain(|k, _| module_fingerprints.contains_key(k));
-            let _ = stat_index.save(&index_path);
+            if index_dirty {
+                let _ = stat_index.save(&index_path);
+            }
 
             let whole_source_digest = crate::modules::universe_artifact_store::universe_source_digest();
             return Ok((whole_source_digest, module_fingerprints, (changed_count, added_count, deleted_count)));
@@ -975,20 +1013,35 @@ impl IncrementalBuilder {
             let mut hasher = ArtifactHasher::new_domain(DOMAIN_SOURCE);
             hasher.write(&content);
             let digest = hasher.finalize();
+            let next_entry = super::state::SourceStatEntry { size, mtime_ns, inode, digest };
             match stat_index.entries.get(rel_path) {
-                Some(previous) if previous.digest != digest => changed_count += 1,
-                None => added_count += 1,
-                _ => {}
+                Some(previous) => {
+                    if previous.digest != digest {
+                        changed_count += 1;
+                    }
+                    if previous != &next_entry {
+                        index_dirty = true;
+                    }
+                }
+                None => {
+                    added_count += 1;
+                    index_dirty = true;
+                }
             }
-            stat_index.update(rel_path.clone(), size, mtime_ns, inode, digest);
+            stat_index.entries.insert(rel_path.clone(), next_entry);
             module_fingerprints.insert(rel_path.clone(), digest);
         }
 
         let deleted_count = stat_index.entries.keys().filter(|k| !module_fingerprints.contains_key(*k)).count();
+        if deleted_count > 0 {
+            index_dirty = true;
+        }
 
-        // Prune deleted from stat index and save
+        // Prune deleted from stat index and save only when dirty or unhealthy.
         stat_index.entries.retain(|k, _| module_fingerprints.contains_key(k));
-        let _ = stat_index.save(&index_path);
+        if index_dirty {
+            let _ = stat_index.save(&index_path);
+        }
 
         // Whole-package source digest is hash of sorted module_id -> content_digest
         let mut pkg_hasher = ArtifactHasher::new_domain(DOMAIN_SOURCE);

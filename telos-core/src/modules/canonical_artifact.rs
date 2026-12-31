@@ -1164,7 +1164,9 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
         QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)
     )?;
     record_loader_allocation_diagnostic_stage(4, allocations);
-    universe_stage!(UniverseArtifactQueryValidate, query_v4.validate(limits))?;
+    // `decode_with_allocation_budget` already executed `validate(limits)`
+    // before committing its child budget; preserve the stage accounting line
+    // without running the identical structural pass a second time.
     record_loader_allocation_diagnostic_stage(5, allocations);
     universe_stage!(
         UniverseArtifactQueryReferences,

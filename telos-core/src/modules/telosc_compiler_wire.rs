@@ -619,8 +619,8 @@ impl StagedTeloscCompilerWire {
             .module_world
             .validate_execution_authority_with_allocation_budget(&semantic_world.module_execution_authority, &mut decode_budget)?;
 
+        // `decode_with_allocation_budget` already ran `validate(limits)`.
         let query_image = QueryImageV4::decode_with_allocation_budget(sections.query_image, limits, &mut decode_budget)?;
-        query_image.validate(limits)?;
         query_image.validate_product_references(&module_world.module_world.module_world, &semantic_world)?;
         query_image.validate_portable_structural_fingerprints_v4(&semantic_world)?;
 

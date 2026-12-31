@@ -244,6 +244,67 @@ fn same_stat_overwrite_invalidates_check_and_build() {
     assert_eq!(first.artifact_digest, reverted.artifact_digest);
 }
 
+#[test]
+fn unchanged_healthy_source_index_is_not_rewritten() {
+    use telos_core::incremental::state::SourceStatIndex;
+
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    let _first = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    let index_path = state_dir.join("sources.idx");
+    let (_, healthy) = SourceStatIndex::load_with_health(&index_path).unwrap();
+    assert!(healthy);
+    let before = fs::metadata(&index_path).unwrap();
+    #[cfg(unix)]
+    let before_ino = {
+        use std::os::unix::fs::MetadataExt;
+        before.ino()
+    };
+    let before_mtime = before.modified().unwrap();
+
+    // Second unchanged build must not rename/rewrite `sources.idx`.
+    let second = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    assert!(!second.stats.artifact_written);
+    let after = fs::metadata(&index_path).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(after.ino(), before_ino, "unchanged healthy sources.idx must not be replaced");
+    }
+    assert_eq!(after.modified().unwrap(), before_mtime, "unchanged healthy sources.idx mtime must not advance");
+
+    // Trailing malformed bytes must be reported unhealthy and healed on next scan.
+    let mut corrupted = fs::read(&index_path).unwrap();
+    corrupted.extend_from_slice(&[0xDE, 0xAD]);
+    fs::write(&index_path, &corrupted).unwrap();
+    let (_, corrupted_healthy) = SourceStatIndex::load_with_health(&index_path).unwrap();
+    assert!(!corrupted_healthy);
+    let _third = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    let (_, healed_healthy) = SourceStatIndex::load_with_health(&index_path).unwrap();
+    assert!(healed_healthy);
+
+    // Bad magic and missing files are unhealthy.
+    let missing = temp.path().join("missing.idx");
+    assert!(!SourceStatIndex::load_with_health(&missing).unwrap().1);
+    let bad_magic = temp.path().join("bad_magic.idx");
+    fs::write(&bad_magic, b"NOTVALID01234567").unwrap();
+    assert!(!SourceStatIndex::load_with_health(&bad_magic).unwrap().1);
+}
+
 /// IC-11: semantic producer fingerprint changed -> Cold(producer:semantic).
 #[test]
 fn ic_11_semantic_producer_changed() {

@@ -242,7 +242,7 @@ impl CheckClosure {
             return None;
         }
         let result = self.check_sources(universe, limits, &sources, cancel);
-        if cancel.is_cancelled() || !dependencies_current() || !self.receipts_match(universe) || !self.root.same_raw_sources(&sources) || cancel.is_cancelled()
+        if cancel.is_cancelled() || !dependencies_current() || !self.receipts_match(universe) || !self.root.sources_still_match(&self.base, &sources) || cancel.is_cancelled()
         {
             self.revision.working = None;
             return None;

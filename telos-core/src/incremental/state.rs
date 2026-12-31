@@ -87,33 +87,49 @@ pub struct SourceStatIndex {
 impl SourceStatIndex {
     /// Loads a source stat index from disk, if present and valid.
     pub fn load(path: &Path) -> Result<Self, StateDirError> {
+        Self::load_with_health(path).map(|(index, _)| index)
+    }
+
+    /// Loads a source stat index and reports whether the on-disk record was
+    /// complete, canonical (sorted, unique keys), and free of trailing or
+    /// malformed bytes. Only a healthy record may suppress an unchanged rewrite.
+    pub fn load_with_health(path: &Path) -> Result<(Self, bool), StateDirError> {
         if !path.exists() {
-            return Ok(Self::default());
+            return Ok((Self::default(), false));
         }
         let bytes = fs::read(path)?;
         if bytes.len() < 16 {
-            return Ok(Self::default());
+            return Ok((Self::default(), false));
         }
         if &bytes[0..8] != b"TELOSIDX" {
-            return Ok(Self::default());
+            return Ok((Self::default(), false));
         }
         let index_write_time_ns = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
         let mut pos = 16;
         let mut entries = BTreeMap::new();
+        let mut healthy = true;
+        let mut prev_key: Option<String> = None;
 
-        while pos + 4 <= bytes.len() {
+        while pos < bytes.len() {
+            if pos + 4 > bytes.len() {
+                healthy = false;
+                break;
+            }
             let path_len = u32::from_le_bytes(bytes[pos..pos + 4].try_into().unwrap()) as usize;
             pos += 4;
             if pos + path_len > bytes.len() {
+                healthy = false;
                 break;
             }
             let Ok(rel_path) = std::str::from_utf8(&bytes[pos..pos + path_len]) else {
+                healthy = false;
                 break;
             };
             let rel_path = rel_path.to_string();
             pos += path_len;
 
             if pos + 8 + 8 + 8 + 32 > bytes.len() {
+                healthy = false;
                 break;
             }
             let size = u64::from_le_bytes(bytes[pos..pos + 8].try_into().unwrap());
@@ -125,10 +141,16 @@ impl SourceStatIndex {
             let digest = ArtifactDigest(bytes[pos..pos + 32].try_into().unwrap());
             pos += 32;
 
-            entries.insert(rel_path, SourceStatEntry { size, mtime_ns, inode, digest });
+            if prev_key.as_deref().is_some_and(|prev| rel_path.as_str() <= prev) {
+                healthy = false;
+            }
+            prev_key = Some(rel_path.clone());
+            if entries.insert(rel_path, SourceStatEntry { size, mtime_ns, inode, digest }).is_some() {
+                healthy = false;
+            }
         }
 
-        Ok(Self { index_write_time_ns, entries })
+        Ok((Self { index_write_time_ns, entries }, healthy))
     }
 
     /// Persists the index to disk atomically using the racy-mtime protocol.

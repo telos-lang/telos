@@ -161,48 +161,11 @@ impl ResolvedPackageRoot {
         discover_package_sources(&self.projects, self.project, entry, self.source_root.clone(), base.modules().clone())
     }
 
-    /// Raw byte-inventory BLAKE3 check replacing a second AST parse in `CheckClosure::resume`.
-    pub(super) fn same_raw_sources(&self, prior: &super::compile::DiscoveredProgramClosure) -> bool {
-        let mut known_files = std::collections::HashSet::with_capacity(prior.sources.len());
-        for unit in prior.sources.values() {
-            let Some(loc) = &unit.source else {
-                return false;
-            };
-            let Ok(bytes) = std::fs::read(&loc.display_path) else {
-                return false;
-            };
-            if blake3::hash(&bytes) != blake3::hash(unit.text.as_bytes()) {
-                return false;
-            }
-            if let Ok(canon) = loc.display_path.canonicalize() {
-                known_files.insert(canon);
-            } else {
-                known_files.insert(loc.display_path.clone());
-            }
-        }
-        let mut stack = vec![self.source_root.clone()];
-        let mut discovered_telos_files = 0usize;
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                return false;
-            };
-            for entry in entries {
-                let Ok(entry) = entry else {
-                    return false;
-                };
-                let path = entry.path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().and_then(|e| e.to_str()) == Some("telos") {
-                    let canon = path.canonicalize().unwrap_or(path);
-                    if !known_files.contains(&canon) {
-                        return false;
-                    }
-                    discovered_telos_files += 1;
-                }
-            }
-        }
-        discovered_telos_files <= known_files.len()
+    /// Verify the current discovery closure still matches `prior` without
+    /// rejecting unexposed sibling files (such as `main.telos` when checking
+    /// a library target) and while properly accounting for `.telos` markers.
+    pub(super) fn sources_still_match(&self, base: &ComposedArtifactSemanticBase, prior: &super::compile::DiscoveredProgramClosure) -> bool {
+        self.discover(base).is_ok_and(|current| prior.same_inputs(&current))
     }
 }
 
@@ -503,6 +466,21 @@ impl PackageCompilerImage {
                 &fresh
             }
         };
+        let mut capture_stats = PackageIncrementalCaptureStats::default();
+        if let PackageSemanticSessionSeed::Retained { state, .. } = &session_seed
+            && state.successful.as_ref().is_some_and(|old| old.same_inputs(discovered))
+        {
+            if let PackageSemanticSessionSeed::Retained { state, .. } = session_seed {
+                if base.universe_snapshot().is_none() {
+                    return Err(PackageCompilerImageError::ArtifactBase(
+                        "composed package base has no Universe semantic generation".into(),
+                    ));
+                }
+                state.disposition = super::package_executable::CheckDisposition::Exact;
+                return Ok((None, capture_stats));
+            }
+            unreachable!();
+        }
         let runtime_modules = discovered.interfaces.keys().cloned().collect::<BTreeSet<_>>();
         if runtime_modules.is_empty()
             || runtime_modules
@@ -523,7 +501,6 @@ impl PackageCompilerImage {
                 "composed package base has no Universe semantic generation".into(),
             ));
         }
-        let mut capture_stats = PackageIncrementalCaptureStats::default();
         let mut revision = None;
         let mut module_update = None;
         let (mut semantic_session, prior_queries_for_stats) = match session_seed {
