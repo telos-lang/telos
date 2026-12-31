@@ -2,20 +2,29 @@
 id: COLL007
 status: IN_PROGRESS
 completion: PARTIAL
-verification: FOCUSED_PASS
+verification: FOCUSED_TESTED
 ---
 
 # Current state
 
-C1 is active. C00 full performance baseline and retained evidence closure are
-still outstanding. D028/D031, bounded/frozen heap mechanics, List splice and
-mechanical persistent hash/order paths have advanced. Nominal storage native
-classes now exist and canonical Universe compilation and guest bootstrap passed
-in P3. Source integration, exact type retention and artifact portability gates
-are tracked in the P3 receipt. No public new collection family has been promoted.
+[C3.P1](COLL007.C3-persistent-sequence-and-utilities/CHECKPOINT.md)
+integrated the independent collection families, map utilities, six iterator
+adapters, sequence algorithms and Rope in the working Universe. The
+[walkthrough](COLL007.C3-persistent-sequence-and-utilities/COLL007.C3.P1-walkthrough.md)
+records source, artifact and package test results and the tuple evidence fix.
 
-See [C1 status](COLL007.C1-foundations/STATUS.md) for the exact evidence,
-remaining gates and reproduction commands.
+[C1.P11](COLL007.C1-foundations/COLL007.C1.P11-walkthrough.md) implements
+R001. Both comparison orientations retain the acquisition world through
+publication and GC. [C2.P1](COLL007.C2-ordered-collections/CHECKPOINT.md)
+integrates the sorted maps, sets, heaps, stable priority queues and ordered
+algorithms. The checked-in toolchain image is unchanged.
+
+C00 measurements, remaining storage qualification, R006 hash evidence and
+the wider property and performance matrices remain open.
+
+## Earlier C1 results
+
+These entries describe their original worktrees and verification dates.
 
 P4: sparse order pruning, subtree skipping and bulk cached-hash order build
 implemented and native tested. Both exploratory churn and retained-memory

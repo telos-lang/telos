@@ -1,5 +1,5 @@
-from testkit import test, bench
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test, bench
+from universe.testing.assertions import expectEqual(_, _)
 
 fn apply100(_ f: (Int) -> Int) -> Int {
   let mut i = 0

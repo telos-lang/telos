@@ -238,6 +238,11 @@ the arm's declared arguments/result directly.
 - **CALL-NO-ARM-CONFLATION.** A one-arm selector does not retroactively rewrite
   the caller's static pack to the declaration's broader parameter pack.
 
+For single-arm vs multi-arm `Site::Sel` refinement, `S::Pick<P>` pattern
+narrowing, and `ROOT-PROXY-LOCAL` closed-surface exhaustiveness over
+`CallSite<S>` (excluding reserved `Any` root selectors), see
+[../matching/selectors-and-interception.md](../matching/selectors-and-interception.md).
+
 ## 6. Fixed route generic state
 
 Route generic arguments have three phases:

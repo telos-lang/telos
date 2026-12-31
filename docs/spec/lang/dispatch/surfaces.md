@@ -144,11 +144,14 @@ change.
 declare an ordinary `name` operation. `hash` is not universal and is not
 reserved; it belongs to types that provide the hashing capability.
 
-The compiler-owned operations `is`, `===` and the infix
-`x understands selector-or-pattern` predicate have no ordinary surface entry.
-They are therefore outside both the reserved routed set and ordinary
-proxy/forward synthesis. `understands` is specified as syntax in
-[selectors.md](selectors.md); it is not an `Any` method.
+The compiler-owned operations `is`, `===`, infix `matches` / `not matches`,
+and the infix `x understands selector-or-pattern` predicate have no ordinary
+surface entry. They are therefore outside both the reserved routed set and
+ordinary proxy/forward synthesis. `understands` is specified as syntax in
+[selectors.md](selectors.md); `matches` / `not matches` are specified in
+[../matching/match-predicate.md](../matching/match-predicate.md). They are not
+`Any` methods. Explicit dot-send `.matches(_)` remains ordinary non-refining
+routed method dispatch.
 
 - **ROOT-RESERVED-SET.** Reservedness is decided by exact selector identity,
   not by the runtime class that happened to declare an implementation.

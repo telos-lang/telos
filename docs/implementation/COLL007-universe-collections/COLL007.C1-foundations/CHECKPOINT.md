@@ -28,3 +28,16 @@ P7 continuation: [Variant metadata and slot projection](COLL007.C1.P7-variant-me
 P8 continuation: [Slot-only structural projection](COLL007.C1.P8-slot-only-projection.md).
 
 P9 continuation: [Variant projection](COLL007.C1.P9-variant-projection.md).
+
+## Retained ordering
+
+[P11](COLL007.C1.P11-retained-order.md) is IMPLEMENTED and FOCUSED_TESTED.
+The requested R001 implementation uses the checked bilateral prototype and
+an immutable world retained by its activation. New lineages see later
+publications. The historical world can outlive publication while a collection
+still holds it. No language syntax, storage ownership or GC policy changed.
+
+The [walkthrough](COLL007.C1.P11-walkthrough.md) records the semantic,
+compiler, artifact and VM gates. The [handoff](COLL007.C1.P11-handoff.md)
+identifies broader qualification work. C2 may use this capability. C00
+measurement, remaining storage checks and R006 still have separate gates.

@@ -223,9 +223,10 @@ invalid there unless another syntax explicitly maps them to property names.
 
 ## 9. Constructor-shape forwarding
 
-Class inheritance may use the same lane-aware expansion vocabulary with contextual
-`super` as a compile-time source of the direct superclass primary-initializer
-shape.
+Class inheritance uses the same lane-aware expansion vocabulary with contextual
+`super` symmetrically in **both** the child primary header and the parent
+`is Parent(...)` argument list as a compile-time forward of the direct
+superclass's unique Primary Constructor:
 
 ```telos
 base class Entity(
@@ -236,32 +237,60 @@ base class Entity(
 class User(
   ***super,
   mut name: String,
-) is Entity
+) is Entity(***super)
+
+class TenantRequest(_ tenant: String, *super)
+  is HttpRequest(*super, host: "\(tenant).internal", retries: 1)
+
+class GetRequest(let _ path: String, **super)
+  is HttpRequest("GET", path, **super)
 ```
 
-Here `***super`:
+Here symmetric `***super` / `*super` / `**super`:
 
-- imports the complete parent primary-initializer parameter shape into the child's
-  generated primary initializer;
-- introduces no child field for the forwarded parameters;
-- forwards the corresponding values to the parent initializer;
-- preserves parent labels, positional coordinates, types, and defaultability;
-- forwards explicit values exactly once;
-- preserves omission/default selection so an omitted forwarded parent parameter is
-  defaulted by the parent initializer under parent authority, not pre-evaluated by
-  the child;
-- does not create a runtime Pack.
+- targets exclusively the direct parent's unique Primary Constructor (class
+  header or `deriving Init`; rejected for constructorless parents, overloaded
+  `init Self(...)`-only parents, or `is Parent.named(...)`);
+- imports the corresponding parent lane shape into the child's primary
+  constructor without creating child fields or copying parent constructor
+  visibility;
+- owns each forwarded lane atomically (`*super` = entire positional lane,
+  `**super` = entire labeled lane, `***super` = both lanes; no within-lane
+  subtraction or arbitrary splicing);
+- preserves exact header/parent parity (`***super` ⇔ `is Parent(***super)`;
+  `*super` ⇔ `*super` as sole positional entry; `**super` ⇔ `**super` as sole
+  labeled entry; `*super` and `**super` together are rejected in favor of
+  `***super`);
+- preserves parent labels, positional coordinates, types (substituted through
+  the exact applied superclass type `Parent<TypeArgs>`), and defaultability
+  (respecting `DATA-ORDERED-POSITIONAL-DEFAULT-SUFFIX`);
+- forwards explicit values once and preserves omission/`_` selection so omitted
+  forwarded parent parameters are defaulted by the parent initializer under
+  parent authority, not pre-evaluated by the child;
+- does not create a runtime `Tuple` or `Pack`.
 
-`*super` and `**super` are lane-restricted forms. A declaration using a partial
-forward must still satisfy every non-forwarded required parent parameter through
-ordinary parent-initialization rules.
+Child header defaults evaluate before `is Parent(...)` (Rule B in
+[Class Instance Fields and Construction](../objects/classes.md#primary-constructor-evaluation-order-rule-b)),
+so `is Parent(...)` arguments may reference both required and defaulted child
+header parameters (including non-stored `let` parameters). Body field defaults
+evaluate after parent initialization completes.
 
-The generated parent initializer runs before local child field initialization, as
-required by the class initialization specification.
+A subclass that needs non-stored parameter forwarding for individual parameters
+uses `let` header parameters (e.g., `class Child(let _ name: String) is Parent(name)`);
+a subclass needing imperative initialization logic uses an explicit
+`init Self(...)` and `super(...)` instead of a class header.
 
-A class that needs transformation, renaming, or arbitrary computation of parent
-arguments uses an explicit `init Self(...)` and ordinary `super(...)` forwarding
-instead.
+`*_`/`**_`/`***_` are reserved for discarded-rest parameters and `_` selects a
+declared default; bare `...` is reserved for `Expr::Ellipsis`. Neither form is
+accepted as parent-constructor forwarding.
+
+Forwarding diagnostics: `class.super_forward_mismatch` (parity violation,
+lane collision, or both `*super` and `**super` in one header),
+`class.super_forward_requires_primary` (parent lacks a unique primary
+constructor or uses `is Parent.named(...)`), `class.header_super_required`
+(missing or unexpected `(...)` on `is Parent`), and
+`class.header_self_before_super` (`self` or body field referenced before parent
+initialization completes).
 
 ## Normative invariants
 

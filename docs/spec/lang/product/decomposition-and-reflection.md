@@ -44,7 +44,9 @@ acknowledge hidden arity or hidden keys with a rest marker.
 
 A product rest marker, where the pattern grammar permits it, accepts and discards
 unmatched projectable components. It does not expose, bind, count, or materialize
-slot-only or otherwise inaccessible structure.
+slot-only or otherwise inaccessible structure. For complete `Tuple`, `Record`,
+and nominal product rest rules (with `Pack` retired per `TDR-0111`), see
+[lang/matching/products-sums-and-collections.md](../matching/products-sums-and-collections.md).
 
 This rule prevents privacy from leaking hidden component count or position.
 

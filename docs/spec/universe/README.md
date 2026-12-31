@@ -84,10 +84,10 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 | `Tracer` | `universe.diagnostic.tracer::Tracer` | `universe.diagnostic.tracer::Tracer` | Reached |
 | `TypeError`, `TypeCheckSite` | `universe.diagnostic.type_error::TypeError`, `universe.diagnostic.type_error::TypeCheckSite` | `universe.diagnostic.type_error::TypeError`, `universe.diagnostic.type_error::TypeCheckSite` | Reached; exposed so guest code can catch route and boundary type failures |
 | `OffBehavior` | `universe.features.off_behavior::OffBehavior` | `universe.features.off_behavior::OffBehavior` | Reached |
-| `Iterator` | `universe.iteration::Iterator` | `universe.iteration::Iterator` | Reached |
-| `Iterable` | `universe.iteration::Iterable` | `universe.iteration::Iterable` | Reached |
+| `Iter` | `universe.iteration::Iter` | `universe.iteration::Iter` | Reached |
+| `Iterate` | `universe.iteration::Iterate` | `universe.iteration::Iterate` | Reached |
 
-The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today; the pending System/concurrency rows remain subject to the phase-aware import decision and the source/runtime cycle with `System`. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module. Package-level descriptions of the current source modules are indexed in [`packages/universe/docs/README.md`](../../../packages/universe/docs/README.md).
+The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today; the pending System/concurrency rows remain subject to the phase-aware import decision and the source/runtime cycle with `System`. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module; the reusable cursor hierarchy, `SequentialSource`, `IterableSource`, and module-owned constructors are specified in [Universe iteration library](iteration.md). Package-level descriptions of the current source modules are indexed in [`packages/universe/docs/README.md`](../../../packages/universe/docs/README.md).
 
 ---
 
@@ -568,7 +568,7 @@ runtime-support behavior
 exact variant type
 ```
 
-For example, an exact case such as `ExactCase<Option<Int>, Some>` must not be conflated with a VM
+For example, an exact case such as `Option<Int>::Some(_)` must not be conflated with a VM
 support class merely because
 the runtime uses such a class for dispatch or `.class` behavior.
 

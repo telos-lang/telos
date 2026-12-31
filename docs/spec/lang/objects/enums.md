@@ -264,6 +264,28 @@ An exact-case type is not a separate nominal declaration unrelated to the enum. 
 >
 > When the type system proves an exact case, case-specific type information and behavior become available without promoting those members to the enum root.
 
+### Formal exact-case type rules
+
+Exact-case types are first-class proper types (`kind == Type`).
+
+1. **Source syntax:** Exact-case type annotations require the exact selector shape matching `impl` targets:
+   - Nullary singleton: `EnumType::Variant` (for example `Option<Int>::None`)
+   - Zero-argument constructor: `EnumType::Variant()`
+   - Payload constructor: `EnumType::Variant(_, label: _)` (for example `Option<Int>::Some(_)`, `Secret::Item(_, secret: _)`)
+   Omitting `(...)` for a payload-carrying variant (such as `Option<Int>::Some`) is a static error.
+2. **Well-formedness:** `E::V` is well-formed iff:
+   - `E` is a proper type (`kind(E) == Type`) whose nominal origin is a closed-sum `data` declaration `D` (inference holes `_` are permitted in hole-admitting positions such as `let x: Option<_>::Some(_) = Some(15)`); omitting owner type arguments (such as `Option::None` in type position) is a kind error;
+   - `V` resolves by exact selector shape to a declared variant of `D`;
+   - no variant-local generic arguments are supplied (variant-local generics remain existential in value type position, e.g. `Expr<Int>::Pack(_)`);
+   - `V`'s GADT result constraints are not concretely refuted against `E` (`Expr<String>::IntLit(_)` is rejected at formation, while unrefuted generic cases such as `Expr<T>::IntLit(_)` are permitted).
+3. **Subtyping and disjointness:**
+   - `E1::V <: E2::V` iff `E1 <: E2` for the same variant `V`.
+   - `E::V <: E` (and transitively `E::V <: Any`).
+   - Distinct variants of the same sum are disjoint: `E::V1 & E::V2 == Never` and `E::V1 </: E::V2`.
+   - `E </: E::V`, even for single-variant sums, preserving the root-surface invariant.
+4. **Fresh-construction widening and inference:** Direct variant construction expressions (such as `Option<Int>::None`, `Option::Some(15)`, `Secret::Item(...)`, and contextually resolved `None` / `Some(15)`) retain a *fresh* exact-case type for direct evaluation (enabling inline case-only member access such as `Secret::Item(7, secret: 1000).reveal`) and for checking against expected types that explicitly preserve exact cases (`ExactCase`, unions containing `ExactCase`, or inference annotations containing `ExactCase`). At unannotated inference boundaries (`let`, `let mut`, `const`, generic call arguments, compound literals, unannotated callable/closure returns, unannotated `if`/`match` branch joins, and `&Variant` callable references), fresh constructions widen to their enclosing sum type (`Option<Int>`, `Secret`). Values with non-fresh exact-case types—explicitly annotated bindings (`let x: Option<Int>::Some(_) = Some(15)`), explicitly typed returns (`fn f() -> Option<Int>::Some(_)`), and flow-refined reads (`match`, `if let`, `while let`, `is`)—preserve their exact-case type across subsequent inference boundaries.
+5. **Canonical display and value-position separation:** Canonical display formatting prints formal source syntax (`Option<Int>::None`, `Option<Int>::Some(_)`), matching runtime `TypeForm.display`. In value position, `Option<Int>::None` continues to construct the singleton value rather than a reified `Type` object. In type position (`: T`, `-> T`, `is T`, `v is T`, generic arguments, unions, type aliases, `where` clauses), it denotes the exact-case proper type.
+
 ## Applicable exact cases
 
 For a particular exact applied enum root type, an **applicable exact case** is a variant case whose result specialization and declared constraints admit an instantiation of that root type. Ordinary non-GADT variants are applicable whenever they belong to that exact applied enum. A GADT-style variant whose result equations make the case impossible for that root application is not applicable to that application.

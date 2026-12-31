@@ -697,6 +697,24 @@ For example, observing that every currently stored element of a list is an `Int`
 
 A runtime-dependent applied-generic test therefore requires authoritative specialization evidence, not heuristic inspection.
 
+### 8.6 Trait existentials
+
+`value is any Tr` asks whether the concrete value conforms to `Tr`. The
+canonical conformance authority decides it. A method that merely shares a
+requirement's selector proves nothing, and a class object does not conform
+through the witnesses of its instances.
+
+A runtime-dependent test is available when `Tr` is dispatchable and has no
+type arguments or fixed associated types, and `any Tr` is a subtype of the
+subject type. `Any` and `Dynamic` subjects satisfy the last condition. Any
+other undecided existential test is unsupported, as is an undecided
+existential in a pattern.
+
+A positive test narrows the binding but does not change the stored value.
+Each read of the narrowed binding MUST therefore open the value: it retains
+the witness of an already packed value, or materializes the witness of the
+concrete receiver. Dispatch and widening use only that witness.
+
 ---
 
 ## 9. Nominal types
@@ -1058,19 +1076,17 @@ A runtime tag MUST NOT establish stronger type equalities than the case's canoni
 
 ### 18.6 Source spelling of exact-case types
 
-This specification defines exact-case membership semantically but does not, by itself, ratify a user-visible exact-case type spelling.
+Exact-case types use the ratified exact-selector source spelling (see [Runtime Closed Sums and Cases — Formal exact-case type rules](../objects/enums.md#formal-exact-case-type-rules)):
 
-Internal/debug notations such as:
-
-```text
-ExactCase<Option::Some(_), Option<Int>>
+```telos
+Option<Int>::None
+Option<Int>::Some(_)
+Secret::Item(_, secret: _)
 ```
 
-are not automatically source syntax.
+`is` and type-pattern arms accept these proper exact-case types under the ordinary membership and disjointness rules: two distinct variants of the same sum are disjoint (`Option<Int>::Some(_) & Option<Int>::None == Never`), and `E::V <: E`.
 
-Pattern syntax such as `Option<Int>::Some(_)` is likewise not automatically a type-form spelling merely because it identifies the same case family in another language context.
-
-The type-syntax owner may ratify a dedicated spelling separately. When such a spelling exists, `is` accepts it under the ordinary proper-type rules.
+Internal debug notation such as `ExactCase<Option::Some(_), Option<Int>>` is retired in favor of source syntax (`Option<Int>::Some(_)`).
 
 ---
 
@@ -1425,7 +1441,7 @@ Pattern exhaustiveness MUST NOT be reimplemented separately inside `is` semantic
 
 ### 28.1 Type patterns
 
-`match` admits the type pattern `name is T`, where `T` is any right side accepted by §4.2 or §4.4:
+`match` admits the general type pattern `P is T` and prefix shorthand `is T` (`_ is T`), where `T` is any right side accepted by §4.2 or §4.4 (including runtime `TestOf<B>` carriers). In pattern position, `is` binds a non-union type form (`CallableTypeNoUnion`) so top-level `|` always parses as OR-pattern (`is Int | is String`, `n is Int | Ok(n)`). Parenthesize union targets (`n is (Int | String)`) and chained tests (`(P is T) is U`). See [lang/matching/type-tests-and-or-patterns.md](../matching/type-tests-and-or-patterns.md) and [lang/matching/match-predicate.md](../matching/match-predicate.md) for `matches` / `not matches` flow parity.
 
 ```telos
 match value {

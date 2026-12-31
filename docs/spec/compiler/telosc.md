@@ -570,3 +570,23 @@ and class identities, subclassable attached classes, and recipes that inherit
 from a non-inheritable class. Any serialized reference to an object declaration
 resolves to the receiving VM's canonical instance rather than allocating a new
 one. The artifact format does not transport singleton identity across VMs.
+
+## CLI schema and registration sections
+
+`CLI_SCHEMA` uses section tag 12 and the `CLI_SCHEMA` capability bit.
+The container requires the section and capability to occur together.
+The reader accepts schema versions 1 and 2 and upgrades the former to the
+current descriptive model. The codec in
+`telos-compiler-artifact/src/cli_schema.rs` bounds counts, depth, text and
+allocation and validates references. Command and binding numbers are local
+to the section. Source references carry descriptive source identity where
+available.
+
+The compiler publishes schemas from verified derivation plans. A manual
+parser may have no static schema. The section contains no decoder closures or
+live VM handles. The separate `REGISTRATION_ENTRIES_V1` section carries
+registration authority and requires its matching capability bit. Invocation
+checks that authority against the loaded callable and its contract.
+
+See [CLI platform architecture](../arch/cli-platform.md) for the producers and
+consumers.

@@ -1,5 +1,5 @@
-from testkit import test, bench
-from testkit.assertions import expectEqual(_, _)
+from universe.testing import test, bench
+from universe.testing.assertions import expectEqual(_, _)
 
 fn pipeline() -> Int {
   let values = <Int, 16>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]

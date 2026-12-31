@@ -5,7 +5,9 @@ Status: **authoritative for the data/product boundary**, consolidated 2026-11-29
 This chapter owns the product/sum classification boundary, common structural
 contracts of a closed sum, exact-variant payload structure, and the relationship
 between inline sum behavior and exact-case behavior. Detailed matching,
-exhaustiveness, GADT applicability, and closed-case dispatch remain owned by
+exhaustiveness, GADT applicability, formal exact-case type rules (syntax,
+well-formedness, subtyping, fresh-construction widening, and canonical display),
+and closed-case dispatch remain owned by
 [Runtime Closed Sums and Cases](../objects/enums.md).
 
 ## 1. Whole-body classification of braced `data`

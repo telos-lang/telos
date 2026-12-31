@@ -40,6 +40,7 @@ The retired historical corpus is not a second source of normative authority.
 | Type forms and reified type values | [lang/typing/type-values.md](lang/typing/type-values.md) |
 | Runtime typing, route, and metadata reflection | [lang/reflection/](lang/reflection/README.md) |
 | Product/Sum structural reflection | [lang/reflection/structural.md](lang/reflection/structural.md) |
+| Pattern matching, guards, coverage, selectors, and `matches` | [lang/matching/](lang/matching/README.md) |
 | Core traits and capabilities | [lang/traits/](lang/traits/README.md) |
 | Diagnostics, errors, and guest raises | [lang/diagnostic/](lang/diagnostic/README.md) |
 | Ellipsis value semantics | [lang/objects/ellipsis.md](lang/objects/ellipsis.md) |
@@ -47,6 +48,7 @@ The retired historical corpus is not a second source of normative authority.
 | `then` control-flow forms | [lang/control-flow/then-forms.md](lang/control-flow/then-forms.md) |
 | Collection literal syntax and typing | [lang/collection/sequence-literals.md](lang/collection/sequence-literals.md) |
 | Universe collection families and APIs | [universe/collection/collection-families.md](universe/collection/collection-families.md) |
+| Universe iteration library and reusable cursors | [universe/iteration.md](universe/iteration.md) |
 | Numeric language specifications already promoted | [lang/numeric/](lang/numeric/) |
 | Portable compiler artifacts | [compiler/telosc.md](compiler/telosc.md) |
 | Toolchain | [toolchain/](toolchain/README.md) |

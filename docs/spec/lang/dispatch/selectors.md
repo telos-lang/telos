@@ -245,6 +245,11 @@ impl SelectorPattern {
   `SelectorPattern.exactly(selector)`.
 - **SEL-GETTER-LITERAL.** `#move` denotes the getter selector. It does not
   denote the whole `move` family.
+- **SEL-WILDCARD-BASE.** Wildcard-base selector patterns (`#_`, `#_=(_)`,
+  `#_=`, `#_()`, `#_(_)`, `#_(...)`, `#_...`, `#...`) match selectors across
+  any base; write `#"..."` for a literal `"..."` symbol. See
+  [../matching/selectors-and-interception.md](../matching/selectors-and-interception.md)
+  for selector-pattern matching and coverage rules.
 
 ## Compiler-owned `understands` operator
 

@@ -64,7 +64,9 @@ Repeated literals are redundant once that scalar is already covered. A match
 over Char is exhaustive when its patterns cover every valid Unicode scalar or
 include a catch-all pattern. Surrogates are not part of the domain. Exact
 matching compares the scalar value directly and does not invoke user-defined
-equality.
+equality. For discrete `Char` range patterns (`a..b`, `a..=b`, `..b`, `..=b`,
+`a..`) and surrogate-gap exclusion (`U+D800..U+DFFF`), see
+[lang/matching/literals-and-ranges.md](../matching/literals-and-ranges.md).
 
 ## Classification surface
 

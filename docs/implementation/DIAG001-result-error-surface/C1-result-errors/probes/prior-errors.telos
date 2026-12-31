@@ -1,0 +1,50 @@
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.collection.bytes import Bytes
+from universe.selector import Selector, SelectorKind, SelectorBase, SelectorSlot
+from universe.text.format import Debug, DebugFormatter, DebugToken
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let bytes = Bytes(3)
+bytes.set(0, 0xc3).set(1, 0xa9).set(2, 0xff)
+let invalid = String.fromUtf8(bytes).unwrapErr
+print(invalid.validUpTo)
+print(invalid.errorLength.isNone)
+print(bytes.utf8.isNone)
+print(bytes.utf8Lossy)
+
+try {
+  print(Selector.parse("f(").isErr)
+} catch caught {
+  print("parse raised")
+}
+try {
+  print(Selector.make(base: SelectorBase::Named(#f), kind: SelectorKind::Getter,
+    slots: (SelectorSlot::Positional,)).isErr)
+} catch caught {
+  print("formation raised")
+}
+let failure = Result<Int, String>::Error("ordinary")
+print(failure.unwrapErr)
+try {
+  print(failure.unwrap)
+} on MessageNotUnderstood wrong {
+  print("unwrap sent raise to String")
+} catch caught {
+  print("unwrap raised another error")
+}
+
+try {
+  Opaque.pass(42).missing(11)
+} on MessageNotUnderstood absent {
+  print("absent")
+}
+
+data Secret(_ token: String)
+impl Debug for Secret {
+  debugFormat(_ writer: DebugFormatter) -> Unit {
+    writer.writeToken("<redacted>", DebugToken::Keyword)
+  }
+}
+let secret = Secret("DO_NOT_EMIT_8491")
+print("\(secret:?)")

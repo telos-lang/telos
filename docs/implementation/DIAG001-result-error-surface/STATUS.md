@@ -7,5 +7,5 @@ verification: UNVERIFIED
 
 # DIAG001 status
 
-The pending result-error plan and historical traceback records are grouped here
-while their current verification status is reconciled.
+[Guest errors and Result](C1-result-errors/CHECKPOINT.md) owns the active
+DIAG001.C1.P2 migration. The traceback records describe earlier releases.

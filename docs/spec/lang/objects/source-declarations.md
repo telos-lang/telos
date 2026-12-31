@@ -37,10 +37,12 @@ implementation modifier, and precede `class`; for example,
 `export primitive abstract base class Function is Object {}`. Their order among
 themselves does not change their meaning. `base` is contextual: it is a
 modifier only in a class declaration prefix and remains available as a name
-elsewhere. A class is non-inheritable unless it is declared `base`; `sealed` is
-valid only with `base` and limits direct subclasses to the declaring module.
-`abstract` independently prevents instances of the class. Their semantics are
-specified in the [class model](class-model.md).
+elsewhere. A class is non-inheritable unless it is declared `base`; both
+`sealed` and `abstract` are valid only with `base`. `sealed` limits direct
+subclasses to the declaring module; `abstract` prevents direct instances and
+permits unresolved abstract member requirements. `protected` on a constructor
+or member is valid only on a `base` (or `abstract base`) class. Their semantics
+are specified in the [class model](class-model.md).
 
 `final` is a member modifier. It is admitted on methods, getters, setters, and
 index accessors in class, trait, and implementation member contexts. A trait
@@ -201,26 +203,27 @@ Index accessors require typed index parameters; an index getter also requires
 an explicit result type.
 Initializers remain block-bodied and reject authored result types.
 
-Class and data derivations share header syntax. For classes the order is
-`class` name and generics, optional `is` superclass, optional `deriving`,
-optional `where`, then the body. For data, `deriving` precedes the data shape.
-The only derivation implemented by this program is class `Init`; it is invalid
-on `data` because product data already owns intrinsic construction.
+Class declarations follow the order: class modifiers, `class`, name and
+generics, optional primary constructor visibility and `(...)` header, optional
+`is` superclass (with explicit parent call arguments when the class has a
+primary header and the parent has an initialization lifecycle), optional
+`where` clause, body `{ ... }` (optional when a primary header is present), and
+trailing `deriving` clause (only when no primary header is present). For `data`,
+`deriving` precedes the data shape. The only class derivation implemented is
+`Init`; it is invalid on `data` and on classes with a primary header.
 
 ```telos
 native class Buffer {
-  private mut _storage: Bytes
-  module mut _cursor: Int
-  package mut _scratch: ScratchState
+  mut _storage: Bytes
+  module mut cursor: Int
+  package mut scratch: ScratchState
 
   internal native rawCapacity -> Int
   package normalizeIndex(_ index: Int) -> Int { ... }
   at(_ index: Int) -> Byte { ... }
 }
 
-`Tuple` (`intrinsic data Tuple<***Es>(***Es)`) is the single public ordered product (proper `Pack` retired per TDR-0111).
-
-primitive abstract class Number is Value {}
+primitive abstract base class Number is Value {}
 
 primitive class Int is Number {
   internal primitive rawBits -> Int
@@ -230,6 +233,8 @@ impl<T: Type> PositionalPack<T> {
   intrinsic type View: PositionalPackView<T>
 }
 ```
+
+`Tuple` (`intrinsic data Tuple<***Es>(***Es)`) is the single public ordered product (proper `Pack` retired per TDR-0111).
 
 `primitive` classifies an irreducible runtime foundation declaration. It is
 independent of implementation origin: `native` states where implementation
@@ -241,8 +246,9 @@ declaration modifier. The source attribute `@intrinsic` is also retired;
 `intrinsic` is the canonical implementation keyword.
 
 The class attributes `@abstract` and `@sealed` are retired. Use the
-corresponding `abstract class` and `sealed class` declaration modifiers; both
-legacy attributes receive migration diagnostics and have no class semantics.
+corresponding `abstract base class` and `sealed base class` declaration
+modifiers; both legacy attributes receive migration diagnostics and have no
+class semantics.
 
 ## 2. Canonical semantic products
 
@@ -252,11 +258,11 @@ categories:
 | Source fact | Normalized value |
 | --- | --- |
 | no visibility modifier, for categories that admit visibility | `Public` |
-| `private`, `protected`, `module`, `package`, `internal` | corresponding visibility |
+| `private`, `protected`, `module`, `package`, `internal` | corresponding visibility (`protected` requires `base` on class declarations) |
 | no implementation modifier | `Telos` |
 | `native`, `foreign`, `intrinsic` | corresponding implementation kind |
 | `primitive` | independent primitive classification flag |
-| `abstract` | explicit class non-instantiability |
+| `abstract` | explicit class non-instantiability and abstract-requirement eligibility; requires `base` |
 | `base` | permits the class to be used as a superclass |
 | `sealed` | same-module restriction for direct subclass declarations; requires `base` |
 
@@ -292,9 +298,11 @@ privilege.
 
 ## 4. Fields and selectors
 
-Fields use ordinary source-field identity. A field's visibility is explicit in
-the declaration model and defaults to `Public`; implementations that want
-restricted storage must write the corresponding modifier.
+Raw fields (`_name`) are private backing storage owned by their declaring class
+and synthesize no accessors. Stored properties (`name: T`, `mut name: T = e`,
+`private mut name: T = e`) default to `Public` accessor visibility unless an
+explicit visibility modifier is written (`private`, `protected` on `base`
+classes, `module`, `package`, or `internal`).
 
 Field mutability and initialization are owned by
 [Bindings and Fields](bindings-and-fields.md): fields are immutable by default,

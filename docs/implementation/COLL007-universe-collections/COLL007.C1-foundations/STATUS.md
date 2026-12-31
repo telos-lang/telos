@@ -163,3 +163,11 @@ P8 focused results: 8 distinct passing tests; reflection guest verification bloc
 See [P9 receipt](COLL007.C1.P9-variant-projection.md). Case payload syntax, projection mapping and structural reflection filtering advanced; metadata authority kernel tested.
 
 P9 final verification: 74 distinct passing tests (33 syntax, 17 patterns, 22 resolution, 1 native authority, 1 runtime variant). Guest reflection remains blocked.
+
+## P11 retained ordering, 2026-12-30
+
+The [P11 receipt](COLL007.C1.P11-walkthrough.md) covers R001 in
+`consolidation-candidate`. Three semantic tests and the publication test
+passed. The latter uses the rebuilt builtin image, replaces both methods
+and forces GC before comparing through old and newly acquired orders.
+C2 owns the [ordered families](../COLL007.C2-ordered-collections/CHECKPOINT.md).

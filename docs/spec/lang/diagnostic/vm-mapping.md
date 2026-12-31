@@ -17,7 +17,7 @@ that every mapping is already implemented.
 | arity/argument/star-expansion/record-key/product-label failures reachable only dynamically | `TypeError` or `ArgumentError` |
 | selector-pattern mismatch | Dynamic-family argument `TypeError` |
 | associated-family no matching candidate | dynamic/reflective argument `TypeError` |
-| instantiate-non-class, access-fields-non-instance, abstract/direct-enum-root instantiation | static rejection; Dynamic/reflective boundary `TypeError` |
+| instantiate-non-class, access-fields-non-instance, abstract/constructorless/direct-enum-root instantiation | static rejection; Dynamic/reflective boundary `TypeError` |
 | strict zip mismatch | `ZipLengthMismatch` |
 | pattern mismatch | `MatchError` |
 | unsupported bilateral exhaustion | `Unsupported::Operands` |
@@ -44,3 +44,10 @@ failure.
 Host OOM and internal invariants are outside the guest Error plane. The mapping
 must never recursively allocate a catchable error after an unrecoverable host
 allocator failure.
+
+## Current runtime divergence
+
+`Class::allocate()` (`telos-core/src/primitive/class.rs`) currently rejects
+runtime instantiation of `abstract base` classes by raising `Error` with
+symbol kind `abstractClass` and message `"cannot instantiate abstract class <name>"`
+rather than `TypeError`.

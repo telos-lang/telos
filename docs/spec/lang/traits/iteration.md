@@ -73,6 +73,22 @@ The Universe currently exposes iterator adapters including
 
 The older proposal name `ZipIter` is not the current public name.
 
+## Reusable cursor library
+
+The Universe ships opt-in `abstract base` Template Method cursor bases
+(`Cursor<T>`, `IndexedCursor<S, T>`, `StatefulCursor<S, T>`), concrete cursors
+(`PullIter<T>`, `UnfoldIter<S, T>`, `IndexedSourceIter<S, T>`,
+`SequentialIter<S>`), the `SequentialSource` capability, `IterableSource<I>`,
+and nine module-owned constructor selectors on `universe.iteration`. Their
+signatures, invariants, and migration status are owned by
+[Universe iteration library](../../universe/iteration.md).
+
+Implementation note: per `EXEC-RETURN-LOCAL`, `return` inside a closure exits
+only that closure, but `telos-semantic` still clears `expected_return` on
+closure entry (`telos-semantic/src/checker/expression.rs`), so an unannotated
+early `return None` inside an inferred generic closure (for example, `unfold`)
+can fail generic inference until contextual return typing is wired.
+
 ## Normative invariants
 
 | ID | Rule |

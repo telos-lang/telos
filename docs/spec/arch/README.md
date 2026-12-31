@@ -16,6 +16,7 @@ completion. Ratified language contracts remain independently owned by
 | Dispatch | [typed dispatch](typed-dispatch/README.md) |
 | Semantic engine | [semantic](semantic/README.md) |
 | Testing | [testing](testing/README.md) |
+| CLI application platform | [CLI platform](cli-platform.md) |
 | Virtual machine | [VM](vm/README.md) |
 | Runtime data representation | [data representation](data-representation/README.md) |
 

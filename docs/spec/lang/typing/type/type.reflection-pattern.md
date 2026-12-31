@@ -433,16 +433,12 @@ They do not share a single ordinal sequence. A labeled pattern entry may be
 written `label: pattern`; `_: name` is its restricted pun form and is
 equivalent to `name: name`. The pun label is determined from the bare
 identifier before name resolution, so changing the label cannot change the
-binding it denotes. This rule does not add exact integer-literal patterns or
-general object-state destructuring.
+binding it denotes. Discrete literal, range, guard, selector-pattern, and
+`matches` laws are specified in [lang/matching/](../../matching/README.md) and
+cohere with `T1063–T1078`.
 
 ## Explicitly deferred laws
 
-- pattern bindings and variable type refinement
 - destructuring of object interfaces/state
-- range-pattern algebra
-- guard theorem proving
-- nested GADT pattern refinement
-- runtime `is` operator syntax/behavior
 - `.type` versus `.class` reflection surface semantics
 - metaclass reflection

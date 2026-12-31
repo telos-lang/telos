@@ -615,36 +615,68 @@ the set of proper subclasses of C is empty
 Data object types and object-attached singleton classes may use this property
 under their owning specifications.
 
-## 20. Abstract classes
+## 19.1. Abstract classes
 
-The declaration modifier `abstract` marks a class as non-instantiable:
+The declaration modifier `abstract` marks a class as non-instantiable and
+eligible to declare or leave unresolved abstract member requirements.
+`abstract` is valid only with `base`:
 
 ```telos
-abstract class Number {}
+abstract base class Number is Value {}
+abstract base class Cursor<T> protected() {
+  private mut done: Bool = false
+  protected pull() -> Option<T>
+}
 ```
 
-This explicit property applies even when the class has no unresolved abstract
-members. Abstractness is independent from subclassability: `abstract` does not
-make a class `base`, and `base` does not make a class concrete. An abstract
-class may be extended when it is also declared `base` and any `sealed` module
-restriction permits the direct subclass. A subclass is instantiable when it
-provides every inherited abstract member requirement and does not declare
-`abstract` itself. Explicit abstractness does not propagate to a subclass;
-unresolved member requirements do.
+`abstract` without `base` is invalid (`modifier.abstract_requires_base`).
+`abstract` does not silently imply `base`; writing `abstract base` preserves
+the uniform rule that every subclassable class explicitly carries `base`.
+Static-only utility classes and uninhabited phantom classes do not use
+`abstract`; they are expressed as constructorless non-`base` classes
+([Class Instance Fields and Construction](classes.md)).
 
-The class is abstract whenever either its declaration is explicitly marked
-`abstract` or its inherited abstract-member requirements remain unresolved.
-Construction of such a class is rejected, including through class-side
-factories that would allocate it directly.
+Explicit abstractness applies even when the class has no unresolved abstract
+members, and does not propagate to subclasses. An `abstract base` class may be
+extended wherever its `sealed` module restriction and constructor visibility
+permit.
 
-## 21. Sealed classes
+Concrete classes (`class`, `base class`, `sealed base class`) and `object`
+declarations MUST discharge every own and inherited abstract member requirement
+(after privileged attribute-provider staging). A concrete declaration with any
+unresolved bodyless ordinary requirement is rejected at its declaration site
+(`class.abstract_members_unresolved`). There are no implicitly abstract
+concrete classes.
 
-The class-only modifier `sealed` is valid only with `base`. It restricts direct
-subclass declarations to the sealed class's declaring module:
+An `abstract base` subclass may introduce new abstract requirements or
+redeclare an already-abstract inherited requirement with a compatible
+signature, but MUST NOT un-implement (re-abstract) an inherited concrete
+member (`class.cannot_reabstract_concrete_member`).
+
+`Object`-stratum `abstract base` classes may declare instance state and
+`super(...)`-only constructors with explicit restricted visibility (`protected`,
+`module`, `package`, or `internal`; unannotated `Public` and `private` are
+rejected with `class.abstract_constructor_visibility`). Base-class methods
+that invoke `protected` hooks dispatch dynamically to concrete subclass
+overrides using the subclass's own generic owner bindings and conformance
+evidence ([Class Instance Fields and Construction](classes.md#template-method-and-protected-override-dispatch)).
+`Value`/`Data`-stratum `abstract base` classes remain strictly stateless and
+constructorless (§27).
+
+Direct construction of an `abstract base` class is rejected both statically
+(`class.abstract_instantiation`) and at runtime (including inside the class's
+own methods, subclasses, `Self(...)` evaluated on the abstract class object,
+and dynamic/reflective `Meta<C>` calls).
+
+## 19.2. Sealed classes
+
+The class-only modifier `sealed` is valid only with `base` (and may combine
+with `abstract base` as `sealed abstract base`). It restricts direct subclass
+declarations to the sealed class's declaring module:
 
 ```telos
-sealed base class Token {}
-class Word is Token {} // legal in Token's module
+sealed base class Token protected(_ text: String) {}
+class Word(***super) is Token(***super) // legal in Token's module
 ```
 
 A direct subclass declared in another module is rejected. Same-module
@@ -652,7 +684,12 @@ subclasses remain legal, so `sealed base` does not mean non-inheritable. The
 restriction is checked against module identity and applies only to the direct
 superclass relationship represented by the subclass's `is` clause. It does not
 propagate to descendants: a same-module subclass that is itself `base` may
-have direct subclasses in other modules. `sealed` without `base` is invalid.
+have direct subclasses in other modules. `sealed` without `base` is invalid
+(`modifier.sealed_requires_base`).
+
+A `protected` constructor or member is valid only on a `base` (or `abstract
+base`) class; declaring `protected` on a non-`base` class is rejected
+(`visibility.protected_requires_base`).
 
 ---
 

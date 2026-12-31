@@ -7,10 +7,11 @@ framework role, and the package and namespace match that role.
 
 ## Development toolchain
 
-When compiling the canonical local `packages/testkit/src` or
-`packages/hypothesis/src` root, the compiler issues a receipt only after
-executable validation and complete container assembly. No receipt is issued
-while importing a package or validating a cached artifact.
+When compiling the canonical local `packages/hypothesis/src` root, the compiler
+issues a receipt only after executable validation and complete container
+assembly. No receipt is issued while importing a package or validating a cached
+artifact. Core testing declarations live in the builtin Universe module
+`universe.testing` and are authorized directly via `ProjectIdentity::Universe`.
 
 Archon stores compiler-issued receipts under the selected toolchain directory:
 
@@ -32,7 +33,6 @@ in its trusted `toolchain.toml`:
 
 ```toml
 [testing-framework-artifacts]
-testkit = ["<64 hexadecimal digits>"]
 hypothesis = ["<64 hexadecimal digits>"]
 ```
 

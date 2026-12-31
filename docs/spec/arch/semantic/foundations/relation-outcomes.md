@@ -119,11 +119,13 @@ policy, not a complete causal trace or persisted severity protocol.
 
 ## 3. Control and resource accounting
 
-QueryBudget is a value with mutable caps and counters. Its default caps
-are 10,000 steps, 1,000 relation pairs, 100 SCC iterations, type depth 128,
-32 diagnostic notes and 10,000 residual nodes. BudgetKind also contains
-static guest fuel, semantic allocation bytes and static call depth,
-whose dedicated accounting is not implemented by the subtype counter.
+QueryBudget is a value with mutable caps and counters. Its canonical default
+caps (`QueryBudget::default()`, `compiler_default()`, `interactive_default()`,
+and `artifact_validation_default()`) are 1,000,000 steps, 1,000 relation pairs,
+1,000 SCC iterations, type depth 128, 32 diagnostic notes and 10,000 residual
+nodes. BudgetKind also contains static guest fuel, semantic allocation bytes
+and static call depth, whose dedicated accounting lives in StaticEvalBudget
+rather than the subtype counter.
 
 | Operation | Accounting |
 |---|---|
