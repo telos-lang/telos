@@ -994,6 +994,10 @@ impl SemanticConvergenceWork {
             .collect()
     }
 
+    fn is_static_callable_prerequisite(&self, callable: &CallableId) -> bool {
+        self.static_callable_prerequisites.values().any(|bodies| bodies.contains(callable))
+    }
+
     fn take_terminal_static_constant_block(&mut self) -> Option<(CallableId, BlockReason)> {
         let callable = self.terminal_static_constant_blocks.keys().next()?.clone();
         self.terminal_static_constant_blocks.remove_entry(&callable)
@@ -12653,7 +12657,8 @@ impl SemanticWorkspaceSession {
                 let query_key = QueryKey::CallableBody(callable.clone());
                 let was_current = self.db.is_current(&query_key);
                 if !contribution_delta.callable_bodies.contains(&callable) && previous_snapshot.is_some() && callable_analyses.contains_key(&callable) {
-                    if structural_work_modules.is_empty()
+                    if !convergence_work.is_static_callable_prerequisite(&callable)
+                        && structural_work_modules.is_empty()
                         && callable_signature_work.is_empty()
                         && contribution_delta.callable_signatures.is_empty()
                         && removed_modules.is_empty()
@@ -13164,7 +13169,8 @@ impl SemanticWorkspaceSession {
                 let query_key = QueryKey::CallableBody(callable.clone());
                 let was_current = self.db.is_current(&query_key);
                 if !contribution_delta.callable_bodies.contains(callable) && previous_snapshot.is_some() && callable_analyses.contains_key(callable) {
-                    if structural_work_modules.is_empty()
+                    if !convergence_work.is_static_callable_prerequisite(callable)
+                        && structural_work_modules.is_empty()
                         && callable_signature_work.is_empty()
                         && contribution_delta.callable_signatures.is_empty()
                         && removed_modules.is_empty()
@@ -13483,17 +13489,23 @@ impl SemanticWorkspaceSession {
                 .collect();
             for module_id in untouched_binding_modules {
                 let key = QueryKey::ModuleStaticBindings(module_id.clone());
-                if !self.db.validate_ready(&key) {
-                    if let Some(entry) = bindings.get(&module_id).cloned() {
-                        let entry = match crate::db::query::query_module_static_bindings(&mut self.db, entry, &self.store) {
-                            QueryOutcome::Ready(product) => product,
-                            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                        };
-                        bindings.insert(module_id, entry);
-                    }
+                let Some(entry) = bindings.get(&module_id).cloned() else {
+                    continue;
+                };
+                let already_published = self
+                    .db
+                    .product(&key)
+                    .and_then(|product| product.as_module_static_bindings())
+                    .is_some_and(|current| Arc::ptr_eq(current, &entry));
+                if !already_published || !self.db.validate_ready(&key) {
+                    let entry = match crate::db::query::query_module_static_bindings(&mut self.db, entry, &self.store) {
+                        QueryOutcome::Ready(product) => product,
+                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                    };
+                    bindings.insert(module_id, entry);
                 }
             }
             bindings
@@ -13881,7 +13893,8 @@ impl SemanticWorkspaceSession {
                     && !self.db.recomputed_this_revision(&QueryKey::CallableBody(callable.clone()))
                 {
                     let query_key = QueryKey::CallableBody(callable.clone());
-                    if structural_work_modules.is_empty()
+                    if !convergence_work.is_static_callable_prerequisite(&callable)
+                        && structural_work_modules.is_empty()
                         && callable_signature_work.is_empty()
                         && contribution_delta.callable_signatures.is_empty()
                         && removed_modules.is_empty()

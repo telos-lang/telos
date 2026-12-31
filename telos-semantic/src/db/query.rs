@@ -2024,6 +2024,17 @@ pub(crate) fn query_static_constant_with_execution_dependencies(
     for callable in execution_dependencies {
         let dependency = QueryKey::CallableBody(callable.clone());
         if !db.is_current(&dependency) {
+            match try_revalidate_cached_formal_semantic_dependencies(db, &dependency, inputs, type_store, None, None) {
+                QueryOutcome::Ready(_) => {
+                    let _ = revalidate_existing_query_dependency(db, &dependency, &mut BTreeSet::new());
+                }
+                QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                QueryOutcome::Blocked(_) => {}
+                QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+            }
+        }
+        if !db.is_current(&dependency) {
             return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dependency)));
         }
         if let Err(error) = db.record_dependency(&mut recorder, dependency) {
@@ -3549,7 +3560,7 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
         // semantic fingerprint. Only its actual owner may replace a
         // differing plan; the proof provider cannot synthesize one.
         if db.dependency_fingerprint(&dispatch_key).is_none() && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint) {
-            db.validate_ready(&dispatch_key);
+            let _ = revalidate_existing_query_dependency(db, &dispatch_key, &mut BTreeSet::new());
         }
         let observation = match db.observe_dependency(&dispatch_key) {
             Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
