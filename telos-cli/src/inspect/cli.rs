@@ -95,7 +95,7 @@ fn project_command(node: &CliCommandNodeV2) -> CliCommandReport {
     CliCommandReport {
         long_description: node.long_description.clone(),
         examples: node.examples.clone(),
-        hidden: node.hidden.clone(),
+        hidden: node.hidden,
         deprecation: node.deprecation.clone(),
         source_ref: node.source_ref.clone(),
         id: node.id.0,
@@ -111,9 +111,9 @@ fn project_command(node: &CliCommandNodeV2) -> CliCommandReport {
                 section: opt.section.clone(),
                 env_delimiter: opt.env_delimiter.clone(),
                 possible_values: opt.possible_values.clone(),
-                value_hint: opt.value_hint.clone(),
+                value_hint: opt.value_hint,
                 deprecation: opt.deprecation.clone(),
-                global: opt.global.clone(),
+                global: opt.global,
                 canonical_name: opt.canonical_name.clone(),
                 kind: match opt.kind {
                     CliOptionKindV1::Flag => "flag",
@@ -140,7 +140,7 @@ fn project_command(node: &CliCommandNodeV2) -> CliCommandReport {
             .map(|pos| CliPositionalReport {
                 default_display: pos.default_display.clone(),
                 possible_values: pos.possible_values.clone(),
-                value_hint: pos.value_hint.clone(),
+                value_hint: pos.value_hint,
                 deprecation: pos.deprecation.clone(),
                 canonical_name: pos.canonical_name.clone(),
                 value_name: pos.value_name.clone(),

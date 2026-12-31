@@ -277,7 +277,7 @@ fn repl_cp_03_import_declaration_and_use_persist() {
     assert_cell_ok(&mut s, "from universe.selector import Selector");
     assert_cell_ok(
         &mut s,
-        "class Box {\n  mut _v\n  set(_ v: Selector) -> Unit = _v = v\n  get() -> Selector = _v\n}",
+        "class Box() {\n  mut _v\n  set(_ v: Selector) -> Unit = _v = v\n  get() -> Selector = _v\n}",
     );
     let out = assert_cell_ok(&mut s, "let b = Box()\nb.set(Selector)\nb.get()");
     let val = assert_value_non_none(out);

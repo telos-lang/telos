@@ -13,7 +13,7 @@
 //! `TELOS_UNIVERSE_LIVE_ROOT`.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::limits::ValidationLimits;
@@ -85,26 +85,35 @@ fn checkout_universe_root() -> PathBuf {
         .expect("checkout Universe source")
 }
 
-/// Runs `telos universe build` over `root`, writing artifact and state under `work`.
-fn build(root: &Path, work: &Path, label: &str, fresh: bool) -> Built {
-    let output = work.join(format!("{label}.telosc"));
+/// Artifact path `telos universe build` writes for `label`.
+fn artifact_path(work: &Path, label: &str) -> PathBuf {
+    work.join(format!("{label}.telosc"))
+}
+
+/// Runs `telos universe build` over `root` without judging its outcome.
+fn run_build(root: &Path, work: &Path, label: &str, fresh: bool) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_telos"));
     command
         .args(["universe", "build", "--explain", "--state"])
         .arg(work.join(format!("{label}-state")))
         .arg("--output")
-        .arg(&output)
+        .arg(artifact_path(work, label))
         .env(LIVE_ROOT_ENV, root)
         .env_remove("TELOS_UNIVERSE_ARTIFACT");
     if fresh {
         command.arg("--fresh");
     }
+    command.output().expect("run telos")
+}
+
+/// Runs `telos universe build` over `root`, writing artifact and state under `work`.
+fn build(root: &Path, work: &Path, label: &str, fresh: bool) -> Built {
     let started = std::time::Instant::now();
-    let result = command.output().expect("run telos");
+    let result = run_build(root, work, label, fresh);
     let explain = String::from_utf8_lossy(&result.stderr).into_owned();
     assert!(result.status.success(), "{label} build failed:\n{explain}");
     eprintln!("[{label}] {:?}\n{explain}", started.elapsed());
-    let bytes = std::fs::read(&output).expect("read artifact");
+    let bytes = std::fs::read(artifact_path(work, label)).expect("read artifact");
     let digest = ArtifactDigest::digest(&bytes);
     Built { bytes, digest, explain }
 }
@@ -275,6 +284,55 @@ fn manifest_only_expose_edit_matches_cold_build() {
     });
     let exposed = step(&root, work, "expose");
     assert!(exposed.disposition().starts_with("universe: Incremental"), "{}", exposed.disposition());
+}
+
+const TUPLE: &str = "tuple.telos";
+/// A conformance method calling an inaccessible private member of its type.
+const INACCESSIBLE_MEMBER: &str = r#"
+trait HiddenProbe { probe(_ value: Int) -> Int }
+class HiddenTarget { private secret(_ value: Int) -> Int { return value } }
+impl HiddenProbe for HiddenTarget { probe(_ value: Int) -> Int { return self.secret(value) } }
+"#;
+/// A call to the deprecated `Any#toString`, which is only a warning.
+const DEPRECATED_CALL: &str = r#"
+class DeprecatedProbe { render(_ value: Any) -> String { return value.toString } }
+"#;
+
+/// Requires the build to fail, naming the module, code and range of the error.
+fn assert_rejects_inaccessible_member(root: &Path, work: &Path, label: &str) {
+    let result = run_build(root, work, label, true);
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!result.status.success(), "{label} build must fail:\n{stderr}");
+    for expected in ["universe:tuple", "member.inaccessible", "start: "] {
+        assert!(stderr.contains(expected), "{label}: `{expected}` missing from:\n{stderr}");
+    }
+}
+
+/// Regression: the build discarded semantic diagnostics, so broken Universe
+/// source produced an artifact that failed only once the affected code ran.
+#[test]
+#[ignore = "builds the Universe three times; takes several minutes"]
+fn semantic_errors_fail_the_build_but_warnings_do_not() {
+    if !binary_reads_live_universe() {
+        eprintln!("skipped: telos was not built with TELOS_UNIVERSE_SOURCE=live");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let root = scratch.path().join("src");
+    copy_tree(&checkout_universe_root(), &root);
+    let work = scratch.path();
+
+    edit(&root, TUPLE, |text| text + INACCESSIBLE_MEMBER);
+    assert_rejects_inaccessible_member(&root, work, "first");
+    assert!(!artifact_path(work, "first").exists(), "a rejected build must not write an artifact");
+
+    edit(&root, TUPLE, |text| replace_once(text, INACCESSIBLE_MEMBER, DEPRECATED_CALL));
+    let accepted = build(&root, work, "second", true);
+
+    edit(&root, TUPLE, |text| text + INACCESSIBLE_MEMBER);
+    assert_rejects_inaccessible_member(&root, work, "second");
+    let retained = std::fs::read(artifact_path(work, "second")).expect("read retained artifact");
+    assert!(retained == accepted.bytes, "a rejected build must keep the last good artifact");
 }
 
 // The storage surface is Universe-internal. Exercise it from a private copy of

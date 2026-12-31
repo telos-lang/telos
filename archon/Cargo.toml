@@ -15,6 +15,8 @@ path = "src/main.rs"
 
 [features]
 default = []
+# Opt-in comparison driver for isolated benchmark registrations only.
+runtime-bench-driver = []
 opcode-histogram = ["telos-core/opcode-histogram"]
 runtime-counters = ["telos-core/runtime-counters"]
 perf-observability = ["dep:telos-observability", "telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]

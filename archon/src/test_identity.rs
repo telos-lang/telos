@@ -2,7 +2,7 @@
 //!
 //! The runtime lane identifies a case by `(target, suite, case)`; the source lane
 //! identifies a fixture by `(package, fixture path)`. Both normalize into
-//! [`TestIdentity`], the Rust mirror of `packages/testkit/src/identity.telos::TestId`,
+//! [`TestIdentity`], the Rust mirror of `packages/universe/src/testing/identity.telos::TestId`,
 //! so planning (`--list`), filtering, and reporting treat the lanes uniformly while
 //! they remain separate execution mechanisms.
 

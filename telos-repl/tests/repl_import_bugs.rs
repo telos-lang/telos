@@ -22,12 +22,12 @@ fn selective_import_exposed_child_not_exported_raises() {
 #[test]
 fn selective_import_selector_class_is_non_none() {
     let mut session = ReplSession::start(std::env::current_dir().unwrap());
-    let outcome1 = session.eval("from universe.diagnostic.unsupported import unsupported");
+    let outcome1 = session.eval("from universe.feature.unsupported import Unsupported");
     assert!(!matches!(outcome1, CellOutcome::Failed));
 
-    let outcome2 = session.eval("unsupported");
+    let outcome2 = session.eval("Unsupported");
     match outcome2 {
-        CellOutcome::Value(v) => assert!(!v.is_none(), "unsupported must be a value, not None"),
+        CellOutcome::Value(v) => assert!(!v.is_none(), "Unsupported must be a value, not None"),
         other => panic!("expected a value, got {:?}", other),
     }
 }
@@ -36,19 +36,19 @@ fn selective_import_selector_class_is_non_none() {
 fn direct_path_import_package_info_resolves() {
     let mut session = ReplSession::start(std::env::current_dir().unwrap());
     // Must not produce ModuleNotFound
-    let outcome = session.eval("import universe.reflection.package_info");
+    let outcome = session.eval("import universe.reflect.package_info");
     assert!(!matches!(outcome, CellOutcome::Failed));
 }
 
 #[test]
 fn module_import_selector_property_access_is_non_none() {
     let mut session = ReplSession::start(std::env::current_dir().unwrap());
-    let outcome1 = session.eval("import universe.diagnostic.unsupported");
+    let outcome1 = session.eval("import universe.feature.unsupported");
     assert!(!matches!(outcome1, CellOutcome::Failed));
 
-    let outcome2 = session.eval("unsupported.unsupported");
+    let outcome2 = session.eval("unsupported.Unsupported");
     match outcome2 {
-        CellOutcome::Value(v) => assert!(!v.is_none(), "unsupported.unsupported must be a value, not None"),
+        CellOutcome::Value(v) => assert!(!v.is_none(), "unsupported.Unsupported must be a value, not None"),
         other => panic!("expected a value, got {:?}", other),
     }
 }

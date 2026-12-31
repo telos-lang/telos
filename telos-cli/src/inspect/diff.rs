@@ -517,13 +517,7 @@ pub fn render_size_diff_human(report: &SizeDiffReport, config: &RenderConfig) ->
     } else {
         format!("-{}  ({:+.1}%)", format_bytes(report.change_bytes.unsigned_abs()), report.change_percent)
     };
-    let change_role = if report.change_bytes > 0 {
-        Role::Changed
-    } else if report.change_bytes < 0 {
-        Role::Valid
-    } else {
-        Role::Valid
-    };
+    let change_role = if report.change_bytes > 0 { Role::Changed } else { Role::Valid };
     list.styled_field("change", change_str, change_role);
     out.push_str(&list.render(config));
     out.push('\n');

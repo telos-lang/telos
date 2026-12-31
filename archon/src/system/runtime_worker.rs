@@ -230,6 +230,7 @@ impl RuntimeWorkerHandle {
         &self.initial_runtime_version
     }
 
+    #[allow(clippy::result_unit_err)]
     pub async fn evaluate_cell(
         &self,
         request_id: String,
@@ -261,6 +262,7 @@ impl RuntimeWorkerHandle {
         }
     }
 
+    #[allow(clippy::result_unit_err)]
     pub async fn inspect_runtime(&self) -> Result<RuntimeSnapshotDto, ()> {
         let (tx, rx) = oneshot::channel();
         if self.tx.send(WorkerCommand::InspectRuntime { reply: tx }).is_err() {

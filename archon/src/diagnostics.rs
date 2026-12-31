@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn test_suggest_closest_name() {
-        let candidates = ["collections", "geometry", "testkit"];
+        let candidates = ["collections", "geometry", "testing"];
         assert_eq!(suggest_closest_name("collectinos", candidates.iter().copied()), Some("collections".into()));
         assert_eq!(suggest_closest_name("geometyr", candidates.iter().copied()), Some("geometry".into()));
         assert_eq!(suggest_closest_name("completely_different", candidates.iter().copied()), None);

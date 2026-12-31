@@ -131,10 +131,8 @@ impl CliError {
                 DiagnosticCause::Artifact(TeloscArtifactError::ProgramExecution(PhError::Io(e))) => {
                     return e.is_broken_pipe();
                 }
-                DiagnosticCause::Plan(plan_err) => {
-                    if plan_error_is_broken_pipe(plan_err) {
-                        return true;
-                    }
+                DiagnosticCause::Plan(plan_err) if plan_error_is_broken_pipe(plan_err) => {
+                    return true;
                 }
                 _ => {}
             }

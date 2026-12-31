@@ -64,7 +64,7 @@ fn test_list_spread_traceback_includes_spread_site() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("iterator value boom"), "Must contain iterator error: {stderr}");
     assert!(stderr.contains(r#""name":"next""#), "Must contain canonical next frame: {stderr}");
-    assert!(stderr.contains(r#""line":20"#), "Must contain List spread caller line: {stderr}");
+    assert!(stderr.contains(r#""line":18"#), "Must contain List spread caller line: {stderr}");
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn test_labeled_spread_traceback_includes_spread_site() {
     let file_path = std::env::temp_dir().join(format!("traceback_labeled_spread_{}.telos", std::process::id()));
     fs::write(
         &file_path,
-        "class BadKey {\n  init Self() { _enabled = false }\n  enable() -> Unit { _enabled = true }\n  hash -> Int { if (_enabled) { throw Error(\"hash boom\") }; 1 }\n}\nconst key = BadKey()\nconst source = Map { [key]: 1 }\nkey.enable()\nMap { **source }\n",
+        "class BadKey {\n  mut _enabled: Bool\n  init Self() { _enabled = false }\n  enable() -> Unit { _enabled = true }\n  hash -> Int { if (_enabled) { throw Error(\"hash boom\") }; 1 }\n}\nlet key = BadKey()\nlet source = Map { [key]: 1 }\nkey.enable()\nMap { **source }\n",
     )
     .unwrap();
 
@@ -84,7 +84,7 @@ fn test_labeled_spread_traceback_includes_spread_site() {
         stderr.contains("Map key in ** expansion must be Symbol; got object"),
         "Must contain labeled-spread key diagnostic: {stderr}"
     );
-    assert!(stderr.contains(r#""line":9"#), "Must contain Map spread caller line: {stderr}");
+    assert!(stderr.contains(r#""line":10"#), "Must contain Map spread caller line: {stderr}");
 }
 
 #[test]

@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! Integration tests for `archon system` HTTP/1.1 loopback host (`CLIT003.C2`).
 
 use archon::system::catalog::{CatalogSourceConfig, EnvironmentCatalogState};

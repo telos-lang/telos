@@ -4401,10 +4401,31 @@ fn invoke_v2_entry_in_vm(
     vm.set_host_event_sink(Box::new(guest_events));
 
     let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
+    let entry = &prepared.entry;
     vm.set_execution_control(Default::default(), cancellation.clone());
 
-    let entry = &prepared.entry;
-    let suite = entry.module.clone();
+    // Keep installation and its heap baseline identical in the two arms.
+    // Only a fresh VM with no host or registration deadline can opt out.
+    #[cfg(feature = "runtime-bench-driver")]
+    if entry.kind == telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Bench
+        && effective_timeout.is_none()
+        && entry.timeout_nanoseconds.is_none()
+        && matches!(
+            entry.isolation,
+            None | Some(telos_compiler_artifact::test_catalog_v2::TestIsolationV2::VirtualMachine)
+        )
+    {
+        match std::env::var("ARCHON_BENCH_CONTROL").as_deref() {
+            Ok("unrestricted") => {
+                vm.clear_execution_control();
+                eprintln!("BENCH_CONTROL unrestricted {}", entry.test_id.to_hex());
+            }
+            Ok("supervised") => eprintln!("BENCH_CONTROL supervised {}", entry.test_id.to_hex()),
+            _ => {}
+        }
+    }
+
+    let suite = entry.suite.clone().unwrap_or_else(|| entry.module.clone());
     let case = format!("{}::{}", entry.owner, entry.selector);
     let started = EventRecord {
         kind: EventKind::TestStarted,
@@ -4713,7 +4734,7 @@ fn run_v2_entry_subprocess(
     }
     let (events, benchmark_payloads, stderr_lines, protocol_errors) = stderr_thread.join().unwrap_or_default();
 
-    let suite = entry.module.clone();
+    let suite = entry.suite.clone().unwrap_or_else(|| entry.module.clone());
     let case = format!("{}::{}", entry.owner, entry.selector);
     let saw_start = events.iter().any(|event| event.kind == EventKind::TestStarted);
     if !protocol_errors.is_empty() {
@@ -5056,7 +5077,7 @@ fn run_v2_direct_target(
 
     for prepared in &execution.entries {
         let entry = &prepared.entry;
-        let suite = entry.module.clone();
+        let suite = entry.suite.clone().unwrap_or_else(|| entry.module.clone());
         let case = format!("{}::{}", entry.owner, entry.selector);
         if let Some(reason) = &entry.skip_reason {
             records.push(CaseRecord {
@@ -5090,7 +5111,7 @@ fn run_v2_direct_target(
                         if let Some(measurement) = outcome.benchmark {
                             benchmarks.push(DirectBenchmarkRecord {
                                 test_id: entry.test_id.to_hex(),
-                                suite: entry.module.clone(),
+                                suite: entry.suite.clone().unwrap_or_else(|| entry.module.clone()),
                                 case: format!("{}::{}", entry.owner, entry.selector),
                                 measurement,
                             });
@@ -5140,7 +5161,7 @@ fn run_v2_direct_target(
                 if let Some(measurement) = benchmark {
                     benchmarks.push(DirectBenchmarkRecord {
                         test_id: entry.test_id.to_hex(),
-                        suite: entry.module.clone(),
+                        suite: entry.suite.clone().unwrap_or_else(|| entry.module.clone()),
                         case: format!("{}::{}", entry.owner, entry.selector),
                         measurement,
                     });
@@ -5177,7 +5198,7 @@ fn run_v2_direct_target(
                 if let Some(measurement) = benchmark {
                     benchmarks.push(DirectBenchmarkRecord {
                         test_id: entry.test_id.to_hex(),
-                        suite: entry.module.clone(),
+                        suite: entry.suite.clone().unwrap_or_else(|| entry.module.clone()),
                         case: format!("{}::{}", entry.owner, entry.selector),
                         measurement,
                     });
@@ -6121,7 +6142,13 @@ impl WorkspaceTestCatalog {
                             }
                             let built = v2.select(request, &mut shard_cursor)?;
                             for entry in &built.selected {
-                                let name = format!("{}::{}::{}::{}", v2.display_prefix, entry.module, entry.owner, entry.selector);
+                                let name = format!(
+                                    "{}::{}::{}::{}",
+                                    v2.display_prefix,
+                                    entry.suite.as_deref().unwrap_or(&entry.module),
+                                    entry.owner,
+                                    entry.selector
+                                );
                                 if include_ids {
                                     let kind = match entry.kind {
                                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => "test",
@@ -6243,7 +6270,11 @@ impl WorkspaceTestCatalog {
                             {
                                 return Err(ArchonError::Run(format!(
                                     "direct entry `{}::{}::{}::{}` declares {} parameter(s); nullary registration required",
-                                    v2.display_prefix, entry.module, entry.owner, entry.selector, entry.parameter_count
+                                    v2.display_prefix,
+                                    entry.suite.as_deref().unwrap_or(&entry.module),
+                                    entry.owner,
+                                    entry.selector,
+                                    entry.parameter_count
                                 )));
                             }
                         }

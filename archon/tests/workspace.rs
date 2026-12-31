@@ -345,7 +345,7 @@ fn test_lane_matrix_matches_standalone_and_workspace() {
             write(
                 package,
                 "tests/runtime/src/main.telos",
-                "print(\"runtime case executed\")\nprint(\"##archon-test\\tpass\\tlane\\tcase\\t\")\n",
+                "from universe.testing import test\n\n@test\nfn runtimeCase() -> Unit {\n  print(\"runtime case executed\")\n}\n",
             );
         }
         if source {

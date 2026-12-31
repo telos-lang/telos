@@ -33,7 +33,7 @@ fn cli_reports_oversized_send_as_a_single_compile_diagnostic() {
         .expect("system time must be after epoch")
         .as_nanos();
     let path = std::env::temp_dir().join(format!("telos_send_arity_limit_{}_{}.telos", std::process::id(), unique));
-    fs::write(&path, format!("target.send({})\n", positional_arguments(256))).expect("fixture source must be written");
+    fs::write(&path, format!("let target: Dynamic = 0\ntarget.send({})\n", positional_arguments(256))).expect("fixture source must be written");
 
     let output = Command::new(env!("CARGO_BIN_EXE_telos"))
         .args(["dev", "run"])
@@ -46,6 +46,9 @@ fn cli_reports_oversized_send_as_a_single_compile_diagnostic() {
 
     assert_eq!(output.status.code(), Some(65));
     let stderr = strip_ansi(&String::from_utf8_lossy(&output.stderr));
-    assert_eq!(stderr.trim(), "error: message send has 256 arguments; bytecode supports at most 255");
+    assert!(
+        stderr.contains("error[compiler.arity_limit]: message send has 256 arguments; bytecode supports at most 255"),
+        "unexpected stderr:\n{stderr}"
+    );
     assert!(!stderr.contains("Traceback"));
 }

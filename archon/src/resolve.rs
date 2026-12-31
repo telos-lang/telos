@@ -498,6 +498,7 @@ pub fn resolve_project_graph(request: &ResolveRequest<'_>) -> Result<ResolutionR
     }
 
     // Wire registry edges from local nodes
+    #[allow(clippy::needless_range_loop)]
     for node_idx in 0..nodes.len() {
         if let Some(manifest) = nodes[node_idx].manifest.clone() {
             let is_root_or_member = member_roots.values().any(|&id| id == NodeId(node_idx as u32)) || standalone_root == Some(NodeId(node_idx as u32));

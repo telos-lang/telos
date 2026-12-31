@@ -45,7 +45,7 @@ fn run() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path();
-    for dir in ["examples/ecom", "packages/measure", "packages/testkit", "packages/hypothesis"] {
+    for dir in ["examples/ecom", "packages/measure", "packages/universe", "packages/hypothesis"] {
         let dest = root.join(dir);
         copy_tree(&repo.join(dir).join("src"), &dest.join("src"));
         fs::copy(repo.join(dir).join("Archon.toml"), dest.join("Archon.toml")).unwrap();

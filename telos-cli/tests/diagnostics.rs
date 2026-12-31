@@ -41,41 +41,6 @@ fn check(source: &Path, format: &str, detail: Option<&str>) -> Output {
     Command::new(env!("CARGO_BIN_EXE_telos")).args(args).output().expect("run telos")
 }
 
-fn compile_uuid(format: &str) -> Output {
-    let scratch = tempfile::tempdir().expect("create UUID compile scratch directory");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/uuid/src");
-    let universe = universe_path();
-    let output_path = scratch.path().join("uuid.telosc");
-    let state_path = scratch.path().join("state");
-    let format_flag = format!("--diagnostic-format={format}");
-    Command::new(env!("CARGO_BIN_EXE_telos"))
-        .args([
-            "--color=never",
-            "--plain",
-            "--diagnostic-detail=explain",
-            format_flag.as_str(),
-            "compile",
-            "--package-root",
-            source.to_str().expect("utf-8 UUID source path"),
-            "--name",
-            "uuid",
-            "--version",
-            "0.1.0",
-            "--namespace",
-            "uuid",
-            "--entry",
-            "uuid",
-            "--universe",
-            universe.to_str().expect("utf-8 Universe path"),
-            "--output",
-            output_path.to_str().expect("utf-8 output path"),
-            "--state",
-            state_path.to_str().expect("utf-8 state path"),
-        ])
-        .output()
-        .expect("compile UUID package")
-}
-
 fn json_diagnostic(stderr: &[u8]) -> Value {
     let text = std::str::from_utf8(stderr).expect("diagnostic is UTF-8");
     assert_eq!(text.lines().count(), 1, "one logical diagnostic per JSON line: {text}");
@@ -169,22 +134,67 @@ fn trace_detail_adds_derivation_metadata_without_changing_the_root_code() {
 }
 
 #[test]
-fn package_compile_renders_the_uuid_field_failure_from_source_evidence() {
-    let text_output = compile_uuid("text");
+fn package_compile_renders_the_field_failure_from_source_evidence() {
+    let scratch = tempfile::tempdir().expect("create field failure package");
+    let source = scratch.path().join("src");
+    std::fs::create_dir_all(&source).expect("create source directory");
+    std::fs::write(source.join(".telos"), "expose .main\n").expect("write package descriptor");
+    std::fs::write(
+        source.join("main.telos"),
+        "data Pair(high: Int, low: Int)\n\nimpl Pair {\n  read() -> Int {\n    return self._missing\n  }\n}\n",
+    )
+    .expect("write field failure source");
+    let universe = universe_path();
+    let output_path = scratch.path().join("field_fail.telosc");
+    let state_path = scratch.path().join("state");
+
+    let run_compile = |format: &str| {
+        Command::new(env!("CARGO_BIN_EXE_telos"))
+            .args([
+                "--color=never",
+                "--plain",
+                "--diagnostic-detail=explain",
+                &format!("--diagnostic-format={format}"),
+                "compile",
+                "--package-root",
+                source.to_str().expect("utf-8 source path"),
+                "--name",
+                "field_fail",
+                "--version",
+                "0.1.0",
+                "--namespace",
+                "field_fail",
+                "--entry",
+                "main",
+                "--universe",
+                universe.to_str().expect("utf-8 Universe path"),
+                "--output",
+                output_path.to_str().expect("utf-8 output path"),
+                "--state",
+                state_path.to_str().expect("utf-8 state path"),
+            ])
+            .output()
+            .expect("compile field_fail package")
+    };
+
+    let text_output = run_compile("text");
     assert_eq!(text_output.status.code(), Some(3));
     let text = String::from_utf8(text_output.stderr).expect("diagnostic is UTF-8");
     assert!(text.contains("error[compiler.field_requires_class_context]"), "{text}");
-    assert!(text.contains("packages/uuid/src/uuid.telos"), "{text}");
-    assert!(text.contains("self._high"), "{text}");
+    assert!(text.contains("main.telos"), "{text}");
+    assert!(text.contains("self._missing"), "{text}");
     assert_eq!(text.matches("error[").count(), 1, "one logical error heading: {text}");
 
-    let json_output = compile_uuid("json");
+    let json_output = run_compile("json");
     assert_eq!(json_output.status.code(), Some(3));
     let diagnostic = json_diagnostic(&json_output.stderr);
     assert_eq!(diagnostic["family"], "compiler");
     assert_eq!(diagnostic["class"], "UserSource");
     assert_eq!(diagnostic["code"], "compiler.field_requires_class_context");
-    assert!(diagnostic["primary"]["source"].as_str().unwrap().ends_with("packages/uuid/src/uuid.telos"));
-    assert_eq!(diagnostic["primary"]["range"]["start"]["line"], 45);
-    assert!(diagnostic["module"].as_str().is_some_and(|module| module.contains("uuid")));
+    assert!(diagnostic["primary"]["source"].as_str().unwrap().ends_with("main.telos"));
+    assert_eq!(diagnostic["primary"]["range"]["start"]["line"], 5);
+    assert!(
+        diagnostic["module"].as_str().is_some_and(|module| module.contains("field_fail") || module.contains("main")),
+        "unexpected module field in {diagnostic}"
+    );
 }

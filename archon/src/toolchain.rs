@@ -61,8 +61,6 @@ struct RawToolchain {
 #[serde(deny_unknown_fields)]
 struct RawTestingFrameworkArtifacts {
     #[serde(default)]
-    testkit: Vec<String>,
-    #[serde(default)]
     hypothesis: Vec<String>,
 }
 
@@ -163,10 +161,7 @@ impl Toolchain {
         // Use the authenticated header of the very artifact we loaded. Reading
         // and parsing the path again is redundant and can race replacement.
         let digest = universe.artifact_digest();
-        for (kind, digests) in [
-            (telos_modules::TestingFrameworkPackage::Testkit, raw.testing_framework_artifacts.testkit),
-            (telos_modules::TestingFrameworkPackage::Hypothesis, raw.testing_framework_artifacts.hypothesis),
-        ] {
+        for (kind, digests) in [(telos_modules::TestingFrameworkPackage::Hypothesis, raw.testing_framework_artifacts.hypothesis)] {
             for digest in digests {
                 universe.pin_testing_framework_artifact(kind, parse_framework_digest(&digest)?);
             }

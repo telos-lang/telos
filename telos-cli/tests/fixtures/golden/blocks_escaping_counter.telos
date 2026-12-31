@@ -1,9 +1,13 @@
 let makeCounter = || {
   let mut count = 0
-  || { count = count + 1 }
+  || {
+    count = count + 1
+    count
+  }
 }
 
 let counter = makeCounter.call()
+
 print(counter.call())
 print(counter.call())
 print(counter.call())

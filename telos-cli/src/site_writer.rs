@@ -102,7 +102,7 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), CliError> {
     })
 }
 
-/// What a [`write`] did.
+/// What a [`write()`] did.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct WriteReport {
     /// Files created or replaced.

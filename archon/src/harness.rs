@@ -1,25 +1,13 @@
 //! The Archon test harness: result protocol, capture, and aggregation.
 //!
-//! A test binary registers its cases explicitly with the `testkit` library
-//! and asks `Harness.run` to execute them. The harness reports each case on a
-//! dedicated channel: a line starting with [`RECORD_PREFIX`], followed by
-//! tab-separated `kind`, `suite`, `case`, and `message` fields. Every other
-//! line the binary prints is ordinary program output and is forwarded
-//! untouched, so structured results are never recovered by scraping free-form
-//! output.
-//!
-//! That sentinel line protocol is the *compatibility adapter*. When Archon installs
-//! an [`EventChannel`] (see [`HarnessSink::event_channel`]), `Harness.runFromHost`
-//! instead sends structured events with `System.hostEmit("test-event", ...)`, on a
-//! channel separate from program output. Those events keep the distinctions the
-//! sentinel format collapses into `fail`: timed out, crashed, and cancelled.
+//! A test binary reports structured events with `System.hostEmit("test-event", ...)`
+//! on a channel separate from program output. Every line the binary prints is
+//! ordinary program output and is forwarded untouched, so structured results are
+//! never recovered by scraping free-form output.
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 use telos_core::vm::{HostEventSink, RuntimeOutput};
-
-/// Marks a protocol record line.
-pub const RECORD_PREFIX: &str = "##archon-test";
 
 /// How one case ended.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -321,30 +309,6 @@ impl CaseRecord {
     }
 }
 
-/// Parses one output line as a protocol record.
-///
-/// Returns `None` for ordinary output and for records of unknown kind or
-/// shape: a malformed record is program output, never a silent pass.
-pub fn parse_record(line: &str) -> Option<CaseRecord> {
-    let mut fields = line.strip_prefix(RECORD_PREFIX)?.strip_prefix('\t')?.splitn(4, '\t');
-    let kind = fields.next()?;
-    let suite = fields.next()?.to_owned();
-    let case = fields.next()?.to_owned();
-    let message = fields.next().unwrap_or("").to_owned();
-    let status = match kind {
-        "pass" => CaseStatus::Pass,
-        "fail" => CaseStatus::Fail(message),
-        "skip" => CaseStatus::Skip(message),
-        _ => return None,
-    };
-    Some(CaseRecord {
-        test_id: None,
-        suite,
-        case,
-        status,
-    })
-}
-
 #[derive(Default)]
 struct Captured {
     pending: Vec<u8>,
@@ -360,8 +324,7 @@ pub struct HarnessHandle {
 }
 
 impl HarnessHandle {
-    /// Case records collected so far, in report order, from both the structured
-    /// event channel and the sentinel adapter.
+    /// Case records collected so far, in report order, from the structured event channel.
     pub fn records(&self) -> Vec<CaseRecord> {
         self.captured.lock().expect("harness capture").records.clone()
     }
@@ -430,21 +393,20 @@ impl HostEventSink for EventChannel {
     }
 }
 
-/// Output sink that peels protocol records off the stream and forwards the rest.
+/// Output sink that forwards guest stdout untouched while sharing capture state
+/// with the structured [`EventChannel`].
 pub struct HarnessSink<W: Write + Send> {
     captured: Arc<Mutex<Captured>>,
     forward: W,
-    parse_legacy_records: bool,
 }
 
 impl<W: Write + Send> HarnessSink<W> {
-    /// Compatibility sink for legacy Harness targets. Sentinel-shaped stdout
-    /// remains an input adapter only on this path.
+    /// Creates a sink for structured-event harness targets. Guest stdout is
+    /// always forwarded untouched as ordinary output.
     pub fn new(forward: W) -> Self {
         Self {
             captured: Arc::default(),
             forward,
-            parse_legacy_records: true,
         }
     }
 
@@ -452,11 +414,7 @@ impl<W: Write + Send> HarnessSink<W> {
     /// output; the selected private entry plus structured lifecycle events are
     /// the only result authority.
     pub fn direct(forward: W) -> Self {
-        Self {
-            captured: Arc::default(),
-            forward,
-            parse_legacy_records: false,
-        }
+        Self::new(forward)
     }
 
     /// The structured event channel feeding the same capture as this sink.
@@ -475,14 +433,6 @@ impl<W: Write + Send> HarnessSink<W> {
     }
 
     fn dispatch_line(&mut self, line: &[u8]) -> io::Result<()> {
-        if self.parse_legacy_records {
-            let text = String::from_utf8_lossy(line);
-            let trimmed = text.trim_end_matches(['\n', '\r']);
-            if let Some(record) = parse_record(trimmed) {
-                self.captured.lock().expect("harness capture").records.push(record);
-                return Ok(());
-            }
-        }
         self.forward.write_all(line)
     }
 }
@@ -564,39 +514,11 @@ impl TargetReport {
 mod tests {
     use super::*;
 
-    fn record(kind: &str, suite: &str, case: &str, message: &str) -> String {
-        format!("{RECORD_PREFIX}\t{kind}\t{suite}\t{case}\t{message}")
-    }
-
-    #[test]
-    fn records_round_trip_and_unknown_lines_are_not_records() {
-        assert_eq!(
-            parse_record(&record("fail", "core", "basic", "FAILED: x\twith tab")),
-            Some(CaseRecord {
-                test_id: None,
-                suite: "core".into(),
-                case: "basic".into(),
-                status: CaseStatus::Fail("FAILED: x\twith tab".into()),
-            })
-        );
-        assert_eq!(
-            parse_record(&record("pass", "core", "basic", "")).map(|record| record.status),
-            Some(CaseStatus::Pass)
-        );
-        assert_eq!(parse_record("PASS legacy-marker"), None, "a free-form PASS line is not a result");
-        assert_eq!(parse_record(&record("wat", "core", "basic", "")), None, "an unknown kind is not a result");
-        assert_eq!(
-            parse_record(&format!("{RECORD_PREFIX}\tpass\tonly-suite")),
-            None,
-            "a truncated record is not a result"
-        );
-    }
-
     #[test]
     fn direct_sink_never_treats_guest_stdout_as_result_authority() {
         let mut sink = HarnessSink::direct(Vec::new());
         let handle = sink.handle();
-        let line = format!("{}\n", record("pass", "forged", "case", ""));
+        let line = "##archon-test\tpass\tforged\tcase\t\n";
         sink.write(line.as_bytes()).unwrap();
         sink.flush().unwrap();
 
@@ -605,17 +527,14 @@ mod tests {
     }
 
     #[test]
-    fn the_sink_separates_records_from_program_output_across_write_boundaries() {
+    fn harness_sink_forwards_sentinel_lines_as_ordinary_output() {
         let mut sink = HarnessSink::new(Vec::new());
         let handle = sink.handle();
-        let stream = format!("hello\n{}\nmid", record("pass", "s", "c", ""));
-        let (first, second) = stream.split_at(stream.len() - 6);
-        sink.write(first.as_bytes()).unwrap();
-        sink.write(second.as_bytes()).unwrap();
-        sink.write(b"dle\n").unwrap();
+        let stream = "hello\n##archon-test\tpass\ts\tc\t\nmiddle\n";
+        sink.write(stream.as_bytes()).unwrap();
         sink.flush().unwrap();
-        assert_eq!(handle.records().len(), 1);
-        assert_eq!(String::from_utf8(sink.forward.clone()).unwrap(), "hello\nmiddle\n");
+        assert!(handle.records().is_empty());
+        assert_eq!(String::from_utf8(sink.forward.clone()).unwrap(), stream);
     }
 
     fn event(kind: &str, suite: &str, case: &str, ordinal: u32, detail: &str) -> String {

@@ -3,7 +3,7 @@ use super::matcher::Mismatch;
 use crate::harness::{CaseRecord, CaseStatus};
 use crate::test_identity::TestIdentity;
 
-/// Rust mirror of `packages/testkit/src/outcome.telos::TestOutcome` (D5).
+/// Rust mirror of `packages/universe/src/testing/outcome.telos::TestOutcome` (D5).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TestOutcomeKind {
     Passed,
@@ -88,9 +88,9 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn outcome_kind_matches_testkit_outcome_telos() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit/src/outcome.telos");
-        let content = std::fs::read_to_string(&path).expect("read packages/testkit/src/outcome.telos");
+    fn outcome_kind_matches_universe_testing_outcome_telos() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/src/testing/outcome.telos");
+        let content = std::fs::read_to_string(&path).expect("read packages/universe/src/testing/outcome.telos");
         let start = content.find("data TestOutcome {").expect("TestOutcome enum in outcome.telos");
         let block = &content[start..];
         let close = block.find('}').expect("closing brace of TestOutcome");

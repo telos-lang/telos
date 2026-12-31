@@ -355,11 +355,11 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
                     let smoke_content = if created_lib {
                         // Fresh library: smoke test tests generated lib.VERSION
                         format!(
-                            "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
+                            "from universe.testing import test\nfrom universe.testing.assertions import expectEqual(_, _)\nfrom {namespace}.lib import VERSION\n\n@test\nfn version() -> Unit {{\n  expectEqual(VERSION, \"0.1.0\")\n}}\n"
                         )
                     } else {
                         // Existing-source library: do not assume a nonexistent .lib.VERSION
-                        "print(\"##archon-test\\tpass\\tsmoke\\tpackage\\t\")\n".to_string()
+                        "from universe.testing import test\n\n@test\nfn package() -> Unit {}\n".to_string()
                     };
                     fs::write(&smoke_ph, smoke_content)?;
                     created_files.push(format!("tests/{smoke_name}"));
@@ -460,7 +460,7 @@ fn write_scaffold_files(root: &Path, template: PackageTemplateKind, name: &str, 
             fs::write(
                 smoke_ph,
                 format!(
-                    "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
+                    "from universe.testing import test\nfrom universe.testing.assertions import expectEqual(_, _)\nfrom {namespace}.lib import VERSION\n\n@test\nfn version() -> Unit {{\n  expectEqual(VERSION, \"0.1.0\")\n}}\n"
                 ),
             )?;
             created.push(format!("tests/{smoke_name}"));

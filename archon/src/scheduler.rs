@@ -184,58 +184,62 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                 let executor = self;
                 #[cfg(feature = "perf-observability")]
                 let worker_perf = scheduler_perf.clone();
-                scope.spawn(move || {
-                    #[cfg(feature = "perf-observability")]
-                    let _perf_guard = worker_perf.install_current_thread();
-                    loop {
-                        let node_id = {
+                std::thread::Builder::new()
+                    .name("archon-build-worker".into())
+                    .stack_size(32 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        #[cfg(feature = "perf-observability")]
+                        let _perf_guard = worker_perf.install_current_thread();
+                        loop {
+                            let node_id = {
+                                let mut guard = state.lock().unwrap();
+                                while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
+                                    guard = condvar.wait(guard).unwrap();
+                                }
+                                if guard.failure.is_some() || (guard.ready.is_empty() && guard.in_flight == 0) {
+                                    return;
+                                }
+                                let node_id = guard.ready.pop_front().unwrap();
+                                guard.in_flight += 1;
+                                node_id
+                            };
+
+                            let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
+                            let prerequisites = library_prerequisites(&executor.graph, node_id);
+                            {
+                                let guard = state.lock().unwrap();
+                                for id in prerequisites {
+                                    builder.inject_built_package(id.index(), guard.built[&id].clone());
+                                }
+                            }
+                            let origin = package_origin(&project_graph.nodes[node_id.index()]);
+                            let result = builder.build_single_library(node_id.index(), origin);
+
                             let mut guard = state.lock().unwrap();
-                            while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
-                                guard = condvar.wait(guard).unwrap();
-                            }
-                            if guard.failure.is_some() || (guard.ready.is_empty() && guard.in_flight == 0) {
-                                return;
-                            }
-                            let node_id = guard.ready.pop_front().unwrap();
-                            guard.in_flight += 1;
-                            node_id
-                        };
-
-                        let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
-                        let prerequisites = library_prerequisites(&executor.graph, node_id);
-                        {
-                            let guard = state.lock().unwrap();
-                            for id in prerequisites {
-                                builder.inject_built_package(id.index(), guard.built[&id].clone());
-                            }
-                        }
-                        let origin = package_origin(&project_graph.nodes[node_id.index()]);
-                        let result = builder.build_single_library(node_id.index(), origin);
-
-                        let mut guard = state.lock().unwrap();
-                        guard.in_flight -= 1;
-                        match result {
-                            Ok(built_pkg) => {
-                                guard.built.insert(node_id, built_pkg);
-                                let waiters = guard.dependents.remove(&node_id).unwrap_or_default();
-                                for dependent in waiters {
-                                    if let Some(count) = guard.pending_deps.get_mut(&dependent) {
-                                        *count = count.saturating_sub(1);
-                                        if *count == 0 && guard.failure.is_none() {
-                                            guard.ready.push_back(dependent);
+                            guard.in_flight -= 1;
+                            match result {
+                                Ok(built_pkg) => {
+                                    guard.built.insert(node_id, built_pkg);
+                                    let waiters = guard.dependents.remove(&node_id).unwrap_or_default();
+                                    for dependent in waiters {
+                                        if let Some(count) = guard.pending_deps.get_mut(&dependent) {
+                                            *count = count.saturating_sub(1);
+                                            if *count == 0 && guard.failure.is_none() {
+                                                guard.ready.push_back(dependent);
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            Err(err) => {
-                                if guard.failure.is_none() {
-                                    guard.failure = Some(crate::cli::ArchonError::Build(err));
+                                Err(err) => {
+                                    if guard.failure.is_none() {
+                                        guard.failure = Some(crate::cli::ArchonError::Build(err));
+                                    }
                                 }
                             }
+                            condvar.notify_all();
                         }
-                        condvar.notify_all();
-                    }
-                });
+                    })
+                    .expect("spawn archon build worker");
             }
         });
 

@@ -43,9 +43,7 @@ pub fn serve_static_asset(dist_root: Option<&Path>, method: &Method, raw_path: &
     let Some(rel) = sanitize_relative_path(trimmed) else {
         return Some(plain_not_found());
     };
-    let Some(canonical_root) = dist_root.and_then(|root| root.canonicalize().ok()) else {
-        return None;
-    };
+    let canonical_root = dist_root.and_then(|root| root.canonicalize().ok())?;
 
     let target = if rel.as_os_str().is_empty() {
         canonical_root.join("index.html")

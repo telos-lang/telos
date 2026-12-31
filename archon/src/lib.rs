@@ -8,6 +8,11 @@
 //! semantics: every check, build, and run goes through the same plan executor
 //! the `telos` driver uses.
 
+#![allow(clippy::large_enum_variant)]
+#![allow(clippy::result_large_err)]
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::type_complexity)]
+
 pub mod build;
 pub mod cache;
 pub mod cli;
