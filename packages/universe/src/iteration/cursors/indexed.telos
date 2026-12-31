@@ -1,0 +1,53 @@
+//! Explicit-reader positional cursor [`IndexedSourceIter`] and factory.
+//!
+//! Traverses consecutive zero-based positions of an arbitrary source `S` using
+//! a caller-supplied retrieval callback on top of [`IndexedCursor`].
+
+from ..iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+
+/// Cursor that traverses contiguous zero-based positions via a reader callback.
+///
+/// Constructed with `IndexedSourceIter(source: ..., read: ...)` or through
+/// `fromIndex(_, _)`. Inherits monotonically advancing index ownership and
+/// sticky first-hole termination from [`IndexedCursor`].
+///
+/// @typeparam S — Exact source type stored by the cursor.
+/// @typeparam T — Exact yielded item type.
+/// @see [`IndexedCursor`]
+/// @see [`Iter`]
+export class IndexedSourceIter<S, T>(
+  ***super,
+  _read: (S, Int) -> Option<T>,
+) is IndexedCursor<S, T>(***super) {
+  /// Invokes the stored reader callback at `index` on `source`.
+  ///
+  /// @param source — Source value owned by the cursor.
+  /// @param index — Zero-based logical position to read.
+  /// @returns — The item at `index`, or `None` to terminate traversal.
+  protected readAt(_ source: S, _ index: Int) -> Option<T>
+    = _read.call(source, index)
+}
+
+impl<S, T> Iter for IndexedSourceIter<S, T> {
+  type Item = T
+}
+
+/// Creates a cursor traversing contiguous zero-based positions of `source`.
+///
+/// Constructing the cursor does not invoke `read`. Traversal stops permanently
+/// at the first position where `read` returns `None`.
+///
+/// @typeparam S — Exact source type.
+/// @typeparam T — Exact yielded item type.
+/// @param source — Source passed to `read` on every step.
+/// @param read — Callback retrieving the element at `(source, index)`, or
+///   `None` when absent.
+/// @returns — An [`IndexedSourceIter`] over `source`.
+/// @see [`IndexedSourceIter`]
+export fn fromIndex<S, T>(
+  _ source: S,
+  _ read: (S, Int) -> Option<T>,
+) -> IndexedSourceIter<S, T> {
+  IndexedSourceIter<S, T>(source: source, read: read)
+}

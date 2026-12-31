@@ -1,0 +1,5 @@
+//! Collection construction and traversal use the canonical Universe traits.
+//! A cursor can be a one-shot source. Collectors must not pre-scan it.
+
+export Collect from universe.traits
+export (Iter, Iterate) from universe.iteration

@@ -9,6 +9,7 @@
 //! - Execution tracing ([`Tracer`])
 
 expose .error
+expose .protocol
 expose .argument
 expose .iteration
 expose .indexing

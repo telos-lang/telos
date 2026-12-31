@@ -1,0 +1,76 @@
+//! Mapping cursor adapters: [`MappedIter`] and [`MapWhileIter`].
+//!
+//! Lazily transforms upstream items without allocating intermediate
+//! collections, inheriting sticky exhaustion from [`Cursor`].
+
+from ..iter import Iter
+from ..base.cursor import Cursor
+
+/// Cursor that lazily transforms each item yielded by an upstream cursor.
+///
+/// Constructed with `MappedIter(upstream: ..., mapper: ...)` or through
+/// [`Iter#map(_)`]. Both the upstream cursor and transformation callback remain
+/// strictly encapsulated so external callers cannot advance the upstream stream
+/// out of band.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @typeparam U — Transformed item type produced by the mapper callback.
+/// @see [`Iter#map(_)`]
+/// @see [`MapWhileIter`]
+/// @see [`Cursor`]
+export class MappedIter<I, U>(
+  _upstream: I,
+  _mapper: (<I as Iter>::Item) -> U,
+) is Cursor<U>()
+  where I |= Iter
+{
+  /// Pulls the next upstream item and applies the stored transformation.
+  ///
+  /// @returns — The transformed item, or `None` when the upstream cursor ends.
+  protected pull() -> Option<U> {
+    match _upstream.next {
+      Option::Some(val) => Option::Some(_mapper.call(val))
+      Option::None => None
+    }
+  }
+}
+
+impl<I, U> Iter for MappedIter<I, U>
+  where I |= Iter
+{
+  type Item = U
+}
+
+/// Cursor that lazily transforms upstream items until the mapper returns `None`.
+///
+/// Constructed with `MapWhileIter(upstream: ..., mapper: ...)` or through
+/// [`Iter#mapWhile(_)`]. The first `None` returned by the mapper permanently
+/// exhausts the cursor via [`Cursor`].
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @typeparam U — Mapped item type yielded before termination.
+/// @see [`Iter#mapWhile(_)`]
+/// @see [`MappedIter`]
+/// @see [`Cursor`]
+export class MapWhileIter<I, U>(
+  _upstream: I,
+  _mapper: (<I as Iter>::Item) -> Option<U>,
+) is Cursor<U>()
+  where I |= Iter
+{
+  /// Pulls the next upstream item and stops when the mapper returns `None`.
+  ///
+  /// @returns — The mapped item while present, or `None` to end traversal.
+  protected pull() -> Option<U> {
+    match _upstream.next {
+      Option::Some(val) => _mapper.call(val)
+      Option::None => None
+    }
+  }
+}
+
+impl<I, U> Iter for MapWhileIter<I, U>
+  where I |= Iter
+{
+  type Item = U
+}

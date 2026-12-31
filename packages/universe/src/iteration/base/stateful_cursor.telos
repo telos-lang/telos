@@ -1,0 +1,74 @@
+//! Explicit state-transition cursor base class: [`StatefulCursor`].
+//!
+//! Encapsulates private mutable transition state on top of [`Cursor`]'s
+//! sticky-exhaustion lifecycle, committing each replacement state atomically
+//! before yielding the produced item.
+
+from .cursor import Cursor
+
+/// Abstract base class for state-machine cursors with explicit state replacement.
+///
+/// Subclasses chain via `is StatefulCursor<S, T>(state: ...)` (or symmetric
+/// `***super`) and implement [`#step(_)`]. Each call to the sealed [`#pull()`]
+/// step passes the current private state to [`#step(_)`], commits the returned
+/// replacement state only when `Option::Some` is produced, and then yields the
+/// associated value.
+///
+/// Exceptions raised by [`#step(_)`] propagate without mutating the stored
+/// state or exhausting the cursor.
+///
+/// ## Example
+///
+/// Closure-free Fibonacci cursor subclassing `StatefulCursor`:
+///
+/// ```telos
+/// from universe.iteration import Iter, StatefulCursor
+///
+/// data FibState(a: Int, b: Int)
+///
+/// class FibonacciIter() is StatefulCursor<FibState, Int>(state: FibState(0, 1)) {
+///   protected step(_ state: FibState) -> Option<(value: Int, state: FibState)> {
+///     Option::Some((
+///       value: state.a,
+///       state: FibState(state.b, state.a + state.b),
+///     ))
+///   }
+/// }
+///
+/// impl Iter for FibonacciIter {
+///   type Item = Int
+/// }
+/// ```
+///
+/// @typeparam S — Exact internal transition-state type.
+/// @typeparam T — Exact yielded item type.
+/// @see [`Cursor`]
+export abstract base class StatefulCursor<S, T> protected(
+  mut _state: S,
+) is Cursor<T>() {
+  /// Computes the next yielded value and replacement state from `state`.
+  ///
+  /// Returning `None` permanently ends traversal via [`Cursor#next`] without
+  /// modifying the stored state.
+  ///
+  /// @param state — Current internal state value.
+  /// @returns — A `(value:, state:)` pair for the next item and successor
+  ///   state, or `None` to terminate traversal.
+  /// @see [`#pull()`]
+  protected step(_ state: S) -> Option<(value: T, state: S)>
+
+  /// Runs [`#step(_)`] and commits the replacement state before yielding.
+  ///
+  /// @returns — The yielded item from [`#step(_)`], or `None` when traversal
+  ///   ends.
+  /// @see [`#step(_)`]
+  protected final pull() -> Option<T> {
+    match self.step(_state) {
+      Option::Some(result) => {
+        _state = result.state
+        Option::Some(result.value)
+      }
+      Option::None => None
+    }
+  }
+}

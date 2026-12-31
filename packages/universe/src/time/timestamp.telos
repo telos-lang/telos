@@ -7,7 +7,9 @@
 from universe.time.duration import Duration
 
 /// Abstract wall-clock time source providing current physical timestamps.
-base class WallClock {
+abstract base class WallClock {
+  protected init Self() {}
+
   /// Returns the current wall-clock [`Timestamp`].
   now -> Timestamp
 }

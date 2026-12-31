@@ -1,0 +1,195 @@
+from universe.collection import Deque, MutDeque, Queue, MutQueue, Stack, MutStack, RingBuffer, MutRingBuffer
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe.traits import Collect
+from universe_tests.support.check import Check
+
+@test
+fn queueSavesVersionsAndInvalidatesActiveCursors() -> Unit {
+  let empty = Queue<Int>()
+  Check.require(empty.dequeuing.isNone, "empty persistent queue")
+  let prefix = empty.enqueuing(10).enqueuing(20)
+  let step = prefix.enqueuing(30).dequeuing.unwrap
+  Check.require(step.value == 10 and step.rest.peek.unwrap == 20, "queue removal")
+  Check.require(prefix.peek.unwrap == 10 and prefix.size == 2, "branch isolation")
+  let q = prefix.thaw
+  let active = q.iter
+  Check.require(active.next.unwrap == 10, "front cursor")
+  q.enqueue(30)
+  let mut raised = false
+  try { let _ = active.next } catch error { raised = true }
+  Check.require(raised, "active queue cursor")
+  let saved = q.freeze
+  q.clear
+  let done = q.iter
+  q.clear
+  Check.require(q.dequeue.isNone and done.next.isNone, "empty queue no-ops")
+  q.enqueue(1)
+  Check.require(done.next.isNone and saved.size == 3, "sticky exhaustion and freeze")
+  let copy = MutQueue<Int>.collect(saved)
+  Check.require(copy.dequeue.unwrap == 10 and copy.dequeue.unwrap == 20, "queue collection")
+  Check.require(copy.dequeue.unwrap == 30 and copy.isEmpty, "queue final item")
+}
+
+@test
+fn stackPreservesPopOrderAndOptionalElements() -> Unit {
+  let stack = Stack<Int>().pushing(10).pushing(20)
+  let top = stack.popping.unwrap
+  Check.require(top.value == 20 and top.rest.peek.unwrap == 10, "persistent stack order")
+  Check.require(stack.peek.unwrap == 20 and top.rest.popping.unwrap.rest.isEmpty, "shared tail")
+  let writable = stack.thaw
+  let saved = writable.freeze
+  writable.push(30)
+  Check.require(writable.pop.unwrap == 30 and saved.peek.unwrap == 20, "stack snapshot")
+  let cursor = writable.iter
+  Check.require(cursor.next.unwrap == 20 and cursor.next.unwrap == 10, "pop order")
+  writable.clear
+  let mut raised = false
+  try { let _ = cursor.next } catch error { raised = true }
+  Check.require(raised, "cursor has not observed None")
+  let done = writable.iter
+  Check.require(writable.pop.isNone and done.next.isNone, "empty stack")
+  writable.push(9)
+  Check.require(done.next.isNone, "stack stays exhausted")
+  let copy = MutStack<Int>.collect(saved.iter)
+  Check.require(copy.pop.unwrap == 20 and copy.pop.unwrap == 10, "one-shot stack collect")
+  Check.require(Stack<Int>.collect(saved).popping.unwrap.value == 20, "persistent stack collect")
+  let nested = MutStack<Option<Int>>()
+  nested.push(Option::None)
+  Check.require(nested.pop.unwrap.isNone and nested.pop.isNone, "None is a payload")
+}
+
+@test
+fn dequeSplitsInBothDirections() -> Unit {
+  let mutable = MutDeque<Int>()
+  let mut persistent = Deque<Int>()
+  let mut i = 0
+  while i < 97 {
+    mutable.pushBack(i)
+    persistent = persistent.pushingFront(i)
+    i = i + 1
+  }
+  persistent = persistent.reversed
+  let history = persistent
+  Check.require(mutable.get(-1).unwrap == 96 and persistent.get(-98).isNone, "end-relative lookup")
+  let mut raised = false
+  try { let _ = persistent.at(-1) } catch error { raised = true }
+  Check.require(raised, "strict direct index")
+  let mut left = 0
+  let mut right = 96
+  while left <= right {
+    let front = persistent.poppingFront.unwrap
+    Check.require(front.value == left and mutable.popFront.unwrap == left, "front split")
+    persistent = front.rest
+    left = left + 1
+    if left <= right {
+      let back = persistent.poppingBack.unwrap
+      Check.require(back.value == right and mutable.popBack.unwrap == right, "back split")
+      persistent = back.rest
+      right = right - 1
+    }
+  }
+  Check.require(mutable.isEmpty and persistent.isEmpty and history.size == 97, "historical deque")
+  let other = MutDeque<Int>()
+  other.pushFront(1)
+  other.pushFront(2)
+  other.pushFront(3)
+  Check.require(other.popBack.unwrap == 1 and other.freeze.last.unwrap == 2, "opposite split")
+}
+
+@test
+fn ringRejectsOrOverwritesAtCapacity() -> Unit {
+  let zero = MutRingBuffer<Int>(0)
+  Check.require(zero.isFull and zero.isEmpty and zero.pushBack(0).isErr, "zero capacity")
+  Check.require(zero.pushFrontOverwriting(1).isErr, "zero cannot overwrite")
+  let ring = MutRingBuffer<Int>(3)
+  ring.pushBack(1).unwrap
+  ring.pushBack(2).unwrap
+  ring.pushFront(3).unwrap
+  let cursor = ring.iter
+  Check.require(ring.pushBack(4).isErr and cursor.next.unwrap == 3, "rejection preserves cursor")
+  let saved = ring.freeze
+  Check.require(ring.pushBackOverwriting(4).unwrap.unwrap == 3, "evict first")
+  Check.require(ring.pushFrontOverwriting(5).unwrap.unwrap == 4, "evict last")
+  Check.require(ring.first.unwrap == 5 and ring.get(-1).unwrap == 2, "wrapped order")
+  Check.require(saved.thaw.popFront.unwrap == 3 and saved.capacity == 3, "save capacity")
+  Check.require(RingBuffer<Int>.from(saved, capacity: 2).isErr, "reject oversized source")
+  let nested = MutRingBuffer<Option<Int>>(1)
+  nested.pushBack(Option::None).unwrap
+  Check.require(nested.popFront.unwrap.isNone, "nested None ring")
+}
+
+@test
+fn ringWrapsInBothDirectionsWithoutChangingSavedItems() -> Unit {
+  let ring = MutRingBuffer<Int>(5)
+  let mut i = 0
+  while i < 5 {
+    ring.pushBack(i).unwrap
+    i = i + 1
+  }
+  let saved = ring.freeze
+  while i < 42 {
+    Check.require(ring.pushBackOverwriting(i).unwrap.unwrap == i - 5, "evicted front")
+    i = i + 1
+  }
+  while i > 5 {
+    i = i - 1
+    Check.require(ring.pushFrontOverwriting(i - 5).unwrap.unwrap == i, "evicted back")
+  }
+  let order = saved.iter
+  i = 0
+  while i < 5 {
+    Check.require(order.next.unwrap == i and ring.popFront.unwrap == i, "logical order after wrapping")
+    i = i + 1
+  }
+  Check.require(order.next.isNone and ring.isEmpty, "drain")
+}
+
+// The fixed schedule revisits singletons and alternates the side being drained.
+@test
+fn bothDequesMatchListOverMixedHistory() -> Unit {
+  let model = List<Int>()
+  let editable = MutDeque<Int>()
+  let mut saved = Deque<Int>()
+  let mut seed = 31
+  let mut step = 0
+  while step < 512 {
+    seed = (seed * 251 + 73) % 65521
+    let op = seed % 6
+    if op == 0 or model.isEmpty {
+      editable.pushFront(step)
+      saved = saved.pushingFront(step)
+      model.insert(step, at: 0).unwrap
+    } else if op == 1 or op == 2 {
+      editable.pushBack(step)
+      saved = saved.pushingBack(step)
+      model.append(step)
+    } else if op == 3 or op == 4 {
+      let expected = model.at(0)
+      let _ = model.remove(at: 0)
+      let result = saved.poppingFront.unwrap
+      Check.require(result.value == expected and editable.popFront.unwrap == expected, "model front")
+      saved = result.rest
+    } else {
+      let expected = model.popLast.unwrap
+      let result = saved.poppingBack.unwrap
+      Check.require(result.value == expected and editable.popBack.unwrap == expected, "model back")
+      saved = result.rest
+    }
+    Check.require(model.size == editable.size and model.size == saved.size, "model size")
+    if not model.isEmpty {
+      Check.require(saved.first.unwrap == model.at(0) and editable.last.unwrap == model.last.unwrap, "model heads")
+    }
+    if step % 17 == 0 {
+      let a = saved.iter
+      let b = editable.freeze.iter
+      let mut i = 0
+      while i < model.size {
+        Check.require(model.at(i) == a.next.unwrap and model.at(i) == b.next.unwrap, "model contents")
+        i = i + 1
+      }
+      Check.require(a.next.isNone and b.next.isNone, "model exhaustion")
+    }
+    step = step + 1
+  }
+}

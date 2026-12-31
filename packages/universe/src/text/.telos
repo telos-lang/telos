@@ -16,6 +16,7 @@ expose .format
 expose .cursor
 expose .line_map
 expose .errors
+expose .rope
 
 from .substring import (
   Substring,
@@ -38,6 +39,7 @@ from .lines import (
 )
 from .writer import TextWriter
 from .builder import StringBuilder
+from .rope import Rope, RopeBuilder, RopeChunkIter
 from .cursor import TextCursor
 from .line_map import (
   SourceLocation,
@@ -68,6 +70,7 @@ from .format import (
 )
 
 export (
+  Rope, RopeBuilder, RopeChunkIter,
   Substring,
   SubstringChars,
   SubstringCharIter,

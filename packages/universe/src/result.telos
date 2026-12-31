@@ -3,6 +3,7 @@
 //! A `Result` represents either success (`Result::Ok(T)`) or failure (`Result::Error(E)`). It is
 //! the standard mechanism for recoverable error propagation in Telos.
 
+from universe.diagnostic.protocol import Error
 from universe.diagnostic.error import UnwrapError
 
 /// Represents the outcome of an operation that may succeed or fail.
@@ -65,8 +66,8 @@ impl<T, E> Result<T, E> {
         err: (E) -> R
     ) -> R {
         match self {
-            Ok(value) => ok.call(value)
-            Error(error) => err.call(error)
+            Result::Ok(value) => ok.call(value)
+            Result::Error(error) => err.call(error)
         }
     }
 
@@ -276,7 +277,7 @@ impl<T, E> Result<T, E> {
     /// Extracts the successful value from this result.
     ///
     /// If this result is `Ok(value)`, returns `value`. If this result is
-    /// `Error(error)`, re-raises the contained error.
+    /// `Error(error)`, raises `UnwrapError::ErrResult` with the original payload.
     ///
     /// Use this operation only when failure represents an unrecoverable
     /// condition or has already been ruled out. Prefer `match`, `map`,
@@ -286,19 +287,19 @@ impl<T, E> Result<T, E> {
     unwrap -> T {
         match self {
             Result::Ok(value) => value
-            Result::Error(error) => error.raise()
+            Result::Error(error) => UnwrapError::ErrResult(error: error, note: Option::None).raise()
         }
     }
 
     /// Extracts the error from this result.
     ///
     /// If this result is `Error(error)`, returns `error`. If this result is
-    /// `Ok(value)`, raises a fresh `Error`.
+    /// `Ok(value)`, raises `UnwrapError::OkResult` with the original value.
     ///
     /// @returns The error carried by `Error`.
     unwrapErr -> E {
         match self {
-            Result::Ok(_) => Error().raise()
+            Result::Ok(value) => UnwrapError::OkResult(value: value, note: Option::None).raise()
             Result::Error(error) => error
         }
     }
@@ -356,7 +357,7 @@ impl<T, E> Result<T, E> {
     expect(_ message: String) -> T {
         match self {
             Result::Ok(value) => value
-            Result::Error(error) => UnwrapError(message, error).raise()
+            Result::Error(error) => UnwrapError::ErrResult(error: error, note: Option::Some(message)).raise()
         }
     }
 
@@ -372,7 +373,7 @@ impl<T, E> Result<T, E> {
     /// @returns The error carried by `Error`.
     expectErr(_ message: String) -> E {
         match self {
-            Result::Ok(value) => UnwrapError(message, value).raise()
+            Result::Ok(value) => UnwrapError::OkResult(value: value, note: Option::Some(message)).raise()
             Result::Error(error) => error
         }
     }
@@ -459,6 +460,16 @@ impl<T, E> Result<T, E> {
         match self {
             Result::Ok(v) => "Result::Ok(" + v.toString + ")"
             Result::Error(e) => "Result::Error(" + e.toString + ")"
+        }
+    }
+}
+
+/// Deliberately raise the original failure. Unconstrained payloads still support match.
+impl<T, E> Result<T, E> where E |= Error {
+    get() -> T {
+        match self {
+            Result::Ok(value) => value
+            Result::Error(error) => error.raise()
         }
     }
 }

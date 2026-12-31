@@ -1,0 +1,42 @@
+//! Indexed enumeration cursor adapter: [`IndexedIter`].
+//!
+//! Lazily pairs each item of an upstream cursor with its monotonically
+//! increasing zero-based ordinal.
+
+from ..iter import Iter
+
+/// Cursor that pairs each upstream item with its zero-based ordinal.
+///
+/// Constructed with `IndexedIter(upstream: ...)` or through `Iterate#indexed`.
+/// The upstream cursor, ordinal counter, and exhaustion flag remain strictly
+/// encapsulated so ordinals stay contiguous and sticky after exhaustion.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @see [`Iter`]
+export class IndexedIter<I>(
+  _upstream: I,
+) {
+  mut _ordinal: Int = 0
+  mut _done: Bool = false
+
+  /// Advances the upstream cursor and pairs the yielded item with its current ordinal.
+  ///
+  /// @returns — A `(index, item)` pair, or `None` once the upstream cursor ends.
+  next -> Option<(Int, <I as Iter>::Item)> {
+    if _done then return None
+    let step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    let ord = _ordinal
+    _ordinal += 1
+    Option::Some((ord, step.unwrap))
+  }
+}
+
+impl<I> Iter for IndexedIter<I>
+  where I |= Iter
+{
+  type Item = (Int, <I as Iter>::Item)
+}

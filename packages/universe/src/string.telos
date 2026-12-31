@@ -57,11 +57,7 @@ export primitive class String is Value {
   /// @returns The decoded string, or a `Utf8Error` when the bytes are invalid.
   Self.fromUtf8(_ source: Any) -> Result<String, Utf8Error> {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
-    let s = b.rawUtf8
-    if s.isNone {
-      return Result::Error(Utf8Error(0, Option<Int>::None))
-    }
-    Result::Ok(s.unwrap)
+    b.rawUtf8
   }
 
   /// Converts UTF-8 bytes lossily into a String, replacing invalid sequences with U+FFFD.
@@ -488,14 +484,7 @@ export primitive class String is Value {
 
   /// Checks whether this string contains the given pattern.
   contains(_ pattern: Any) -> Bool {
-    if Char.hasInstance(pattern) or String.hasInstance(pattern) or Substring.hasInstance(pattern) {
-      return pattern.findIn(asSubstring, 0).isSome
-    }
-    let opt = pattern.findIn(asSubstring, 0)
-    match opt {
-      Option::Some(_) => true
-      _ => false
-    }
+    return pattern.findIn(asSubstring, 0).isSome
   }
 
   /// Alias for `contains`.

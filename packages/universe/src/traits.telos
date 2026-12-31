@@ -173,3 +173,17 @@ impl<T> Collect for List<T> {
 /// deliberately absent: NaN makes its `==` non-reflexive.
 impl Eq for Int {}
 impl Hash for Int {}
+
+/// Integer comparison inherits Number's exact three-way operation. Unlike
+/// floating-point comparison, every pair in the Int domain is ordered.
+impl PartialOrd for Int {}
+impl Ord for Int {
+  min(_ other: Int) -> Int = if self <= other { self } else { other }
+  max(_ other: Int) -> Int = if self >= other { self } else { other }
+  clamp(_ low: Int, _ high: Int) -> Int {
+    if low > high { throw Error("clamp requires low <= high") }
+    if self < low { return low }
+    if self > high { return high }
+    self
+  }
+}

@@ -3,7 +3,7 @@
 //! [`Vector<T, N>`] represents an immutable sequence of elements of type `T`
 //! with a statically verified element count `N`.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 from universe.diagnostic.argument import IndexError
 
 /// An immutable homogeneous sequence with an exact static dimension.
@@ -43,7 +43,7 @@ export native class Vector<T, N: Int> is Value {
     throw IndexError("Vector index out of range")
   }
 
-  iter -> VectorIter<T, N> = VectorIter<T, N>(self)
+  iter -> SequentialIter<Vector<T, N>> = self.sequentialCursor
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -106,31 +106,17 @@ export native class Vector<T, N: Int> is Value {
   }
 }
 
-class VectorIter<T, N: Int> {
-  _values: Vector<T, N>
-  mut _index: Int
+impl<T, N: Int> SequentialSource for Vector<T, N> {
+  type Element = T
 
-  init Self(_ values: Vector<T, N>) {
-    _values = values
-    _index = 0
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self[index])
   }
-
-  next -> Option<T> {
-    if _index < _values.size {
-      let value = _values[_index]
-      _index = _index + 1
-      return Some(value)
-    }
-    None
-  }
-}
-
-impl<T, N: Int> Iter for VectorIter<T, N> {
-  type Item = T
 }
 
 impl<T, N: Int> Iterate for Vector<T, N> {
   type Item = T
-  type Cursor = VectorIter<T, N>
-  iter -> VectorIter<T, N> = VectorIter<T, N>(self)
+  type Cursor = SequentialIter<Vector<T, N>>
+  iter -> SequentialIter<Vector<T, N>> = self.sequentialCursor
 }

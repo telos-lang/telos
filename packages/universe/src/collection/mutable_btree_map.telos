@@ -1,0 +1,4 @@
+//! Compatibility imports for the writable sorted map. Both peers share
+//! one declaration module so freeze and thaw cannot form an import cycle.
+
+export (MutBTreeMap, MutBTreeMapIter, MutBTreeMapRangeIter) from .btree_map

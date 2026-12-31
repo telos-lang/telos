@@ -1,0 +1,209 @@
+//! Hash-keyed partitions. Union by size and path compression are source policy.
+//! The persistent index owns key admission and the first stored representative.
+
+from .dense_storage import FrozenStorage, BoundedStorage
+from universe.traits import Hash
+
+// One append publishes the entire dense row. A failed append cannot leave
+// the member, parent and size tables at different lengths.
+class PartitionCell<T> {
+  _value: T
+  mut _parent: Int
+  mut _weight: Int
+
+  init Self(_ value: T, _ parent: Int, _ weight: Int) {
+    _value = value
+    _parent = parent
+    _weight = weight
+  }
+
+  value -> T = _value
+  parent -> Int = _parent
+  weight -> Int = _weight
+  link(_ parent: Int) -> Unit { _parent = parent }
+  grow(_ weight: Int) -> Unit { _weight = weight }
+}
+
+data PartitionRow<T>(value: T, root: Int, weight: Int)
+
+/// A frozen partition. Each member points directly to its representative.
+/// Queries use one index lookup per operand and never compress or mutate.
+export class DisjointSet<T |= Hash> is Value {
+  _index: Map<T, Int>
+  _rows: FrozenStorage<PartitionRow<T>>
+  _components: Int
+
+  init Self() {
+    _index = Map<T, Int>()
+    _rows = FrozenStorage<PartitionRow<T>>.empty()
+    _components = 0
+  }
+
+  internal init Self.snapshot(_ index: Map<T, Int>, _ rows: FrozenStorage<PartitionRow<T>>, _ components: Int) {
+    _index = index
+    _rows = rows
+    _components = components
+  }
+
+  size -> Int = _rows.size
+  isEmpty -> Bool = _rows.size == 0
+  componentCount -> Int = _components
+  contains(_ value: T) -> Bool = _index.containsKey(value)
+
+  /// Returns None for a member outside this partition.
+  representative(_ value: T) -> Option<T> {
+    match _index.get(value) {
+      Option::None => Option::None
+      Option::Some(i) => Option::Some(_rows.rawAt(_rows.rawAt(i).root).value)
+    }
+  }
+
+  componentSize(_ value: T) -> Option<Int> {
+    match _index.get(value) {
+      Option::None => Option::None
+      Option::Some(i) => Option::Some(_rows.rawAt(i).weight)
+    }
+  }
+
+  /// Returns None if either operand is missing.
+  connected(_ left: T, _ right: T) -> Option<Bool> {
+    let a = _index.get(left)
+    let b = _index.get(right)
+    if a.isNone or b.isNone { return Option::None }
+    Option::Some(_rows.rawAt(a.unwrap).root == _rows.rawAt(b.unwrap).root)
+  }
+
+  /// Rebuilds private, editable rows in O(n) without rehashing members.
+  thaw -> MutDisjointSet<T> = MutDisjointSet<T>.restore(_index, _rows, _components)
+}
+
+/// Mutable union-find. Representatives can change after a union.
+/// A failed Hash or equality callback cannot admit a partial member.
+export class MutDisjointSet<T |= Hash> is Object {
+  mut _index: Map<T, Int>
+  _cells: List<PartitionCell<T>>
+  mut _components: Int
+  mut _busy: Bool = false
+
+  init Self() {
+    _index = Map<T, Int>()
+    _cells = List<PartitionCell<T>>()
+    _components = 0
+  }
+
+  internal init Self.restore(_ index: Map<T, Int>, _ rows: FrozenStorage<PartitionRow<T>>, _ components: Int) {
+    _index = index
+    _cells = List<PartitionCell<T>>()
+    _components = components
+    let mut i = 0
+    while i < rows.size {
+      let row = rows.rawAt(i)
+      _cells.append(PartitionCell<T>(row.value, row.root, row.weight))
+      i = i + 1
+    }
+  }
+
+  private checkIdle() -> Unit {
+    if _busy { throw Error("Reentrant MutDisjointSet operation") }
+  }
+
+  size -> Int { self.checkIdle(); _cells.size }
+  isEmpty -> Bool { self.checkIdle(); _cells.isEmpty }
+  componentCount -> Int { self.checkIdle(); _components }
+
+  private lookup(_ value: T) -> Option<Int> {
+    self.checkIdle()
+    _busy = true
+    try { return _index.get(value) } ensure { _busy = false }
+  }
+
+  contains(_ value: T) -> Bool = self.lookup(value).isSome
+
+  /// Stage the persistent index before touching the dense table. The new
+  /// slot is distinct from every old slot, so unchanged size means duplicate.
+  add(_ value: T) -> Bool {
+    self.checkIdle()
+    _busy = true
+    try {
+      let slot = _cells.size
+      let index = _index.setting(slot, for: value)
+      if index.size == slot { return false }
+      let count = _components + 1
+      _cells.append(PartitionCell<T>(value, slot, 1))
+      _index = index
+      _components = count
+      return true
+    } ensure { _busy = false }
+  }
+
+  /// Iterative path halving keeps the call stack bounded.
+  private rootOf(_ start: Int) -> Int {
+    let mut i = start
+    while true {
+      let cell = _cells.at(i)
+      let parent = cell.parent
+      if parent == i { return i }
+      let root = _cells.at(parent).parent
+      if root == parent { return root }
+      cell.link(root)
+      i = root
+    }
+  }
+
+  representative(_ value: T) -> Option<T> {
+    match self.lookup(value) {
+      Option::None => Option::None
+      Option::Some(i) => Option::Some(_cells.at(self.rootOf(i)).value)
+    }
+  }
+
+  componentSize(_ value: T) -> Option<Int> {
+    match self.lookup(value) {
+      Option::None => Option::None
+      Option::Some(i) => Option::Some(_cells.at(self.rootOf(i)).weight)
+    }
+  }
+
+  connected(_ left: T, _ right: T) -> Option<Bool> {
+    let a = self.lookup(left)
+    let b = self.lookup(right)
+    if a.isNone or b.isNone { return Option::None }
+    Option::Some(self.rootOf(a.unwrap) == self.rootOf(b.unwrap))
+  }
+
+  /// None means a missing member. Some(false) means already connected.
+  union(_ left: T, _ right: T) -> Option<Bool> {
+    let a = self.lookup(left)
+    let b = self.lookup(right)
+    if a.isNone or b.isNone { return Option::None }
+    let mut large = self.rootOf(a.unwrap)
+    let mut small = self.rootOf(b.unwrap)
+    if large == small { return Option::Some(false) }
+    if _cells.at(large).weight < _cells.at(small).weight {
+      let tmp = large
+      large = small
+      small = tmp
+    }
+    let winner = _cells.at(large)
+    let loser = _cells.at(small)
+    let weight = winner.weight + loser.weight
+    let count = _components - 1
+    loser.link(large)
+    winner.grow(weight)
+    _components = count
+    Option::Some(true)
+  }
+
+  /// Flatten each path once. Only the immutable index and payloads are shared.
+  freeze -> DisjointSet<T> {
+    self.checkIdle()
+    let rows = BoundedStorage<PartitionRow<T>>(_cells.size)
+    let mut i = 0
+    while i < _cells.size {
+      let root = self.rootOf(i)
+      rows.rawPush(PartitionRow<T>(value: _cells.at(i).value, root: root, weight: _cells.at(root).weight))
+      i = i + 1
+    }
+    DisjointSet<T>.snapshot(_index, rows.freeze, _components)
+  }
+}

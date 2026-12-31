@@ -1,0 +1,113 @@
+//! Explicit-state cursor [`UnfoldIter`] and single-element construction.
+//!
+//! Provides stateful unfolding (`unfold`) and single-item cursors (`once`) on
+//! top of [`StatefulCursor`].
+
+from ..iter import Iter
+from ..base.stateful_cursor import StatefulCursor
+
+/// Cursor that lazily advances encapsulated state using a transition callback.
+///
+/// Constructed with `UnfoldIter(state: ..., transition: ...)` or via `unfold`
+/// and `once`. Inherits sticky exhaustion and atomic commit-on-`Some` state
+/// replacement from [`StatefulCursor`].
+///
+/// @typeparam S — Exact internal state type threaded through transitions.
+/// @typeparam T — Exact yielded item type.
+/// @see [`StatefulCursor`]
+/// @see [`Iter`]
+export class UnfoldIter<S, T>(
+  ***super,
+  _transition: (S) -> Option<(value: T, state: S)>,
+) is StatefulCursor<S, T>(***super) {
+  /// Delegates one state transition to the stored callback.
+  ///
+  /// @param state — Current internal state value.
+  /// @returns — The next yielded item paired with its replacement state, or
+  ///   `None` to end traversal.
+  protected step(_ state: S) -> Option<(value: T, state: S)>
+    = _transition.call(state)
+}
+
+impl<S, T> Iter for UnfoldIter<S, T> {
+  type Item = T
+}
+
+/// Lazily unfolds `initial` state via `step` until `step` returns `None`.
+///
+/// Constructing the cursor does not invoke `step`. On each `Option::Some`
+/// result, the replacement state is committed before the item is yielded. If
+/// `step` raises, the previously committed state is preserved.
+///
+/// ## Example
+///
+/// Traversing an immutable recursive chain and an arithmetic progression:
+///
+/// ```telos
+/// import universe.iteration as iteration
+/// from universe.iteration import Iterate, UnfoldIter
+///
+/// data Linked<T> {
+///   End
+///   Node(value: T, tail: Linked<T>)
+/// }
+///
+/// impl<T> Iterate for Linked<T> {
+///   type Item = T
+///   type Cursor = UnfoldIter<Linked<T>, T>
+///
+///   iter -> UnfoldIter<Linked<T>, T> {
+///     iteration.unfold<Linked<T>, T>(self) |node| {
+///       match node {
+///         Linked::End => None
+///         Linked::Node(value, tail) => Option::Some((value: value, state: tail))
+///       }
+///     }
+///   }
+/// }
+///
+/// fn progression(start: Int, step: Int) -> UnfoldIter<Int, Int> {
+///   iteration.unfold<Int, Int>(
+///     start,
+///     |current| Option::Some((value: current, state: current + step)),
+///   )
+/// }
+/// ```
+///
+/// @typeparam S — Exact internal state type.
+/// @typeparam T — Exact yielded item type.
+/// @param initial — Starting state passed to the first `step` invocation.
+/// @param step — Transition callback mapping the current state to either
+///   `Option::Some((value:, state:))` or `None`.
+/// @returns — An [`UnfoldIter`] driven by `initial` and `step`.
+/// @see [`UnfoldIter`]
+export fn unfold<S, T>(
+  _ initial: S,
+  _ step: (S) -> Option<(value: T, state: S)>,
+) -> UnfoldIter<S, T> {
+  UnfoldIter<S, T>(state: initial, transition: step)
+}
+
+/// Creates a cursor that yields `value` exactly once and then ends.
+///
+/// Preserves nested optional items verbatim: `once(None)` yields
+/// `Option::Some(None)` on its first read and `None` thereafter.
+///
+/// @typeparam T — Exact yielded item type.
+/// @param value — Single item to yield.
+/// @returns — An [`UnfoldIter`] yielding `value` once.
+/// @see [`UnfoldIter`]
+export fn once<T>(_ value: T) -> UnfoldIter<Option<T>, T> {
+  UnfoldIter<Option<T>, T>(
+    state: Option::Some(value),
+    transition: |state| {
+      match state {
+        Option::Some(item) => {
+          let remaining: Option<T> = None
+          Option::Some((value: item, state: remaining))
+        }
+        Option::None => None
+      }
+    },
+  )
+}

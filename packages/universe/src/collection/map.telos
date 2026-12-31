@@ -26,6 +26,7 @@
 //! - `MapIter` traverses encounter order in O(n) total time without allocating
 //!   an Array snapshot or repeatedly indexing an order tree.
 
+from .mutable_map import MutMap
 from universe.iteration import Iter, Iterate
 from universe.traits import Collect, Eq, Hash
 from universe.operators import Index
@@ -104,6 +105,47 @@ export native class Map<K |= Hash, V> is Value {
   /// Returns a fresh traversal of mapped values in encounter order.
   values -> MapValuesIter<K, V> = MapValuesIter<K, V>(self.iter)
 
+  /// Returns a read-only view of the keys in encounter order.
+  keyView -> MapKeysView<K, V> = MapKeysView<K, V>(self)
+
+  /// Returns a read-only view of the values in encounter order.
+  valueView -> MapValuesView<K, V> = MapValuesView<K, V>(self)
+
+  /// Returns a read-only view of the entries in encounter order.
+  entryView -> MapEntriesView<K, V> = MapEntriesView<K, V>(self)
+
+  /// Copies the values in encounter order. Subsequent edits are independent.
+  valuesList -> List<V> {
+    let result = List<V>()
+    let cursor = self.values
+    while let Option::Some(item) = cursor.next { result.append(item) }
+    result
+  }
+
+  /// Visits each original entry once in encounter order. Remove rejected
+  /// keys from this version so survivors keep their representatives.
+  filterEntries(_ keep: (K, V) -> Bool) -> Map<K, V> {
+    let mut result = self
+    let cursor = self.iter
+    let mut step: Option<(key: K, value: V)> = cursor.next
+    while step.isSome {
+      let entry = step.unwrap
+      if not keep.call(entry.key, entry.value) { result = result.removing(entry.key) }
+      step = cursor.next
+    }
+    result
+  }
+
+  /// Keeps entries whose keys satisfy the predicate.
+  filterKeys(_ keep: (K) -> Bool) -> Map<K, V> {
+    self.filterEntries(|key, value| keep.call(key))
+  }
+
+  /// Keeps entries whose mapped values satisfy the predicate.
+  filterValues(_ keep: (V) -> Bool) -> Map<K, V> {
+    self.filterEntries(|key, value| keep.call(value))
+  }
+
 
   // -------------------------------------------------------------------------
   // Persistent updates
@@ -120,8 +162,11 @@ export native class Map<K |= Hash, V> is Value {
     let mut result = self
     let mut it = source.iter
 
-    while let Option::Some(entry) = it.next {
+    let mut step: Option<(key: K, value: V)> = it.next
+    while step.isSome {
+      let entry = step.unwrap
       result = result.setting(entry.value, for: entry.key)
+      step = it.next
     }
 
     return result
@@ -327,14 +372,16 @@ impl<K |= Hash, V> Collect for Map<K, V> {
   Self.collect<I>(_ source: I) -> Map<K, V>
     where I |= Iterate<Item = Self::Item>
   {
-    let mut result = Map<K, V>()
-    let mut it = source.iter
-
-    while let Option::Some(entry) = it.next {
-      result = result.setting(entry.value, for: entry.key)
+    // Build once in encounter order, then publish a single persistent root.
+    let result = MutMap<K, V>()
+    let cursor = source.iter
+    let mut step: Option<(key: K, value: V)> = cursor.next
+    while step.isSome {
+      let entry = step.unwrap
+      result.insert(entry.value, for: entry.key)
+      step = cursor.next
     }
-
-    return result
+    result.freeze
   }
 }
 
@@ -366,4 +413,63 @@ impl<K |= Hash, V> Map<K, V> {
     out.append("}")
     return out.toString
   }
+}
+
+impl<K |= Hash, V> Map<K, V> {
+  /// Creates independent writable storage in encounter order, retaining key representatives.
+  thaw -> MutMap<K, V> = MutMap<K, V>.rawFromMap(self)
+}
+
+/// A repeatable view over this immutable map version.
+export class MapKeysView<K |= Hash, V> {
+  _source: Map<K, V>
+
+  internal init Self(_ source: Map<K, V>) { _source = source }
+
+  size -> Int = _source.size
+  isEmpty -> Bool = _source.size == 0
+  iter -> MapKeysIter<K, V> = _source.keys
+
+  /// Uses the map's key equivalence and lookup complexity.
+  containsKey(_ key: Any) -> Bool = _source.containsKey(key)
+}
+
+impl<K |= Hash, V> Iterate for MapKeysView<K, V> {
+  type Item = K
+  type Cursor = MapKeysIter<K, V>
+}
+
+/// A repeatable view over this immutable map version.
+export class MapValuesView<K |= Hash, V> {
+  _source: Map<K, V>
+
+  internal init Self(_ source: Map<K, V>) { _source = source }
+
+  size -> Int = _source.size
+  isEmpty -> Bool = _source.size == 0
+  iter -> MapValuesIter<K, V> = _source.values
+}
+
+impl<K |= Hash, V> Iterate for MapValuesView<K, V> {
+  type Item = V
+  type Cursor = MapValuesIter<K, V>
+}
+
+/// A repeatable view over this immutable map version.
+export class MapEntriesView<K |= Hash, V> {
+  _source: Map<K, V>
+
+  internal init Self(_ source: Map<K, V>) { _source = source }
+
+  size -> Int = _source.size
+  isEmpty -> Bool = _source.size == 0
+  iter -> MapIter<K, V> = _source.entries
+
+  /// Tests a key with the map's equivalence, then compares the mapped value.
+  containsEntry(_ entry: (key: K, value: V)) -> Bool = _source.contains(entry)
+}
+
+impl<K |= Hash, V> Iterate for MapEntriesView<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MapIter<K, V>
 }

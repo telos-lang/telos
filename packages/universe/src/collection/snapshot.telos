@@ -1,0 +1,25 @@
+//! Shared traversal for immutable, densely packed snapshots.
+
+from .dense_storage import FrozenStorage
+from universe.iteration import Iter
+
+/// A direct cursor retaining the original frozen storage and no mutable owner.
+export class SnapshotIter<T> {
+  _items: FrozenStorage<T>
+  mut _index: Int = 0
+
+  internal init Self(_ items: FrozenStorage<T>) {
+    _items = items
+  }
+
+  next -> Option<T> {
+    if _index >= _items.size { return Option::None }
+    let item = _items.rawAt(_index)
+    _index = _index + 1
+    Option::Some(item)
+  }
+}
+
+impl<T> Iter for SnapshotIter<T> {
+  type Item = T
+}

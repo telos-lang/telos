@@ -1,0 +1,396 @@
+//! Dense nonnegative integer sets with 63 payload bits per word.
+//! Frozen sets own normalized words. Mutable builders keep a growable buffer.
+
+from .dense_storage import FrozenStorage, BoundedStorage
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect
+from universe.diagnostic.argument import ArgumentError
+
+const BITSET_WORD_BITS: Int = 63
+
+/// Normalized 63-bit words, least significant first. The last word must
+/// be nonzero. Missing positions read as zero. Both peers support mixed
+/// algebra without converting operands or invoking per-member callbacks.
+export trait BitWords {
+  wordCount -> Int
+  wordAt(_ index: Int) -> Int
+}
+
+class BitMath {
+  Self.validate(_ value: Int) -> Unit {
+    if value < 0 { throw ArgumentError("BitSet values must be nonnegative") }
+  }
+
+  Self.mask(_ value: Int) -> Int = 1 << (value % BITSET_WORD_BITS)
+
+  /// Mask the first partial word, then skip empty words in one step each.
+  Self.next<B |= BitWords>(_ source: B, _ start: Int) -> Option<Int> {
+    let end = source.wordCount
+    let mut i = start ~/ BITSET_WORD_BITS
+    if i >= end { return Option::None }
+    let offset = start % BITSET_WORD_BITS
+    let bits = source.wordAt(i) >> offset
+    if bits != 0 { return Option::Some(start + bits.trailingZeros) }
+    i = i + 1
+    while i < end {
+      let word = source.wordAt(i)
+      if word != 0 { return Option::Some(i * BITSET_WORD_BITS + word.trailingZeros) }
+      i = i + 1
+    }
+    Option::None
+  }
+
+  Self.last<B |= BitWords>(_ source: B) -> Option<Int> {
+    let i = source.wordCount - 1
+    if i < 0 { return Option::None }
+    Option::Some(i * BITSET_WORD_BITS + source.wordAt(i).bitLength - 1)
+  }
+
+  Self.subset<A |= BitWords, B |= BitWords>(_ left: A, _ right: B) -> Bool {
+    let n = left.wordCount
+    if n > right.wordCount { return false }
+    let mut i = 0
+    while i < n {
+      let a = left.wordAt(i)
+      if (a & right.wordAt(i)) != a { return false }
+      i = i + 1
+    }
+    true
+  }
+
+  Self.disjoint<A |= BitWords, B |= BitWords>(_ left: A, _ right: B) -> Bool {
+    let n = left.wordCount
+    let m = right.wordCount
+    let mut i = 0
+    while i < n and i < m {
+      if (left.wordAt(i) & right.wordAt(i)) != 0 { return false }
+      i = i + 1
+    }
+    true
+  }
+}
+
+/// Immutable packed set. No mutable storage survives publication.
+export data BitSet private(
+  _words: FrozenStorage<Int>,
+  _cardinality: Int
+)
+
+impl BitSet {
+  Self.call() -> BitSet = BitSet(words: FrozenStorage<Int>.empty(), cardinality: 0)
+
+  internal Self.packed(_ words: BoundedStorage<Int>, _ count: Int) -> BitSet {
+    if count == 0 { return BitSet() }
+    let mut end = words.size
+    while end > 0 and words.rawAt(end - 1) == 0 { end = end - 1 }
+    BitSet(words: words.freezeSlice(0, end), cardinality: count)
+  }
+
+  size -> Int = _cardinality
+  isEmpty -> Bool = _cardinality == 0
+  contains(_ value: Int) -> Bool {
+    BitMath.validate(value)
+    (wordAt(value ~/ BITSET_WORD_BITS) & BitMath.mask(value)) != 0
+  }
+
+  /// Duplicate insertions share the receiver and skip storage allocation.
+  adding(_ value: Int) -> BitSet {
+    if contains(value) { return self }
+    let i = value ~/ BITSET_WORD_BITS
+    let words = _words.thaw(if i < wordCount { wordCount } else { i + 1 })
+    while words.size <= i { words.rawPush(0) }
+    words.rawSet(i, words.rawAt(i) | BitMath.mask(value))
+    BitSet(words: words.freeze, cardinality: _cardinality + 1)
+  }
+
+  removing(_ value: Int) -> BitSet {
+    if not contains(value) { return self }
+    let i = value ~/ BITSET_WORD_BITS
+    let words = _words.thaw(wordCount)
+    words.rawSet(i, words.rawAt(i) ^ BitMath.mask(value))
+    BitSet.packed(words, _cardinality - 1)
+  }
+
+  thaw -> MutBitSet = MutBitSet.fromPacked(self)
+  iter -> BitSetIter = BitSetIter(self)
+
+  wordCount -> Int = _words.size
+  wordAt(_ index: Int) -> Int {
+    if index < 0 or index >= _words.size { return 0 }
+    _words.rawAt(index)
+  }
+}
+
+impl BitWords for BitSet {}
+
+/// Writable packed set. Grow only when insertion needs a higher word.
+export class MutBitSet is Object {
+  _words: List<Int>
+  mut _count: Int
+
+  init Self() {
+    _words = List<Int>()
+    _count = 0
+  }
+
+  internal init Self.fromPacked(_ source: BitSet) {
+    _words = List<Int>()
+    let mut i = 0
+    while i < source.wordCount {
+      _words.append(source.wordAt(i))
+      i = i + 1
+    }
+    _count = source.size
+  }
+
+  size -> Int = _count
+  isEmpty -> Bool = _count == 0
+
+  contains(_ value: Int) -> Bool {
+    BitMath.validate(value)
+    (wordAt(value ~/ BITSET_WORD_BITS) & BitMath.mask(value)) != 0
+  }
+
+  private ensureWord(_ index: Int) -> Unit {
+    while _words.size <= index { _words.append(0) }
+  }
+
+  /// Inserts `value` and reports whether membership changed.
+  ///
+  /// @returns `true` only for a newly inserted member.
+  /// @raises ArgumentError — If `value` is negative.
+  insert(_ value: Int) -> Bool {
+    BitMath.validate(value)
+    let wi = value ~/ BITSET_WORD_BITS
+    let m = BitMath.mask(value)
+    ensureWord(wi)
+
+    let word = _words.at(wi)
+    if (word & m) != 0 { return false }
+    _words.at(wi, put: word | m)
+    _count = _count + 1
+    return true
+  }
+
+  /// Removes `value` and reports whether membership changed.
+  ///
+  /// @returns `true` only when the bit was previously present.
+  /// @raises ArgumentError — If `value` is negative.
+  remove(_ value: Int) -> Bool {
+    BitMath.validate(value)
+    let wi = value ~/ BITSET_WORD_BITS
+    if wi >= _words.size { return false }
+
+    let m = BitMath.mask(value)
+    let word = _words.at(wi)
+    if (word & m) == 0 { return false }
+
+    // The bit is present, so XOR clears exactly this bit.
+    _words.at(wi, put: word ^ m)
+    _count = _count - 1
+    while _words.size > 0 and _words.at(_words.size - 1) == 0 {
+      let _ = _words.popLast
+    }
+    return true
+  }
+
+  clear -> Unit {
+    _words.clear
+    _count = 0
+  }
+
+  /// Copy packed words, preserving cardinality without recounting members.
+  freeze -> BitSet {
+    if _count == 0 { return BitSet() }
+    let count = _words.size
+    let words = BoundedStorage<Int>(count)
+    let mut i = 0
+    while i < count {
+      words.rawPush(_words.at(i))
+      i = i + 1
+    }
+    BitSet.packed(words, _count)
+  }
+
+  /// Snapshot traversal is independent of subsequent writes.
+  iter -> BitSetIter = freeze.iter
+
+  wordCount -> Int = _words.size
+  wordAt(_ index: Int) -> Int {
+    if index < 0 or index >= _words.size { return 0 }
+    _words.at(index)
+  }
+}
+
+impl BitWords for MutBitSet {}
+
+data BitOperation {
+  Union
+  Intersection
+  Difference
+  Xor
+}
+
+impl BitSet {
+  /// Scan each relevant word once. Compute cardinality as results are written.
+  internal Self.combine<A |= BitWords, B |= BitWords>(
+    _ left: A, _ right: B, _ operation: BitOperation
+  ) -> BitSet {
+    let n = left.wordCount
+    let m = right.wordCount
+    let limit = match operation {
+      BitOperation::Intersection => if n < m { n } else { m }
+      BitOperation::Difference => n
+      _ => if n > m { n } else { m }
+    }
+    let words = BoundedStorage<Int>(limit)
+    let mut count = 0
+    let mut i = 0
+    while i < limit {
+      let a = left.wordAt(i)
+      let b = right.wordAt(i)
+      let word = match operation {
+        BitOperation::Union => a | b
+        BitOperation::Intersection => a & b
+        BitOperation::Difference => a ^ (a & b)
+        BitOperation::Xor => a ^ b
+      }
+      words.rawPush(word)
+      count = count + word.bitCount
+      i = i + 1
+    }
+    BitSet.packed(words, count)
+  }
+}
+
+impl BitSet {
+  union<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Union)
+  }
+
+  intersection<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Intersection)
+  }
+
+  difference<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Difference)
+  }
+
+  symmetricDifference<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Xor)
+  }
+
+  isSubset<B |= BitWords>(of other: B) -> Bool = BitMath.subset(self, other)
+  isDisjoint<B |= BitWords>(with other: B) -> Bool = BitMath.disjoint(self, other)
+
+  /// Smallest member. Empty words are skipped without testing each bit.
+  first -> Option<Int> = BitMath.next(self, 0)
+
+  /// Largest member. The final word of a nonempty set is always nonzero.
+  last -> Option<Int> = BitMath.last(self)
+
+  /// Strict successor. A negative starting point selects the first member.
+  nextSetBit(after value: Int) -> Option<Int> {
+    BitMath.next(self, if value < 0 { 0 } else { value + 1 })
+  }
+}
+
+impl Iterate for BitSet {
+  type Item = Int
+  type Cursor = BitSetIter
+  count -> Int = self.size
+  iter -> BitSetIter = BitSetIter(self)
+}
+
+impl Collect for BitSet {
+  type Item = Int
+
+  Self.collect<I>(_ source: I) -> BitSet
+    where I |= Iterate<Item = Int>
+  {
+    let result = MutBitSet()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { result.insert(value) }
+    result.freeze
+  }
+}
+
+impl MutBitSet {
+  union<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Union)
+  }
+
+  intersection<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Intersection)
+  }
+
+  difference<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Difference)
+  }
+
+  symmetricDifference<B |= BitWords>(_ other: B) -> BitSet {
+    BitSet.combine(self, other, BitOperation::Xor)
+  }
+
+  isSubset<B |= BitWords>(of other: B) -> Bool = BitMath.subset(self, other)
+  isDisjoint<B |= BitWords>(with other: B) -> Bool = BitMath.disjoint(self, other)
+
+  /// Smallest member. Empty words are skipped without testing each bit.
+  first -> Option<Int> = BitMath.next(self, 0)
+
+  /// Largest member. The final word of a nonempty set is always nonzero.
+  last -> Option<Int> = BitMath.last(self)
+
+  /// Strict successor. A negative starting point selects the first member.
+  nextSetBit(after value: Int) -> Option<Int> {
+    BitMath.next(self, if value < 0 { 0 } else { value + 1 })
+  }
+}
+
+impl Iterate for MutBitSet {
+  type Item = Int
+  type Cursor = BitSetIter
+  count -> Int = self.size
+  iter -> BitSetIter = freeze.iter
+}
+
+impl Collect for MutBitSet {
+  type Item = Int
+
+  Self.collect<I>(_ source: I) -> MutBitSet
+    where I |= Iterate<Item = Int>
+  {
+    let result = MutBitSet()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { result.insert(value) }
+    result
+  }
+}
+
+/// Ascending traversal skips empty words and clears one set bit per result.
+export class BitSetIter {
+  _source: BitSet
+  mut _nextWord: Int
+  mut _bits: Int
+
+  init Self(_ source: BitSet) {
+    _source = source
+    _nextWord = 0
+    _bits = 0
+  }
+
+  next -> Option<Int> {
+    while _bits == 0 {
+      if _nextWord == _source.wordCount { return Option::None }
+      _bits = _source.wordAt(_nextWord)
+      _nextWord = _nextWord + 1
+    }
+    let value = (_nextWord - 1) * BITSET_WORD_BITS + _bits.trailingZeros
+    _bits = _bits & (_bits - 1)
+    Option::Some(value)
+  }
+}
+
+impl Iter for BitSetIter {
+  type Item = Int
+}

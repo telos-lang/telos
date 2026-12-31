@@ -1,0 +1,23 @@
+//! Lazy composable iterator adapter types.
+//!
+//! Exports [`MappedIter`], [`MapWhileIter`], [`FilterIter`], [`FilterMapIter`],
+//! [`FlatMapIter`], [`FlattenIter`], [`ChainIter`], [`SkipIter`],
+//! [`SkipWhileIter`], [`TakeIter`], [`TakeWhileIter`], [`StrictZipIter`],
+//! [`ZipLongestIter`], [`IndexedIter`], [`InspectIter`], [`ChunksIter`],
+//! [`WindowsIter`], [`PeekableIter`], [`IntersperseIter`], and [`ScanIter`].
+
+export (MappedIter, MapWhileIter) from .map
+export (FilterIter, FilterMapIter) from .filter
+export FlatMapIter from .flatmap
+export FlattenIter from .flatten
+export ChainIter from .chain
+export (SkipIter, SkipWhileIter) from .skip
+export (TakeIter, TakeWhileIter) from .take
+export StrictZipIter from .zip
+export ZipLongestIter from .zip_longest
+export IndexedIter from .indexed
+export InspectIter from .inspect
+
+export (ChunksIter, WindowsIter) from .batches
+export (PeekableIter, IntersperseIter) from .lookahead
+export ScanIter from .scan

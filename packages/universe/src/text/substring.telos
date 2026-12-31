@@ -178,11 +178,7 @@ class Substring {
 
   /// Checks whether this substring contains the given pattern.
   contains(_ pattern: Dynamic) -> Bool {
-    let opt = pattern.findIn(self, 0)
-    match opt {
-      Option::Some(_) => true
-      _ => false
-    }
+    return pattern.findIn(self, 0).isSome
   }
 
   /// Determines whether the substring begins with the given prefix pattern.

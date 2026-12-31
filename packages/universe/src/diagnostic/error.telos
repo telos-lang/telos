@@ -3,6 +3,8 @@
 //! All catchable exceptions in Telos inherit from `Error`. This module defines the
 //! base `Error` class carrying messages, causes, kinds, and displaced payloads.
 
+from .protocol import UnwrapError
+
 /// Base class for all exception and error types in Telos.
 ///
 /// `Error` instances carry a message string, an optional diagnostic error kind, an optional
@@ -60,14 +62,6 @@ native class CannotYieldAcrossNativeFrame is Error {}
 
 /// Raised when accessing a closed resource or stream handle.
 native class UseAfterCloseError is Error {}
-
-/// Raised when unwrapping an `Option` or `Result` variant fails.
-class UnwrapError is Error {
-  /// Returns the diagnostic description of this unwrap failure.
-  toString -> String {
-    "called `Result::unwrap()` on an `Error` value"
-  }
-}
 
 /// Raised when an asynchronous operation or future times out.
 class TimeoutError is Error {}

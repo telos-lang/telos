@@ -1,0 +1,48 @@
+//! Concatenating cursor adapter: [`ChainIter`].
+//!
+//! Lazily streams all items from a first cursor followed by all items from a
+//! second cursor with sticky exhaustion.
+
+from ..iter import Iter
+
+/// Cursor that yields all items from a first cursor, then all items from a second.
+///
+/// Constructed with `ChainIter(first: ..., second: ...)` or through
+/// [`Iter#chain(_)`]. Both underlying cursors and the internal phase state
+/// remain strictly encapsulated so external callers cannot advance either lane
+/// out of order.
+///
+/// @typeparam I — Leading cursor type conforming to [`Iter`].
+/// @typeparam J — Trailing cursor type conforming to [`Iter`] with the same
+///   item type as `I`.
+/// @see [`Iter#chain(_)`]
+export class ChainIter<I, J>(
+  _first: I,
+  _second: J,
+) {
+  mut _onSecond: Bool = false
+  mut _done: Bool = false
+
+  /// Advances the chained cursor by one item, switching to the second cursor
+  /// once the first is exhausted.
+  ///
+  /// @returns — The next item from either cursor, or `None` once both are
+  ///   exhausted.
+  next -> Option<<I as Iter>::Item> {
+    if _done then return None
+    if not _onSecond {
+      let step = _first.next
+      if step.isSome then return step
+      _onSecond = true
+    }
+    let step = _second.next
+    if step.isNone then _done = true
+    step
+  }
+}
+
+impl<I, J> Iter for ChainIter<I, J>
+  where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
+{
+  type Item = <I as Iter>::Item
+}

@@ -1,0 +1,171 @@
+//! Shared max-heap mechanics. Only the family supplies comparison policy.
+
+from .dense_storage import FrozenStorage, BoundedStorage
+
+/// Internal heap over owned slots. A comparison may raise or reenter.
+/// Sifts plan against the old array before moving a single element.
+export class HeapCore<T> {
+  _values: List<T>
+  _greater: (T, T) -> Bool
+  mut _editing: Bool = false
+
+  internal init Self(_ values: List<T>, _ greater: (T, T) -> Bool) {
+    _values = values
+    _greater = greater
+  }
+
+  /// Restore heap order without replaying comparisons.
+  internal init Self.restore(_ items: FrozenStorage<T>, _ greater: (T, T) -> Bool) {
+    _greater = greater
+    let values = List<T>()
+    let mut i = 0
+    while i < items.size {
+      values.append(items.rawAt(i))
+      i = i + 1
+    }
+    _values = values
+  }
+
+  internal freeze -> FrozenStorage<T> {
+    let count = _values.size
+    let items = BoundedStorage<T>(count)
+    let mut i = 0
+    while i < count {
+      items.rawPush(_values.at(i))
+      i = i + 1
+    }
+    items.freeze
+  }
+
+  /// Number of values currently stored. O(1).
+  size -> Int = _values.size
+
+  /// Whether the heap contains no values. O(1).
+  isEmpty -> Bool = _values.size == 0
+
+  /// Returns the current maximum without removing it. O(1).
+  peek -> Option<T> {
+    if _values.size == 0 { return Option::None }
+    return Option::Some(_values.at(0))
+  }
+
+  /// Inserts `value` and restores the heap invariant. O(log n).
+  ///
+  /// @param value — Value to insert.
+  push(_ value: T) -> Unit {
+    beginEdit()
+    try {
+      let n = size
+      let mut dest = n
+      while dest > 0 and _greater.call(value, _values.at(parentOf(dest))) {
+        dest = parentOf(dest)
+      }
+      // All comparisons precede the append. Shift one parent per level.
+      _values.append(value)
+      let mut hole = n
+      while hole > dest {
+        let parent = parentOf(hole)
+        _values.at(hole, put: _values.at(parent))
+        hole = parent
+      }
+      if dest != n { _values.at(dest, put: value) }
+    } ensure { _editing = false }
+  }
+
+  /// The last slot is excluded while planning its new location.
+  pop -> Option<T> {
+    beginEdit()
+    try {
+      let n = size
+      if n <= 1 { return _values.popLast }
+      let result = _values.at(0)
+      let candidate = _values.at(n - 1)
+      let path = descent(0, candidate, n - 1)
+      let _ = _values.popLast
+      fill(0, candidate, path)
+      return Option::Some(result)
+    } ensure { _editing = false }
+  }
+
+  /// Equivalent to a push and pop, with at most one sift.
+  pushPop(_ value: T) -> T {
+    beginEdit()
+    try {
+      if isEmpty or not _greater.call(_values.at(0), value) { return value }
+      return replaceRoot(value)
+    } ensure { _editing = false }
+  }
+
+  replaceTop(_ value: T) -> Option<T> {
+    beginEdit()
+    try {
+      if isEmpty {
+        _values.append(value)
+        return Option<T>::None
+      }
+      return Option::Some(replaceRoot(value))
+    } ensure { _editing = false }
+  }
+
+  private replaceRoot(_ value: T) -> T {
+    let previous = _values.at(0)
+    let path = descent(0, value, size)
+    fill(0, value, path)
+    previous
+  }
+
+  clear -> Unit {
+    if _editing { throw Error("Reentrant heap mutation") }
+    _values.clear
+  }
+
+  private beginEdit() -> Unit {
+    if _editing { throw Error("Reentrant heap mutation") }
+    _editing = true
+  }
+
+  private parentOf(_ index: Int) -> Int = (index - 1) ~/ 2
+  private leftOf(_ index: Int) -> Int = index * 2 + 1
+
+  /// Pack directions into an Int with a leading sentinel. Root is 1, left
+  /// appends a zero bit, right appends one. No temporary path collection.
+  private descent(_ start: Int, _ value: T, _ limit: Int) -> Int {
+    let mut index = start
+    let mut path = 1
+    while leftOf(index) < limit {
+      let left = leftOf(index)
+      let right = left + 1
+      let child = if right < limit and _greater.call(_values.at(right), _values.at(left)) { right } else { left }
+      if not _greater.call(_values.at(child), value) { return path }
+      path = (path << 1) | (child - left)
+      index = child
+    }
+    path
+  }
+
+  /// Replay the recorded comparisons. Each displaced child moves once.
+  private fill(_ start: Int, _ value: T, _ path: Int) -> Unit {
+    let mut bit = (1 << (path.bitLength - 1)) >> 1
+    let mut hole = start
+    while bit > 0 {
+      let child = leftOf(hole) + (if (path & bit) == 0 { 0 } else { 1 })
+      _values.at(hole, put: _values.at(child))
+      hole = child
+      bit = bit >> 1
+    }
+    _values.at(hole, put: value)
+    ()
+  }
+
+  /// Only called on an unpublished candidate during linear bulk construction.
+  internal heapify -> Unit {
+    if size < 2 { return () }
+    let mut i = parentOf(size - 1)
+    while i >= 0 {
+      let value = _values.at(i)
+      let path = descent(i, value, size)
+      if path != 1 { fill(i, value, path) }
+      i = i - 1
+    }
+  }
+}

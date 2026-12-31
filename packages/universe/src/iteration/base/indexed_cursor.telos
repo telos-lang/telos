@@ -1,0 +1,49 @@
+//! Positional traversal base class: [`IndexedCursor`].
+//!
+//! Encapsulates an immutable source and a monotonically advancing zero-based
+//! index on top of [`Cursor`]'s sticky-exhaustion lifecycle.
+
+from .cursor import Cursor
+
+/// Abstract base class for zero-based positional cursors over a source `S`.
+///
+/// Subclasses chain via `is IndexedCursor<S, T>(source: ...)` (or symmetric
+/// `***super`) and implement [`#readAt(_,_)`]. The sealed [`#pull()`] step
+/// reads the current logical position and increments the private index only
+/// when [`#readAt(_,_)`] returns `Option::Some`. The first `None` permanently
+/// ends traversal rather than skipping a hole.
+///
+/// @typeparam S — Exact source type stored by the cursor.
+/// @typeparam T — Exact yielded item type.
+/// @see [`Cursor`]
+export abstract base class IndexedCursor<S, T>
+  protected(_source: S)
+  is Cursor<T>()
+{
+  mut _index: Int = 0
+
+  /// Retrieves the element at zero-based position `index` from `source`.
+  ///
+  /// Returning `None` signals the end of traversal and triggers sticky
+  /// exhaustion in [`Cursor#next`].
+  ///
+  /// @param source — Immutable source stored by this cursor.
+  /// @param index — Non-negative zero-based logical position to read.
+  /// @returns — The element at `index`, or `None` when no element exists there.
+  /// @see [`#pull()`]
+  protected readAt(_ source: S, _ index: Int) -> Option<T>
+
+  /// Reads the next contiguous position and advances the internal index on
+  /// `Option::Some`.
+  ///
+  /// Exceptions raised by [`#readAt(_,_)`] propagate without advancing the
+  /// stored index or exhausting the cursor.
+  ///
+  /// @returns — The next item, or `None` at the first missing position.
+  /// @see [`#readAt(_,_)`]
+  protected final pull() -> Option<T> {
+    let result = self.readAt(_source, _index)
+    if result.isSome then _index += 1
+    result
+  }
+}

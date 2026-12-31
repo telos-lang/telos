@@ -78,8 +78,7 @@ class Effects {
           I |= Iterate, <I as Iterate>::Item == A
   {
     let snapshot = Chain<A>.fromIterable(source)
-    let empty: Chain<B> = Chain<B>::Empty
-    let mut accumulated = D.pure(empty)
+    let mut accumulated = D.pure(Chain<B>.empty)
     let mut remaining: Chain<A> = snapshot
     while not remaining.isEmpty {
       match remaining {
@@ -110,8 +109,7 @@ class Effects {
           I |= Iterate, <I as Iterate>::Item == F<A>
   {
     let snapshot = Chain<F<A>>.fromIterable(source)
-    let empty: Chain<A> = Chain<A>::Empty
-    let mut accumulated = D.pure(empty)
+    let mut accumulated = D.pure(Chain<A>.empty)
     let mut remaining: Chain<F<A>> = snapshot
     while not remaining.isEmpty {
       match remaining {

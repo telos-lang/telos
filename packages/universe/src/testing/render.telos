@@ -1,0 +1,111 @@
+from .failure import FailureDetail, PropertyFailureDetail, TestFailure
+from .event import TestEvent
+from .identity import TestId
+from .outcome import TestOutcome
+
+/// Renders `TestOutcome` and `TestEvent` values into human-readable text and
+/// provides shared suite/case/failure projection helpers for [`EventWire`].
+class OutcomeRenderer {
+  Self.suiteNameOf(_ test: TestId) -> String {
+    if test.path.size > 0 { test.path[0] } else { test.namespace }
+  }
+
+  Self.caseNameOf(_ test: TestId) -> String {
+    if test.path.size > 1 { test.path[1] } else { "" }
+  }
+
+  Self.failureTestId(_ failure: TestFailure) -> TestId {
+    failure.origin.test
+  }
+
+  /// Only terminal events have a rendered outcome line.
+  Self.renderEvent(_ event: TestEvent) -> Option<String> {
+    match event.outcome {
+      Option::Some(outcome) => Option::Some(OutcomeRenderer.render(outcome))
+      Option::None => Option::None
+    }
+  }
+
+  Self.failureMessage(_ failure: TestFailure) -> String {
+    match failure.message {
+      Option::Some(m) => m
+      Option::None => match failure.detail {
+        FailureDetail::Assertion(a) => match a.message {
+          Option::Some(m) => m
+          Option::None => "assertion failed: " + a.actual.rendered + " " + a.relation.label + " " + a.expected.rendered
+        }
+        FailureDetail::Raised(_, msg) => msg
+        FailureDetail::Property(p) => match p {
+          PropertyFailureDetail::PropertyFalsified(
+            counterexample: counterexample,
+            originKind: _,
+            originProperty: _,
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => "falsified: " + counterexample
+          PropertyFailureDetail::PropertyFlaky(
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => "flaky property"
+          PropertyFailureDetail::PropertyGaveUp(
+            healthKind: _,
+            detail: detail,
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => detail
+          PropertyFailureDetail::PropertyErrored(
+            reason: reason,
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => reason
+        }
+        FailureDetail::Timeout(phase) => "timed out in " + phase.label
+        FailureDetail::Crash(kind) => "crashed: " + kind.label
+        FailureDetail::Explicit(_) => "explicit failure"
+      }
+    }
+  }
+
+  /// Renders a `TestOutcome` into a human-readable summary line.
+  Self.render(_ outcome: TestOutcome) -> String {
+    match outcome {
+      TestOutcome::Passed(p) => {
+        "PASS " + OutcomeRenderer.suiteNameOf(p.test) + "::" + OutcomeRenderer.caseNameOf(p.test)
+      }
+      TestOutcome::Failed(f) => {
+        let test = OutcomeRenderer.failureTestId(f)
+        "FAIL " + OutcomeRenderer.suiteNameOf(test) + "::" + OutcomeRenderer.caseNameOf(test) + ": " + OutcomeRenderer.failureMessage(f)
+      }
+      TestOutcome::Skipped(s) => {
+        "SKIP " + OutcomeRenderer.suiteNameOf(s.test) + "::" + OutcomeRenderer.caseNameOf(s.test) + ": " + s.reason
+      }
+      TestOutcome::TimedOut(t) => {
+        "TIMEOUT " + OutcomeRenderer.suiteNameOf(t.test) + "::" + OutcomeRenderer.caseNameOf(t.test) + ": timed out in " + t.phase.label
+      }
+      TestOutcome::Crashed(c) => {
+        "CRASH " + OutcomeRenderer.suiteNameOf(c.test) + "::" + OutcomeRenderer.caseNameOf(c.test) + ": crashed: " + c.kind.label
+      }
+      TestOutcome::Cancelled(x) => {
+        "CANCELLED " + OutcomeRenderer.suiteNameOf(x.test) + "::" + OutcomeRenderer.caseNameOf(x.test)
+      }
+    }
+  }
+}
+
+export OutcomeRenderer

@@ -3,7 +3,7 @@
 //! [`List<T>`] provides a dynamically resizable array of elements with
 //! constant-time indexing and amortized constant-time append operations.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 from universe.diagnostic.argument import ArgumentError, IndexError, SliceError
 from universe.text.builder import StringBuilder
 
@@ -47,7 +47,7 @@ native class List<T> is Object {
   }
 
   /// Returns a fresh iterator over the list's current elements.
-  iter -> ListIter<T> = ListIter(self)
+  iter -> SequentialIter<List<T>> = self.sequentialCursor
 
   /// Reads a canonical zero-based index; use get for optional negative lookup.
   at(_ i: Int) -> T {
@@ -277,7 +277,10 @@ native class List<T> is Object {
   /// Assigns an element or replaces a range through the subscript protocol.
   [_ i: Dynamic]=(_ val: Dynamic) -> Dynamic {
     if Range.hasInstance(i) {
-      return self.replace(i, with: val).unwrap
+      match self.replace(i, with: val) {
+        Result::Ok(_) => return ()
+        Result::Error(failure) => { throw failure }
+      }
     }
     return self.at(i, put: val)
   }
@@ -304,39 +307,19 @@ native class List<T> is Object {
   toList -> List<T> = self
 }
 
-class ListIter<T> {
-  mut _values: List<T>
-  mut _index: Int
-  mut _done: Bool
+impl<T> SequentialSource for List<T> {
+  type Element = T
 
-  init Self(_ values: List<T>) {
-    _values = values
-    _index = 0
-    _done = false
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self[index])
   }
-
-  next -> Option<T> {
-    if _done { return None }
-
-    if _index < _values.size {
-      let mut value = _values[_index]
-      _index = _index + 1
-      return Some(value)
-    }
-
-    _done = true
-    return None
-  }
-}
-
-impl<T> Iter for ListIter<T> {
-  type Item = T
 }
 
 impl<T> Iterate for List<T> {
   type Item = T
-  type Cursor = ListIter<T>
-  iter -> ListIter<T> = ListIter(self)
+  type Cursor = SequentialIter<List<T>>
+  iter -> SequentialIter<List<T>> = self.sequentialCursor
 }
 
 export List

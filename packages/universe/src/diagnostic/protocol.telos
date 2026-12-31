@@ -1,0 +1,114 @@
+//! The witnessed error contract. Presentation is separate from transfer.
+from universe.text.format import (Display, Debug, DebugFormatter, DebugToken)
+from universe.text.builder import StringBuilder
+from universe.text.writer import TextWriter
+
+/// An error retains its concrete type even when passed through AnyError.
+export trait Error where Self |= Display {
+  message -> String {
+    let text = StringBuilder()
+    self.format(text)
+    text.toString
+  }
+
+  cause -> Option<AnyError> = Option::None
+  diagnosticCode -> Option<String> = Option::None
+  help -> Option<String> = Option::None
+
+  /// Starts a fresh occurrence at this call site.
+  final native raise() -> Never
+}
+
+/// The existential carries the original value and its Error evidence.
+export type AnyError = any Error
+
+/// A leaf for applications that only have an explanation.
+export data MessageError(_ summary: String)
+
+impl Display for MessageError {
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.summary) }
+}
+
+impl Error for MessageError {}
+
+/// Shareable details for foreign object adapters.
+export data ErrorDetails(
+  summary: String,
+  code: Option<String>,
+  hint: Option<String>,
+  underlying: Option<AnyError>,
+)
+
+impl ErrorDetails {
+  Self.call(_ summary: String) -> ErrorDetails {
+    ErrorDetails(summary: summary, code: Option::None,
+      hint: Option::None, underlying: Option::None)
+  }
+}
+
+impl Debug for ErrorDetails {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("ErrorDetails").field("summary", self.summary)
+      .fieldToken("underlying", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+
+/// Optional base for object identity and handle ownership at a plugin boundary.
+export base class BaseError {
+  _details: ErrorDetails
+
+  init Self(_ details: ErrorDetails) { _details = details }
+
+  details -> ErrorDetails = _details
+  diagnosticCode -> Option<String> = self.details.code
+  help -> Option<String> = self.details.hint
+  cause -> Option<AnyError> = self.details.underlying
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.details.summary) }
+}
+
+impl Display for BaseError {}
+impl Error for BaseError {}
+
+/// A failed extraction is distinct from a failed operation.
+export data UnwrapError {
+  EmptyOption(note: Option<String>)
+  ErrResult(error: Any, note: Option<String>)
+  OkResult(value: Any, note: Option<String>)
+}
+
+fn describeUnwrap(_ writer: any TextWriter, _ summary: String, _ note: Option<String>) -> Unit {
+  if let Option::Some(text) = note {
+    writer.write(text)
+    writer.write(": ")
+  }
+  writer.write(summary)
+}
+
+impl Display for UnwrapError {
+  format(_ writer: any TextWriter) -> Unit {
+    match self {
+      UnwrapError::EmptyOption(note: n) => describeUnwrap(writer, "expected a value, found None", n)
+      UnwrapError::ErrResult(error: _, note: n) => describeUnwrap(writer, "expected success, found a failure", n)
+      UnwrapError::OkResult(value: _, note: n) => describeUnwrap(writer, "expected a failure, found success", n)
+    }
+  }
+}
+
+impl Error for UnwrapError {
+  cause -> Option<AnyError> {
+    match self {
+      UnwrapError::ErrResult(error: e, note: _) => {
+        if e is AnyError { return Option::Some(e) }
+        Option::None
+      }
+      _ => Option::None
+    }
+  }
+}
+
+impl Debug for UnwrapError {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("UnwrapError").fieldToken("payload", "<opaque>", DebugToken::Keyword).finish()
+  }
+}
+

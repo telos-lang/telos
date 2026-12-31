@@ -111,7 +111,10 @@ trait Generator {
     let mut index = values.size - 1
     while index > 0 {
       let other = self.nextInt(below: index + 1)
-      values.swap(first: index, second: other).unwrap
+      match values.swap(first: index, second: other) {
+        Result::Ok(_) => ()
+        Result::Error(failure) => { throw failure }
+      }
       index = index - 1
     }
     ()

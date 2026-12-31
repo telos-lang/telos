@@ -1,0 +1,73 @@
+from universe.testing import test
+from universe.testing import Harness, Suite
+from universe.testing.harness import parseSeed(_)
+from universe_tests.support.check import Check
+
+@test
+fn testSelectsMatchesSuiteCaseSubstringsAndTheEmptyFilterSelectsAll() -> Unit {
+  let inner = Suite("math")
+  inner.case("adds") { }
+  inner.case("subtracts") { }
+  let harness = Harness()
+  Check.require(harness.selects(inner, 0, filter: ""), "empty filter must select every case")
+  Check.require(harness.selects(inner, 0, filter: "adds"), "case-name substring must select")
+  Check.require(harness.selects(inner, 1, filter: "math::sub"), "suite::case substring must select")
+  Check.require(not harness.selects(inner, 0, filter: "subtracts"), "non-matching filter must exclude")
+  Check.require(not harness.selects(inner, 1, filter: "other"), "unrelated filter must exclude")
+}
+
+@test
+fn testListCasesReturnsSelectedSuiteCaseNamesInRunOrderWithoutRunningBodies() -> Unit {
+  let inner = Suite("math")
+  inner.case("adds") { throw Error("body must not run while listing") }
+  inner.case("subtracts") { throw Error("body must not run while listing") }
+  let harness = Harness()
+  harness.register(inner)
+  let all = harness.listCases(filter: "")
+  Check.require(all.size == 2, "empty filter lists every case")
+  Check.require(not (all[0] != "math::adds") and not (all[1] != "math::subtracts"), "names are suite::case in order")
+  let some = harness.listCases(filter: "math::sub")
+  Check.require(some.size == 1 and not (some[0] != "math::subtracts"), "filter narrows the listing")
+}
+
+@test
+fn testHostChannelAccessorsReadARCHONVariablesAndStayConsistentWithTheFilter() -> Unit {
+  let host = Harness()
+  Check.require(host.hostRunKey.size > 0, "run key is never empty")
+  Check.require(not host.hostList, "a normal run is not in list mode")
+  Check.require(host.hostSeed == host.hostSeed + 0, "seed is a readable Int")
+  // This case runs after the host's own pre-run selection, so any non-empty filter
+  // the host supplied must select this very case.
+  Check.require(host.selects(suite, 2, filter: host.hostFilter), "host filter selects the running case")
+}
+
+@test
+fn testExcludesMatchesWholeSuiteCaseNamesFromTheDelimitedHostList() -> Unit {
+  let inner = Suite("math")
+  inner.case("adds") { }
+  inner.case("adds more") { }
+  let harness = Harness()
+  Check.require(harness.excludes("\nmath::adds\n", inner, 0), "listed case is excluded")
+  Check.require(not harness.excludes("\nmath::adds\n", inner, 1), "a longer name sharing a prefix is not excluded")
+  Check.require(not harness.excludes("", inner, 0), "an empty list excludes nothing")
+}
+
+@test
+fn testTheHostDeselectListIsReadLikeTheExcludeListAndIsEmptyWithoutAPlan() -> Unit {
+  let harness = Harness()
+  Check.require(harness.hostDeselect.size >= 0, "deselect is a readable String")
+  let inner = Suite("Checks")
+  inner.case("alpha") { }
+  inner.case("beta") { }
+  let both = "\nChecks::alpha\n\nChecks::beta\n"
+  Check.require(harness.excludes(both, inner, 0) and harness.excludes(both, inner, 1), "joined lists exclude every named case")
+}
+
+@test
+fn testParseSeedReadsDecimalSeedsAndYieldsZeroForMalformedText() -> Unit {
+  Check.require(parseSeed("99") == 99, "plain digits")
+  Check.require(parseSeed("-7") == -7, "leading minus")
+  Check.require(parseSeed("") == 0, "empty")
+  Check.require(parseSeed("12x") == 0, "trailing junk")
+  Check.require(parseSeed("1-2") == 0, "interior minus")
+}

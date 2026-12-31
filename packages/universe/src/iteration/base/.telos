@@ -1,0 +1,9 @@
+//! Opt-in abstract cursor base classes for implementing single-pass iterators.
+//!
+//! Provides the template-method hierarchy rooted at [`Cursor`], together with
+//! [`IndexedCursor`] for zero-based positional traversal and [`StatefulCursor`]
+//! for explicit state-machine transitions.
+
+export Cursor from .cursor
+export IndexedCursor from .indexed_cursor
+export StatefulCursor from .stateful_cursor

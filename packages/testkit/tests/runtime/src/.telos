@@ -1,8 +1,0 @@
-expose .support
-expose .origin
-expose .outcome
-expose .legacy
-expose .events
-expose .context
-expose .assertions
-expose .registration

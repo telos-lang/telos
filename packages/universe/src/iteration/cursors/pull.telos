@@ -1,0 +1,80 @@
+//! Callable-driven cursor [`PullIter`] and elementary producer factories.
+//!
+//! Provides lazy, sticky single-pass cursors backed by zero-argument callbacks,
+//! including `fromNext`, `empty`, `repeat`, and `generate`.
+
+from ..iter import Iter
+from ..base.cursor import Cursor
+
+/// Cursor that lazily invokes an encapsulated producer callback on each pull.
+///
+/// Constructed with `PullIter(produce: ...)` or through the module factory
+/// functions `fromNext`, `empty`, `repeat`, and `generate`. Construction never
+/// invokes the producer; the first `None` returned permanently exhausts the
+/// cursor via [`Cursor`].
+///
+/// @typeparam T — Exact yielded item type.
+/// @see [`Cursor`]
+/// @see [`Iter`]
+export class PullIter<T>(
+  _produce: () -> Option<T>,
+) is Cursor<T>() {
+  /// Invokes the stored producer callback to obtain the next item.
+  ///
+  /// @returns — The producer's next item, or `None` to end traversal.
+  protected pull() -> Option<T> = _produce.call()
+}
+
+impl<T> Iter for PullIter<T> {
+  type Item = T
+}
+
+/// Creates a lazy cursor whose first `None` from `produce` ends traversal.
+///
+/// Constructing the cursor does not invoke `produce`. Once `produce` returns
+/// `None`, subsequent [`Iter#next`] reads return `None` without calling
+/// `produce` again.
+///
+/// @typeparam T — Exact yielded item type.
+/// @param produce — Callback invoked once per requested item.
+/// @returns — A [`PullIter`] backed by `produce`.
+/// @see [`PullIter`]
+export fn fromNext<T>(_ produce: () -> Option<T>) -> PullIter<T> {
+  PullIter<T>(produce: produce)
+}
+
+/// Creates a typed cursor that yields no items.
+///
+/// @typeparam T — Exact item type of the empty cursor.
+/// @returns — A [`PullIter`] that immediately ends on its first read.
+/// @see [`PullIter`]
+export fn empty<T>() -> PullIter<T> {
+  PullIter<T>(produce: || None)
+}
+
+/// Creates an unbounded cursor that repeatedly yields `value`.
+///
+/// Every step yields the same value or object identity without cloning. Pair
+/// with [`Iter#take(_)`] to bound traversal.
+///
+/// @typeparam T — Exact yielded item type.
+/// @param value — Value yielded on every step.
+/// @returns — An unbounded [`PullIter`] yielding `value`.
+/// @see [`PullIter`]
+export fn repeat<T>(_ value: T) -> PullIter<T> {
+  PullIter<T>(produce: || Option::Some(value))
+}
+
+/// Creates an unbounded cursor that calls `produce` once per requested item.
+///
+/// Constructing the cursor does not invoke `produce`. Nested `Option::None`
+/// values returned by `produce` are preserved as present items rather than
+/// ending traversal.
+///
+/// @typeparam T — Exact yielded item type.
+/// @param produce — Callback evaluated lazily to generate each item.
+/// @returns — An unbounded [`PullIter`] yielding results of `produce`.
+/// @see [`PullIter`]
+export fn generate<T>(_ produce: () -> T) -> PullIter<T> {
+  PullIter<T>(produce: || Option::Some(produce.call()))
+}

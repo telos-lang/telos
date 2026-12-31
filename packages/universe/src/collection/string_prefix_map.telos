@@ -1,0 +1,346 @@
+//! Compressed UTF-8 prefix maps. Whole keys stay intact. Branches can split
+//! inside a multibyte scalar without constructing an invalid String.
+
+from .dense_storage import FrozenStorage, BoundedStorage
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect
+from universe.operators import Index
+from universe.diagnostic.argument import KeyError
+
+// A node labels its incoming edge by the range [parent.depth, depth) of a
+// live key in its subtree. Nonterminal nodes never pin a removed key.
+class PrefixNode<V> is Value {
+  _sample: String
+  _depth: Int
+  _value: Option<V>
+  _mask: Int
+  _children: FrozenStorage<PrefixNode<V>>
+
+  init Self(_ key: String, _ depth: Int, _ value: Option<V>, _ mask: Int, _ children: FrozenStorage<PrefixNode<V>>) {
+    _sample = if value.isSome { key } else if children.size > 0 { children.rawAt(0).sample } else { "" }
+    _depth = depth
+    _value = value
+    _mask = mask
+    _children = children
+  }
+
+  Self.single(_ key: String, _ value: Option<V>) -> PrefixNode<V> {
+    PrefixNode<V>(key, key.rawByteCount, value, 0, FrozenStorage<PrefixNode<V>>.empty())
+  }
+
+  sample -> String = _sample
+  depth -> Int = _depth
+  value -> Option<V> = _value
+  childCount -> Int = _children.size
+  childAt(_ index: Int) -> PrefixNode<V> = _children.rawAt(index)
+
+  // The rank of one set bit is the slot in an immutable dense child array.
+  child(_ bit: Int) -> Option<PrefixNode<V>> {
+    if (_mask & bit) == 0 { return Option::None }
+    Option::Some(_children.rawAt((_mask & (bit - 1)).bitCount))
+  }
+
+  // Compares the rest of an edge, skipping the already matched first byte.
+  sharedEnd(_ key: String, _ start: Int) -> Int {
+    let n = key.rawByteCount
+    let mut i = start
+    while i < _depth and i < n and _sample.rawByteAt(i).unwrap == key.rawByteAt(i).unwrap {
+      i = i + 1
+    }
+    i
+  }
+
+  replacing(_ key: String, _ value: Option<V>) -> PrefixNode<V> {
+    PrefixNode<V>(if _value.isSome { _sample } else { key }, _depth, value, _mask, _children)
+  }
+
+  // Construct the dense array once. Removal also collapses unary branches.
+  placing(_ bit: Int, _ child: PrefixNode<V>) -> PrefixNode<V> {
+    let slot = (_mask & (bit - 1)).bitCount
+    let n = _children.size
+    if (_mask & bit) == 0 {
+      let items = _children.thaw(n + 1)
+      items.rawInsert(child, at: slot)
+      return PrefixNode<V>(_sample, _depth, _value, _mask | bit, items.freeze)
+    }
+    let items = _children.thaw(n)
+    if child.value.isNone and child.childCount == 0 {
+      let _ = items.rawRemove(at: slot)
+      return PrefixNode<V>(_sample, _depth, _value, _mask ^ bit, items.freeze)
+    }
+    let compressed = if child.value.isNone and child.childCount == 1 { child.childAt(0) } else { child }
+    items.rawSet(slot, compressed)
+    PrefixNode<V>(_sample, _depth, _value, _mask, items.freeze)
+  }
+
+  // The new key ends inside the old edge or diverges at the split byte.
+  splitting(_ key: String, _ at: Int, _ value: Option<V>) -> PrefixNode<V> {
+    let oldByte = _sample.rawByteAt(at).unwrap
+    let oldBit = 1 << oldByte
+    if key.rawByteCount == at {
+      let children = BoundedStorage<PrefixNode<V>>(1)
+      children.rawPush(self)
+      return PrefixNode<V>(key, at, value, oldBit, children.freeze)
+    }
+    let newByte = key.rawByteAt(at).unwrap
+    let sibling = PrefixNode<V>.single(key, value)
+    let children = BoundedStorage<PrefixNode<V>>(2)
+    if oldByte < newByte {
+      children.rawPush(self)
+      children.rawPush(sibling)
+    } else {
+      children.rawPush(sibling)
+      children.rawPush(self)
+    }
+    PrefixNode<V>("", at, Option::None, oldBit | (1 << newByte), children.freeze)
+  }
+}
+
+data PrefixStep<V>(parent: PrefixNode<V>, bit: Int)
+
+/// Persistent string index with exact lookup, longest stored prefix and
+/// repeatable byte-ordered prefix traversal. Empty keys are valid.
+export class StringPrefixMap<V> is Value {
+  _root: PrefixNode<V>
+  _size: Int
+
+  init Self() {
+    _root = PrefixNode<V>.single("", Option::None)
+    _size = 0
+  }
+
+  private init Self.rooted(_ root: PrefixNode<V>, _ size: Int) {
+    _root = root
+    _size = size
+  }
+
+  size -> Int = _size
+  isEmpty -> Bool = _size == 0
+
+  // A traversal prefix may end inside an edge. Exact lookup additionally
+  // checks the depth. Longest match remembers only actual stored terminals.
+  private seek(_ key: String, _ longest: Bool) -> Option<PrefixNode<V>> {
+    let n = key.rawByteCount
+    let mut node = _root
+    let mut best: Option<PrefixNode<V>> = Option::None
+    while true {
+      if longest and node.value.isSome { best = Option::Some(node) }
+      let i = node.depth
+      if i == n {
+        if longest { return best }
+        return Option::Some(node)
+      }
+      let candidate = node.child(1 << key.rawByteAt(i).unwrap)
+      if candidate.isNone { return best }
+      let child = candidate.unwrap
+      let shared = child.sharedEnd(key, i + 1)
+      if shared < child.depth {
+        if not longest and shared == n { return candidate }
+        return best
+      }
+      node = child
+    }
+  }
+
+  /// Exact lookup. A prefix of a key is not itself a match.
+  get(_ key: String) -> Option<V> {
+    let target = self.seek(key, false)
+    if target.isNone or target.unwrap.depth != key.rawByteCount { return Option::None }
+    target.unwrap.value
+  }
+
+  containsKey(_ key: String) -> Bool = self.get(key).isSome
+
+  /// Deepest stored prefix of text, including the empty key when present.
+  longestPrefix(of text: String) -> Option<(key: String, value: V)> {
+    let found = self.seek(text, true)
+    if found.isNone { return Option::None }
+    let node = found.unwrap
+    Option::Some((key: node.sample, value: node.value.unwrap))
+  }
+
+  /// Returns a new version. Path copying leaves siblings shared.
+  setting(_ value: V, for key: String) -> StringPrefixMap<V> {
+    self.edit(key, Option::Some(value)).next
+  }
+
+  /// Returns this version on a miss. A successful removal compresses the path.
+  removing(_ key: String) -> StringPrefixMap<V> = self.edit(key, Option::None).next
+
+  // One descent serves both peers. An explicit path avoids recursive calls
+  // even when every successive prefix is itself a stored key.
+  internal edit(_ key: String, _ replacement: Option<V>) -> (next: StringPrefixMap<V>, previous: Option<V>) {
+    let path = List<PrefixStep<V>>()
+    let n = key.rawByteCount
+    let mut node = _root
+    let mut previous: Option<V> = Option::None
+    while true {
+      let i = node.depth
+      if i == n {
+        previous = node.value
+        if previous.isNone and replacement.isNone { return (next: self, previous: previous) }
+        if previous.isSome and replacement.isSome and previous.unwrap === replacement.unwrap {
+          return (next: self, previous: previous)
+        }
+        node = node.replacing(key, replacement)
+        break
+      }
+      let bit = 1 << key.rawByteAt(i).unwrap
+      let candidate = node.child(bit)
+      if candidate.isNone {
+        if replacement.isNone { return (next: self, previous: previous) }
+        node = node.placing(bit, PrefixNode<V>.single(key, replacement))
+        break
+      }
+      let child = candidate.unwrap
+      let shared = child.sharedEnd(key, i + 1)
+      if shared < child.depth {
+        if replacement.isNone { return (next: self, previous: previous) }
+        node = node.placing(bit, child.splitting(key, shared, replacement))
+        break
+      }
+      path.append(PrefixStep<V>(parent: node, bit: bit))
+      node = child
+    }
+    while not path.isEmpty {
+      let step = path.popLast.unwrap
+      node = step.parent.placing(step.bit, node)
+    }
+    let delta = if replacement.isNone { -1 } else if previous.isNone { 1 } else { 0 }
+    (next: StringPrefixMap<V>.rooted(node, _size + delta), previous: previous)
+  }
+
+  /// Traverses just the matching subtree in ascending UTF-8 byte order.
+  entries(startingWith prefix: String) -> StringPrefixMapIter<V> {
+    StringPrefixMapIter<V>(self.seek(prefix, false))
+  }
+
+  iter -> StringPrefixMapIter<V> = StringPrefixMapIter<V>(Option::Some(_root))
+  thaw -> MutStringPrefixMap<V> = MutStringPrefixMap<V>.restore(self)
+}
+
+/// Snapshot traversal emits a key before its extensions. The stack holds
+/// only pending subtrees. It never materializes a list of results.
+export class StringPrefixMapIter<V> {
+  _pending: List<PrefixNode<V>>
+
+  internal init Self(_ root: Option<PrefixNode<V>>) {
+    _pending = List<PrefixNode<V>>()
+    if root.isSome { _pending.append(root.unwrap) }
+  }
+
+  next -> Option<(key: String, value: V)> {
+    while not _pending.isEmpty {
+      let node = _pending.popLast.unwrap
+      let mut i = node.childCount
+      while i > 0 {
+        i = i - 1
+        _pending.append(node.childAt(i))
+      }
+      if node.value.isSome { return Option::Some((key: node.sample, value: node.value.unwrap)) }
+    }
+    Option::None
+  }
+}
+
+/// Editable prefix map with O(1) freeze and snapshot iterators. All edits
+/// publish a completed persistent root, leaving prior versions intact.
+export class MutStringPrefixMap<V> is Object {
+  mut _value: StringPrefixMap<V>
+
+  init Self() { _value = StringPrefixMap<V>() }
+  internal init Self.restore(_ value: StringPrefixMap<V>) { _value = value }
+
+  size -> Int = _value.size
+  isEmpty -> Bool = _value.isEmpty
+  get(_ key: String) -> Option<V> = _value.get(key)
+  containsKey(_ key: String) -> Bool = _value.containsKey(key)
+  longestPrefix(of text: String) -> Option<(key: String, value: V)> = _value.longestPrefix(of: text)
+  entries(startingWith prefix: String) -> StringPrefixMapIter<V> = _value.entries(startingWith: prefix)
+  iter -> StringPrefixMapIter<V> = _value.iter
+
+  /// Inserts or replaces one exact key and returns its previous value.
+  insert(_ value: V, for key: String) -> Option<V> {
+    let result = _value.edit(key, Option::Some(value))
+    _value = result.next
+    result.previous
+  }
+
+  /// Removes one exact key without disturbing its extensions.
+  remove(_ key: String) -> Option<V> {
+    let result = _value.edit(key, Option::None)
+    _value = result.next
+    result.previous
+  }
+
+  clear -> Unit {
+    if not _value.isEmpty { _value = StringPrefixMap<V>() }
+  }
+  freeze -> StringPrefixMap<V> = _value
+  clone -> MutStringPrefixMap<V> = _value.thaw
+}
+
+impl<V> Iter for StringPrefixMapIter<V> {
+  type Item = (key: String, value: V)
+}
+
+impl<V> Iterate for StringPrefixMap<V> {
+  type Item = (key: String, value: V)
+  type Cursor = StringPrefixMapIter<V>
+}
+
+impl<V> Iterate for MutStringPrefixMap<V> {
+  type Item = (key: String, value: V)
+  type Cursor = StringPrefixMapIter<V>
+}
+
+impl<V> Index<String> for StringPrefixMap<V> {
+  type Output = V
+  [_ key: String] -> V {
+    let value = self.get(key)
+    if value.isNone { throw KeyError("StringPrefixMap key not found") }
+    value.unwrap
+  }
+}
+
+impl<V> Index<String> for MutStringPrefixMap<V> {
+  type Output = V
+  [_ key: String] -> V = self.freeze[key]
+}
+
+impl<V> MutStringPrefixMap<V> {
+  [_ key: String] = (_ value: V) -> Unit {
+    self.insert(value, for: key)
+    ()
+  }
+}
+
+impl<V> Collect for StringPrefixMap<V> {
+  type Item = (key: String, value: V)
+  Self.collect<I>(_ source: I) -> StringPrefixMap<V> where I |= Iterate<Item = Self::Item> {
+    let out = MutStringPrefixMap<V>()
+    let cursor = source.iter
+    let mut step: Option<(key: String, value: V)> = cursor.next
+    while step.isSome {
+      let entry = step.unwrap
+      out.insert(entry.value, for: entry.key)
+      step = cursor.next
+    }
+    out.freeze
+  }
+}
+
+impl<V> Collect for MutStringPrefixMap<V> {
+  type Item = (key: String, value: V)
+  Self.collect<I>(_ source: I) -> MutStringPrefixMap<V> where I |= Iterate<Item = Self::Item> {
+    let out = MutStringPrefixMap<V>()
+    let cursor = source.iter
+    let mut step: Option<(key: String, value: V)> = cursor.next
+    while step.isSome {
+      let entry = step.unwrap
+      out.insert(entry.value, for: entry.key)
+      step = cursor.next
+    }
+    out
+  }
+}

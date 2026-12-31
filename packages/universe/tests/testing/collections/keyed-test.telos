@@ -1,0 +1,206 @@
+from universe.collection import Map, MutMap, Set, MultiMap, MutMultiMap, MutDisjointSet
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe.traits import Collect, Eq, Hash
+from universe_tests.support.check import Check
+
+@test
+fn groupsRetainDuplicatesAndPartitionsRetainRoots() -> Unit {
+  let groups = MutMultiMap<Int, Int>()
+  groups.add(11, for: 1)
+  groups.add(22, for: 2)
+  groups.add(11, for: 1)
+  groups.add(13, for: 1)
+  let saved = groups.freeze
+  let cursor = groups.iter
+  Check.require(groups.remove(11, for: 1) and groups.values(for: 1).at(1) == 13, "remove first")
+  Check.require(groups.removeAll(for: 1) == 2 and not groups.containsKey(1), "remove group")
+  Check.require(saved.size == 4 and saved.keyCount == 2 and saved.values(for: 1).size == 3, "preserve duplicates")
+  Check.require(cursor.next.unwrap.value == 11 and cursor.next.unwrap.value == 11, "group order")
+  Check.require(cursor.next.unwrap.value == 13 and cursor.next.unwrap.value == 22, "key order")
+  Check.require(cursor.next.isNone and cursor.next.isNone, "multimap exhausted")
+  let partition = MutDisjointSet<Int>()
+  Check.require(partition.add(7) and partition.add(8) and not partition.add(7), "unique members")
+  let before = partition.freeze
+  Check.require(partition.union(7, 8).unwrap and not before.connected(7, 8).unwrap, "partition snapshot")
+  Check.require(partition.freeze.thaw.componentSize(8).unwrap == 2, "partition restore")
+  Check.require(partition.connected(8, 9).isNone, "absent member")
+}
+
+@test
+fn keyedCollectorsPreserveFirstPositionAndLastValue() -> Unit {
+  let pairs = List<(key: Int, value: Int)>()
+  pairs.append((key: 1, value: 11))
+  pairs.append((key: 2, value: 20))
+  pairs.append((key: 1, value: 12))
+  let index = Map<Int, Int>.collect(pairs.iter)
+  let writable = index.thaw
+  writable.insert(30, for: 3)
+  Check.require(writable.size == 3 and index.size == 2, "map independent writes")
+  Check.require(index.get(1).unwrap == 12 and index.iter.next.unwrap.key == 1, "map first position last value")
+  let grouped = MultiMap<Int, Int>.collect(pairs)
+  Check.require(grouped.size == 3 and grouped.values(for: 1).at(0) == 11, "all pairs retained")
+  let unique = Set<Int>.collect(grouped.values(for: 1))
+  let changed = unique.thaw
+  changed.insert(13)
+  Check.require(changed.size == 3 and not unique.contains(13), "set independent writes")
+}
+
+@test
+fn mapViewsTrackVersionsAndUpdatesGuardCallbacks() -> Unit {
+  let counts = MutMap<Int, Int>()
+  let liveKeys = counts.keyView
+  let liveValues = counts.valueView
+  let liveEntries = counts.entryView
+  let mut calls = 0
+  let factory: () -> Int = || {
+    calls = calls + 1
+    10
+  }
+  Check.require(counts.getOrInsert(1, default: factory) == 10, "insert on miss")
+  Check.require(counts.getOrInsert(1, default: factory) == 10 and calls == 1, "skip factory on hit")
+  Check.require(counts.update(2, default: 0, with: |old| old + 1) == 1, "seed missing value")
+  Check.require(counts.update(1, default: 0, with: |old| old + 1) == 11, "use existing value")
+  Check.require(liveKeys.size == 2 and liveKeys.containsKey(2), "keys follow edits")
+  let first = liveValues.iter
+  let second = liveValues.iter
+  Check.require(first.next.unwrap == 11 and first.next.unwrap == 1 and second.next.unwrap == 11, "independent cursors")
+  Check.require(liveEntries.containsEntry((key: 1, value: 11)), "entry membership")
+  Check.require(counts.remove(1, if: |v| v == 2).isNone and second.next.unwrap == 1, "no-op preserves version")
+  let before = counts.freeze
+  let snapshot = before.keyView
+  let copy = counts.valuesList
+  let added = counts.update(3, with: |v| Option::Some(30))
+  Check.require(added.unwrap == 30 and liveKeys.size == 3 and snapshot.size == 2, "live and frozen")
+  let mut caught = false
+  try { let _ = second.next } catch error { caught = true }
+  Check.require(caught, "active view observes invalidation")
+  Check.require(copy.size == 2 and copy.at(0) == 11 and copy.at(1) == 1, "values materialize in order")
+  Check.require(before.filterKeys(|k| k == 1).valueView.iter.next.unwrap == 11, "key filter")
+  Check.require(before.filterValues(|v| v == 1).keyView.iter.next.unwrap == 2, "value filter")
+  let filtered = counts.freeze.filterEntries(|k, v| k == 3 or v == 11)
+  let keys = filtered.keyView.iter
+  Check.require(keys.next.unwrap == 1 and keys.next.unwrap == 3 and keys.next.isNone, "filter order")
+  Check.require(filtered.entryView.size == 2 and filtered.valuesList.last.unwrap == 30, "repeatable entries")
+  Check.require(counts.remove(1, if: |v| v == 11).unwrap == 11, "conditional remove")
+  Check.require(counts.update(2, with: |v| Option::None).isNone and not counts.containsKey(2), "remove by update")
+  caught = false
+  let edit: (Int) -> Int = |value| {
+    counts.insert(50, for: 5)
+    value + 1
+  }
+  try { counts.update(3, default: 0, with: edit) } catch error { caught = true }
+  Check.require(caught and counts.get(3).unwrap == 30 and counts.get(5).unwrap == 50, "reentry cancels outer commit")
+  caught = false
+  let fail: () -> Int = || { throw Error("factory failed") }
+  try { counts.getOrInsert(7, default: fail) } catch error { caught = true }
+  Check.require(caught and not counts.containsKey(7), "factory failure is atomic")
+  let nested = MutMap<Int, Option<Int>>()
+  nested.insert(Option::None, for: 1)
+  Check.require(nested.getOrInsert(1, default: || Option::Some(7)).isNone, "present optional value")
+}
+
+@test
+fn partitionsAgreeWithComponentLabelsAcrossMerges() -> Unit {
+  let partition = MutDisjointSet<Int>()
+  let labels = List<Int>()
+  let mut i = 0
+  while i < 16 {
+    Check.require(partition.add(i), "admit distinct member")
+    labels.append(i)
+    i = i + 1
+  }
+  let singletons = partition.freeze
+  let mut count = 16
+  let mut step = 0
+  while step < 48 {
+    let a = (step * 7 + 3) % 16
+    let b = (step * step + step + 1) % 16
+    let old = labels.at(a)
+    let next = labels.at(b)
+    Check.require(partition.union(a, b).unwrap == (old != next), "merge result")
+    if old != next {
+      i = 0
+      while i < labels.size {
+        if labels.at(i) == old { labels.at(i, put: next) }
+        i = i + 1
+      }
+      count = count - 1
+    }
+    let saved = partition.freeze
+    Check.require(saved.componentCount == count and partition.componentCount == count, "component count")
+    let mut weight = 0
+    i = 0
+    while i < labels.size {
+      let together = labels.at(i) == labels.at(a)
+      if together { weight = weight + 1 }
+      Check.require(saved.connected(a, i).unwrap == together, "frozen connectivity")
+      Check.require(partition.connected(i, a).unwrap == together, "mutable connectivity")
+      i = i + 1
+    }
+    Check.require(partition.componentSize(a).unwrap == weight and saved.componentSize(b).unwrap == weight, "component size")
+    Check.require(labels.at(saved.representative(a).unwrap) == next, "representative is a member")
+    step = step + 1
+  }
+  Check.require(partition.union(0, 16).isNone and partition.componentCount == count, "missing member leaves count unchanged")
+  Check.require(singletons.componentCount == 16 and singletons.componentSize(3).unwrap == 1, "old partition is unchanged")
+}
+
+// Force collisions between distinct keys and allow a failing admission.
+class CollisionKey {
+  _id: Int
+  _onHash: () -> Unit
+
+  init Self(_ id: Int, _ onHash: () -> Unit) {
+    _id = id
+    _onHash = onHash
+  }
+
+  id -> Int = _id
+  hash -> Int {
+    _onHash.call()
+    0
+  }
+
+  ==(_ other: Any) -> Bool {
+    if other is CollisionKey { return _id == other.id }
+    false
+  }
+}
+
+impl Eq for CollisionKey {}
+impl Hash for CollisionKey {}
+
+@test
+fn failedKeyCallbacksCannotPublishPartialGroupsOrMembers() -> Unit {
+  let first = CollisionKey(1, || { })
+  let equal = CollisionKey(1, || { })
+  let second = CollisionKey(2, || { })
+  let bad = CollisionKey(3, || { throw Error("hash failed") })
+  let groups = MutMultiMap<CollisionKey, Int>()
+  groups.add(7, for: first)
+  groups.add(8, for: equal)
+  let saved = groups.values(for: first)
+  Check.require(groups.keyCount == 1 and groups.iter.next.unwrap.key === first, "first representative")
+  let mut raised = false
+  try { groups.add(9, for: bad) } catch error { raised = true }
+  Check.require(raised and groups.size == 2, "failed admission keeps group and count")
+  let reentrant = CollisionKey(3, || { groups.clear })
+  raised = false
+  try { groups.add(9, for: reentrant) } catch error { raised = true }
+  Check.require(raised and groups.size == 2 and groups.containsKey(equal), "reject reentrant edits")
+  groups.add(9, for: second)
+  Check.require(groups.keyCount == 2 and saved.size == 2 and saved.at(1) == 8, "recover and preserve previous group")
+
+  let partition = MutDisjointSet<CollisionKey>()
+  Check.require(partition.add(first) and not partition.add(equal), "one member per key")
+  raised = false
+  try { let _ = partition.add(bad) } catch error { raised = true }
+  Check.require(raised and partition.size == 1 and partition.componentCount == 1, "failed hash leaves no row")
+  let nested = CollisionKey(3, || { let _ = partition.add(second) })
+  raised = false
+  try { let _ = partition.add(nested) } catch error { raised = true }
+  Check.require(raised and not partition.contains(second), "reentrant admission leaves no row")
+  Check.require(partition.add(second) and partition.union(first, second).unwrap, "recover after failed hash")
+  Check.require(partition.freeze.representative(equal).unwrap === first, "union retains the first key")
+}

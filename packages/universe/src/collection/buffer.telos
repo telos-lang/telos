@@ -3,7 +3,7 @@
 //! [`Buffer<T>`] provides pre-allocated, bounded mutable storage optimized for
 //! incremental building of collection values.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 
 /// Owned bounded mutable storage used to construct collection values.
 ///
@@ -46,7 +46,7 @@ native class Buffer<T> is Object {
     return Result::Error(Error("Buffer capacity exhausted"))
   }
 
-  iter -> BufferIter<T> = BufferIter<T>(self)
+  iter -> SequentialIter<Buffer<T>> = self.sequentialCursor
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -84,41 +84,21 @@ native class Buffer<T> is Object {
   }
 }
 
-class BufferIter<T> {
-  _values: Buffer<T>
-  mut _index: Int
-  mut _done: Bool
+impl<T> SequentialSource for Buffer<T> {
+  type Element = T
 
-  init Self(_ values: Buffer<T>) {
-    _values = values
-    _index = 0
-    _done = false
+  // Buffer is explicitly live before exhaustion: each next sees the current
+  // initialized prefix.
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self.rawAt(index))
   }
-
-  next -> Option<T> {
-    if _done { return None }
-
-    // Buffer is explicitly live before exhaustion: each next sees the current
-    // initialized prefix.
-    if _index < _values.size {
-      let value = _values.rawAt(_index)
-      _index = _index + 1
-      return Some(value)
-    }
-
-    _done = true
-    return None
-  }
-}
-
-impl<T> Iter for BufferIter<T> {
-  type Item = T
 }
 
 impl<T> Iterate for Buffer<T> {
   type Item = T
-  type Cursor = BufferIter<T>
-  iter -> BufferIter<T> = BufferIter<T>(self)
+  type Cursor = SequentialIter<Buffer<T>>
+  iter -> SequentialIter<Buffer<T>> = self.sequentialCursor
 }
 
 export Buffer

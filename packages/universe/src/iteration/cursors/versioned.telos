@@ -1,0 +1,41 @@
+//! Version-checked positional cursor: [`VersionedIter`].
+//!
+//! Validates a captured source version before each active positional read on
+//! top of [`IndexedCursor`], skipping validation once the cursor is exhausted.
+
+from ..iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+
+/// Positional cursor that validates a captured source version before each read.
+///
+/// Constructed with `VersionedIter(source: ..., version: ..., validate: ..., read: ...)`.
+/// On each active step, `validate` is invoked with `(source, version)` before
+/// `read` is called; if `validate` raises, the exception propagates without
+/// calling `read`, advancing the stored index, or exhausting the cursor. Once
+/// traversal ends via `None`, subsequent [`Iter#next`] reads bypass both
+/// `validate` and `read` through [`Cursor`]'s sticky exhaustion latch.
+///
+/// @typeparam S — Exact source type stored by the cursor.
+/// @typeparam T — Exact yielded item type.
+/// @see [`IndexedCursor`]
+/// @see [`Iter`]
+export class VersionedIter<S, T>(
+  ***super,
+  _version: Int,
+  _validate: (S, Int) -> Unit,
+  _read: (S, Int) -> Option<T>,
+) is IndexedCursor<S, T>(***super) {
+  /// Validates the captured version before reading `index` from `source`.
+  ///
+  /// @param source — Source value owned by the cursor.
+  /// @param index — Zero-based logical position to read.
+  /// @returns — The item at `index`, or `None` to end traversal.
+  protected readAt(_ source: S, _ index: Int) -> Option<T> {
+    _validate.call(source, _version)
+    _read.call(source, index)
+  }
+}
+
+impl<S, T> Iter for VersionedIter<S, T> {
+  type Item = T
+}

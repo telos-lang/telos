@@ -3,7 +3,7 @@
 //! [`OrderedSet<T>`] maintains a set of unique elements with fast lookup
 //! and index-based positioning, moves, and replacements.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 from universe.diagnostic.argument import ArgumentError, IndexError
 
 export OrderedSet
@@ -92,7 +92,7 @@ native class OrderedSet<T> is Object {
   }
 
   clear -> Unit = self.rawClear
-  iter -> OrderedSetIter<T> = OrderedSetIter<T>(self)
+  iter -> SequentialIter<OrderedSet<T>> = self.sequentialCursor
 
 
   Self.from<I>(_ source: I) -> OrderedSet<T>
@@ -143,37 +143,17 @@ native class OrderedSet<T> is Object {
   }
 }
 
-class OrderedSetIter<T> {
-  mut _source: OrderedSet<T>
-  mut _index: Int
-  mut _done: Bool
+impl<T> SequentialSource for OrderedSet<T> {
+  type Element = T
 
-  init Self(_ source: OrderedSet<T>) {
-    _source = source
-    _index = 0
-    _done = false
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 { return None }
+    self.at(index)
   }
-
-  next -> Option<T> {
-    if _done { return None }
-
-    let mut value = _source.at(_index)
-    if value.isSome {
-      _index = _index + 1
-      return value
-    }
-
-    _done = true
-    return None
-  }
-}
-
-impl<T> Iter for OrderedSetIter<T> {
-  type Item = T
 }
 
 impl<T> Iterate for OrderedSet<T> {
   type Item = T
-  type Cursor = OrderedSetIter<T>
-  iter -> OrderedSetIter<T> = OrderedSetIter<T>(self)
+  type Cursor = SequentialIter<OrderedSet<T>>
+  iter -> SequentialIter<OrderedSet<T>> = self.sequentialCursor
 }

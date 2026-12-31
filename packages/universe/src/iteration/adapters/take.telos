@@ -1,0 +1,87 @@
+//! Prefix-limiting cursor adapters: [`TakeIter`] and [`TakeWhileIter`].
+//!
+//! Lazily bounds an upstream cursor to a leading count or predicate-matching
+//! prefix while inheriting sticky exhaustion from [`Cursor`].
+
+from ..iter import Iter
+from ..base.cursor import Cursor
+from universe.diagnostic.argument import ArgumentError
+
+/// Cursor that yields at most the first `count` items from an upstream cursor.
+///
+/// Constructed with `TakeIter(upstream: ..., count: ...)` or through
+/// [`Iter#take(_)`]. Rejects negative counts at construction time with
+/// [`ArgumentError`]. When `count == 0`, the upstream cursor is never pulled.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @raises ArgumentError — When `count` is negative.
+/// @see [`Iter#take(_)`]
+/// @see [`TakeWhileIter`]
+/// @see [`Cursor`]
+export class TakeIter<I>(
+  _upstream: I,
+  let count: Int,
+) is Cursor<<I as Iter>::Item>()
+  where I |= Iter
+{
+  mut _remaining: Int = if count < 0 {
+    throw ArgumentError("take: n must be a non-negative integer")
+  } else {
+    count
+  }
+
+  /// Pulls the next upstream item while remaining budget is positive.
+  ///
+  /// @returns — The next item within the prefix budget, or `None` once the
+  ///   budget reaches zero or upstream ends.
+  protected pull() -> Option<<I as Iter>::Item> {
+    if _remaining <= 0 then return None
+    let step = _upstream.next
+    if step.isNone then return None
+    _remaining -= 1
+    step
+  }
+}
+
+impl<I> Iter for TakeIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+/// Cursor that yields leading upstream items while a predicate returns `true`.
+///
+/// Constructed with `TakeWhileIter(upstream: ..., predicate: ...)` or through
+/// [`Iter#takeWhile(_)`]. The first item rejected by the predicate permanently
+/// ends traversal via [`Cursor`].
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @see [`Iter#takeWhile(_)`]
+/// @see [`TakeIter`]
+/// @see [`Cursor`]
+export class TakeWhileIter<I>(
+  _upstream: I,
+  _predicate: (<I as Iter>::Item) -> Bool,
+) is Cursor<<I as Iter>::Item>()
+  where I |= Iter
+{
+  /// Pulls the next upstream item and stops at the first rejected item.
+  ///
+  /// @returns — The next matching item, or `None` at the first mismatch or
+  ///   upstream exhaustion.
+  protected pull() -> Option<<I as Iter>::Item> {
+    let step = _upstream.next
+    match step {
+      Option::Some(val) => {
+        if _predicate.call(val) then step else None
+      }
+      Option::None => None
+    }
+  }
+}
+
+impl<I> Iter for TakeWhileIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}

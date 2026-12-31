@@ -1,0 +1,135 @@
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe_tests.support.check import Check
+
+@test
+fn batchesAreIndependentAndPeekPreservesNestedOptions() -> Unit {
+  let items = List<Int>()
+  items.append(1)
+  items.append(2)
+  items.append(3)
+  items.append(4)
+  items.append(5)
+  let parts = items.iter.chunks(2)
+  let head = parts.next.unwrap
+  Check.require(head.size == 2 and head.last.unwrap == 2, "first chunk")
+  head.clear
+  Check.require(parts.next.unwrap.first.unwrap == 3 and parts.next.unwrap.size == 1, "independent short tail")
+  Check.require(parts.next.isNone and parts.next.isNone, "chunks exhausted")
+  let spans = items.iter.windows(3)
+  let first = spans.next.unwrap
+  first.at(1, put: 99)
+  Check.require(spans.next.unwrap.first.unwrap == 2, "window isolation")
+  let finalWindow = spans.next.unwrap
+  Check.require(finalWindow.first.unwrap == 3 and finalWindow.last.unwrap == 5, "wrapped window")
+  Check.require(spans.next.isNone and items.iter.windows(6).next.isNone, "full windows only")
+  let sums = items.iter.scan(0, using: |sum, x| sum + x)
+  Check.require(sums.next.unwrap == 1 and sums.next.unwrap == 3, "scan skips seed")
+  Check.require(sums.next.unwrap == 6 and sums.next.unwrap == 10 and sums.next.unwrap == 15, "scan state")
+  Check.require(sums.next.isNone, "scan exhausted")
+  let separated = items.iter.intersperse(0).peekable
+  Check.require(separated.peek.unwrap == 1 and separated.peek.unwrap == 1, "peek is stable")
+  Check.require(separated.next.unwrap == 1 and separated.peek.unwrap == 0, "separator pending")
+  let mut i = 2
+  while i <= 5 {
+    Check.require(separated.next.unwrap == 0 and separated.next.unwrap == i, "separator order")
+    i = i + 1
+  }
+  Check.require(separated.peek.isNone and separated.next.isNone, "no trailing separator")
+  let optional = List<Option<Int>>()
+  optional.append(Option::None)
+  let cache = optional.iter.peekable
+  Check.require(cache.peek.unwrap.isNone and cache.next.unwrap.isNone and cache.next.isNone, "peek optional payload")
+  let source = items.iter
+  let mut caught = false
+  try { let _ = source.windows(0) } catch error { caught = true }
+  Check.require(caught, "reject empty window")
+  caught = false
+  try { let _ = source.chunks(-1) } catch error { caught = true }
+  Check.require(caught and source.next.unwrap == 1, "reject invalid chunk before pull")
+}
+
+// Each cursor produces 1, throws once, produces 2 and 3, then ends.
+// The call count detects extra reads after a full batch or terminal None.
+class Interrupted {
+  mut _calls: Int
+
+  init Self() { _calls = 0 }
+
+  calls -> Int = _calls
+  next -> Option<Int> {
+    _calls = _calls + 1
+    if _calls == 2 { throw Error("interrupted") }
+    if _calls > 4 { return Option::None }
+    if _calls == 1 { return Option::Some(1) }
+    Option::Some(_calls - 1)
+  }
+}
+
+impl Iter for Interrupted {
+  type Item = Int
+}
+
+@test
+fn interruptedPullsResumeWithoutReadingAhead() -> Unit {
+  let source = Interrupted()
+  let parts = source.chunks(2)
+  let mut caught = false
+  try { let _ = parts.next } catch error { caught = true }
+  Check.require(caught and source.calls == 2, "chunk forwards upstream error")
+  let batch = parts.next.unwrap
+  Check.require(batch.at(0) == 1 and batch.at(1) == 2 and source.calls == 3, "resume partial batch without lookahead")
+  Check.require(parts.next.unwrap.at(0) == 3 and parts.next.isNone and parts.next.isNone, "tail after retry")
+  Check.require(source.calls == 5, "chunk latches exhaustion")
+  let input = Interrupted()
+  let windows = input.windows(2)
+  caught = false
+  try { let _ = windows.next } catch error { caught = true }
+  Check.require(caught and windows.next.unwrap.at(0) == 1, "resume partially filled window")
+  Check.require(windows.next.unwrap.at(1) == 3 and windows.next.isNone and windows.next.isNone, "windows latch")
+  Check.require(input.calls == 5, "no terminal window pull")
+  let values = List<Int>()
+  values.append(1)
+  values.append(2)
+  values.append(3)
+  let scan = values.iter.scan(10, using: |sum, value| {
+    if value == 2 { throw Error("skip second update") }
+    sum + value
+  })
+  Check.require(scan.next.unwrap == 11, "initial scan state")
+  caught = false
+  try { let _ = scan.next } catch error { caught = true }
+  Check.require(caught and scan.next.unwrap == 14 and scan.next.isNone, "throw preserves accumulated state")
+  let single = List<Option<Int>>()
+  single.append(Option::None)
+  let peek = single.iter.intersperse(Option::Some(4)).peekable
+  Check.require(peek.peek.unwrap.isNone and peek.next.unwrap.isNone, "nested optional peek")
+  Check.require(peek.peek.isNone and peek.next.isNone, "no trailing separator")
+}
+
+@test
+fn zipLongestRetainsThePendingLeftItemAcrossARightFailure() -> Unit {
+  let words = List<String>()
+  words.append("one")
+  words.append("two")
+  let right = Interrupted()
+  let pairs = words.iter.zipLongest(right)
+  let first = pairs.next.unwrap
+  Check.require(first.left.unwrap == "one" and first.right.unwrap == 1, "typed lanes")
+  let mut caught = false
+  try { let _ = pairs.next } catch error { caught = true }
+  Check.require(caught and right.calls == 2, "right failure propagates")
+  let resumed = pairs.next.unwrap
+  Check.require(resumed.left.unwrap == "two" and resumed.right.unwrap == 2, "retry retains left item")
+  let last = pairs.next.unwrap
+  Check.require(last.left.isNone and last.right.unwrap == 3, "right outlives left")
+  Check.require(pairs.next.isNone and pairs.next.isNone and right.calls == 5, "terminal lanes stay closed")
+
+  let optional = List<Option<Int>>()
+  optional.append(Option::None)
+  let empty = List<String>()
+  let nested = optional.iter.zipLongest(empty.iter)
+  let pair = nested.next.unwrap
+  Check.require(pair.left.unwrap.isNone and pair.right.isNone, "present None differs from missing item")
+  Check.require(nested.next.isNone and empty.iter.zipLongest(empty.iter).next.isNone, "no empty pair")
+}

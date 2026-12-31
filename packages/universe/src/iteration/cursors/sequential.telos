@@ -1,0 +1,126 @@
+//! Capability-driven sequential traversal: [`SequentialSource`] and
+//! [`SequentialIter`].
+//!
+//! Defines zero-based positional retrieval without storing a closure callback,
+//! avoiding closure overhead for indexed containers and custom sources.
+
+from ..iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+
+/// Capability for sources exposing contiguous zero-based logical positions.
+///
+/// Positions are zero-based and non-negative; negative or out-of-bounds
+/// positions must return `None`. The first missing position ends traversal
+/// rather than skipping a hole. Conforming to [`SequentialSource`] does not
+/// automatically confer `Iterate` evidence — types opt in explicitly by
+/// delegating `iter` to [`#sequentialCursor`].
+///
+/// ## Example
+///
+/// Custom row-major grid conforming to `SequentialSource` and `Iterate`:
+///
+/// ```telos
+/// from universe.diagnostic.argument import ArgumentError
+/// from universe.iteration import Iterate, SequentialSource, SequentialIter
+///
+/// class Grid<T>(
+///   _cells: Array<T>,
+///   let width: Int,
+///   let height: Int,
+/// ) {
+///   size -> Int = _cells.size
+///
+///   at(_ x: Int, _ y: Int) -> T {
+///     if x < 0 or x >= width or y < 0 or y >= height {
+///       throw ArgumentError("Grid coordinate out of bounds")
+///     }
+///     _cells[y * width + x]
+///   }
+///
+///   elementAt(_ index: Int) -> Option<T> {
+///     if index < 0 or index >= _cells.size { return None }
+///     Option::Some(_cells[index])
+///   }
+/// }
+///
+/// impl<T> SequentialSource for Grid<T> {
+///   type Element = T
+/// }
+///
+/// impl<T> Iterate for Grid<T> {
+///   type Item = T
+///   type Cursor = SequentialIter<Grid<T>>
+///   iter -> SequentialIter<Grid<T>> = self.sequentialCursor
+/// }
+/// ```
+///
+/// @see [`SequentialIter`]
+export trait SequentialSource {
+  /// Exact element type yielded at present positions.
+  ///
+  /// Optional elements (`Option<U>`) remain distinct from absent positions via
+  /// `Option::Some(Option::None)`.
+  type Element
+
+  /// Reads the element at zero-based logical position `index`.
+  ///
+  /// @param index — Logical position to inspect; negative indices must return
+  ///   `None`.
+  /// @returns — `Option::Some` with the element at `index`, or `None` when no
+  ///   element exists at that position.
+  /// @see [`#sequentialCursor`]
+  elementAt(_ index: Int) -> Option<Self::Element>
+
+  /// Creates a fresh cursor positioned at index `0` without reading elements.
+  ///
+  /// @returns — A [`SequentialIter`] starting at logical index `0`.
+  /// @see [`SequentialIter`]
+  sequentialCursor -> SequentialIter<Self> {
+    SequentialIter<Self>(source: self)
+  }
+}
+
+/// Cursor traversing a [`SequentialSource`] without storing a closure callback.
+///
+/// Constructed with `SequentialIter(source: ...)` or via
+/// [`SequentialSource#sequentialCursor`] and `fromIndex(_)`. Inherits sticky
+/// first-hole termination and index management from [`IndexedCursor`].
+///
+/// @typeparam S — Exact source type conforming to [`SequentialSource`].
+/// @see [`IndexedCursor`]
+/// @see [`SequentialSource`]
+/// @see [`Iter`]
+export class SequentialIter<S>(
+  ***super,
+) is IndexedCursor<S, <S as SequentialSource>::Element>(***super)
+  where S |= SequentialSource
+{
+  /// Reads `index` directly through [`SequentialSource#elementAt(_)`].
+  ///
+  /// @param source — Sequential source stored by this cursor.
+  /// @param index — Zero-based logical position to read.
+  /// @returns — The element at `index`, or `None` when absent.
+  protected readAt(_ source: S, _ index: Int) -> Option<<S as SequentialSource>::Element>
+    = source.elementAt(index)
+}
+
+impl<S> Iter for SequentialIter<S>
+  where S |= SequentialSource
+{
+  type Item = <S as SequentialSource>::Element
+}
+
+/// Constructs a fresh zero-based cursor from a [`SequentialSource`].
+///
+/// Constructing the cursor does not read any elements from `source`.
+///
+/// @typeparam S — Exact source type conforming to [`SequentialSource`].
+/// @param source — Sequential source to traverse.
+/// @returns — A [`SequentialIter`] yielding `source`'s elements in order.
+/// @see [`SequentialIter`]
+/// @see [`SequentialSource`]
+export fn fromIndex<S>(_ source: S) -> SequentialIter<S>
+  where S |= SequentialSource
+{
+  SequentialIter<S>(source: source)
+}

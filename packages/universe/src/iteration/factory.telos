@@ -1,0 +1,71 @@
+//! Deferred cursor factory adapter: [`IterableSource`] and `iterable(_)`.
+//!
+//! Wraps a cursor-producing closure as a multi-pass [`Iterate`] source without
+//! invoking the factory during construction.
+
+from .iter import Iter
+from .iterate import Iterate
+
+/// Iterable source backed by an encapsulated cursor factory callback.
+///
+/// Constructed with `IterableSource(create: ...)` or via `iterable(_)`. Each
+/// read of [`#iter`] invokes the factory exactly once; independent traversals
+/// rely on the factory returning a fresh cursor per call (a contract not
+/// statically enforced by the type system).
+///
+/// @typeparam I — Exact cursor type produced by the factory, conforming to
+///   [`Iter`].
+/// @see [`Iterate`]
+/// @see [`Iter`]
+export class IterableSource<I>(
+  _create: () -> I,
+)
+  where I |= Iter
+{
+  /// Invokes the stored factory callback once to obtain a cursor.
+  ///
+  /// @returns — A cursor produced by the factory callback.
+  iter -> I = _create.call()
+}
+
+impl<I> Iterate for IterableSource<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+  type Cursor = I
+}
+
+/// Constructs an [`IterableSource`] without invoking its cursor factory.
+///
+/// ## Example
+///
+/// Repeatable Fibonacci sequence producing a fresh cursor on each traversal:
+///
+/// ```telos
+/// import universe.iteration as iteration
+/// from universe.iteration import IterableSource, UnfoldIter
+///
+/// data FibonacciState(a: Int, b: Int)
+///
+/// fn fibonacci -> IterableSource<UnfoldIter<FibonacciState, Int>> {
+///   iteration.iterable<UnfoldIter<FibonacciState, Int>> {
+///     iteration.unfold<FibonacciState, Int>(
+///       FibonacciState(0, 1),
+///       |state| Option::Some((
+///         value: state.a,
+///         state: FibonacciState(state.b, state.a + state.b),
+///       )),
+///     )
+///   }
+/// }
+/// ```
+///
+/// @typeparam I — Exact cursor type returned by `create`.
+/// @param create — Factory callback invoked once per [`Iterate#iter`] read.
+/// @returns — An [`IterableSource`] backed by `create`.
+/// @see [`IterableSource`]
+export fn iterable<I>(_ create: () -> I) -> IterableSource<I>
+  where I |= Iter
+{
+  IterableSource<I>(create: create)
+}

@@ -3,10 +3,16 @@
 //! Exposes foundational data structures:
 //! - Sequences: [`List`], [`Array`], [`Vector`], [`Slice`], [`Buffer`], [`Bytes`]
 //! - Sets and Maps: [`Map`], [`Set`], [`OrderedSet`], [`IndexedDict`], [`Bijection`]
+//! - Endpoints: Queue, Stack, Deque and RingBuffer with writable Mut peers
+//! - Persistent sequences and prefix lookup: PersistentVector and StringPrefixMap
+//! - Grouping and membership: MultiMap, DisjointSet and BitSet
+//! - Sorted maps and sets: BTreeMap and BTreeSet
+//! - Priority collections: BinaryHeap and PriorityQueue
 //! - Multisets: [`Bag`], [`MutableBag`]
 //! - Structural values are exposed at the Universe root: [`Tuple`], [`Pack`], [`Record`]
 //! - Ranges and Intervals: [`Range`], [`Interval`], [`RangeMap`]
 
+expose .algorithms
 expose .list
 expose .array
 expose .vector
@@ -25,6 +31,21 @@ expose .range
 expose .bytes
 expose .interval
 expose .range_map
+expose .traits
+expose .deque
+expose .queue
+expose .stack
+expose .ring_buffer
+expose .bitset
+expose .disjoint_set
+expose .persistent_vector
+expose .multi_map
+expose .string_prefix_map
+expose .binary_heap
+expose .priority_queue
+expose .btree_map
+expose .mutable_btree_map
+expose .btree_set
 
 export Array from .array
 export (Bag, BagIter) from .bag
@@ -35,7 +56,9 @@ export IndexedDict from .indexed_dict
 export (Bound, LowerBound, UpperBound, Interval, IntervalView, IntervalPieces, IntervalRelation, AllenRelation) from .interval
 export List from .list
 export (Map, MapIter, MapKeysIter, MapValuesIter) from .map
+export (MapKeysView, MapValuesView, MapEntriesView) from .map
 export (MutMap, MutMapIter, MutMapKeysIter, MutMapValuesIter) from .mutable_map
+export (MutMapKeysView, MutMapValuesView, MutMapEntriesView) from .mutable_map
 export (MutSet, MutSetIter) from .mutable_set
 export MutableBag from .mutable_bag
 export OrderedSet from .ordered_set
@@ -44,3 +67,18 @@ export (RangeMap, RangeMapIter) from .range_map
 export (Set, SetIter) from .set
 export Slice from .slice
 export Vector from .vector
+
+export (Deque, MutDeque, DequeIter, MutDequeIter) from .deque
+export (Queue, MutQueue) from .queue
+export (Stack, MutStack, MutStackIter) from .stack
+export (RingBuffer, MutRingBuffer, MutRingBufferIter) from .ring_buffer
+export (BitSet, MutBitSet, BitSetIter) from .bitset
+export (DisjointSet, MutDisjointSet) from .disjoint_set
+export (PersistentVector, MutPersistentVector, PersistentVectorIter, MutPersistentVectorIter) from .persistent_vector
+export (StringPrefixMap, MutStringPrefixMap, StringPrefixMapIter) from .string_prefix_map
+export (MultiMap, MutMultiMap, MultiMapIter) from .multi_map
+export (BinaryHeap, MutBinaryHeap) from .binary_heap
+export (PriorityQueue, MutPriorityQueue) from .priority_queue
+export (BTreeMap, BTreeMapIter, BTreeMapRangeIter) from .btree_map
+export (MutBTreeMap, MutBTreeMapIter, MutBTreeMapRangeIter) from .mutable_btree_map
+export (BTreeSet, MutBTreeSet, BTreeSetIter, MutBTreeSetIter, BTreeSetRangeIter, MutBTreeSetRangeIter) from .btree_set

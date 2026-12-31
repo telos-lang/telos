@@ -145,7 +145,7 @@ export intrinsic fn pprint(_ value: Any, **options: Dynamic) -> Unit
 export intrinsic fn pprint(_ value: Any, options: PrettyOptions) -> Unit
 
 /// Pretty-prints `value` into `to` using an explicit `PrettyOptions` configuration.
-export intrinsic fn pprint(_ value: Any, options: PrettyOptions, to: TextWriter) -> Unit
+export intrinsic fn pprint(_ value: Any, options: PrettyOptions, to: any TextWriter) -> Unit
 
 // --- Prelude: `epprint` (stderr pretty-printer) ---
 

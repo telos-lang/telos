@@ -1,0 +1,116 @@
+from universe.collection import BitSet, MutBitSet, MutSet, PersistentVector, MutPersistentVector
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe.traits import Collect
+from universe_tests.support.check import Check
+
+@test
+fn bitSetCrossesWordsAndSnapshotsTraversal() -> Unit {
+  let bits = MutBitSet()
+  bits.insert(0)
+  bits.insert(62)
+  bits.insert(63)
+  bits.insert(190)
+  let saved = bits.freeze
+  let cursor = bits.iter
+  bits.clear
+  Check.require(cursor.next.unwrap == 0 and cursor.next.unwrap == 62, "snapshot bit iterator")
+  Check.require(saved.count == 4 and bits.count == 0, "packed cardinality")
+  Check.require(saved.nextSetBit(after: 62).unwrap == 63, "word transition")
+  Check.require(saved.nextSetBit(after: 63).unwrap == 190, "skip empty word")
+  Check.require(saved.last.unwrap == 190 and saved.removing(190).last.unwrap == 63, "trim words")
+  bits.insert(63)
+  bits.insert(66)
+  Check.require(saved.intersection(bits).size == 1 and bits.union(saved).size == 5, "mixed union")
+  Check.require(saved.difference(bits).size == 3 and bits.symmetricDifference(saved).size == 4, "xor")
+  Check.require(BitSet.collect(saved).size == 4 and saved.first.unwrap == 0, "collect normalized words")
+}
+
+@test
+fn bitSetMatchesSetUnderMixedEdits() -> Unit {
+  let packed = MutBitSet()
+  let model = MutSet<Int>()
+  let mut seed = 43
+  let mut step = 0
+  while step < 256 {
+    seed = (seed * 251 + 73) % 65521
+    let value = seed % 257
+    if seed % 3 == 0 {
+      Check.require(packed.remove(value) == model.remove(value), "removal result")
+    } else {
+      Check.require(packed.insert(value) == model.insert(value), "insertion result")
+    }
+    Check.require(packed.size == model.size, "cardinality")
+    if step % 17 == 0 {
+      let cursor = packed.iter
+      let mut previous = -1
+      let mut count = 0
+      while count < model.size {
+        let item = cursor.next.unwrap
+        Check.require(item > previous and model.contains(item), "ascending membership")
+        previous = item
+        count = count + 1
+      }
+      Check.require(cursor.next.isNone and cursor.next.isNone, "exact cardinality and terminal exhaustion")
+    }
+    step = step + 1
+  }
+}
+
+fn erased(_ value: Any) -> Any = value
+
+@test
+fn persistentVectorKeepsAppliedTypeAndIgnoresNoOpEdits() -> Unit {
+  let owner = MutPersistentVector<Int>()
+  owner.append(7)
+  let cursor = owner.iter
+  let snapshot = owner.freeze
+  Check.require(erased(snapshot) is PersistentVector<Int>, "snapshot element type")
+  Check.require(not (erased(snapshot) is PersistentVector<String>), "reject other element types")
+  owner.set(7, at: 0)
+  let mut raised = false
+  try { owner.set(8, at: -1) } catch error { raised = true }
+  Check.require(raised and cursor.next.unwrap == 7, "failed and identical writes preserve cursors")
+  Check.require(snapshot.setting(9, at: -1).at(0) == 9, "persistent end-relative update")
+  owner.set(8, at: 0)
+  raised = false
+  try { let _ = cursor.next } catch error { raised = true }
+  Check.require(raised and snapshot.at(0) == 7, "replacement invalidates active cursor only")
+  let empty = MutPersistentVector<Int>()
+  let done = empty.iter
+  empty.clear
+  Check.require(empty.popLast.isNone and done.next.isNone, "empty edits are no-ops")
+  empty.append(1)
+  Check.require(done.next.isNone, "exhaustion is terminal")
+}
+
+@test
+fn persistentVectorCollectsAndCollapsesAcrossTrieBoundary() -> Unit {
+  let values = MutPersistentVector<Int>()
+  let mut i = 0
+  while i < 67 {
+    values.append(i)
+    i = i + 1
+  }
+  let saved = values.freeze
+  values.set(400, at: 32)
+  Check.require(saved.at(32) == 32 and values.get(32).unwrap == 400, "shared trie")
+  Check.require(saved.first.unwrap == 0 and saved.get(-1).unwrap == 66, "tail access")
+  let copy = PersistentVector<Int>.collect(saved)
+  Check.require(copy.removingLast.last.unwrap == 65, "collect vector")
+  let source = List<Int>()
+  let empty = PersistentVector<Int>.collect(source)
+  Check.require(empty.isEmpty, "empty vector builder")
+  i = 0
+  while i < 1057 {
+    source.append(i)
+    i = i + 1
+  }
+  let deep = MutPersistentVector<Int>.collect(source.iter)
+  let original = deep.freeze
+  Check.require(deep.popLast.unwrap == 1056 and deep.last.unwrap == 1055, "collapse one level")
+  Check.require(original.at(1023) == 1023 and original.at(1024) == 1024, "multi-level boundary")
+  Check.require(original.at(1056) == 1056 and original.size == 1057, "saved tail")
+  deep.set(42, at: 1)
+  Check.require(deep.at(1) == 42 and original.at(1) == 1, "historical branch")
+}

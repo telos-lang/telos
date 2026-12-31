@@ -1,0 +1,81 @@
+//! In-place List operations. Every edit uses the existing checked List surface.
+
+from universe.diagnostic.argument import IndexError
+
+class ListEdits {
+  /// Reverse a validated half-open span.
+  Self.reverse<T>(_ items: List<T>, _ low: Int, _ end: Int) -> Unit {
+    let mut left = low
+    let mut right = end - 1
+    while left < right {
+      match items.swap(first: left, second: right) {
+        Result::Ok(_) => ()
+        Result::Error(failure) => { throw failure }
+      }
+      left = left + 1
+      right = right - 1
+    }
+  }
+
+  /// Normalize before changing direction so even the smallest signed
+  /// distance never needs to be negated.
+  Self.rotate<T>(_ items: List<T>, _ distance: Int, _ right: Bool) -> Unit {
+    let n = items.size
+    if n < 2 { return () }
+    let remainder = distance % n
+    if remainder == 0 { return () }
+    let offset = if remainder < 0 { remainder + n } else { remainder }
+    let cut = if right { n - offset } else { offset }
+    ListEdits.reverse(items, 0, cut)
+    ListEdits.reverse(items, cut, n)
+    ListEdits.reverse(items, 0, n)
+  }
+}
+
+/// Reverses the list without allocating another list.
+export fn reverseInPlace<T>(_ items: List<T>) -> Unit {
+  ListEdits.reverse(items, 0, items.size)
+}
+
+/// Moves the first distance items to the back, modulo the list length.
+export fn rotateLeft<T>(_ items: List<T>, _ distance: Int) -> Unit {
+  ListEdits.rotate(items, distance, false)
+}
+
+/// Moves the last distance items to the front. Negative distances rotate left.
+export fn rotateRight<T>(_ items: List<T>, _ distance: Int) -> Unit {
+  ListEdits.rotate(items, distance, true)
+}
+
+/// Copies count items within the same list as if the original span were
+/// saved first. Both spans must fit before any write. Indices are strict.
+export fn copyWithin<T>(_ items: List<T>, from start: Int, to target: Int, count: Int) -> Unit {
+  let n = items.size
+  if count < 0 or count > n or start < 0 or target < 0 or start > n - count or target > n - count {
+    throw IndexError("copyWithin requires two in-bounds spans")
+  }
+  if count == 0 or start == target { return () }
+  if target > start and target - start < count {
+    let mut i = count
+    while i > 0 {
+      i = i - 1
+      items.at(target + i, put: items.at(start + i))
+    }
+  } else {
+    let mut i = 0
+    while i < count {
+      items.at(target + i, put: items.at(start + i))
+      i = i + 1
+    }
+  }
+}
+
+/// Writes the same value to each existing position. Length stays unchanged.
+export fn fill<T>(_ items: List<T>, with value: T) -> Unit {
+  let n = items.size
+  let mut i = 0
+  while i < n {
+    items.at(i, put: value)
+    i = i + 1
+  }
+}

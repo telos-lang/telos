@@ -1,0 +1,52 @@
+//! Flattening cursor adapter: [`FlattenIter`].
+//!
+//! Lazily streams all elements from a cursor of nested [`Iterate`] values in
+//! order with sticky exhaustion.
+
+from ..iter import Iter
+from ..iterate import Iterate
+
+/// Cursor that yields all items from a cursor of nested iterables in order.
+///
+/// Constructed with `FlattenIter(upstream: ...)` or through [`Iter#flatten`].
+/// Both the outer cursor, active inner cursor, and exhaustion latch remain
+/// strictly encapsulated to preserve nested traversal invariants.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`] whose items
+///   conform to [`Iterate`].
+/// @see [`Iter#flatten`]
+export class FlattenIter<I>(
+  _upstream: I,
+) {
+  mut _currentInner: Option<<<I as Iter>::Item as Iterate>::Cursor> = None
+  mut _done: Bool = false
+
+  /// Yields the next item from the active inner cursor, opening the next
+  /// upstream iterable whenever the current inner cursor finishes.
+  ///
+  /// @returns — The next nested item, or `None` once all outer and inner
+  ///   cursors are exhausted.
+  next -> Option<<<I as Iter>::Item as Iterate>::Item> {
+    if _done then return None
+    while true {
+      if _currentInner.isSome {
+        let inner = _currentInner.unwrap
+        let innerStep = inner.next
+        if innerStep.isSome then return innerStep
+        _currentInner = None
+      }
+      let outerStep = _upstream.next
+      if outerStep.isNone {
+        _done = true
+        return None
+      }
+      _currentInner = Option::Some(outerStep.unwrap.iter)
+    }
+  }
+}
+
+impl<I> Iter for FlattenIter<I>
+  where I |= Iter, <I as Iter>::Item |= Iterate
+{
+  type Item = <<I as Iter>::Item as Iterate>::Item
+}

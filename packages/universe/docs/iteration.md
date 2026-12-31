@@ -1,8 +1,18 @@
 # `universe.iteration`
 
-This package defines the `Iter` and `Iterate` protocols and the adapters
-composed from them. Adapters include map, filter, filter-map, flat-map,
-flatten, chain, skip, take, zip, inspect, and indexed iteration.
+This package serves as a single public facade over the `Iter` and `Iterate`
+protocols, opt-in abstract cursor base classes (`Cursor`, `IndexedCursor`,
+`StatefulCursor`), concrete reusable cursors (`PullIter`, `UnfoldIter`,
+`IndexedSourceIter`, `SequentialIter`, `VersionedIter`), source helpers
+(`SequentialSource`, `IterableSource`), module-owned constructor functions
+(`fromNext`, `fromIndex`, `unfold`, `once`, `empty`, `repeat`, `generate`,
+`iterable`), and lazy composable adapters (`MappedIter`, `MapWhileIter`,
+`FilterIter`, `FilterMapIter`, `FlatMapIter`, `FlattenIter`, `ChainIter`,
+`SkipIter`, `SkipWhileIter`, `TakeIter`, `TakeWhileIter`, `StrictZipIter`,
+`IndexedIter`, `InspectIter`).
+
+Internal subpackages (`base`, `cursors`, `adapters`) are not exposed; import
+everything from `universe.iteration`.
 
 An `Iter` produces items one at a time. `Iterate` associates a source with an
 iterator type. `StrictZipIter` requires both iterators to produce an item at

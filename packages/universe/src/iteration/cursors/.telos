@@ -1,0 +1,25 @@
+//! Concrete reusable cursor types, [`SequentialSource`], and module-owned
+//! construction functions.
+//!
+//! Exports [`PullIter`], [`UnfoldIter`], [`IndexedSourceIter`],
+//! [`SequentialIter`], [`VersionedIter`], and [`SequentialSource`] alongside
+//! their ergonomic factory functions (`fromNext`, `empty`, `repeat`,
+//! `generate`, `unfold`, `once`, and both `fromIndex` arities).
+
+export PullIter from .pull
+export fromNext(_) from .pull
+export empty() from .pull
+export repeat(_) from .pull
+export generate(_) from .pull
+
+export UnfoldIter from .unfold
+export unfold(_, _) from .unfold
+export once(_) from .unfold
+
+export IndexedSourceIter from .indexed
+export fromIndex(_, _) from .indexed
+
+export (SequentialSource, SequentialIter) from .sequential
+export fromIndex(_) from .sequential
+
+export VersionedIter from .versioned

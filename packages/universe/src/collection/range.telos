@@ -289,7 +289,7 @@ class RangeIter {
   }
 
   /// Returns the first `n` values from this iterator.
-  take(_ n: Int) -> TakeIter<Self> = TakeIter(self, n)
+  take(_ n: Int) -> TakeIter<Self> = TakeIter(upstream: self, count: n)
 }
 
 impl Iter for RangeIter {

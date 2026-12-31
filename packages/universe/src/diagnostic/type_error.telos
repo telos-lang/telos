@@ -5,6 +5,9 @@
 //! `universe.diagnostic.error` so the root error module does not depend on
 //! reified type descriptors.
 
+from .protocol import Error
+from universe.text.format import Display
+from universe.text.writer import TextWriter
 from ..reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 
@@ -41,8 +44,11 @@ export data TypeError(
   site: TypeCheckSite,
 )
 
-// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
-impl TypeError {
+impl Error for TypeError {
   /// Describes the failed type check.
   message -> String { "expected \(expected), got \(actual) at \(site)" }
+}
+
+impl Display for TypeError {
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.message) }
 }

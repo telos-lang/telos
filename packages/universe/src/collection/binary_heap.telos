@@ -1,0 +1,138 @@
+//! Maximum heaps with a shared comparison-safe sift and independent snapshots.
+//!
+//! This type deliberately retains FrozenOrder<T>; heap topology has the same
+//! long-lived ordering dependency as BTreeMap.
+
+from .dense_storage import FrozenStorage
+from .heap_core import HeapCore
+from .btree_order import FrozenOrder
+from universe.iteration import Iterate
+from universe.traits import Ord, Collect
+
+/// Mutable max-priority queue ordered by one retained total-order capability.
+///
+/// `MutBinaryHeap` stores values in a binary heap over a growable `List<T>`.
+/// The maximum value is available in O(1); insertion and removal are O(log n).
+/// Equal values have no stable relative ordering guarantee.
+///
+/// The heap retains `FrozenOrder<T>` because its array topology encodes the
+/// outcomes of historical comparisons and must not be reinterpreted after a
+/// behavior-world publication.
+///
+/// @typeparam T — Element type with total ordering.
+export class MutBinaryHeap<T |= Ord> is Object {
+  _order: FrozenOrder<T>
+  _heap: HeapCore<T>
+
+  init Self() {
+    let order = FrozenOrder<T>.capture()
+    _order = order
+    _heap = HeapCore<T>(List<T>(), MutBinaryHeap<T>.comparison(order))
+  }
+
+  private init Self.values(_ values: List<T>) {
+    let order = FrozenOrder<T>.capture()
+    _order = order
+    let heap = HeapCore<T>(values, MutBinaryHeap<T>.comparison(order))
+    heap.heapify
+    _heap = heap
+  }
+
+  internal init Self.restore(_ order: FrozenOrder<T>, _ source: FrozenStorage<T>) {
+    _order = order
+    _heap = HeapCore<T>.restore(source, MutBinaryHeap<T>.comparison(order))
+  }
+
+  private Self.comparison(_ order: FrozenOrder<T>) -> (T, T) -> Bool {
+    |left, right| {
+      match order.compare(left, right) {
+        Ordering::Greater => true
+        Ordering::Less => false
+        Ordering::Equal => false
+        Ordering::Unordered => throw Error("BinaryHeap requires a total order")
+      }
+    }
+  }
+
+  /// Captures heap order in O(n) without invoking comparisons.
+  freeze -> BinaryHeap<T> = BinaryHeap<T>.snapshot(_order, _heap.freeze)
+
+  /// Bottom-up heapification takes O(n) comparisons. Ties have no FIFO order.
+  Self.from<I>(_ source: I) -> MutBinaryHeap<T>
+    where I |= Iterate<Item = T>
+  {
+    MutBinaryHeap<T>.values(List<T>.collect(source))
+  }
+
+  size -> Int = _heap.size
+  isEmpty -> Bool = _heap.isEmpty
+  peek -> Option<T> = _heap.peek
+  push(_ value: T) -> Unit = _heap.push(value)
+  pop -> Option<T> = _heap.pop
+
+  /// Keep the smaller of the incoming value and the maximum. On an equal
+  /// comparison the incoming value is returned and the resident stays.
+  pushPop(_ value: T) -> T = _heap.pushPop(value)
+
+  /// Return the old maximum and admit value. Empty heaps return None.
+  replaceTop(_ value: T) -> Option<T> = _heap.replaceTop(value)
+  clear -> Unit = _heap.clear
+
+  /// Removes all values in descending priority order. O(n log n).
+  drainSorted -> List<T> {
+    let result = List<T>()
+    while let Option::Some(value) = _heap.pop { result.append(value) }
+    result
+  }
+}
+
+/// Immutable max-heap snapshot retaining the original comparison evidence.
+export class BinaryHeap<T |= Ord> is Value {
+  _order: FrozenOrder<T>
+  _items: FrozenStorage<T>
+
+  init Self() {
+    _order = FrozenOrder<T>.capture()
+    _items = FrozenStorage<T>.empty()
+  }
+
+  internal init Self.snapshot(_ order: FrozenOrder<T>, _ items: FrozenStorage<T>) {
+    _order = order
+    _items = items
+  }
+
+  Self.from<I>(_ source: I) -> BinaryHeap<T>
+    where I |= Iterate<Item = T>
+  {
+    MutBinaryHeap<T>.from(source).freeze
+  }
+
+  size -> Int = _items.size
+  isEmpty -> Bool = _items.size == 0
+  peek -> Option<T> = if _items.size == 0 { Option::None } else { Option::Some(_items.rawAt(0)) }
+  /// Returns a descending copy without disturbing this snapshot.
+  sorted -> List<T> = self.thaw.drainSorted
+
+  thaw -> MutBinaryHeap<T> = MutBinaryHeap<T>.restore(_order, _items)
+}
+
+
+impl<T |= Ord> Collect for BinaryHeap<T> {
+  type Item = T
+
+  Self.collect<I>(_ source: I) -> BinaryHeap<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    BinaryHeap<T>.from(source)
+  }
+}
+
+impl<T |= Ord> Collect for MutBinaryHeap<T> {
+  type Item = T
+
+  Self.collect<I>(_ source: I) -> MutBinaryHeap<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    MutBinaryHeap<T>.from(source)
+  }
+}

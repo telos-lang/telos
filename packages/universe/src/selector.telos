@@ -6,10 +6,10 @@
 
 from universe.traits import Eq, Hash
 
-/// Raised when selector text is not valid exact-selector syntax.
+/// Returned when selector text is not valid exact-selector syntax.
 export class SelectorSyntaxError is Error {}
 
-/// Raised when selector components do not form a valid exact selector.
+/// Returned when selector components do not form a valid exact selector.
 export class SelectorFormationError is Error {}
 
 /// Base of a selector: a named member or the subscript base.

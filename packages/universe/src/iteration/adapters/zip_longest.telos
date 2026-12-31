@@ -1,0 +1,36 @@
+//! Pairing independent cursors until the longer input ends.
+
+from ..iter import Iter
+
+/// Pairs until both lanes end. Each ended lane stays absent. If the right
+/// pull throws, the left item stays pending until the right pull succeeds.
+export class ZipLongestIter<I, J>(
+  _left: I,
+  _right: J,
+) where I |= Iter, J |= Iter {
+  mut _leftDone: Bool = false
+  mut _rightDone: Bool = false
+  mut _pending: Option<<I as Iter>::Item> = Option::None
+
+  /// Advances unfinished lanes once. Both completion flags together latch exhaustion.
+  next -> Option<(left: Option<<I as Iter>::Item>, right: Option<<J as Iter>::Item>)> {
+    if _leftDone and _rightDone { return Option::None }
+    if not _leftDone and _pending.isNone {
+      _pending = _left.next
+      _leftDone = _pending.isNone
+    }
+    let mut right: Option<<J as Iter>::Item> = Option::None
+    if not _rightDone {
+      right = _right.next
+      _rightDone = right.isNone
+    }
+    if _leftDone and _rightDone { return Option::None }
+    let left = _pending
+    _pending = Option::None
+    return Option::Some((left: left, right: right))
+  }
+}
+
+impl<I, J> Iter for ZipLongestIter<I, J> where I |= Iter, J |= Iter {
+  type Item = (left: Option<<I as Iter>::Item>, right: Option<<J as Iter>::Item>)
+}

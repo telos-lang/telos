@@ -1,0 +1,25 @@
+//! One retained comparison per ordered lineage.
+from universe import Ordering
+from universe.traits import Ord
+
+/// Captures both orientations of the checked comparison and the behavior
+/// world in which this order was acquired. Descendants keep the same value.
+export class FrozenOrder<K> is Value {
+  _operation: (K, K) -> Ordering
+
+  private init Self(_ operation: (K, K) -> Ordering) {
+    _operation = operation
+  }
+
+  /// The compiler retains this operator's lexical type and witness slots.
+  internal Self.capture() -> FrozenOrder<K> where K |= Ord {
+    FrozenOrder<K>(|left, right| { left <=> right })
+  }
+
+  /// Unordered is a violation of the admitted total order, never a key miss.
+  internal compare(_ left: K, _ right: K) -> Ordering {
+    let result = _operation.call(left, right)
+    if result === Ordering::Unordered { throw Error("Ord comparison returned Unordered") }
+    result
+  }
+}

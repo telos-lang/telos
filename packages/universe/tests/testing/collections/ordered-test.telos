@@ -1,0 +1,255 @@
+from universe.collection import BTreeMap, MutBTreeMap, BTreeSet, MutBTreeSet
+from universe.collection import BinaryHeap, MutBinaryHeap, PriorityQueue, MutPriorityQueue
+from universe.collection.algorithms import stableSorted(_), sortInPlace(_), minMax(_), min(_), max(_)
+from universe.collection.algorithms import lowerBound(_, _), upperBound(_, _), binarySearch(_, _), equalRange(_, _), BinarySearchResult
+from universe.collection import Interval
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe.traits import Collect, Eq, PartialOrd, Ord
+from universe import Ordering
+from universe_tests.support.check import Check
+
+@test
+fn orderedMapsAndSetsPreserveSnapshotsAndInvalidateChangedCursors() -> Unit {
+  let original = BTreeMap<Int, Int>().setting(11, for: 1).setting(30, for: 3)
+  let table = original.thaw
+  table[2] = 20
+  Check.require(table.lowerBound(2).unwrap.key == 2 and table.upperBound(2).unwrap.key == 3, "map bounds")
+  Check.require(not original.containsKey(2), "map version")
+  let history = table.freeze
+  let cursor = table.iter
+  Check.require(table.insert(20, for: 2).unwrap == 20 and cursor.next.unwrap.key == 1, "no change")
+  Check.require(table.remove(2).unwrap == 20 and history.size == 3, "mutation")
+  let mut raised = false
+  try { let _ = cursor.next } catch error { raised = true }
+  Check.require(raised, "changed map")
+  let snapshot = BTreeMap<Int, Int>.collect(history)
+  Check.require(snapshot.size == 3 and snapshot.get(2).unwrap == 20, "persistent map collection")
+  let rebuilt = MutBTreeMap<Int, Int>.collect(history)
+  Check.require(rebuilt.firstEntry.unwrap.key == 1 and rebuilt.lastEntry.unwrap.key == 3, "sorted extreme keys")
+  let left = BTreeSet<Int>().adding(3).adding(2)
+  let right = BTreeSet<Int>().adding(1).adding(2)
+  Check.require(left.union(right).size == 3 and left.intersection(right).first.unwrap == 2, "set algebra")
+  Check.require(left.difference(right).first.unwrap == 3 and left.symmetricDifference(right).size == 2, "set difference")
+  let copied = BTreeSet<Int>.collect(left)
+  Check.require(copied.size == 2 and copied.first.unwrap == 2, "persistent set collection")
+  let writable = MutBTreeSet<Int>.collect(left)
+  Check.require(not writable.insert(2) and writable.remove(2) and left.contains(2), "set write isolation")
+}
+
+@test
+fn heapDrainAndPriorityTiesSurviveSnapshots() -> Unit {
+  let heap = MutBinaryHeap<Int>()
+  let mut i = 0
+  while i < 65 {
+    heap.push((i * 17) % 65)
+    i = i + 1
+  }
+  let saved = heap.freeze
+  Check.require(heap.pushPop(80) == 80 and heap.size == 65, "push-pop")
+  Check.require(heap.replaceTop(0).unwrap == 64, "replacement")
+  Check.require(heap.drainSorted.at(0) == 63 and heap.isEmpty, "drain")
+  let sorted = saved.sorted
+  i = 0
+  while i < sorted.size {
+    Check.require(sorted.at(i) == 64 - i, "heap order")
+    i = i + 1
+  }
+  Check.require(BinaryHeap<Int>.collect(sorted).peek.unwrap == 64, "heapify")
+  let pending = MutPriorityQueue<String, Int>()
+  pending.enqueue("first", priority: 1)
+  pending.enqueue("second", priority: 1)
+  pending.enqueue("urgent", priority: 2)
+  let checkpoint: PriorityQueue<String, Int> = pending.freeze
+  let later = checkpoint.thaw
+  later.enqueue("third", priority: 1)
+  Check.require(later.dequeue.unwrap.value == "urgent" and later.dequeue.unwrap.value == "first", "maximum and oldest")
+  Check.require(later.dequeue.unwrap.value == "second" and later.dequeue.unwrap.value == "third", "tie after thaw")
+  Check.require(later.dequeue.isNone and checkpoint.size == 3, "snapshot")
+}
+
+@test
+fn orderedAlgorithmsResolveDuplicateKeysAndInsertionGaps() -> Unit {
+  let values = List<Int>()
+  values.append(7)
+  values.append(2)
+  values.append(5)
+  values.append(2)
+  let sorted = stableSorted(values.iter)
+  Check.require(values.at(0) == 7 and sorted.at(0) == 2 and sorted.at(3) == 7, "ordered copy")
+  let extremes = minMax(values.iter).unwrap
+  Check.require(extremes.min == 2 and extremes.max == 7, "ordered extrema")
+  Check.require(min(values).unwrap == 2 and max(values).unwrap == 7, "min and max")
+  sortInPlace(values)
+  Check.require(lowerBound(values, 2) == 0 and upperBound(values, 2) == 2, "equal keys")
+  let interval = equalRange(values, 3)
+  Check.require(interval.start == 2 and interval.end == 2, "empty equal range")
+  match binarySearch(values, 2) {
+    BinarySearchResult::Found(index) => Check.require(index == 0, "first equal key")
+    BinarySearchResult::InsertAt(_) => throw Error("missed duplicate key")
+  }
+  match binarySearch(values, 6) {
+    BinarySearchResult::Found(_) => throw Error("found a missing key")
+    BinarySearchResult::InsertAt(index) => Check.require(index == 3, "interior insertion gap")
+  }
+}
+
+@test
+fn splitMergeAndCollapsePreserveEverySavedEntry() -> Unit {
+  let table = MutBTreeMap<Int, Int>()
+  let mut i = 0
+  while i < 129 {
+    let key = (i * 53) % 129
+    table[key] = key * 10
+    i = i + 1
+  }
+  let full = table.freeze
+  let middle = full.entries(in: Interval<Int>.halfOpenRight(27, 68))
+  i = 27
+  while i < 68 {
+    let entry = middle.next.unwrap
+    Check.require(entry.key == i and entry.value == i * 10, "cross-node interval")
+    i = i + 1
+  }
+  Check.require(middle.next.isNone and middle.next.isNone, "exclusive end and sticky exhaustion")
+  i = 0
+  while i < 129 {
+    let key = (i * 37) % 129
+    Check.require(table.remove(key).unwrap == key * 10, "remove each key once")
+    Check.require(table.size == 128 - i and table.get(key).isNone, "published deletion")
+    Check.require(full.get(key).unwrap == key * 10, "persistent snapshot")
+    i = i + 1
+  }
+  Check.require(table.isEmpty and table.firstEntry.isNone, "empty after root collapse")
+  table[5] = 9
+  Check.require(table.get(5).unwrap == 9 and full.size == 129, "reusable after collapse")
+}
+
+class RankedKey {
+  _rank: Int
+  init Self(_ rank: Int) { _rank = rank }
+  rank -> Int = _rank
+  ==(_ other: Any) -> Bool {
+    if other is RankedKey { return _rank == other.rank }
+    false
+  }
+  <=>(_ other: RankedKey) -> Ordering {
+    if _rank == 99 or other.rank == 99 { return Ordering::Unordered }
+    _rank <=> other.rank
+  }
+  min(_ other: RankedKey) -> RankedKey = if _rank <= other.rank { self } else { other }
+  max(_ other: RankedKey) -> RankedKey = if _rank >= other.rank { self } else { other }
+  clamp(_ low: RankedKey, _ high: RankedKey) -> RankedKey = self.max(low).min(high)
+}
+
+impl Eq for RankedKey {}
+impl PartialOrd for RankedKey {}
+impl Ord for RankedKey {}
+
+@test
+fn equalKeysKeepTheFirstRepresentativeAndEncounterOrder() -> Unit {
+  let first = RankedKey(2)
+  let second = RankedKey(2)
+  let small = RankedKey(1)
+  let values = List<RankedKey>()
+  values.append(first)
+  values.append(small)
+  values.append(second)
+  let ordered = stableSorted(values.iter)
+  Check.require(ordered.at(0) === small and ordered.at(1) === first and ordered.at(2) === second, "stable ties")
+  let extremes = minMax(values).unwrap
+  Check.require(extremes.min === small and extremes.max === first, "first extrema")
+  let original = BTreeMap<RankedKey, Int>().setting(1, for: first)
+  let changed = original.setting(2, for: second)
+  Check.require(changed.size == 1 and changed.firstEntry.unwrap.key === first, "first representative")
+  Check.require(changed.get(first).unwrap == 2 and original.get(second).unwrap == 1, "replace only the value")
+  let set = BTreeSet<RankedKey>().adding(first).adding(second)
+  Check.require(set.size == 1 and set.first.unwrap === first, "first set representative")
+}
+
+@test
+fn unorderedComparisonsLeaveMutableCollectionsAndCursorsIntact() -> Unit {
+  let key = RankedKey(2)
+  let invalid = RankedKey(99)
+  let table = MutBTreeMap<RankedKey, Int>()
+  table[key] = 1
+  let cursor = table.iter
+  let mut rejected = false
+  try { let _ = table.insert(3, for: invalid) } catch error { rejected = true }
+  Check.require(rejected and table.size == 1 and table.get(key).unwrap == 1, "failed edit preserves the root")
+  Check.require(cursor.next.unwrap.key === key and cursor.next.isNone, "failed edit preserves the generation")
+  let heap = MutBinaryHeap<RankedKey>()
+  heap.push(key)
+  rejected = false
+  try { heap.push(invalid) } catch error { rejected = true }
+  Check.require(rejected and heap.size == 1 and heap.peek.unwrap === key, "failed sift preserves the heap")
+  heap.push(RankedKey(1))
+  Check.require(heap.size == 2 and heap.pop.unwrap === key, "heap is still writable")
+}
+
+// Keys 1, 2 and 4 double as bits in an independent membership model.
+class SmallTreeHistory {
+  private Self.bounds(_ tree: BTreeMap<Int, Int>, _ mask: Int) -> Unit {
+    let mut query = 0
+    while query <= 5 {
+      let mut key = 1
+      let mut lower = 0
+      let mut upper = 0
+      while key <= 4 {
+        if (mask & key) != 0 {
+          if lower == 0 and key >= query { lower = key }
+          if upper == 0 and key > query { upper = key }
+        }
+        key = key * 2
+      }
+      let atLeast = tree.lowerBound(query)
+      let greater = tree.upperBound(query)
+      if lower == 0 {
+        Check.require(atLeast.isNone, "no lower bound")
+      } else {
+        Check.require(atLeast.unwrap.key == lower, "lower bound across a gap")
+      }
+      if upper == 0 {
+        Check.require(greater.isNone, "no upper bound")
+      } else {
+        Check.require(greater.unwrap.key == upper, "strict upper bound")
+      }
+      query = query + 1
+    }
+  }
+
+  Self.visit(_ tree: BTreeMap<Int, Int>, _ mask: Int, _ inserting: Bool) -> Unit {
+    SmallTreeHistory.bounds(tree, mask)
+    let saved = tree.iter
+    let mut key = 1
+    while key <= 4 {
+      if inserting and (mask & key) == 0 {
+        let next = mask + key
+        SmallTreeHistory.visit(tree.setting(key * 10, for: key), next, next != 7)
+      } else if not inserting and (mask & key) != 0 {
+        SmallTreeHistory.visit(tree.removing(key), mask - key, false)
+      }
+      key = key * 2
+    }
+    // Every descendant has been edited. The earlier cursor and root must agree.
+    key = 1
+    let mut count = 0
+    while key <= 4 {
+      if (mask & key) != 0 {
+        let entry = saved.next.unwrap
+        Check.require(entry.key == key and entry.value == key * 10, "saved traversal")
+        Check.require(tree.get(key).unwrap == key * 10, "saved lookup")
+        count = count + 1
+      } else {
+        Check.require(not tree.containsKey(key), "absent in saved version")
+      }
+      key = key * 2
+    }
+    Check.require(saved.next.isNone and tree.size == count, "saved cardinality")
+  }
+}
+
+@test
+fn everyThreeKeyInsertionAndDeletionOrderPreservesPriorVersions() -> Unit {
+  SmallTreeHistory.visit(BTreeMap<Int, Int>(), 0, true)
+}

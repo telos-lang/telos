@@ -1,0 +1,8 @@
+import .endpoints_test
+import .packed_test
+import .keyed_test
+import .prefix_test
+import .adapters_test
+import .algorithms_test
+import .rope_test
+import .ordered_test

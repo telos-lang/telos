@@ -3,7 +3,7 @@
 //! [`Slice<T>`] provides a non-allocating, read-only view over a contiguous
 //! section of an underlying sequence collection.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 
 /// A read-only view over a fixed range of an owning collection.
 ///
@@ -38,7 +38,7 @@ export native class Slice<T> is Object {
     self.rawAt(index)
   }
 
-  iter -> SliceIter<T> = SliceIter<T>(self)
+  iter -> SequentialIter<Slice<T>> = self.sequentialCursor
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -76,31 +76,17 @@ export native class Slice<T> is Object {
   }
 }
 
-class SliceIter<T> {
-  _values: Slice<T>
-  mut _index: Int
+impl<T> SequentialSource for Slice<T> {
+  type Element = T
 
-  init Self(_ values: Slice<T>) {
-    _values = values
-    _index = 0
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self.rawAt(index))
   }
-
-  next -> Option<T> {
-    if _index < _values.size {
-      let value = _values.rawAt(_index)
-      _index = _index + 1
-      return Some(value)
-    }
-    None
-  }
-}
-
-impl<T> Iter for SliceIter<T> {
-  type Item = T
 }
 
 impl<T> Iterate for Slice<T> {
   type Item = T
-  type Cursor = SliceIter<T>
-  iter -> SliceIter<T> = SliceIter<T>(self)
+  type Cursor = SequentialIter<Slice<T>>
+  iter -> SequentialIter<Slice<T>> = self.sequentialCursor
 }

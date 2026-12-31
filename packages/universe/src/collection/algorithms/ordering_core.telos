@@ -1,0 +1,181 @@
+//! Stable merge, ordered bounds and extrema for a single comparison world.
+//! The public entry points supply a retained order. Tests exercise this
+//! internal engine independently of the native evidence registration.
+
+from universe import Ordering
+from universe.iteration import Iter, Iterate
+
+/// Found always reports the first equal element. InsertAt is the unique
+/// gap that maintains order when the key is absent.
+export data BinarySearchResult {
+  Found(_ index: Int)
+  InsertAt(_ index: Int)
+}
+
+/// One invocation owns one total comparison. No storage escapes a sort
+/// until all user comparisons have finished.
+export class OrderingCore<T> {
+  _compare: (T, T) -> Ordering
+
+  internal init Self(_ compare: (T, T) -> Ordering) {
+    _compare = compare
+  }
+
+  private before(_ a: T, _ b: T) -> Bool {
+    match _compare.call(a, b) {
+      Ordering::Less => true
+      Ordering::Greater => false
+      Ordering::Equal => false
+      Ordering::Unordered => throw Error("Ordering algorithms require a total order")
+    }
+  }
+
+  // Copy only the left half. The unread right half starts sufficiently
+  // far ahead of the write cursor to merge forward without overwriting it.
+  private merge(_ items: List<T>, _ scratch: List<T>, _ lo: Int, _ mid: Int, _ hi: Int) -> Unit {
+    scratch.clear
+    let mut i = lo
+    while i < mid {
+      scratch.append(items.at(i))
+      i = i + 1
+    }
+    let mut left = 0
+    let mut right = mid
+    let mut write = lo
+    while left < scratch.size {
+      if right < hi and self.before(items.at(right), scratch.at(left)) {
+        items.at(write, put: items.at(right))
+        right = right + 1
+      } else {
+        // The left run wins every tie, including ties across merge passes.
+        items.at(write, put: scratch.at(left))
+        left = left + 1
+      }
+      write = write + 1
+    }
+  }
+
+  private sortOwned(_ items: List<T>) -> Unit {
+    let n = items.size
+    if n < 2 { return () }
+    let scratch = List<T>()
+    let mut width = 1
+    while width < n {
+      let mut lo = 0
+      while lo < n - width {
+        let mid = lo + width
+        let hi = if n - mid < width { n } else { mid + width }
+        if self.before(items.at(mid), items.at(mid - 1)) {
+          self.merge(items, scratch, lo, mid, hi)
+        }
+        lo = hi
+      }
+      if width >= n - width { break }
+      width = width + width
+    }
+  }
+
+  internal sorted<I>(_ input: I) -> List<T> where I |= Iterate<Item = T> {
+    let work = List<T>()
+    let cursor = input.iter
+    let mut step: Option<T> = cursor.next
+    while step.isSome {
+      work.append(step.unwrap)
+      step = cursor.next
+    }
+    self.sortOwned(work)
+    work
+  }
+
+  // List has no write epoch. Compare the complete slot identities before
+  // committing so a comparison cannot silently lose a replacement.
+  internal sortInPlace(_ items: List<T>) -> Unit {
+    let n = items.size
+    if n < 2 { return () }
+    let original = List<T>()
+    let work = List<T>()
+    let mut i = 0
+    while i < n {
+      let item = items.at(i)
+      original.append(item)
+      work.append(item)
+      i = i + 1
+    }
+    self.sortOwned(work)
+    if items.size != n { throw Error("List size changed during sort") }
+    i = 0
+    while i < n {
+      if not (items.at(i) === original.at(i)) { throw Error("List entry changed during sort") }
+      i = i + 1
+    }
+    i = 0
+    while i < n {
+      if not (original.at(i) === work.at(i)) { items.at(i, put: work.at(i)) }
+      i = i + 1
+    }
+  }
+
+  // Search [start, size). Upper skips equal elements, lower stops at them.
+  // Callers must keep the input sorted and stable throughout each query.
+  private bound(_ items: List<T>, _ key: T, _ start: Int, _ upper: Bool) -> Int {
+    let mut lo = start
+    let mut hi = items.size
+    while lo < hi {
+      let mid = lo + ((hi - lo) ~/ 2)
+      let value = items.at(mid)
+      let skip = if upper { not self.before(key, value) } else { self.before(value, key) }
+      if skip { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+  }
+
+  internal lowerBound(_ items: List<T>, _ key: T) -> Int = self.bound(items, key, 0, false)
+  internal upperBound(_ items: List<T>, _ key: T) -> Int = self.bound(items, key, 0, true)
+
+  internal equalRange(_ items: List<T>, _ key: T) -> (start: Int, end: Int) {
+    let first = self.lowerBound(items, key)
+    let past = self.bound(items, key, first, true)
+    (start: first, end: past)
+  }
+
+  internal binarySearch(_ items: List<T>, _ key: T) -> BinarySearchResult {
+    let first = self.lowerBound(items, key)
+    if first == items.size or self.before(key, items.at(first)) {
+      return BinarySearchResult::InsertAt(first)
+    }
+    BinarySearchResult::Found(first)
+  }
+
+  internal extreme<I>(_ source: I, _ greatest: Bool) -> Option<T> where I |= Iterate<Item = T> {
+    let cursor = source.iter
+    let mut best: Option<T> = cursor.next
+    if best.isNone { return Option::None }
+    let mut step: Option<T> = cursor.next
+    while step.isSome {
+      let better = if greatest {
+        self.before(best.unwrap, step.unwrap)
+      } else {
+        self.before(step.unwrap, best.unwrap)
+      }
+      if better { best = step }
+      step = cursor.next
+    }
+    best
+  }
+
+  internal minMax<I>(_ source: I) -> Option<(min: T, max: T)> where I |= Iterate<Item = T> {
+    let cursor = source.iter
+    let first: Option<T> = cursor.next
+    if first.isNone { return Option::None }
+    let mut low = first.unwrap
+    let mut high = low
+    let mut step: Option<T> = cursor.next
+    while step.isSome {
+      let value = step.unwrap
+      if self.before(value, low) { low = value }
+      else if self.before(high, value) { high = value }
+      step = cursor.next
+    }
+    Option::Some((min: low, max: high))
+  }
+}

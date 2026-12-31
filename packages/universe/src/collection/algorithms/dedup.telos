@@ -1,0 +1,51 @@
+//! Ordered reductions over one traversal. Hash and ordinary equality are distinct.
+
+from universe.iteration import Iter, Iterate
+from universe.traits import Hash
+
+/// Retains the first representative of each hash key class in encounter order.
+export fn deduplicated<I>(_ source: I) -> List<<I as Iterate>::Item>
+  where I |= Iterate, <I as Iterate>::Item |= Hash
+{
+  let seen = MutSet<<I as Iterate>::Item>()
+  let result = List<<I as Iterate>::Item>()
+  let items = source.iter
+  while let Option::Some(value) = items.next {
+    if seen.insert(value) { result.append(value) }
+  }
+  result
+}
+
+/// Keeps the first element of each adjacent equal run. Uses constant
+/// working storage apart from the result and requires no hash witness.
+export fn deduplicatedAdjacent<I>(_ source: I) -> List<<I as Iterate>::Item>
+  where I |= Iterate
+{
+  let result = List<<I as Iterate>::Item>()
+  let items = source.iter
+  let mut previous = items.next
+  if previous.isNone { return result }
+  result.append(previous.unwrap)
+  let mut step = items.next
+  while step.isSome {
+    if previous.unwrap != step.unwrap { result.append(step.unwrap) }
+    previous = step
+    step = items.next
+  }
+  result
+}
+
+/// Counts occurrences. Keys retain their first representative and first
+/// position. The mutable index remains private until the final freeze.
+export fn frequencies<I>(_ source: I) -> Map<<I as Iterate>::Item, Int>
+  where I |= Iterate, <I as Iterate>::Item |= Hash
+{
+  let counts = MutMap<<I as Iterate>::Item, Int>()
+  let items = source.iter
+  while let Option::Some(value) = items.next {
+    let previous = counts.get(value)
+    let next = if previous.isSome { previous.unwrap + 1 } else { 1 }
+    counts.insert(next, for: value)
+  }
+  counts.freeze
+}

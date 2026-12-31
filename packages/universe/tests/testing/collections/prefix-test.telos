@@ -1,0 +1,107 @@
+from universe.collection import StringPrefixMap, MutStringPrefixMap, MutMap
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe.traits import Collect
+from universe_tests.support.check import Check
+
+@test
+fn prefixPathsSplitAndCompressAcrossUtf8Bytes() -> Unit {
+  let routes = MutStringPrefixMap<Int>()
+  Check.require(routes.get("").isNone and routes.longestPrefix(of: "user").isNone, "empty index")
+  routes.insert(10, for: "catalog")
+  routes.insert(20, for: "car")
+  routes.insert(30, for: "cat")
+  routes.insert(40, for: "category")
+  routes.insert(50, for: "dog")
+  routes.insert(0, for: "")
+  Check.require(routes.longestPrefix(of: "carpet").unwrap.value == 20, "longest key")
+  Check.require(routes.longestPrefix(of: "catch").unwrap.key == "cat", "edge fallback")
+  Check.require(routes.longestPrefix(of: "can").unwrap.key == "", "empty fallback")
+  Check.require(routes.get("ca").isNone and not routes.containsKey("cata"), "internal prefix misses")
+  Check.require(routes.entries(startingWith: "cata").next.unwrap.key == "catalog", "mid-edge prefix")
+  let matches = routes.entries(startingWith: "ca")
+  let history = routes.freeze
+  Check.require(routes.insert(31, for: "cat").unwrap == 30 and routes.size == 6, "replacement count")
+  Check.require(routes.remove("cat").unwrap == 31 and routes.get("catalog").unwrap == 10, "remove parent")
+  Check.require(routes.remove("catalog").isSome and routes.remove("catalog").isNone, "compress unary path")
+  Check.require(routes["category"] == 40 and history["cat"] == 30, "historical root")
+  Check.require(matches.next.unwrap.key == "car" and matches.next.unwrap.key == "cat", "prefix order")
+  Check.require(matches.next.unwrap.key == "catalog" and matches.next.unwrap.key == "category", "prefix extensions")
+  Check.require(matches.next.isNone and matches.next.isNone, "prefix terminal")
+  routes["éclair"] = 70
+  routes["ê"] = 80
+  routes["😀"] = 90
+  routes["😁"] = 100
+  Check.require(routes.longestPrefix(of: "éclairs").unwrap.value == 70 and routes["ê"] == 80, "shared UTF-8 lead byte")
+  Check.require(routes.remove("😀").unwrap == 90 and routes["😁"] == 100, "shared UTF-8 continuation bytes")
+  let copy = StringPrefixMap<Int>.collect(routes.iter)
+  routes.clear
+  Check.require(routes.isEmpty and copy.get("😁").unwrap == 100, "copy survives clear")
+  let edit = copy.thaw
+  edit.remove("")
+  Check.require(edit.longestPrefix(of: "other").isNone and copy.iter.next.unwrap.key == "", "remove empty key")
+  let nested = MutStringPrefixMap<Option<Int>>()
+  nested.insert(Option::None, for: "x")
+  Check.require(nested.remove("x").unwrap.isNone and nested.isEmpty, "optional prefix value")
+}
+
+// Compare edits with a plain hash map and choose the longest prefix by scan.
+@test
+fn prefixEditsMatchMapAndLinearSearch() -> Unit {
+  let keys = List<String>()
+  keys.append("")
+  keys.append("a")
+  keys.append("apple")
+  keys.append("apply")
+  keys.append("app")
+  keys.append("ape")
+  keys.append("b")
+  keys.append("b/α")
+  keys.append("b/β")
+  keys.append("b/β/")
+  keys.append("β")
+  keys.append("βeta")
+  keys.append("βeta2")
+  let index = MutStringPrefixMap<Int>()
+  let model = MutMap<String, Int>()
+  let mut seed = 37
+  let mut step = 0
+  while step < 256 {
+    seed = (seed * 73 + 19) % 997
+    let key = keys.at(seed % keys.size)
+    let previous = model.get(key)
+    let old = if seed % 3 == 0 {
+      model.remove(key)
+      index.remove(key)
+    } else {
+      model.insert(step, for: key)
+      index.insert(step, for: key)
+    }
+    Check.require(old.isSome == previous.isSome, "prefix occupancy")
+    if old.isSome { Check.require(old.unwrap == previous.unwrap, "prefix previous value") }
+    Check.require(model.size == index.size, "prefix model cardinality")
+    let query = keys.at((seed + step) % keys.size) + "/tail"
+    let mut best: Option<String> = Option::None
+    let mut i = 0
+    while i < keys.size {
+      let candidate = keys.at(i)
+      let value = model.get(candidate)
+      let actual = index.get(candidate)
+      Check.require(value.isSome == actual.isSome, "prefix model membership")
+      if value.isSome {
+        Check.require(actual.unwrap == value.unwrap, "prefix model lookup")
+        if query.startsWith(candidate) and (best.isNone or candidate.byteCount > best.unwrap.byteCount) {
+          best = Option::Some(candidate)
+        }
+      }
+      i = i + 1
+    }
+    let found = index.longestPrefix(of: query)
+    Check.require(found.isSome == best.isSome, "prefix model fallback")
+    if found.isSome {
+      Check.require(found.unwrap.key == best.unwrap, "prefix model depth")
+      Check.require(found.unwrap.value == model.get(best.unwrap).unwrap, "prefix model matched value")
+    }
+    step = step + 1
+  }
+}

@@ -3,7 +3,7 @@
 //! [`IndexedDict<K, V>`] provides map functionality combined with deterministic
 //! integer position-based indexing, insertion, and reordering.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 from universe.diagnostic.argument import IndexError, KeyError
 
 export IndexedDict
@@ -116,7 +116,7 @@ native class IndexedDict<K, V> is Object {
     return Result::Ok((key: key, value: value))
   }
 
-  iter -> IndexedDictIter<K, V> = IndexedDictIter<K, V>(self)
+  iter -> SequentialIter<IndexedDict<K, V>> = self.sequentialCursor
 
 
   Self.from<I>(_ source: I) -> IndexedDict<K, V>
@@ -167,39 +167,19 @@ native class IndexedDict<K, V> is Object {
   }
 }
 
-class IndexedDictIter<K, V> {
-  mut _source: IndexedDict<K, V>
-  mut _index: Int
-  mut _done: Bool
+impl<K, V> SequentialSource for IndexedDict<K, V> {
+  type Element = (key: K, value: V)
 
-  init Self(_ source: IndexedDict<K, V>) {
-    _source = source
-    _index = 0
-    _done = false
+  elementAt(_ index: Int) -> Option<(key: K, value: V)> {
+    if index < 0 { return None }
+    self.entryAt(index)
   }
-
-  next -> Option<(key: K, value: V)> {
-    if _done { return None }
-
-    let mut entry = _source.entryAt(_index)
-    if entry.isSome {
-      _index = _index + 1
-      return entry
-    }
-
-    _done = true
-    return None
-  }
-}
-
-impl<K, V> Iter for IndexedDictIter<K, V> {
-  type Item = (key: K, value: V)
 }
 
 impl<K, V> Iterate for IndexedDict<K, V> {
   type Item = (key: K, value: V)
-  type Cursor = IndexedDictIter<K, V>
-  iter -> IndexedDictIter<K, V> = IndexedDictIter<K, V>(self)
+  type Cursor = SequentialIter<IndexedDict<K, V>>
+  iter -> SequentialIter<IndexedDict<K, V>> = self.sequentialCursor
 
   contains(_ entry: (key: K, value: V)) -> Bool {
     let value = self.get(entry.key)

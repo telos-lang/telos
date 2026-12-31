@@ -12,6 +12,12 @@ from universe.collection.set import Set
 from universe.traits import Hash
 from universe.option import Option
 from universe.result import Result
+from universe.selector import Selector
+from universe.ellipsis import Ellipsis
+from universe.time.calendar.date import Date
+from universe.time.calendar.time import Time
+from universe.time.offset import UtcOffset
+from universe.time.timezone import TimeZone
 
 /// Human-readable, user-facing text formatting.
 ///
@@ -20,7 +26,7 @@ from universe.result import Result
 /// unless they provide an explicit `impl Display`.
 trait Display {
   /// Streams this value's human-readable UTF-8 representation into `writer`.
-  format(_ writer: TextWriter) -> Unit
+  format(_ writer: any TextWriter) -> Unit
 
   /// Allocates and returns this value's human-readable `String` representation.
   ///
@@ -145,36 +151,36 @@ trait Debug {
 
 /// Lowercase hexadecimal integer formatting (`\(n:x)`, `\(n:#x)`).
 trait LowerHex {
-  formatLowerHex(_ writer: TextWriter, alternate: Bool) -> Unit
+  formatLowerHex(_ writer: any TextWriter, alternate: Bool) -> Unit
 }
 
 /// Uppercase hexadecimal integer formatting (`\(n:X)`, `\(n:#X)`).
 trait UpperHex {
-  formatUpperHex(_ writer: TextWriter, alternate: Bool) -> Unit
+  formatUpperHex(_ writer: any TextWriter, alternate: Bool) -> Unit
 }
 
 /// Binary integer formatting (`\(n:b)`, `\(n:#b)`).
 trait Binary {
-  formatBinary(_ writer: TextWriter, alternate: Bool) -> Unit
+  formatBinary(_ writer: any TextWriter, alternate: Bool) -> Unit
 }
 
 /// Octal integer formatting (`\(n:o)`, `\(n:#o)`).
 trait Octal {
-  formatOctal(_ writer: TextWriter, alternate: Bool) -> Unit
+  formatOctal(_ writer: any TextWriter, alternate: Bool) -> Unit
 }
 
 /// Lowercase scientific notation formatting (`\(x:e)`, `\(x:.2e)`).
 trait LowerExp {
-  formatLowerExp(_ writer: TextWriter, precision: Option<Int>) -> Unit
+  formatLowerExp(_ writer: any TextWriter, precision: Option<Int>) -> Unit
 }
 
 /// Uppercase scientific notation formatting (`\(x:E)`, `\(x:.2E)`).
 trait UpperExp {
-  formatUpperExp(_ writer: TextWriter, precision: Option<Int>) -> Unit
+  formatUpperExp(_ writer: any TextWriter, precision: Option<Int>) -> Unit
 }
 
 impl Display for Bool {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     if self {
       writer.write("true")
     } else {
@@ -194,7 +200,7 @@ impl Debug for Bool {
 }
 
 impl Display for Int {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     writer.write(self.toString)
   }
 }
@@ -206,7 +212,7 @@ impl Debug for Int {
 }
 
 impl Display for Float {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     writer.write(self.toString)
   }
 }
@@ -218,7 +224,7 @@ impl Debug for Float {
 }
 
 impl Display for Char {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     writer.writeChar(self)
   }
 }
@@ -230,7 +236,7 @@ impl Debug for Char {
 }
 
 impl Display for String {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     writer.write(self)
   }
 }
@@ -248,7 +254,7 @@ impl Debug for Symbol {
 }
 
 impl Display for Substring {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     writer.write(self.toString)
   }
 }
@@ -260,8 +266,44 @@ impl Debug for Substring {
 }
 
 impl Display for Range {
-  format(_ writer: TextWriter) -> Unit {
+  format(_ writer: any TextWriter) -> Unit {
     writer.write(self.toString)
+  }
+}
+
+impl Display for Selector {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Display for Date {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Display for Time {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Display for UtcOffset {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Display for TimeZone {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Display for Ellipsis {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write("...")
   }
 }
 

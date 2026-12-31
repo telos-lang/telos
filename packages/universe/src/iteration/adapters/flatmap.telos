@@ -1,0 +1,55 @@
+//! Flat-mapping cursor adapter: [`FlatMapIter`].
+//!
+//! Lazily expands each upstream item into an inner [`Iterate`] sequence and
+//! streams every inner item in order on top of [`Cursor`].
+
+from ..iter import Iter
+from ..iterate import Iterate
+from ..base.cursor import Cursor
+
+/// Cursor that maps each upstream item to an iterable and yields its items in order.
+///
+/// Constructed with `FlatMapIter(upstream: ..., mapper: ...)` or through
+/// [`Iter#flatMap(_)`]. Both the outer cursor, mapper callback, and active
+/// inner cursor remain strictly encapsulated so nested traversal state cannot
+/// desynchronize.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @typeparam S — Inner iterable type produced by the mapper, conforming to
+///   [`Iterate`].
+/// @see [`Iter#flatMap(_)`]
+/// @see [`Cursor`]
+export class FlatMapIter<I, S>(
+  _upstream: I,
+  _mapper: (<I as Iter>::Item) -> S,
+) is Cursor<<S as Iterate>::Item>()
+  where I |= Iter, S |= Iterate
+{
+  mut _currentInner: Option<<S as Iterate>::Cursor> = None
+
+  /// Yields the next item from the active inner cursor, advancing upstream as needed.
+  ///
+  /// @returns — The next inner item, or `None` once upstream and all inner
+  ///   cursors are exhausted.
+  protected pull() -> Option<<S as Iterate>::Item> {
+    while true {
+      if let Option::Some(inner) = _currentInner {
+        let innerStep = inner.next
+        if innerStep.isSome then return innerStep
+        _currentInner = None
+      }
+      match _upstream.next {
+        Option::Some(outerVal) => {
+          _currentInner = Option::Some(_mapper.call(outerVal).iter)
+        }
+        Option::None => return None
+      }
+    }
+  }
+}
+
+impl<I, S> Iter for FlatMapIter<I, S>
+  where I |= Iter, S |= Iterate
+{
+  type Item = <S as Iterate>::Item
+}

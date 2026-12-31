@@ -1,0 +1,75 @@
+//! Filtering cursor adapters: [`FilterIter`] and [`FilterMapIter`].
+//!
+//! Lazily skips non-matching upstream items while inheriting sticky exhaustion
+//! from [`Cursor`].
+
+from ..iter import Iter
+from ..base.cursor import Cursor
+
+/// Cursor that lazily retains upstream items satisfying a predicate.
+///
+/// Constructed with `FilterIter(upstream: ..., predicate: ...)` or through
+/// [`Iter#filter(_)`]. Both the upstream cursor and predicate remain
+/// encapsulated to preserve traversal ownership and sticky exhaustion.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @see [`Iter#filter(_)`]
+/// @see [`FilterMapIter`]
+/// @see [`Cursor`]
+export class FilterIter<I>(
+  _upstream: I,
+  _predicate: (<I as Iter>::Item) -> Bool,
+) is Cursor<<I as Iter>::Item>()
+  where I |= Iter
+{
+  /// Advances the upstream cursor until an item satisfies the predicate.
+  ///
+  /// @returns — The next matching item, or `None` when the upstream cursor ends.
+  protected pull() -> Option<<I as Iter>::Item> {
+    while let Option::Some(val) = _upstream.next {
+      if _predicate.call(val) then return Option::Some(val)
+    }
+    None
+  }
+}
+
+impl<I> Iter for FilterIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+/// Cursor that lazily maps upstream items and discards `None` results.
+///
+/// Constructed with `FilterMapIter(upstream: ..., mapper: ...)` or through
+/// [`Iter#filterMap(_)`]. Unlike `MapWhileIter`, a `None` result skips only
+/// that item and continues pulling from the upstream cursor until upstream ends.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @typeparam U — Present mapped item type.
+/// @see [`Iter#filterMap(_)`]
+/// @see [`FilterIter`]
+/// @see [`Cursor`]
+export class FilterMapIter<I, U>(
+  _upstream: I,
+  _mapper: (<I as Iter>::Item) -> Option<U>,
+) is Cursor<U>()
+  where I |= Iter
+{
+  /// Advances the upstream cursor until the mapper returns `Option::Some`.
+  ///
+  /// @returns — The next present mapped item, or `None` when upstream ends.
+  protected pull() -> Option<U> {
+    while let Option::Some(val) = _upstream.next {
+      let mapped = _mapper.call(val)
+      if mapped.isSome then return mapped
+    }
+    None
+  }
+}
+
+impl<I, U> Iter for FilterMapIter<I, U>
+  where I |= Iter
+{
+  type Item = U
+}

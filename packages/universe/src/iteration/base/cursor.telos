@@ -1,0 +1,44 @@
+//! Shared sticky-exhaustion lifecycle for single-pass cursors.
+//!
+//! Defines [`Cursor`], the opt-in template-method base class that owns
+//! permanent exhaustion semantics while delegating item production to a
+//! `protected` subclass hook.
+
+/// Opt-in abstract base class for single-pass cursors with sticky exhaustion.
+///
+/// Subclasses implement [`#pull()`] to produce the next item and inherit the
+/// sealed [`#next`] template method, which permanently latches exhaustion once
+/// [`#pull()`] returns `None`. Subsequent reads of [`#next`] return `None`
+/// without invoking [`#pull()`] again.
+///
+/// Exceptions raised by [`#pull()`] propagate unchanged without marking the
+/// cursor exhausted.
+///
+/// @typeparam T — Exact yielded item type.
+export abstract base class Cursor<T> protected() {
+  mut _done: Bool = false
+
+  /// Produces the next item from the underlying cursor state.
+  ///
+  /// Returning `None` permanently ends traversal. An optional item type
+  /// (`Option<U>`) must wrap present absent elements as `Option::Some(None)` so
+  /// that outer `None` remains unambiguous as exhaustion.
+  ///
+  /// @returns — The next item when available, or `None` to end traversal.
+  /// @see [`#next`]
+  protected pull() -> Option<T>
+
+  /// Advances the cursor by one step, enforcing sticky exhaustion.
+  ///
+  /// Once [`#pull()`] yields `None`, this getter permanently returns `None` on
+  /// all subsequent reads without calling [`#pull()`] again.
+  ///
+  /// @returns — The next item, or `None` once the cursor is exhausted.
+  /// @see [`#pull()`]
+  final next -> Option<T> {
+    if _done then return None
+    let result = self.pull()
+    if result.isNone then _done = true
+    result
+  }
+}

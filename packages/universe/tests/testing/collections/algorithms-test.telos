@@ -1,0 +1,60 @@
+from universe.collection.algorithms import startsWith(_, _), endsWith(_, _), commonPrefixLength(_, _), mismatch(_, _)
+from universe.collection.algorithms import reversed(_), reverseInPlace(_), rotateLeft(_, _), rotateRight(_, _)
+from universe.collection.algorithms import copyWithin(_, from, to, count), fill(_, with)
+from universe.collection.algorithms import deduplicated(_), deduplicatedAdjacent(_), frequencies(_)
+from universe.iteration import Iter, Iterate
+from universe.testing import test
+from universe_tests.support.check import Check
+
+@test
+fn sequenceAlgorithmsRespectPullAndOverlapBoundaries() -> Unit {
+  let values = List<Int>()
+  values.append(2)
+  values.append(2)
+  values.append(1)
+  values.append(3)
+  values.append(2)
+  let global = deduplicated(values.iter)
+  let runs = deduplicatedAdjacent(values.iter)
+  Check.require(global.size == 3 and global.first.unwrap == 2 and global.last.unwrap == 3, "first representatives")
+  Check.require(runs.size == 4 and runs.at(3) == 2, "adjacent runs")
+  let totals = frequencies(values)
+  Check.require(totals.get(2).unwrap == 3 and totals.keys.next.unwrap == 2, "ordered frequencies")
+  let prefix = List<Int>()
+  prefix.append(2)
+  prefix.append(2)
+  let oneShot = values.iter
+  Check.require(startsWith(oneShot, prefix) and oneShot.next.unwrap == 1, "prefix stops on time")
+  Check.require(commonPrefixLength(values, prefix) == 2 and mismatch(values, prefix).unwrap == 2, "length mismatch")
+  Check.require(mismatch(values, values).isNone and mismatch(values, global).unwrap == 1, "value mismatch")
+  let suffix = List<Int>()
+  suffix.append(3)
+  suffix.append(2)
+  Check.require(endsWith(values.iter, suffix.iter) and not endsWith(suffix, values), "bounded suffix")
+  let empty = List<Int>()
+  let untouched = values.iter
+  Check.require(startsWith(untouched, empty) and endsWith(untouched, empty) and untouched.next.unwrap == 2, "empty pattern")
+  let nullable = List<Option<Int>>()
+  nullable.append(Option::None)
+  nullable.append(Option::None)
+  nullable.append(Option::Some(4))
+  Check.require(deduplicatedAdjacent(nullable).size == 2, "optional runs")
+  let edits = reversed(global)
+  Check.require(edits.at(0) == 3 and global.at(0) == 2, "reverse copy")
+  reverseInPlace(edits)
+  rotateLeft(edits, 7)
+  Check.require(edits.first.unwrap == 1 and edits.last.unwrap == 2, "rotate by residue")
+  rotateRight(edits, -2)
+  Check.require(mismatch(edits, global).isNone, "negative rotate")
+  rotateRight(empty, 17)
+  copyWithin(values, from: 0, to: 1, count: 4)
+  Check.require(values.at(3) == 1 and values.at(4) == 3, "overlap right")
+  copyWithin(values, from: 1, to: 0, count: 4)
+  Check.require(values.at(2) == 1 and values.at(3) == 3, "overlap left")
+  copyWithin(values, from: 5, to: 5, count: 0)
+  let mut rejected = false
+  try { copyWithin(values, from: 0, to: 3, count: 3) } catch error { rejected = true }
+  Check.require(rejected and values.at(3) == 3 and values.at(4) == 3, "invalid copy writes nothing")
+  fill(edits, with: 4)
+  Check.require(edits.size == 3 and edits.first.unwrap == 4 and edits.last.unwrap == 4, "fill existing slots")
+}

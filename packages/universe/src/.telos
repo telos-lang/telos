@@ -58,6 +58,7 @@ expose .random
 expose .crypto
 expose .process
 expose .net
+expose .testing
 expose .type;
 
 export Attribute from .attribute

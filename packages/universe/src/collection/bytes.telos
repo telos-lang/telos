@@ -3,11 +3,12 @@
 //! [`Bytes`] provides efficient manipulation, slicing, mutation, and encoding
 //! operations on contiguous byte buffers.
 
-from universe.iteration import Iter, Iterate
+from universe.iteration import Iterate, SequentialSource, SequentialIter
 from universe.traits import Eq, Hash
 from universe.concurrency import Future
 from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.diagnostic.error import UseAfterCloseError
+from universe.text.errors import Utf8Error
 
 /// Mutable sequence of octets with byte-oriented operations.
 native class Bytes is Object {
@@ -21,7 +22,7 @@ native class Bytes is Object {
   internal native rawFill(_ value: Int) -> Dynamic
   internal native rawSlice(_ start: Int, _ end: Int) -> Bytes
   internal native rawCopyInto(_ target: Dynamic, _ offset: Int) -> Dynamic
-  internal native rawUtf8 -> Option<String>
+  internal native rawUtf8 -> Result<String, Utf8Error>
   internal native rawUtf8Lossy -> String
   internal native rawEqualsConstantTime(_ other: Bytes) -> Bool
   size -> Int = self.rawSize
@@ -89,7 +90,7 @@ native class Bytes is Object {
   }
 
   /// Returns a fresh iterator over the bytes.
-  iter -> BytesIter = BytesIter(self)
+  iter -> SequentialIter<Bytes> = self.sequentialCursor
 
   /// Writes an octet at `i` and returns the byte buffer.
   set(_ i: Int, _ v: Dynamic) -> Bytes {
@@ -126,7 +127,7 @@ native class Bytes is Object {
   }
 
   /// Decodes bytes as UTF-8, returning `None` for invalid data.
-  utf8 -> Option<String> = self.rawUtf8
+  utf8 -> Option<String> = self.rawUtf8.ok
 
   /// Decodes bytes as UTF-8, replacing invalid sequences.
   utf8Lossy -> String = self.rawUtf8Lossy
@@ -233,38 +234,19 @@ native class Bytes is Object {
   }
 }
 
-class BytesIter {
-  mut _source: Bytes
-  mut _index: Int
-  mut _done: Bool
+impl SequentialSource for Bytes {
+  type Element = Int
 
-
-  init Self(_ source: Bytes) {
-    _source = source
-    _index = 0
-    _done = false
+  elementAt(_ index: Int) -> Option<Int> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self.at(index))
   }
-
-  next -> Option<Int> {
-    if _done { return None }
-    if _index >= _source.size {
-      _done = true
-      return None
-    }
-    let mut value = _source.at(_index)
-    _index = _index + 1
-    Some(value)
-  }
-}
-
-impl Iter for BytesIter {
-  type Item = Int
 }
 
 impl Iterate for Bytes {
   type Item = Int
-  type Cursor = BytesIter
-  iter -> BytesIter = BytesIter(self)
+  type Cursor = SequentialIter<Bytes>
+  iter -> SequentialIter<Bytes> = self.sequentialCursor
 }
 
 class OpenMode {
@@ -454,6 +436,7 @@ impl Hash for Path {}
 
 native base class Resource is Object {
   mut _handle
+  protected init Self() {}
   internal native attach(_ kind: String) -> Unit
   internal native rawClose() -> Dynamic
   internal native rawIsClosed -> Bool
@@ -507,12 +490,12 @@ class BytesReader is Resource {
 }
 
 class BytesWriter is Resource {
-  mut _chunks
+  mut _chunks: List<Bytes>
 
   init Self() {
     super()
     self.attach("BytesWriter")
-    _chunks = List<Dynamic>()
+    _chunks = List<Bytes>()
   }
 
   /// Appends a copy of `src` and returns the number of bytes written.
@@ -598,7 +581,7 @@ class BufferedWriter is Resource {
       throw e
     }
 
-    return submitted.catch |error| {
+    return submitted.catch |error: Error| {
       self.restorePending(chunk, offset)
       throw error
     }.then<Dynamic>(|count| {
@@ -738,7 +721,7 @@ class BufferedWriter is Resource {
       _busy = false
       throw e
     }
-    operation.catch |error| {
+    operation.catch |error: Error| {
       _busy = false
       throw error
     }
@@ -778,7 +761,7 @@ class BufferedWriter is Resource {
       _busy = false
       throw e
     }
-    operation.catch |error| {
+    operation.catch |error: Error| {
       _busy = false
       throw error
     }

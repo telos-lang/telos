@@ -1,0 +1,41 @@
+//! Side-effecting observation cursor adapter: [`InspectIter`].
+//!
+//! Lazily runs a callback on each yielded item without modifying the stream,
+//! inheriting sticky exhaustion from [`Cursor`].
+
+from ..iter import Iter
+from ..base.cursor import Cursor
+
+/// Cursor that invokes a callback for each upstream item while yielding it unchanged.
+///
+/// Constructed with `InspectIter(upstream: ..., callback: ...)` or through
+/// [`Iter#inspect(_)`]. Intended for tracing, logging, and diagnostic taps in
+/// lazy iterator pipelines; both the upstream cursor and callback stay
+/// encapsulated.
+///
+/// @typeparam I — Upstream cursor type conforming to [`Iter`].
+/// @see [`Iter#inspect(_)`]
+/// @see [`Cursor`]
+export class InspectIter<I>(
+  _upstream: I,
+  _callback: (<I as Iter>::Item) -> Unit,
+) is Cursor<<I as Iter>::Item>()
+  where I |= Iter
+{
+  /// Pulls the next upstream item and passes it to the stored callback when present.
+  ///
+  /// @returns — The unmodified upstream item, or `None` when upstream ends.
+  protected pull() -> Option<<I as Iter>::Item> {
+    let step = _upstream.next
+    if let Option::Some(val) = step {
+      _callback.call(val)
+    }
+    step
+  }
+}
+
+impl<I> Iter for InspectIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}

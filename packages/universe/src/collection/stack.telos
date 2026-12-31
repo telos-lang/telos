@@ -1,0 +1,187 @@
+//! Last-in, first-out collections. Traversal and collection start at the top.
+
+from universe.functional.chain import Chain, ChainIter
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect
+
+/// A persistent stack. Pushing allocates one link and popping shares the tail.
+/// Both operations, size and peek take constant time.
+export class Stack<T> is Value {
+  _items: Chain<T>
+  _count: Int
+
+  /// Creates an empty stack.
+  init Self() {
+    _items = Chain<T>::Empty
+    _count = 0
+  }
+
+  internal init Self.links(_ items: Chain<T>, _ count: Int) {
+    _items = items
+    _count = count
+  }
+
+  size -> Int = _count
+  isEmpty -> Bool = _count == 0
+
+  /// Reads the top without removing it.
+  peek -> Option<T> = _items.first
+
+  /// Returns a stack with value above the previous top.
+  pushing(_ value: T) -> Stack<T> = Stack<T>.links(_items.prepend(value), _count + 1)
+
+  /// Returns the top and remaining stack together, or None on an empty stack.
+  popping -> Option<(value: T, rest: Stack<T>)> {
+    match _items {
+      Chain::Empty => Option::None
+      Chain::Link(head, tail) => Option::Some((value: head, rest: Stack<T>.links(tail, _count - 1)))
+    }
+  }
+
+  /// Returns an independent writable stack in the same pop order. O(n).
+  thaw -> MutStack<T> {
+    let items = List<T>()
+    let cursor = _items.iter
+    while let Option::Some(value) = cursor.next { items.append(value) }
+    MutStack<T>.collected(items)
+  }
+
+  /// Traverses the shared links without allocating an intermediate collection.
+  iter -> ChainIter<T> = _items.iter
+}
+
+impl<T> Iterate for Stack<T> {
+  type Item = T
+  type Cursor = ChainIter<T>
+}
+
+impl<T> Collect for Stack<T> {
+  type Item = T
+
+  /// The first input item becomes the top. Consume the source once.
+  Self.collect<I>(_ source: I) -> Stack<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let items = List<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { items.append(value) }
+    let mut links: Chain<T> = Chain<T>::Empty
+    let mut i = items.size
+    while i > 0 {
+      i = i - 1
+      links = links.prepend(items.at(i))
+    }
+    Stack<T>.links(links, items.size)
+  }
+}
+
+/// A writable stack backed by one private List. The top is the last slot.
+export class MutStack<T> is Object {
+  _items: List<T>
+  mut _version: Int = 0
+
+  /// Creates an empty stack.
+  init Self() { _items = List<T>() }
+
+  internal init Self.collected(_ items: List<T>) {
+    _items = items
+    let mut first = 0
+    let mut last = items.size - 1
+    while first < last {
+      match items.swap(first: first, second: last) {
+        Result::Ok(_) => ()
+        Result::Error(failure) => { throw failure }
+      }
+      first = first + 1
+      last = last - 1
+    }
+  }
+
+  size -> Int = _items.size
+  isEmpty -> Bool = _items.isEmpty
+  peek -> Option<T> = _items.last
+
+  /// Adds a new top in amortized constant time.
+  push(_ value: T) -> Unit {
+    _items.append(value)
+    _version = _version + 1
+  }
+
+  /// Removes the top in constant time. An empty pop leaves cursors valid.
+  pop -> Option<T> {
+    if _items.isEmpty { return Option::None }
+    let value = _items.popLast
+    _version = _version + 1
+    value
+  }
+
+  /// Drops all entries, preserving the stack's identity.
+  clear -> Unit {
+    if _items.isEmpty { return () }
+    _items.clear
+    _version = _version + 1
+  }
+
+  /// Copies the spine once, bottom to top. Payloads remain shared.
+  freeze -> Stack<T> {
+    let mut items: Chain<T> = Chain<T>::Empty
+    let mut i = 0
+    let count = _items.size
+    while i < count {
+      items = items.prepend(_items.at(i))
+      i = i + 1
+    }
+    Stack<T>.links(items, count)
+  }
+
+  internal version -> Int = _version
+  internal read(_ index: Int) -> T = _items.at(index)
+
+  /// Iterates in pop order. A successful edit invalidates an active cursor.
+  iter -> MutStackIter<T> = MutStackIter<T>(self)
+}
+
+/// An independent top-to-bottom cursor. The first None ends the traversal.
+export class MutStackIter<T> {
+  _source: MutStack<T>
+  _version: Int
+  mut _remaining: Int
+
+  init Self(_ source: MutStack<T>) {
+    _source = source
+    _version = source.version
+    _remaining = source.size
+  }
+
+  next -> Option<T> {
+    if _remaining < 0 { return Option::None }
+    if _version != _source.version { throw Error("MutStack mutated during iteration") }
+    _remaining = _remaining - 1
+    if _remaining < 0 { return Option::None }
+    Option::Some(_source.read(_remaining))
+  }
+}
+
+impl<T> Iter for MutStackIter<T> {
+  type Item = T
+}
+
+impl<T> Iterate for MutStack<T> {
+  type Item = T
+  type Cursor = MutStackIter<T>
+  iter -> MutStackIter<T> = MutStackIter<T>(self)
+}
+
+impl<T> Collect for MutStack<T> {
+  type Item = T
+
+  /// Reverse only the fresh buffer. A one-shot source is never replayed.
+  Self.collect<I>(_ source: I) -> MutStack<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let items = List<T>()
+    let cursor = source.iter
+    while let Option::Some(value) = cursor.next { items.append(value) }
+    MutStack<T>.collected(items)
+  }
+}
