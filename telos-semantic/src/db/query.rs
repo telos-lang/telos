@@ -2860,7 +2860,9 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
             if view.witness_plans.get(impl_id).is_some() {
-                if db.dependency_fingerprint(&key) == Some(fingerprint) || (db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key))
+                if db.dependency_fingerprint(&key) == Some(fingerprint)
+                    || (db.ready_product_fingerprint(&key) == Some(fingerprint)
+                        && revalidate_existing_query_dependency(db, &key, &mut BTreeSet::new()))
                 {
                     QueryOutcome::Ready(())
                 } else {
