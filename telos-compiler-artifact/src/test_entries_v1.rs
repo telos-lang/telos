@@ -225,6 +225,7 @@ mod tests {
             [TestCatalogEntryInputV2 {
                 kind: TestRegistrationKindV2::Test,
                 module: "m".into(),
+                suite: None,
                 owner: "Checks".into(),
                 selector: "case".into(),
                 occurrence: 0,

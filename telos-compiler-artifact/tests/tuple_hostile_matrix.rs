@@ -67,7 +67,7 @@ fn root_module_ref() -> StableModuleRef {
 }
 
 fn sample_bundle() -> SemanticMetadataBundle {
-    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 29, "TM29 schema version must be 29");
+    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 31, "TM31 schema version must be 31");
     SemanticMetadataBundle {
         header: SemanticMetadataHeader {
             schema_version: TYPE_METADATA_SCHEMA_VERSION,
@@ -328,6 +328,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         runtime_intrinsics: Vec::new(),
         runtime_intrinsic_wrapper_certificates: Vec::new(),
         console_intrinsics: Vec::new(),
+        checked_existential_packs: Vec::new(),
         provenance: None,
     }
 }
@@ -543,6 +544,7 @@ fn checked_site_tuple_at_impossible_presence_non_never_rejected_with_rollback() 
             local_proof_graph: None,
             match_resolutions: vec![],
             pattern_site_resolutions: vec![],
+            match_test_resolutions: Default::default(),
             entry_flow: CallableFlowStateSummaryV1 {
                 bindings: vec![],
                 fields: vec![],
@@ -895,5 +897,5 @@ fn retired_pack_identity_error_variant_and_codec_surface() {
     assert_eq!(STATIC_VALUE_GRAPH_SCHEMA_V5, 5);
     assert_eq!(EXECUTABLE_SCHEMA_V45, 45);
     assert_eq!(PORTABLE_BYTECODE_ABI_V21, 21);
-    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 29);
+    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 31);
 }

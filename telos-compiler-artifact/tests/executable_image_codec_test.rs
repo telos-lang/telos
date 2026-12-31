@@ -91,6 +91,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         runtime_intrinsics: Vec::new(),
         runtime_intrinsic_wrapper_certificates: Vec::new(),
         console_intrinsics: Vec::new(),
+        checked_existential_packs: Vec::new(),
         provenance: None,
     }
 }
@@ -2859,4 +2860,52 @@ fn v48_checked_foreign_provider_roundtrip_and_hostile_controls() {
     // The wire layer authenticates structural coordinates only; actual receiver
     // producer flow, the checked obligation census and runtime module identity
     // must be independently authenticated by core P7 and the VM.
+}
+
+#[test]
+fn v51_checked_existential_pack_roundtrip_and_hostile_controls() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableCheckedExistentialPackV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1,
+    };
+    let decode = |bytes: &[u8]| {
+        let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+        ExecutableImageV1::decode(bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget)
+    };
+    let plain = image();
+    assert!(!plain.requires_executable_schema_v51());
+
+    let mut image = plain;
+    image.compatibility = ExecutableCompatibilityV1::current_v51(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Canonical { digest: [23; 32] });
+    let ty = PortableTypeRecipeId(u32::try_from(pool.type_recipes.len() - 1).unwrap());
+    pool.checked_existential_packs.push(PortableCheckedExistentialPackV1 {
+        target_trait_ref: StableDeclarationRef {
+            module: module_ref(),
+            path: Box::new(["Error".into()]),
+        },
+        target: PortableRuntimeTypeRecipeV1::Template { ty },
+    });
+    assert!(image.requires_executable_schema_v51(), "the row alone prevents downgrade");
+    assert_eq!(decode(&image.encode().unwrap()).unwrap(), image);
+
+    let mut opcode_only = image.clone();
+    opcode_only.semantic_pools[0].checked_existential_packs.clear();
+    opcode_only.prototypes[0].code.insert(0, PortableInstructionV1::PackExistentialChecked { spec: 0 });
+    assert!(opcode_only.requires_executable_schema_v51(), "the opcode alone prevents downgrade");
+
+    for mutation in 0..3 {
+        let mut hostile = image.clone();
+        match mutation {
+            0 => hostile.compatibility = ExecutableCompatibilityV1::current_v50(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+            1 => hostile.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V22,
+            2 => {
+                hostile.semantic_pools[0].checked_existential_packs[0].target = PortableRuntimeTypeRecipeV1::Template {
+                    ty: PortableTypeRecipeId(u32::MAX),
+                }
+            }
+            _ => unreachable!(),
+        }
+        assert!(hostile.encode().is_err(), "invalid checked existential pack {mutation}");
+    }
 }

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use telos_ast::ast::{
     BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, NormalizedSelectorSpec, Pattern, Program, ReExportDecl, SelectiveImportDecl,
-    Statement, TuplePatternEntry, VariantPatternMode, selector_for_function,
+    Statement, VariantPatternMode, selector_for_function,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorError, SelectorKind, SelectorPattern, rebase_selector, rebase_selector_pattern};
@@ -251,7 +251,7 @@ fn module_pattern_binding_names(pattern: &Pattern) -> BTreeMap<String, SourceRan
 
 fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<String, SourceRange>) {
     match pattern {
-        Pattern::Name { name, range } | Pattern::TypeTest { name, name_range: range, .. } => {
+        Pattern::Name { name, range } => {
             names
                 .entry(name.clone())
                 .and_modify(|existing| {
@@ -261,20 +261,39 @@ fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<Strin
                 })
                 .or_insert(*range);
         }
-        Pattern::Tuple { entries, .. } => {
-            for entry in entries {
-                let child = match entry {
-                    TuplePatternEntry::Positional { pattern, .. } | TuplePatternEntry::Labeled { pattern, .. } => pattern,
-                };
-                collect_module_pattern_bindings(child, names);
+        Pattern::TypeTest { inner, .. } => {
+            collect_module_pattern_bindings(inner, names);
+        }
+        Pattern::Tuple {
+            positionals,
+            positional_rest,
+            labeled,
+            labeled_rest,
+            complete_rest,
+            ..
+        } => {
+            for pattern in positionals {
+                collect_module_pattern_bindings(pattern, names);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = positional_rest {
+                collect_module_pattern_bindings(pattern, names);
+            }
+            for entry in labeled {
+                collect_module_pattern_bindings(&entry.pattern, names);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = labeled_rest {
+                collect_module_pattern_bindings(pattern, names);
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern, .. }) = complete_rest {
+                collect_module_pattern_bindings(pattern, names);
             }
         }
         Pattern::List { elements, rest, .. } => {
             for element in elements {
                 collect_module_pattern_bindings(element, names);
             }
-            if let Some(rest) = rest {
-                collect_module_pattern_bindings(rest, names);
+            if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern, .. }) = rest {
+                collect_module_pattern_bindings(pattern, names);
             }
         }
         Pattern::Or { alternatives, .. } => {
@@ -300,8 +319,8 @@ fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<Strin
             for entry in entries {
                 collect_module_pattern_bindings(&entry.pattern, names);
             }
-            if let Some(rest) = rest {
-                collect_module_pattern_bindings(rest, names);
+            if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern, .. }) = rest {
+                collect_module_pattern_bindings(pattern, names);
             }
         }
         Pattern::Map { entries, .. } => {
@@ -309,7 +328,14 @@ fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<Strin
                 collect_module_pattern_bindings(&entry.pattern, names);
             }
         }
-        Pattern::Wildcard { .. } | Pattern::Char { .. } => {}
+        Pattern::Wildcard { .. }
+        | Pattern::Bool { .. }
+        | Pattern::Char { .. }
+        | Pattern::Int { .. }
+        | Pattern::String { .. }
+        | Pattern::Symbol { .. }
+        | Pattern::Selector { .. }
+        | Pattern::Range { .. } => {}
     }
 }
 
@@ -851,19 +877,22 @@ impl InterfaceBuilder {
                     for item in &reexport_decl.items {
                         let local_name = item.local_or_remote_name.clone();
                         Self::validate_dunder(&local_name, DunderRole::ImportAlias, item.range)?;
-                        Self::declare_namespace(
-                            &mut namespace,
-                            local_name.clone(),
-                            ModuleNamespaceBinding::Import {
-                                range: item.range,
-                                site_range: reexport_decl.range,
-                            },
-                        )?;
 
                         let normalized = item.selector.normalize().map_err(|_| InterfaceError::InvalidExportSelector {
                             name: local_name.clone(),
                             range: item.selector.range(),
                         })?;
+
+                        if matches!(&normalized, NormalizedSelectorSpec::Exact(sel) if sel.kind == SelectorKind::Getter) {
+                            Self::declare_namespace(
+                                &mut namespace,
+                                local_name.clone(),
+                                ModuleNamespaceBinding::Import {
+                                    range: item.range,
+                                    site_range: reexport_decl.range,
+                                },
+                            )?;
+                        }
 
                         match normalized {
                             NormalizedSelectorSpec::Exact(remote_selector) => {
@@ -904,7 +933,7 @@ impl InterfaceBuilder {
                             }
                             NormalizedSelectorSpec::Pattern(remote_pattern) => {
                                 if let Some(alias) = &item.alias {
-                                    if matches!(remote_pattern.base, SelectorBase::Subscript) {
+                                    if matches!(remote_pattern.base, telos_common::selector::SelectorBasePattern::Subscript) {
                                         return Err(InterfaceError::ExportAliasOnSubscript { range: item.range });
                                     }
                                     let _ = rebase_selector_pattern(&remote_pattern, &alias.name).map_err(|e| match e {
@@ -915,7 +944,7 @@ impl InterfaceBuilder {
                                         },
                                     })?;
                                     Self::validate_dunder(&alias.name, DunderRole::Export, item.range)?;
-                                } else if let SelectorBase::Named(ref base) = remote_pattern.base {
+                                } else if let telos_common::selector::SelectorBasePattern::Named(ref base) = remote_pattern.base {
                                     Self::validate_dunder(base, DunderRole::Export, item.range)?;
                                 }
 

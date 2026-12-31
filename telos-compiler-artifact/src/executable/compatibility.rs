@@ -587,6 +587,36 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 50 adds 14 pure pattern opcodes (`171..=184`, ABI 22) and wildcard selector pattern tags.
+    pub fn current_v50(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V50,
+            super::PORTABLE_BYTECODE_ABI_V22,
+        )
+    }
+
+    /// Schema 51 adds runtime-checked existential packs (`185`, ABI 23).
+    pub fn current_v51(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V51,
+            super::PORTABLE_BYTECODE_ABI_V23,
+        )
+    }
+
     /// Schema 47 permits a checked call environment on a local module-rest pack send.
     pub fn current_v47(
         compilation_profile: CompilationProfileV1,

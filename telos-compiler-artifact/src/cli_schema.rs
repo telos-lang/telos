@@ -1049,12 +1049,16 @@ mod tests {
 
     #[test]
     fn rejects_depth_text_budget_and_unsupported_version() {
-        let mut limits = CliSchemaLimitsV1::default();
-        limits.max_depth = 0;
+        let limits = CliSchemaLimitsV1 {
+            max_depth: 0,
+            ..CliSchemaLimitsV1::default()
+        };
         assert!(sample_section().encode(&limits).is_err());
 
-        let mut small_text = CliSchemaLimitsV1::default();
-        small_text.max_text_bytes = 4;
+        let small_text = CliSchemaLimitsV1 {
+            max_text_bytes: 4,
+            ..CliSchemaLimitsV1::default()
+        };
         assert!(sample_section().encode(&small_text).is_err());
 
         let mut bytes = sample_section().encode(&CliSchemaLimitsV1::default()).unwrap();

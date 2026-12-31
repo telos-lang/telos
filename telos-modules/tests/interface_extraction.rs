@@ -356,3 +356,15 @@ fn iface_12_type_alias_collides_with_class() {
     let result = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program);
     assert!(matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "UserId"));
 }
+
+#[test]
+fn iface_13_reexport_overloaded_selectors_from_distinct_sources() {
+    let id = make_test_id("test_mod");
+    let src = "export fromIndex(_) from .sequential\nexport fromIndex(_, _) from .indexed\n";
+    let parse_result = parse(src, 0);
+    assert!(parse_result.errors.is_empty(), "parse errors: {:?}", parse_result.errors);
+
+    let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program).expect("overloaded re-exports should succeed");
+    let selectors: Vec<String> = iface.routes.keys().map(|s| s.encode()).collect();
+    assert_eq!(selectors.len(), 2, "expected 2 distinct routes, got {selectors:?}");
+}

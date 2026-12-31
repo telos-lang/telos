@@ -122,6 +122,10 @@ pub const EXECUTABLE_SCHEMA_V47: u32 = 47;
 pub const EXECUTABLE_SCHEMA_V48: u32 = 48;
 /// Serialized console-intrinsic specification pool (`TCIN\x01`, ABI 21).
 pub const EXECUTABLE_SCHEMA_V49: u32 = 49;
+/// Pattern matching completion: 14 pure pattern opcodes (`171..=184`, ABI 22) and wildcard `SelectorBaseV1::Any` (`tag 3`) / `SelectorKindPatternV1::Any` (`tag 4`).
+pub const EXECUTABLE_SCHEMA_V50: u32 = 50;
+/// Runtime-checked existential packs for `Dynamic` values (`185`, ABI 23).
+pub const EXECUTABLE_SCHEMA_V51: u32 = 51;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -165,6 +169,10 @@ pub const PORTABLE_BYTECODE_ABI_V19: u32 = 19;
 pub const PORTABLE_BYTECODE_ABI_V20: u32 = 20;
 /// Adds `TryGetTupleLabel` (`160`), `RestWindow` (`161..=165`), `ReflectTuple*` (`166..=167`).
 pub const PORTABLE_BYTECODE_ABI_V21: u32 = 21;
+/// Adds 14 pure pattern opcodes (`171..=184`) for pattern matching completion.
+pub const PORTABLE_BYTECODE_ABI_V22: u32 = 22;
+/// Adds `PackExistentialChecked` (`185`).
+pub const PORTABLE_BYTECODE_ABI_V23: u32 = 23;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

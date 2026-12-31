@@ -174,6 +174,7 @@ fn hash_selector_pattern_kind(kind: &SelectorKindPattern, hasher: &mut impl Hash
             3u8.hash(hasher);
             hash_selector_kind(*kind, hasher);
         }
+        SelectorKindPattern::Any => 4u8.hash(hasher),
     }
 }
 
@@ -208,14 +209,23 @@ fn hash_selector_spec(selector: &SelectorSpecSyntax, include_ranges: bool, hashe
         }
         SelectorSpecSyntax::Pattern(selector) => {
             1u8.hash(hasher);
-            selector.is_subscript.hash(hasher);
-            selector.base.hash(hasher);
+            match &selector.base {
+                telos_ast::ast::SelectorPatternBaseSyntax::Named(name) => {
+                    0u8.hash(hasher);
+                    name.hash(hasher);
+                }
+                telos_ast::ast::SelectorPatternBaseSyntax::Subscript => 1u8.hash(hasher),
+                telos_ast::ast::SelectorPatternBaseSyntax::Wildcard => 2u8.hash(hasher),
+            }
             hash_selector_pattern_kind(&selector.kind, hasher);
             hash_selector_slots(&selector.prefix, include_ranges, hasher);
             hash_selector_slots(&selector.suffix, include_ranges, hasher);
+            selector.gap_range.is_some().hash(hasher);
             if include_ranges {
                 hash_range(selector.base_range, hasher);
-                hash_range(selector.gap_range, hasher);
+                if let Some(gap_range) = selector.gap_range {
+                    hash_range(gap_range, hasher);
+                }
                 hash_range(selector.range, hasher);
             }
         }

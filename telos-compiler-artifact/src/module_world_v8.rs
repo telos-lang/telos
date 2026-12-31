@@ -439,7 +439,7 @@ fn validate_import_selector(sidecar: &ImportSelectorItemV1, item: &ImportItemV1,
             validate_ordered_slots(suffix, gap_span.end, None, span, &item.span)?;
 
             SelectorPattern::new(
-                selector_base(base),
+                selector_base(base).into(),
                 selector_pattern_kind(kind),
                 prefix.iter().map(selector_slot).collect::<Vec<_>>().into_boxed_slice(),
                 suffix.iter().map(selector_slot).collect::<Vec<_>>().into_boxed_slice(),
@@ -801,7 +801,7 @@ mod tests {
                 3,
                 SelectorSpecV1::Pattern {
                     base: SelectorBaseV1::Named { name: "run".into() },
-                    kind: SelectorPatternKindV1::AnyNamed,
+                    kind: SelectorPatternKindV1::Exact { kind: SelectorKindV1::Method },
                     prefix: vec![SelectorSlotV1::Positional { span: span(155, 156) }],
                     suffix: vec![SelectorSlotV1::Label {
                         name: "tail".into(),

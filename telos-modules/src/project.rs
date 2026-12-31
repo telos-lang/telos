@@ -245,16 +245,17 @@ pub struct ResolvedProjectSpec {
 
 /// Compiler-recognized testing framework packages whose registration keys carry
 /// static testing authority when resolved canonically.
+///
+/// The core testing module (`universe.testing`) lives in the builtin Universe
+/// and is authorized directly via [`ProjectIdentity::Universe`].
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum TestingFrameworkPackage {
-    Testkit,
     Hypothesis,
 }
 
 impl TestingFrameworkPackage {
     fn package_name(self) -> &'static str {
         match self {
-            Self::Testkit => "testkit",
             Self::Hypothesis => "hypothesis",
         }
     }
@@ -266,7 +267,7 @@ fn canonical_testing_framework_root(kind: TestingFrameworkPackage) -> Option<Pat
 }
 
 fn canonical_testing_framework_for_source(root_dir: &Path, source_root: &Path, name: &str, namespace: &ModuleComponent) -> Option<TestingFrameworkPackage> {
-    for kind in [TestingFrameworkPackage::Testkit, TestingFrameworkPackage::Hypothesis] {
+    for kind in [TestingFrameworkPackage::Hypothesis] {
         let expected = kind.package_name();
         if name != expected || namespace.as_str() != expected {
             continue;
@@ -285,7 +286,7 @@ fn canonical_testing_framework_for_source(root_dir: &Path, source_root: &Path, n
 }
 
 /// Returns the canonical `src` directory of the toolchain's built-in testing
-/// framework package (`testkit` or `hypothesis`), when present.
+/// framework package (`hypothesis`), when present.
 pub fn canonical_testing_framework_source_root(kind: TestingFrameworkPackage) -> Option<PathBuf> {
     let canonical_src = canonical_testing_framework_root(kind)?.join("src");
     canonical_src.is_dir().then_some(canonical_src)

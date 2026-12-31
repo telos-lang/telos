@@ -712,6 +712,13 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
     }
 
     /// Loads and parses a module unit, caching the parsed AST and source artifact.
+    /// Seeds the resolver's parsed-module cache with already-accepted units
+    /// (including recovered live-editor ASTs) so relative-import resolution
+    /// does not fail by re-parsing un-recovered source text.
+    pub(crate) fn seed_parsed(&mut self, module_id: ModuleId, parsed: Arc<ParsedModuleUnit>) {
+        self.parsed_cache.insert(module_id, Ok(parsed));
+    }
+
     pub fn load_parsed(&mut self, module_id: &ModuleId) -> Result<Arc<ParsedModuleUnit>, ModuleLoadError> {
         if self.external.as_ref().is_some_and(|external| external.owns_project(module_id.project)) {
             return Err(ModuleResolutionError::Source(crate::SourceError::CapabilityUnavailable { module: module_id.clone() }).into());

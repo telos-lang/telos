@@ -42,6 +42,7 @@ pub enum OperandDomainV1 {
     TraitInvocation,
     TraitRequirementInvocation,
     ExistentialPack,
+    CheckedExistentialPack,
     ExistentialRequirementInvocation,
     TypeParameterReceiver,
     ReifiedTypeTest,
@@ -133,6 +134,7 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::TraitInvocation
         | Domain::TraitRequirementInvocation
         | Domain::ExistentialPack
+        | Domain::CheckedExistentialPack
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::ReifiedTypeTest
@@ -180,6 +182,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         | Domain::TraitInvocation
         | Domain::TraitRequirementInvocation
         | Domain::ExistentialPack
+        | Domain::CheckedExistentialPack
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::ReifiedTypeTest
@@ -581,6 +584,21 @@ instructions! {
     168 => NewTuplePack => Fallthrough {  },
     169 => InvokeIntrinsic => Fallthrough { spec: u16 => Count, arity: u8 => Arity },
     170 => InvokeIntrinsicPack => Fallthrough { spec: u16 => Count },
+    171 => MatchIntRange => Fallthrough { has_lower: bool => Flag, has_upper: bool => Flag, inclusive_upper: bool => Flag },
+    172 => MatchCharRange => Fallthrough { min_scalar: u32 => Count, max_scalar: u32 => Count },
+    173 => MatchSelectorPattern => Fallthrough { pattern: u16 => SelectorSpecification },
+    174 => MatchTupleShape => Fallthrough { min_pos: u16 => Count, pos_open: bool => Flag, min_lab: u16 => Count, lab_open: bool => Flag },
+    175 => CheckTupleLabelAt => Fallthrough { index: u16 => Count, label: u16 => SymbolConstant },
+    176 => SliceTupleRest => Fallthrough { pos_skip: u16 => Count, lab_skip: u16 => Count, mode: u8 => Count },
+    177 => MatchRecordShape => Fallthrough { min_fields: u16 => Count, open: bool => Flag },
+    178 => TryGetRecordField => Fallthrough {  },
+    179 => SliceRecordRest => Fallthrough { excluded_count: u16 => Count },
+    180 => MatchSequenceShape => Fallthrough { min_len: u16 => Count, open: bool => Flag, owner_mask: u8 => Count },
+    181 => GetSequenceElement => Fallthrough { index: u16 => Count },
+    182 => SliceSequenceRest => Fallthrough { start: u16 => Count },
+    183 => MatchMapShape => Fallthrough { empty_only: bool => Flag },
+    184 => TryGetMapStaticKey => Fallthrough {  },
+    185 => PackExistentialChecked => Fallthrough { spec: u16 => CheckedExistentialPack },
 }
 
 const _: () = {
@@ -607,7 +625,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 170);
+        assert_eq!(variants.len(), 185);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();

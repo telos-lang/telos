@@ -210,6 +210,66 @@ impl ExecutableImageV1 {
             })
     }
 
+    /// Reports whether runtime-checked existential packs require schema 51.
+    pub fn requires_executable_schema_v51(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.checked_existential_packs.is_empty())
+            || self
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.code)
+                .any(|instruction| matches!(instruction, PortableInstructionV1::PackExistentialChecked { .. }))
+    }
+
+    /// Reports whether pattern matching completion opcodes (`171..=184`) or wildcard selector patterns require schema 50.
+    pub fn requires_executable_schema_v50(&self) -> bool {
+        use super::constant::{ConstantRecipeV1, SelectorBaseV1, SelectorKindPatternV1};
+        use super::semantic::PortableSurfaceRestDomainV1;
+
+        let has_v50_opcode = self.prototypes.iter().flat_map(|p| &p.code).any(|op| {
+            matches!(
+                op,
+                PortableInstructionV1::MatchIntRange { .. }
+                    | PortableInstructionV1::MatchCharRange { .. }
+                    | PortableInstructionV1::MatchSelectorPattern { .. }
+                    | PortableInstructionV1::MatchTupleShape { .. }
+                    | PortableInstructionV1::CheckTupleLabelAt { .. }
+                    | PortableInstructionV1::SliceTupleRest { .. }
+                    | PortableInstructionV1::MatchRecordShape { .. }
+                    | PortableInstructionV1::TryGetRecordField { .. }
+                    | PortableInstructionV1::SliceRecordRest { .. }
+                    | PortableInstructionV1::MatchSequenceShape { .. }
+                    | PortableInstructionV1::GetSequenceElement { .. }
+                    | PortableInstructionV1::SliceSequenceRest { .. }
+                    | PortableInstructionV1::MatchMapShape { .. }
+                    | PortableInstructionV1::TryGetMapStaticKey { .. }
+            )
+        });
+        let has_wildcard_selector_const = self.constants.iter().any(|c| {
+            matches!(
+                c,
+                ConstantRecipeV1::SelectorPattern { pattern }
+                    if matches!(pattern.base, SelectorBaseV1::Any)
+                        || matches!(pattern.kind, SelectorKindPatternV1::Any)
+            )
+        });
+        let has_wildcard_rest_domain = self
+            .semantic_pools
+            .iter()
+            .flat_map(|pool| &pool.type_test_surfaces)
+            .flat_map(|spec| &spec.surfaces)
+            .any(|row| {
+                row.rest_entries.iter().any(|entry| {
+                    matches!(
+                        &entry.domain,
+                        PortableSurfaceRestDomainV1::LegacyPattern(pattern)
+                            if matches!(pattern.base, SelectorBaseV1::Any)
+                                || matches!(pattern.kind, SelectorKindPatternV1::Any)
+                    )
+                })
+            });
+        has_v50_opcode || has_wildcard_selector_const || has_wildcard_rest_domain
+    }
+
     /// Reports whether exact value-type retention targets or instructions require schema 9.
     pub fn requires_executable_schema_v9(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.exact_value_types.is_empty())
@@ -671,6 +731,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreConsoleIntrinsicsV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V51 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreCheckedExistentialPacksV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -763,6 +829,8 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V47
             | super::EXECUTABLE_SCHEMA_V48
             | super::EXECUTABLE_SCHEMA_V49 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
+            super::EXECUTABLE_SCHEMA_V50 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V22,
+            super::EXECUTABLE_SCHEMA_V51 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V23,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -816,6 +884,14 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V51 && self.requires_executable_schema_v51() {
+            return Err(invalid("checked existential packs require executable schema 51 and portable bytecode ABI 23"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V50 && self.requires_executable_schema_v50() {
+            return Err(invalid(
+                "pattern opcodes and wildcard selector patterns require executable schema 50 and portable bytecode ABI 22",
+            ));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V49 && self.requires_executable_schema_v49() {
             return Err(invalid("console-intrinsic pools and opcodes require executable schema 49"));
@@ -1082,10 +1158,37 @@ impl ExecutableImageV1 {
                 return Err(invalid(format!("primordial role row {index} references an absent class")));
             }
         }
+        // A trait has no class allocation. Its native body must instead be
+        // the method recipe for the exact detached instance requirement.
+        let mut trait_anchors = BTreeSet::new();
+        for method in &self.detached_methods {
+            let Some(ConstantRecipeV1::Method { recipe }) = self.constants.get(method.method_constant.0 as usize) else {
+                continue;
+            };
+            let super::constant::MethodBodyV1::Native { anchor } = &recipe.body else {
+                continue;
+            };
+            let index = anchor.0 as usize;
+            let Some(row) = self.native_anchors.get(index) else { continue };
+            if row.binding_key.starts_with("universe:trait:")
+                && matches!(&method.callable.owner, StableCallableOwnerRef::Declaration(owner) if owner == &row.owner.declaration)
+                && method.callable.side == row.owner.side
+                && row.owner.side == telos_type_meta::identity::StableDispatchSide::Instance
+                && method.callable.selector.as_ref() == row.signature.selector.as_str()
+                && recipe.signature == row.signature
+                && recipe.holder.is_none()
+                && recipe.access_owner.is_none()
+                && recipe.origin.module.as_ref() == Some(&row.owner.declaration.module)
+            {
+                trait_anchors.insert(index);
+            }
+        }
         for (index, anchor) in self.native_anchors.iter().enumerate() {
             let is_module_behavior = matches!(anchor.owner.declaration.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
                 && anchor.owner.side == telos_type_meta::identity::StableDispatchSide::Instance;
-            let owner_exists = if is_module_behavior {
+            let owner_exists = if anchor.binding_key.starts_with("universe:trait:") {
+                self.module(&anchor.owner.declaration.module).is_some() && trait_anchors.contains(&index)
+            } else if is_module_behavior {
                 self.module(&anchor.owner.declaration.module).is_some()
             } else {
                 self.has_class(&anchor.owner)
@@ -1615,7 +1718,11 @@ impl ExecutableImageV1 {
             }
         }
         for anchor in &self.native_anchors {
-            class(&anchor.owner)?;
+            if anchor.binding_key.starts_with("universe:trait:") {
+                module(&anchor.owner.declaration.module)?;
+            } else {
+                class(&anchor.owner)?;
+            }
         }
         for constant in &self.constants {
             match constant {
@@ -1783,6 +1890,8 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V47
             | super::EXECUTABLE_SCHEMA_V48
             | super::EXECUTABLE_SCHEMA_V49
+            | super::EXECUTABLE_SCHEMA_V50
+            | super::EXECUTABLE_SCHEMA_V51
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1909,6 +2018,11 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V49 {
         read_vec_with_cap::<PortableSemanticPoolPreConsoleIntrinsicsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V51 {
+        read_vec_with_cap::<PortableSemanticPoolPreCheckedExistentialPacksV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -2310,6 +2424,7 @@ impl PortableSemanticPoolV1 {
             self.trait_requirement_invocations.len(),
             self.existential_requirement_invocations.len(),
             self.existential_packs.len(),
+            self.checked_existential_packs.len(),
             self.type_parameter_class_receivers.len(),
             self.type_tests.len(),
             self.runtime_test_carriers.len(),
@@ -2572,6 +2687,9 @@ impl PortableSemanticPoolV1 {
         }
         for product in &self.anonymous_products {
             check_runtime_type_recipe(&product.type_recipe, type_len)?;
+        }
+        for pack in &self.checked_existential_packs {
+            check_runtime_type_recipe(&pack.target, type_len)?;
         }
         for test in &self.type_tests {
             check_runtime_type_recipe(&test.target, type_len)?;

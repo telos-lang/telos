@@ -1,6 +1,7 @@
 //! Source-independent operational template DTOs for checked static definitions (`PERF003.C2.P7.T7.B`).
 
 use crate::module_world::{Decode, Wire, invalid, record, tagged};
+use crate::semantic::aggregates::validate_owner;
 use crate::semantic::static_value::ArtifactStaticValueId;
 use crate::semantic::type_store::{ArtifactKindId, ArtifactTypeId, TypeMemberSelectorV1};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
@@ -1062,19 +1063,6 @@ pub(crate) fn validate_module(module: &StableModuleRef, limits: &ValidationLimit
         || module.path.iter().any(|part| part.is_empty() || part.len() > limits.max_string_bytes)
     {
         return Err(invalid("invalid or oversized static constant module identity"));
-    }
-    Ok(())
-}
-
-fn validate_owner(value: &StableDeclarationRef, limits: &ValidationLimits) -> Result<(), ArtifactError> {
-    crate::identity::validate_persistent_project_ref(&value.module.project, limits)?;
-    if value.module.path.is_empty() || value.path.is_empty() {
-        return Err(invalid("structural owner identity has an empty path"));
-    }
-    for segment in value.module.path.iter().chain(value.path.iter()) {
-        if segment.is_empty() || segment.len() > limits.max_string_bytes {
-            return Err(invalid("empty or oversized structural owner path segment"));
-        }
     }
     Ok(())
 }

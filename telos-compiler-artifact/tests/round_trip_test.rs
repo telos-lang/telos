@@ -1210,6 +1210,7 @@ fn sample_callable_analysis() -> telos_compiler_artifact::semantic::world::Calla
         diagnostics: vec![],
         dependencies: vec![],
         semantic_dependencies: vec![],
+        match_test_resolutions: telos_compiler_artifact::semantic::world::CallableMatchTestTableV1::default(),
     };
 
     CallableAnalysisRecordV2::from_v1_with_observed_import_phases(source, vec![])

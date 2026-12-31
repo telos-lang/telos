@@ -916,11 +916,13 @@ record!(CallableTypeTestV1 {
 
 // Conversion of a value into `any Tr`. `Pack` carries a value of a concrete
 // type, whose conformance to the trait is the pack's evidence; `Upcast` widens
-// an existing `any Child` to `any Parent`. Rows are keyed by the converted
+// an existing `any Child` to `any Parent`; `Checked` (schema V80) proves a
+// `Dynamic` value at runtime. Rows are keyed by the converted
 // value's source range; lowering attaches by that range.
 tagged!(CallableExistentialCoercionKindV1 {
     0 => Pack,
     1 => Upcast,
+    2 => Checked,
 });
 
 record!(CallableExistentialCoercionV1 {
@@ -1885,6 +1887,7 @@ record!(CallableAnalysisRecordV1 {
     diagnostics: Vec<CallableEvidenceDiagnosticV1>,
     dependencies: Vec<StableCallableRef>,
     semantic_dependencies: Vec<StaticSemanticDependencyV1>,
+    match_test_resolutions: CallableMatchTestTableV1,
 });
 
 tagged!(DependencyPhaseV1 {
@@ -2924,6 +2927,7 @@ record!(CallableAnalysisRecordV2 {
     tuple_at: CallableTupleAtRowsV1,
     actual_scalar_arguments: CallableActualScalarArgumentRowsV1,
     checked_pack_arguments: CallableCheckedPackArgumentRowsV1,
+    match_test_resolutions: CallableMatchTestTableV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -2973,6 +2977,7 @@ impl CallableAnalysisRecordV2 {
             tuple_at: CallableTupleAtRowsV1::default(),
             actual_scalar_arguments: CallableActualScalarArgumentRowsV1::default(),
             checked_pack_arguments: CallableCheckedPackArgumentRowsV1::default(),
+            match_test_resolutions: record.match_test_resolutions,
         }
     }
 
@@ -3012,6 +3017,7 @@ impl CallableAnalysisRecordV2 {
             diagnostics: self.diagnostics.clone(),
             dependencies: self.dependencies.clone(),
             semantic_dependencies: self.semantic_dependencies.clone(),
+            match_test_resolutions: self.match_test_resolutions.clone(),
         }
     }
 }
@@ -3346,6 +3352,9 @@ pub struct ConstructorInitializationRecordV2 {
     pub field_input_fingerprint: Fingerprint128,
     pub default_fields: Vec<Box<str>>,
     pub parameter_fields: Vec<ConstructorParamFieldV1>,
+    /// Sorted unique factory parameter indices carrying primary-header defaults
+    /// (including forwarded defaulted parent parameters; schema V78+).
+    pub defaulted_parameters: Vec<u32>,
 }
 
 impl Wire for ConstructorInitializationRecordV2 {
@@ -3355,7 +3364,14 @@ impl Wire for ConstructorInitializationRecordV2 {
         self.origin.write(out)?;
         self.field_input_fingerprint.write(out)?;
         self.default_fields.write(out)?;
-        self.parameter_fields.write(out)
+        self.parameter_fields.write(out)?;
+        if out.legacy_pre_v78_world {
+            if !self.defaulted_parameters.is_empty() {
+                return Err(invalid("primary-constructor parameter defaults require semantic world schema V78"));
+            }
+            return Ok(());
+        }
+        self.defaulted_parameters.write(out)
     }
 
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
@@ -3366,6 +3382,11 @@ impl Wire for ConstructorInitializationRecordV2 {
             let field_input_fingerprint = read_constructor_input_fingerprint(input)?;
             let default_fields = Vec::<Box<str>>::read(input)?;
             let parameter_fields = Vec::<ConstructorParamFieldV1>::read(input)?;
+            let defaulted_parameters = if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V78) {
+                Vec::new()
+            } else {
+                Vec::<u32>::read(input)?
+            };
             Ok(Self {
                 factory,
                 initializer,
@@ -3373,6 +3394,7 @@ impl Wire for ConstructorInitializationRecordV2 {
                 field_input_fingerprint,
                 default_fields,
                 parameter_fields,
+                defaulted_parameters,
             })
         })
     }
@@ -3799,6 +3821,21 @@ record!(#[derive(serde::Serialize)] ExactSelectorV1 {
     slots: Vec<SelectorSlotV1>,
 });
 
+tagged!(#[derive(serde::Serialize)] SelectorBasePatternV1 {
+    0 => Named { name: Box<str> },
+    1 => Subscript,
+    // Tag 2 is permanently reserved for PortableSurfaceRestDomainV1::Declared (R2).
+    3 => Any,
+});
+
+record!(#[derive(serde::Serialize)] SelectorPatternSpecV2 {
+    base: SelectorBasePatternV1,
+    kind: SelectorKindPatternV1,
+    prefix: Vec<SelectorSlotV1>,
+    suffix: Vec<SelectorSlotV1>,
+    has_gap: bool,
+});
+
 record!(#[derive(serde::Serialize)] SelectorPatternSpecV1 {
     base: TypeMemberSelectorV1,
     kind: SelectorKindPatternV1,
@@ -3815,12 +3852,53 @@ tagged!(#[derive(serde::Serialize)] SelectorKindV1 {
     4 => SubscriptSet,
 });
 
-tagged!(#[derive(serde::Serialize)] SelectorKindPatternV1 {
-    0 => AnyNamed,
-    1 => NamedAccessors,
-    2 => AnySubscript,
-    3 => Exact { kind: SelectorKindV1 }
-});
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub enum SelectorKindPatternV1 {
+    AnyNamed,
+    NamedAccessors,
+    AnySubscript,
+    Exact {
+        kind: SelectorKindV1,
+    },
+    /// V79 wildcard selector kind (`tag 4`).
+    Any,
+}
+
+impl Wire for SelectorKindPatternV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::AnyNamed => out.write_u8(0),
+            Self::NamedAccessors => out.write_u8(1),
+            Self::AnySubscript => out.write_u8(2),
+            Self::Exact { kind } => {
+                out.write_u8(3);
+                kind.write(out)?;
+            }
+            Self::Any => {
+                if out.legacy_pre_v79_world {
+                    return Err(invalid("SelectorKindPatternV1::Any requires semantic world schema V79"));
+                }
+                out.write_u8(4);
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(match input.reader.read_u8()? {
+                0 => Self::AnyNamed,
+                1 => Self::NamedAccessors,
+                2 => Self::AnySubscript,
+                3 => Self::Exact {
+                    kind: SelectorKindV1::read(input)?,
+                },
+                4 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V79) => Self::Any,
+                _ => return Err(invalid("invalid SelectorKindPatternV1 tag for semantic-world schema")),
+            })
+        })
+    }
+}
 
 tagged!(#[derive(serde::Serialize)] SelectorSlotV1 {
     0 => Positional,
@@ -5914,7 +5992,7 @@ impl SemanticWorldValidationView<'_> {
         };
         let prefix = slots(&pattern.prefix)?;
         let suffix = slots(&pattern.suffix)?;
-        let Ok(pattern) = SelectorPattern::new(domain.fixed().base.clone(), kind, prefix, suffix, pattern.has_gap) else {
+        let Ok(pattern) = SelectorPattern::new(domain.fixed().base.clone().into(), kind, prefix, suffix, pattern.has_gap) else {
             return Ok(false);
         };
         Ok(domain.intersects(&pattern))
@@ -6865,7 +6943,13 @@ pub const SEMANTIC_WORLD_SCHEMA_V75: u32 = 75;
 pub const SEMANTIC_WORLD_SCHEMA_V76: u32 = 76;
 /// Portable `@deprecated` metadata table (`TDEP\x01`).
 pub const SEMANTIC_WORLD_SCHEMA_V77: u32 = 77;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V77;
+/// Primary-constructor parameter defaultability (`defaulted_parameters`).
+pub const SEMANTIC_WORLD_SCHEMA_V78: u32 = 78;
+/// Pattern matching completion: literal/range/selector/product/collection/guard/match-test wire IR.
+pub const SEMANTIC_WORLD_SCHEMA_V79: u32 = 79;
+/// Runtime-checked openings of `Dynamic` values at an existential type.
+pub const SEMANTIC_WORLD_SCHEMA_V80: u32 = 80;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V80;
 
 /// Opaque versioned wire envelope for `DeprecationTable` (`TDEP\x01`).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -7061,6 +7145,8 @@ impl SemanticWorldV4 {
         out.legacy_pre_v75_world = true;
         out.legacy_pre_v76_world = true;
         out.legacy_pre_v77_world = true;
+        out.legacy_pre_v78_world = true;
+        out.legacy_pre_v79_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V17);
         self.type_graph.write(&mut out)?;
         self.structural_contracts.write_legacy_pre_v21(&mut out)?;
@@ -7117,6 +7203,8 @@ impl SemanticWorldV4 {
         out.legacy_pre_v75_world = schema < SEMANTIC_WORLD_SCHEMA_V75;
         out.legacy_pre_v76_world = schema < SEMANTIC_WORLD_SCHEMA_V76;
         out.legacy_pre_v77_world = schema < SEMANTIC_WORLD_SCHEMA_V77;
+        out.legacy_pre_v78_world = schema < SEMANTIC_WORLD_SCHEMA_V78;
+        out.legacy_pre_v79_world = schema < SEMANTIC_WORLD_SCHEMA_V79;
         out.write_u32(schema);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7140,6 +7228,8 @@ impl SemanticWorldV4 {
         out.legacy_pre_v75_world = true;
         out.legacy_pre_v76_world = true;
         out.legacy_pre_v77_world = true;
+        out.legacy_pre_v78_world = true;
+        out.legacy_pre_v79_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V60);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7193,6 +7283,16 @@ impl SemanticWorldV4 {
             let mut world = Self::read(&mut input)?;
             if schema < SEMANTIC_WORLD_SCHEMA_V71 && (world.static_values.uses_range() || world.type_graph.values.uses_range()) {
                 return Err(invalid("native Range requires semantic world schema V71"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V80
+                && world.callable_analyses.iter().any(|analysis| {
+                    analysis
+                        .existential_coercions
+                        .iter()
+                        .any(|row| row.kind == CallableExistentialCoercionKindV1::Checked)
+                })
+            {
+                return Err(invalid("checked existential coercions require semantic world schema V80"));
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V62
                 && world.callable_analyses.iter().any(|a| {
@@ -9397,6 +9497,7 @@ fn behavioral_spec_matches_operation(spec: &BehavioralFamilySpecV1, operation: &
         BehavioralFamilySpecV1::Exact { selector } => selector.kind == operation.kind && selector.slots == operation.slots,
         BehavioralFamilySpecV1::Pattern { pattern } => {
             let kind_matches = match &pattern.kind {
+                SelectorKindPatternV1::Any => true,
                 SelectorKindPatternV1::AnyNamed => matches!(operation.kind, SelectorKindV1::Getter | SelectorKindV1::Setter | SelectorKindV1::Method),
                 SelectorKindPatternV1::NamedAccessors => matches!(operation.kind, SelectorKindV1::Getter | SelectorKindV1::Setter),
                 SelectorKindPatternV1::AnySubscript => matches!(operation.kind, SelectorKindV1::SubscriptGet | SelectorKindV1::SubscriptSet),
@@ -12687,6 +12788,7 @@ mod case_trait_dispatch_wire_tests {
             diagnostics: vec![],
             dependencies: vec![callable],
             semantic_dependencies: vec![],
+            match_test_resolutions: CallableMatchTestTableV1::default(),
         };
         let mut expected = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(legacy, vec![]);
         expected.checked_case_operators.legacy = true;
@@ -12781,5 +12883,46 @@ mod case_trait_dispatch_wire_tests {
             semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V48),
         };
         assert!(CallableCaseTraitDispatchRowsV1::read(&mut input).is_err());
+    }
+
+    #[test]
+    fn selector_base_pattern_rejects_reserved_tag_2_and_roundtrips_0_1_3() {
+        // R2: tag 2 is permanently reserved for PortableSurfaceRestDomainV1::Declared.
+        let hostile_bytes = vec![2u8];
+        let mut allocations = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(&hostile_bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_CURRENT),
+        };
+        assert!(
+            SelectorBasePatternV1::read(&mut input).is_err(),
+            "reserved tag 2 MUST be rejected by SelectorBasePatternV1::read"
+        );
+
+        for variant in [
+            SelectorBasePatternV1::Named { name: "write".into() },
+            SelectorBasePatternV1::Subscript,
+            SelectorBasePatternV1::Any,
+        ] {
+            let mut writer = BinaryWriter::new();
+            variant.write(&mut writer).expect("write SelectorBasePatternV1");
+            let bytes = writer.into_vec();
+            let mut alloc = AllocationBudget::new(4096);
+            let mut dec = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut alloc,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_CURRENT),
+            };
+            let decoded = SelectorBasePatternV1::read(&mut dec).expect("read SelectorBasePatternV1");
+            assert_eq!(decoded, variant);
+            assert!(!dec.reader.has_remaining());
+        }
     }
 }

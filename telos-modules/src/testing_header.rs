@@ -192,6 +192,7 @@ pub enum RequestedIsolation {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleTestPolicyRequest {
     pub registration: RequestedRegistration,
+    pub suite_name: Option<Box<str>>,
     pub mode: Option<RequestedMode>,
     pub phase: Option<RequestedPhase>,
     pub retain_contract_metadata: Option<bool>,
@@ -299,6 +300,14 @@ pub fn is_valid_group_namespace(value: &str) -> bool {
     })
 }
 
+/// Returns `true` when `value` is a valid `@!suite("name")` identifier.
+///
+/// Suite names must be non-empty, at most 128 bytes, trimmed, free of control
+/// characters, and must not contain the `::` report/filter separator.
+pub fn is_valid_suite_name(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 128 && value.trim() == value && !value.contains("::") && !value.chars().any(char::is_control)
+}
+
 /// Returns `true` when `name` is a recognized module-test header attribute family.
 pub fn is_recognized_testing_attribute(name: &str) -> bool {
     matches!(
@@ -324,17 +333,19 @@ pub fn decode_module_test_policy_request(header: &ModuleHeaderParse) -> Result<M
     let mut module_only_range = None;
     for attr in &header.metadata {
         match attr.name.as_str() {
-            "test" | "suite" => {
-                if !plain_arguments(attr)?.is_empty() {
-                    return Err(invalid(attr, "registration takes no policy arguments"));
+            "test" | "suite" => match (attr.name.as_str(), plain_arguments(attr)?) {
+                ("test", []) => set_once(&mut registration, RequestedRegistration::ModuleTest, attr)?,
+                ("suite", []) => set_once(&mut registration, RequestedRegistration::ExplicitSuite, attr)?,
+                ("suite", [MetadataLiteral::String(name)]) => {
+                    if !is_valid_suite_name(name) {
+                        return Err(invalid(attr, "invalid suite name"));
+                    }
+                    set_once(&mut registration, RequestedRegistration::ExplicitSuite, attr)?;
+                    set_once(&mut request.suite_name, name.clone().into_boxed_str(), attr)?;
                 }
-                let value = if attr.name == "test" {
-                    RequestedRegistration::ModuleTest
-                } else {
-                    RequestedRegistration::ExplicitSuite
-                };
-                set_once(&mut registration, value, attr)?;
-            }
+                ("test", _) => return Err(invalid(attr, "registration takes no policy arguments")),
+                _ => return Err(invalid(attr, "suite takes at most one String name")),
+            },
             "mode" => {
                 let value = match getter(attr)? {
                     "debug" => RequestedMode::Debug,
@@ -601,9 +612,36 @@ mod tests {
     fn ordinary_metadata_is_not_operational_and_defaults_remain_unspecified() {
         let request = decode("@!documentation(\"doc\")\n@!tag(#a)\n@!tag(#b, #a)\nlet x = 1").unwrap();
         assert_eq!(request.registration, RequestedRegistration::ImplicitSuite);
+        assert_eq!(request.suite_name, None);
         assert_eq!(request.tags, BTreeSet::from(["a".into(), "b".into()]));
         assert_eq!(request.mode, None);
         assert_eq!(request.phase, None);
         assert_eq!(request.timeout_nanoseconds, None);
+    }
+
+    #[test]
+    fn suite_header_accepts_optional_valid_name_and_rejects_invalid_forms() {
+        let bare = decode("@!suite\nlet x = 1").unwrap();
+        assert_eq!(bare.registration, RequestedRegistration::ExplicitSuite);
+        assert_eq!(bare.suite_name, None);
+
+        let named = decode("@!suite(\"math\")\nlet x = 1").unwrap();
+        assert_eq!(named.registration, RequestedRegistration::ExplicitSuite);
+        assert_eq!(named.suite_name.as_deref(), Some("math"));
+
+        for invalid in [
+            "@!suite(\"\")",
+            "@!suite(\"  \")",
+            "@!suite(\" leading\")",
+            "@!suite(\"a::b\")",
+            "@!suite(\"a\", \"b\")",
+            "@!suite(1)",
+            "@!suite(\"a\")\n@!suite(\"b\")",
+            "@!suite(\"a\")\n@!suite",
+            "@!test\n@!suite(\"a\")",
+            "@!test(\"a\")",
+        ] {
+            assert!(decode(invalid).is_err(), "{invalid}: accepted invalid suite header");
+        }
     }
 }

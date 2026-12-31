@@ -86,9 +86,12 @@ record!(MethodRecipeV1 {
     attributes_frozen: bool,
 });
 
+// Tag 2 is reserved forever for `PortableSurfaceRestDomainV1::Declared` (which peeks byte 2
+// before delegating to `SelectorPatternV1::read`). `Any` MUST use tag 3.
 tagged!(SelectorBaseV1 {
     0 => Named { name: String },
     1 => Subscript,
+    3 => Any,
 });
 tagged!(SelectorKindV1 {
     0 => Getter,
@@ -106,6 +109,7 @@ tagged!(SelectorKindPatternV1 {
     1 => NamedAccessors,
     2 => AnySubscript,
     3 => Exact { kind: SelectorKindV1 },
+    4 => Any,
 });
 record!(SelectorPatternV1 {
     base: SelectorBaseV1,
@@ -221,5 +225,46 @@ mod tests {
 
         assert_eq!(first.to_string(), second.to_string());
         assert!(matches!(first, crate::ArtifactError::Codec(CodecError::CorruptedData(_))));
+    }
+
+    #[test]
+    fn selector_base_any_uses_tag_3_and_rejects_reserved_tag_2() {
+        use super::{SelectorBaseV1, SelectorKindPatternV1, SelectorPatternV1};
+
+        let pattern = SelectorPatternV1 {
+            base: SelectorBaseV1::Any,
+            kind: SelectorKindPatternV1::Any,
+            prefix: Vec::new(),
+            suffix: Vec::new(),
+            has_gap: true,
+        };
+        let mut writer = BinaryWriter::new();
+        pattern.write(&mut writer).expect("encode wildcard selector pattern");
+        let bytes = writer.into_vec();
+        assert_eq!(bytes[0], 3, "SelectorBaseV1::Any must encode as tag 3");
+        assert_eq!(bytes[1], 4, "SelectorKindPatternV1::Any must encode as tag 4");
+
+        let mut budget = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut budget,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: None,
+        };
+        assert_eq!(SelectorPatternV1::read(&mut input).expect("decode wildcard selector pattern"), pattern);
+
+        // Tag 2 is reserved forever for PortableSurfaceRestDomainV1::Declared and must be rejected.
+        let mut budget2 = AllocationBudget::new(4096);
+        let mut bad_input = Decode {
+            reader: BinaryReader::new(&[2]),
+            limits: ValidationLimits::default(),
+            allocations: &mut budget2,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: None,
+        };
+        assert!(SelectorBaseV1::read(&mut bad_input).is_err(), "tag 2 must be rejected by SelectorBaseV1");
     }
 }

@@ -213,6 +213,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V2
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V4
+                        || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V5
                 }
                 SectionKind::TestEntries => schema_version == crate::test_entries_v1::TEST_ENTRIES_SCHEMA_V1,
                 SectionKind::CliSchema => {
@@ -269,6 +270,8 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V47
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V48
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V49
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V50
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V51
                 }
                 SectionKind::Unknown(_) => true,
                 _ => schema_version == 1,

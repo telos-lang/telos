@@ -20,7 +20,11 @@ pub const TEST_CATALOG_V2_SCHEMA_V3: u32 = 3;
 /// package-example/package-benchmark target roles while retaining the V3
 /// artifact identity and policy layout.
 pub const TEST_CATALOG_V2_SCHEMA_V4: u32 = 4;
+/// Adds optional module-level `@!suite("name")` reporting/filter override on
+/// each catalog row while retaining V4 target roles, kinds, and identity layout.
+pub const TEST_CATALOG_V2_SCHEMA_V5: u32 = 5;
 const MAX_FIELD_BYTES: usize = 4096;
+const MAX_SUITE_NAME_BYTES: usize = 128;
 const MAX_TAGS_PER_TEST: usize = 256;
 
 pub const TEST_EXECUTION_PROTOCOL_V1: u32 = 1;
@@ -271,6 +275,7 @@ fn derive_legacy_registration_id(package: &[u8; 32], kind: TestRegistrationKindV
 pub struct TestCatalogEntryInputV2 {
     pub kind: TestRegistrationKindV2,
     pub module: String,
+    pub suite: Option<String>,
     pub owner: String,
     pub selector: String,
     pub occurrence: u32,
@@ -287,6 +292,7 @@ pub struct TestCatalogEntryV2 {
     pub entry_id: TestEntryId,
     pub kind: TestRegistrationKindV2,
     pub module: String,
+    pub suite: Option<String>,
     pub owner: String,
     pub selector: String,
     pub occurrence: u32,
@@ -337,6 +343,7 @@ impl TestCatalogSectionV2 {
                 .map(|(kind, module, owner, selector, occurrence, parameter_count)| TestCatalogEntryInputV2 {
                     kind,
                     module,
+                    suite: None,
                     owner,
                     selector,
                     occurrence,
@@ -377,6 +384,7 @@ impl TestCatalogSectionV2 {
                     entry_id: TestEntryId([0; 16]),
                     kind: input.kind,
                     module: input.module,
+                    suite: input.suite,
                     owner: input.owner,
                     selector: input.selector,
                     occurrence: input.occurrence,
@@ -391,7 +399,7 @@ impl TestCatalogSectionV2 {
             })
             .collect();
         Self {
-            schema_version: TEST_CATALOG_V2_SCHEMA_V4,
+            schema_version: TEST_CATALOG_V2_SCHEMA_V5,
             target,
             artifact_identity,
             registrations,
@@ -504,6 +512,18 @@ impl TestCatalogSectionV2 {
             if self.schema_version < TEST_CATALOG_V2_SCHEMA_V3 && (row.isolation.is_some() || row.skip_reason.is_some()) {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 schemas before v3 cannot carry isolation or skip policy".into()).into());
             }
+            if self.schema_version < TEST_CATALOG_V2_SCHEMA_V5 && row.suite.is_some() {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 schemas before v5 cannot carry suite name override".into()).into());
+            }
+            if let Some(suite) = &row.suite
+                && (suite.is_empty()
+                    || suite.len() > MAX_SUITE_NAME_BYTES
+                    || suite.trim() != suite
+                    || suite.contains("::")
+                    || suite.chars().any(char::is_control))
+            {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries an invalid suite name".into()).into());
+            }
             if row.tags.len() > MAX_TAGS_PER_TEST {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 exceeds the tag limit for one registration".into()).into());
             }
@@ -581,6 +601,9 @@ impl TestCatalogSectionV2 {
                 out.write_optional(row.isolation.as_ref(), |out, isolation| out.write_u8(*isolation as u8));
                 out.write_optional(row.skip_reason.as_ref(), |out, reason| out.write_str(reason));
             }
+            if schema >= TEST_CATALOG_V2_SCHEMA_V5 {
+                out.write_optional(row.suite.as_ref(), |out, suite| out.write_str(suite));
+            }
         });
         Ok(out.into_vec())
     }
@@ -592,6 +615,7 @@ impl TestCatalogSectionV2 {
             && schema != TEST_CATALOG_V2_SCHEMA_V2
             && schema != TEST_CATALOG_V2_SCHEMA_V3
             && schema != TEST_CATALOG_V2_SCHEMA_V4
+            && schema != TEST_CATALOG_V2_SCHEMA_V5
         {
             return Err(ValidationError::ReferentialIntegrity(format!("unsupported test catalog v2 schema {schema}")).into());
         }
@@ -677,6 +701,11 @@ impl TestCatalogSectionV2 {
                 } else {
                     None
                 },
+                suite: if schema >= TEST_CATALOG_V2_SCHEMA_V5 {
+                    input.read_optional(|input| Ok(input.read_str(MAX_SUITE_NAME_BYTES)?.to_owned()))?
+                } else {
+                    None
+                },
             })
         })?;
         let section = Self {
@@ -707,6 +736,7 @@ mod tests {
                 TestCatalogEntryInputV2 {
                     kind: TestRegistrationKindV2::Property,
                     module: "m".into(),
+                    suite: Some("props".into()),
                     owner: "M".into(),
                     selector: "p".into(),
                     occurrence: 0,
@@ -719,6 +749,7 @@ mod tests {
                 TestCatalogEntryInputV2 {
                     kind: TestRegistrationKindV2::Test,
                     module: "m".into(),
+                    suite: None,
                     owner: "M".into(),
                     selector: "t".into(),
                     occurrence: 0,
@@ -752,6 +783,7 @@ mod tests {
                     entry_id: TestEntryId(legacy),
                     kind: TestRegistrationKindV2::Test,
                     module: "m".into(),
+                    suite: None,
                     owner: "M".into(),
                     selector: "t()".into(),
                     occurrence: 0,
@@ -786,6 +818,7 @@ mod tests {
             [TestCatalogEntryInputV2 {
                 kind: TestRegistrationKindV2::Test,
                 module: "m".into(),
+                suite: None,
                 owner: "M".into(),
                 selector: "t()".into(),
                 occurrence: 0,
@@ -838,6 +871,7 @@ mod tests {
         let input = TestCatalogEntryInputV2 {
             kind: TestRegistrationKindV2::Test,
             module: "m".into(),
+            suite: None,
             owner: "M".into(),
             selector: "t()".into(),
             occurrence: 0,

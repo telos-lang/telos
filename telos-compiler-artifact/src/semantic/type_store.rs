@@ -487,6 +487,7 @@ tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     28 => OpenTuple { tuple: ScopedPackV1 },
     29 => OpenTypePack { fixed: Vec<ArtifactScopedTypeId>, remainder: ScopedRemainderV1 },
     30 => OpenLabeledTypePack { fixed: Vec<ScopedLabeledTypeV1>, remainder: ScopedRemainderV1 },
+    31 => ExactCase { variant: ArtifactVariantTypeId, enum_type: ArtifactScopedTypeId },
 });
 record!(#[derive(serde::Serialize)] LambdaV1 limit max_type_nodes { parameter_kinds: Vec<ArtifactKindId>, parameter_modes: Vec<ParameterModeV1>, body: ArtifactScopedTypeId, result_kind: ArtifactKindId });
 record!(#[derive(serde::Serialize)] TypeGraphV1 {
@@ -1142,6 +1143,10 @@ impl TypeGraphV1 {
                     }
                 }
                 ScopedTypeV1::SurfaceSelf { .. } => {}
+                ScopedTypeV1::ExactCase { variant, enum_type } => {
+                    index!(variant, variants);
+                    index!(enum_type, scoped);
+                }
             }
         }
         // Paired values may mention types, so their edges join the type graph's cycle check.
@@ -1361,6 +1366,7 @@ impl TypeGraphV1 {
                     };
                     match node {
                         ScopedTypeV1::Bound { .. } | ScopedTypeV1::SurfaceSelf { .. } => {}
+                        ScopedTypeV1::ExactCase { enum_type, .. } => work.push(Work::Scoped(*enum_type)),
                         ScopedTypeV1::Free { ty } => work.push(Work::Type(*ty)),
                         ScopedTypeV1::Applied { origin, arguments } => {
                             work.push(Work::Scoped(*origin));
@@ -1760,7 +1766,8 @@ impl TypeGraphV1 {
                     | ScopedTypeV1::CallableFromPacks { .. }
                     | ScopedTypeV1::Surface { .. }
                     | ScopedTypeV1::RecursiveSurface { .. }
-                    | ScopedTypeV1::SurfaceSelf { .. } => K::Proper,
+                    | ScopedTypeV1::SurfaceSelf { .. }
+                    | ScopedTypeV1::ExactCase { .. } => K::Proper,
                 })
             }
             fn proper_tuple_child(&mut self, id: ArtifactScopedTypeId, depth: usize) -> Result<(), ArtifactError> {
@@ -1938,6 +1945,7 @@ impl TypeGraphV1 {
                         }
                     }
                     ScopedTypeV1::SurfaceSelf { .. } => {}
+                    ScopedTypeV1::ExactCase { enum_type, .. } => self.walk(*enum_type, next)?,
                 }
                 let mut context = self.allocations.vector(self.context.len()).map_err(ArtifactError::Allocation)?;
                 context.extend_from_slice(&self.context);

@@ -128,6 +128,7 @@ fn callable_proof_world() -> SemanticWorldV3 {
             source: SpanV1 { start: 1, end: 2 },
         }],
         usefulness: CallablePatternUsefulnessV1::Useful,
+        checked_dynamic_boundary: telos_compiler_artifact::semantic::world::CallableDynamicBoundaryFlagV1(false),
     });
     world
 }
@@ -633,6 +634,7 @@ fn world(status: CallableAnalysisStatusV1) -> SemanticWorldV3 {
             local_proof_graph: None,
             match_resolutions: vec![],
             pattern_site_resolutions: vec![],
+            match_test_resolutions: telos_compiler_artifact::semantic::world::CallableMatchTestTableV1::default(),
             entry_flow: CallableFlowStateSummaryV1 {
                 bindings: vec![],
                 fields: vec![],
@@ -872,6 +874,7 @@ fn valid_static_callable_match_world() -> SemanticWorldV4 {
             },
             usefulness: CallablePatternUsefulnessV1::Useful,
             branch_result: unknown.clone(),
+            guard: telos_compiler_artifact::semantic::world::CallableMatchGuardFieldV1(None),
         }],
         result: unknown,
         exhaustiveness: CallableExhaustivenessV1::Proven,

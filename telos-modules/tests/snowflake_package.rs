@@ -99,7 +99,10 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
         interfaces.insert(id, interface);
     }
 
-    let entry = ModuleId::resolved(tests_id, ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]));
+    let entry = ModuleId::resolved(
+        tests_id,
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("layout_test").unwrap()]),
+    );
     let linked = ModuleLinker::new(Arc::new(universe), interfaces)
         .link_semantic(entry.clone(), &resolved)
         .expect("Snowflake imports and exports link against the canonical Universe dependency closure");

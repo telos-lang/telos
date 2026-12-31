@@ -306,6 +306,196 @@ tagged!(CallableVariantSelectorV1 {
     1 => Pattern { pattern: SelectorPatternSpecV1 },
     2 => WholeFamily,
 });
+/// Schema-gated big integer (`WireBigIntV1`) preserving exact sign and big-endian magnitude.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WireBigIntV1 {
+    pub negative: bool,
+    pub magnitude: Vec<u8>,
+}
+
+impl Wire for WireBigIntV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.negative.write(out)?;
+        self.magnitude.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                negative: bool::read(input)?,
+                magnitude: Vec::<u8>::read(input)?,
+            })
+        })
+    }
+}
+
+tagged!(CallableGuardDispositionV1 {
+    0 => ProvenTrue,
+    1 => ProvenFalse,
+    2 => RuntimeDependent,
+});
+
+record!(CallableMatchGuardV1 {
+    guard_expr: Option<u32>,
+    range: SpanV1,
+    condition_knowledge: TypeKnowledgeV1,
+    disposition: CallableGuardDispositionV1,
+    proof: CallableBranchProofV1,
+    invalidates_opaque_flow: bool,
+    mutated_outer_bindings: Vec<u32>,
+});
+
+/// Optional arm guard carried by `CallableMatchArmV1` (V79+; decodes as `None` on `< V79`).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableMatchGuardFieldV1(pub Option<CallableMatchGuardV1>);
+
+impl Wire for CallableMatchGuardFieldV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v79_world {
+            if self.0.is_some() {
+                return Err(invalid("match arm guard requires semantic world schema V79"));
+            }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        let guard = if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) {
+            Option::<CallableMatchGuardV1>::read(input)?
+        } else {
+            None
+        };
+        Ok(Self(guard))
+    }
+}
+
+/// Optional `checked_dynamic_boundary` flag on `CallablePatternSiteResolutionV1` (V79+).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CallableDynamicBoundaryFlagV1(pub bool);
+
+impl Wire for CallableDynamicBoundaryFlagV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v79_world {
+            if self.0 {
+                return Err(invalid("checked_dynamic_boundary requires semantic world schema V79"));
+            }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        let flag = if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) {
+            bool::read(input)?
+        } else {
+            false
+        };
+        Ok(Self(flag))
+    }
+}
+
+tagged!(CallableRestPlanV1 {
+    0 => Discard,
+    1 => Capture { remainder_type: TypeKnowledgeV1, pattern: Box<CallablePatternV1> },
+});
+
+tagged!(CallableMapPatternKeyV2 {
+    0 => Symbol { value: Box<str> },
+    1 => String { value: Box<str> },
+    2 => Int { value: WireBigIntV1 },
+    3 => Bool { value: bool },
+});
+
+record!(CallableMapEntryV2 {
+    key: CallableMapPatternKeyV2,
+    child: CallablePatternV1,
+});
+
+tagged!(CallableMapPatternModeV1 {
+    0 => ExactEmpty,
+    1 => AnyMap,
+    2 => RequiredSubset,
+});
+
+record!(CallableOrAlternativeV1 {
+    pattern: CallablePatternV1,
+    usefulness: CallablePatternUsefulnessV1,
+});
+
+record!(CallableTuplePositionalEntryV2 {
+    index: u32,
+    component_index: Option<u32>,
+    child: CallablePatternV1,
+});
+
+record!(CallableTupleLabeledEntryV2 {
+    labeled_index: u32,
+    label: Box<str>,
+    component_index: Option<u32>,
+    child: CallablePatternV1,
+});
+
+record!(CallableRecordFieldV2 {
+    key: FieldKeyV1,
+    field_type: TypeKnowledgeV1,
+    child: CallablePatternV1,
+});
+
+tagged!(CallableMatchTestClassificationV1 {
+    0 => AlwaysTrue,
+    1 => AlwaysFalse,
+    2 => RuntimeDependent,
+    3 => Blocked,
+});
+
+record!(CallableMatchTestResolutionV1 {
+    expression: u32,
+    range: SpanV1,
+    subject_expression: Option<u32>,
+    subject: TypeKnowledgeV1,
+    negated: bool,
+    pattern: CallablePatternV1,
+    classification: CallableMatchTestClassificationV1,
+    blocked: Option<CallableBlockReasonV1>,
+    positive_refinement: Option<ArtifactTypeId>,
+    negative_refinement: Option<ArtifactTypeId>,
+});
+
+/// Dedicated V79 trailing table of `x matches P` / `x not matches P` resolutions (R10).
+/// Decodes as empty on `< V79`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableMatchTestTableV1(pub Vec<CallableMatchTestResolutionV1>);
+
+impl Wire for CallableMatchTestTableV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v79_world {
+            if !self.0.is_empty() {
+                return Err(invalid("match_test_resolutions require semantic world schema V79"));
+            }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        let rows = if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) {
+            Vec::<CallableMatchTestResolutionV1>::read(input)?
+        } else {
+            Vec::new()
+        };
+        Ok(Self(rows))
+    }
+}
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallablePatternV1 {
@@ -360,6 +550,80 @@ pub enum CallablePatternV1 {
         ty: ArtifactTypeId,
         fields: Vec<CallableProductFieldV1>,
         blocked: Option<CallableBlockReasonV1>,
+    },
+    /// V79 normalized boolean literal pattern (`tag 12`).
+    Bool {
+        value: bool,
+    },
+    /// V79 normalized arbitrary-precision integer literal pattern (`tag 13`).
+    Int {
+        value: WireBigIntV1,
+    },
+    /// V79 normalized string literal pattern (`tag 14`).
+    String {
+        value: Box<str>,
+    },
+    /// V79 normalized symbol literal pattern (`tag 15`).
+    Symbol {
+        value: Box<str>,
+    },
+    /// V79 singleton unit `()` literal pattern (`tag 16`).
+    Unit,
+    /// V79 discrete integer range pattern (`tag 17`).
+    IntRange {
+        lower: Option<WireBigIntV1>,
+        upper: Option<WireBigIntV1>,
+        inclusive_upper: bool,
+    },
+    /// V79 Unicode scalar range pattern (`tag 18`).
+    CharRange {
+        min_scalar: u32,
+        max_scalar: u32,
+    },
+    /// V79 exact `Selector` pattern (`tag 19`).
+    ExactSelector {
+        selector: ExactSelectorV1,
+    },
+    /// V79 wildcard/named/subscript `SelectorPattern` (`tag 20`).
+    SelectorPattern {
+        pattern: SelectorPatternSpecV2,
+    },
+    /// V79 general recursive positive type-test pattern `P is T` (`tag 21`).
+    GeneralTypeTest {
+        inner: Box<CallablePatternV1>,
+        subject_type: Option<ArtifactTypeId>,
+        target_type: Option<ArtifactTypeId>,
+        target_carrier_expr: Option<u32>,
+        narrowed_subject: TypeKnowledgeV1,
+        classification: Result<CallableTypeTestClassificationV1, CallableBlockReasonV1>,
+    },
+    /// V79 two-lane ordered Tuple pattern (`tag 22`).
+    TupleV2 {
+        positionals: Vec<CallableTuplePositionalEntryV2>,
+        pos_rest: Option<CallableRestPlanV1>,
+        labeled: Vec<CallableTupleLabeledEntryV2>,
+        lab_rest: Option<CallableRestPlanV1>,
+        complete_rest: Option<CallableRestPlanV1>,
+    },
+    /// V79 unordered Record pattern with full `FieldKey` (`tag 23`).
+    RecordV2 {
+        fields: Vec<CallableRecordFieldV2>,
+        rest: Option<CallableRestPlanV1>,
+    },
+    /// V79 canonical recognized Sequence pattern (`tag 24`).
+    Sequence {
+        owners: u8,
+        prefix: Vec<CallablePatternV1>,
+        rest: Option<CallableRestPlanV1>,
+    },
+    /// V79 canonical persistent Map pattern (`tag 25`).
+    MapV2 {
+        mode: CallableMapPatternModeV1,
+        entries: Vec<CallableMapEntryV2>,
+    },
+    /// V79 usefulness-preserving OR pattern (`tag 26`).
+    OrV2 {
+        alternatives: Vec<CallableOrAlternativeV1>,
     },
 }
 impl Wire for CallablePatternV1 {
@@ -455,6 +719,102 @@ impl Wire for CallablePatternV1 {
                     }
                 }
             }
+            Self::Bool { value } => {
+                out.write_u8(12);
+                value.write(out)?;
+            }
+            Self::Int { value } => {
+                out.write_u8(13);
+                value.write(out)?;
+            }
+            Self::String { value } => {
+                out.write_u8(14);
+                value.write(out)?;
+            }
+            Self::Symbol { value } => {
+                out.write_u8(15);
+                value.write(out)?;
+            }
+            Self::Unit => out.write_u8(16),
+            Self::IntRange { lower, upper, inclusive_upper } => {
+                out.write_u8(17);
+                lower.write(out)?;
+                upper.write(out)?;
+                inclusive_upper.write(out)?;
+            }
+            Self::CharRange { min_scalar, max_scalar } => {
+                out.write_u8(18);
+                min_scalar.write(out)?;
+                max_scalar.write(out)?;
+            }
+            Self::ExactSelector { selector } => {
+                out.write_u8(19);
+                selector.write(out)?;
+            }
+            Self::SelectorPattern { pattern } => {
+                out.write_u8(20);
+                pattern.write(out)?;
+            }
+            Self::GeneralTypeTest {
+                inner,
+                subject_type,
+                target_type,
+                target_carrier_expr,
+                narrowed_subject,
+                classification,
+            } => {
+                out.write_u8(21);
+                inner.write(out)?;
+                subject_type.write(out)?;
+                target_type.write(out)?;
+                target_carrier_expr.write(out)?;
+                narrowed_subject.write(out)?;
+                match classification {
+                    Ok(checked) => {
+                        checked.write(out)?;
+                        Option::<CallableBlockReasonV1>::None.write(out)?;
+                    }
+                    Err(reason) => {
+                        CallableTypeTestClassificationV1::ProvenFalse.write(out)?;
+                        out.write_u8(1);
+                        reason.write(out)?;
+                    }
+                }
+            }
+            Self::TupleV2 {
+                positionals,
+                pos_rest,
+                labeled,
+                lab_rest,
+                complete_rest,
+            } => {
+                out.write_u8(22);
+                positionals.write(out)?;
+                pos_rest.write(out)?;
+                labeled.write(out)?;
+                lab_rest.write(out)?;
+                complete_rest.write(out)?;
+            }
+            Self::RecordV2 { fields, rest } => {
+                out.write_u8(23);
+                fields.write(out)?;
+                rest.write(out)?;
+            }
+            Self::Sequence { owners, prefix, rest } => {
+                out.write_u8(24);
+                owners.write(out)?;
+                prefix.write(out)?;
+                rest.write(out)?;
+            }
+            Self::MapV2 { mode, entries } => {
+                out.write_u8(25);
+                mode.write(out)?;
+                entries.write(out)?;
+            }
+            Self::OrV2 { alternatives } => {
+                out.write_u8(26);
+                alternatives.write(out)?;
+            }
         }
         Ok(())
     }
@@ -516,6 +876,72 @@ impl Wire for CallablePatternV1 {
                         }
                     },
                 },
+                12 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::Bool { value: bool::read(input)? },
+                13 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::Int {
+                    value: WireBigIntV1::read(input)?,
+                },
+                14 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::String {
+                    value: Box::<str>::read(input)?,
+                },
+                15 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::Symbol {
+                    value: Box::<str>::read(input)?,
+                },
+                16 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::Unit,
+                17 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::IntRange {
+                    lower: Option::<WireBigIntV1>::read(input)?,
+                    upper: Option::<WireBigIntV1>::read(input)?,
+                    inclusive_upper: bool::read(input)?,
+                },
+                18 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::CharRange {
+                    min_scalar: u32::read(input)?,
+                    max_scalar: u32::read(input)?,
+                },
+                19 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::ExactSelector {
+                    selector: ExactSelectorV1::read(input)?,
+                },
+                20 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::SelectorPattern {
+                    pattern: SelectorPatternSpecV2::read(input)?,
+                },
+                21 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::GeneralTypeTest {
+                    inner: Box::<CallablePatternV1>::read(input)?,
+                    subject_type: Option::<ArtifactTypeId>::read(input)?,
+                    target_type: Option::<ArtifactTypeId>::read(input)?,
+                    target_carrier_expr: Option::<u32>::read(input)?,
+                    narrowed_subject: TypeKnowledgeV1::read(input)?,
+                    classification: {
+                        let checked = CallableTypeTestClassificationV1::read(input)?;
+                        match Option::<CallableBlockReasonV1>::read(input)? {
+                            None => Ok(checked),
+                            Some(reason) if checked == CallableTypeTestClassificationV1::ProvenFalse => Err(reason),
+                            Some(_) => {
+                                return Err(crate::CodecError::CorruptedData("blocked general type pattern also carries checked membership".into()).into());
+                            }
+                        }
+                    },
+                },
+                22 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::TupleV2 {
+                    positionals: Vec::<CallableTuplePositionalEntryV2>::read(input)?,
+                    pos_rest: Option::<CallableRestPlanV1>::read(input)?,
+                    labeled: Vec::<CallableTupleLabeledEntryV2>::read(input)?,
+                    lab_rest: Option::<CallableRestPlanV1>::read(input)?,
+                    complete_rest: Option::<CallableRestPlanV1>::read(input)?,
+                },
+                23 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::RecordV2 {
+                    fields: Vec::<CallableRecordFieldV2>::read(input)?,
+                    rest: Option::<CallableRestPlanV1>::read(input)?,
+                },
+                24 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::Sequence {
+                    owners: u8::read(input)?,
+                    prefix: Vec::<CallablePatternV1>::read(input)?,
+                    rest: Option::<CallableRestPlanV1>::read(input)?,
+                },
+                25 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::MapV2 {
+                    mode: CallableMapPatternModeV1::read(input)?,
+                    entries: Vec::<CallableMapEntryV2>::read(input)?,
+                },
+                26 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V79) => Self::OrV2 {
+                    alternatives: Vec::<CallableOrAlternativeV1>::read(input)?,
+                },
                 _ => return Err(crate::CodecError::CorruptedData("invalid CallablePatternV1 tag for semantic-world schema".into()).into()),
             })
         })
@@ -563,7 +989,8 @@ tagged!(CallableCoverageWitnessV1 {
 });
 tagged!(CallableExhaustivenessV1 { 0 => Proven, 1 => Missing { witnesses: Vec<CallableCoverageWitnessV1> }, 2 => Blocked { reason: CallableBlockReasonV1 } });
 record!(CallableMatchArmV1 { arm_index: u32, pattern: CallablePatternV1, reachable_space: CallablePatternSpaceV1, residual_after: CallablePatternSpaceV1,
-    bindings: Vec<CallablePatternBindingV1>, proof: CallableBranchProofV1, usefulness: CallablePatternUsefulnessV1, branch_result: TypeKnowledgeV1 });
+    bindings: Vec<CallablePatternBindingV1>, proof: CallableBranchProofV1, usefulness: CallablePatternUsefulnessV1, branch_result: TypeKnowledgeV1,
+    guard: CallableMatchGuardFieldV1 });
 
 /// Optional exact expression identity for the value evaluated before a match.
 /// Older semantic worlds omit this trailing field and therefore cannot provide
@@ -622,7 +1049,7 @@ impl Wire for CallablePatternSiteKindV1 {
         })
     }
 }
-record!(CallablePatternSiteResolutionV1 { ordinal: u32, kind: CallablePatternSiteKindV1, range: SpanV1, subject: TypeKnowledgeV1, pattern: CallablePatternV1, bindings: Vec<CallablePatternBindingV1>, usefulness: CallablePatternUsefulnessV1 });
+record!(CallablePatternSiteResolutionV1 { ordinal: u32, kind: CallablePatternSiteKindV1, range: SpanV1, subject: TypeKnowledgeV1, pattern: CallablePatternV1, bindings: Vec<CallablePatternBindingV1>, usefulness: CallablePatternUsefulnessV1, checked_dynamic_boundary: CallableDynamicBoundaryFlagV1 });
 
 impl CallableAnalysisRecordV1 {
     /// Checks local proof closure without allocating scratch or materializing owners.
@@ -743,7 +1170,67 @@ fn collect_case_candidates<'a>(pattern: &'a CallablePatternV1, variant: &StableV
                 collect_case_candidates(&field.child, variant, candidates);
             }
         }
-        CallablePatternV1::Wildcard | CallablePatternV1::Char { .. } | CallablePatternV1::Binding { .. } | CallablePatternV1::TypeTest { .. } => {}
+        CallablePatternV1::GeneralTypeTest { inner, .. } => {
+            collect_case_candidates(inner, variant, candidates);
+        }
+        CallablePatternV1::TupleV2 {
+            positionals,
+            pos_rest,
+            labeled,
+            lab_rest,
+            complete_rest,
+        } => {
+            for entry in positionals {
+                collect_case_candidates(&entry.child, variant, candidates);
+            }
+            for entry in labeled {
+                collect_case_candidates(&entry.child, variant, candidates);
+            }
+            for rest in [pos_rest, lab_rest, complete_rest].into_iter().flatten() {
+                if let CallableRestPlanV1::Capture { pattern, .. } = rest {
+                    collect_case_candidates(pattern, variant, candidates);
+                }
+            }
+        }
+        CallablePatternV1::RecordV2 { fields, rest } => {
+            for field in fields {
+                collect_case_candidates(&field.child, variant, candidates);
+            }
+            if let Some(CallableRestPlanV1::Capture { pattern, .. }) = rest {
+                collect_case_candidates(pattern, variant, candidates);
+            }
+        }
+        CallablePatternV1::Sequence { prefix, rest, .. } => {
+            for child in prefix {
+                collect_case_candidates(child, variant, candidates);
+            }
+            if let Some(CallableRestPlanV1::Capture { pattern, .. }) = rest {
+                collect_case_candidates(pattern, variant, candidates);
+            }
+        }
+        CallablePatternV1::MapV2 { entries, .. } => {
+            for entry in entries {
+                collect_case_candidates(&entry.child, variant, candidates);
+            }
+        }
+        CallablePatternV1::OrV2 { alternatives } => {
+            for alt in alternatives {
+                collect_case_candidates(&alt.pattern, variant, candidates);
+            }
+        }
+        CallablePatternV1::Wildcard
+        | CallablePatternV1::Char { .. }
+        | CallablePatternV1::Bool { .. }
+        | CallablePatternV1::Int { .. }
+        | CallablePatternV1::String { .. }
+        | CallablePatternV1::Symbol { .. }
+        | CallablePatternV1::Unit
+        | CallablePatternV1::IntRange { .. }
+        | CallablePatternV1::CharRange { .. }
+        | CallablePatternV1::ExactSelector { .. }
+        | CallablePatternV1::SelectorPattern { .. }
+        | CallablePatternV1::Binding { .. }
+        | CallablePatternV1::TypeTest { .. } => {}
     }
 }
 
@@ -1184,7 +1671,17 @@ fn validate_proof_graph_entries(check: &mut ProofValidator<'_>, graph: ProofGrap
 
 fn mark_wire_pattern_bindings(pattern: &CallablePatternV1, seen: &mut [bool]) {
     match pattern {
-        CallablePatternV1::Wildcard | CallablePatternV1::Char { .. } => {}
+        CallablePatternV1::Wildcard
+        | CallablePatternV1::Char { .. }
+        | CallablePatternV1::Bool { .. }
+        | CallablePatternV1::Int { .. }
+        | CallablePatternV1::String { .. }
+        | CallablePatternV1::Symbol { .. }
+        | CallablePatternV1::Unit
+        | CallablePatternV1::IntRange { .. }
+        | CallablePatternV1::CharRange { .. }
+        | CallablePatternV1::ExactSelector { .. }
+        | CallablePatternV1::SelectorPattern { .. } => {}
         CallablePatternV1::Binding { binding, .. } | CallablePatternV1::TypeTest { binding, .. } => {
             if let Some(slot) = seen.get_mut(*binding as usize) {
                 *slot = true;
@@ -1228,6 +1725,54 @@ fn mark_wire_pattern_bindings(pattern: &CallablePatternV1, seen: &mut [bool]) {
         CallablePatternV1::Product { fields, .. } => {
             for field in fields {
                 mark_wire_pattern_bindings(&field.child, seen);
+            }
+        }
+        CallablePatternV1::GeneralTypeTest { inner, .. } => {
+            mark_wire_pattern_bindings(inner, seen);
+        }
+        CallablePatternV1::TupleV2 {
+            positionals,
+            pos_rest,
+            labeled,
+            lab_rest,
+            complete_rest,
+        } => {
+            for entry in positionals {
+                mark_wire_pattern_bindings(&entry.child, seen);
+            }
+            for entry in labeled {
+                mark_wire_pattern_bindings(&entry.child, seen);
+            }
+            for rest in [pos_rest, lab_rest, complete_rest].into_iter().flatten() {
+                if let CallableRestPlanV1::Capture { pattern, .. } = rest {
+                    mark_wire_pattern_bindings(pattern, seen);
+                }
+            }
+        }
+        CallablePatternV1::RecordV2 { fields, rest } => {
+            for field in fields {
+                mark_wire_pattern_bindings(&field.child, seen);
+            }
+            if let Some(CallableRestPlanV1::Capture { pattern, .. }) = rest {
+                mark_wire_pattern_bindings(pattern, seen);
+            }
+        }
+        CallablePatternV1::Sequence { prefix, rest, .. } => {
+            for child in prefix {
+                mark_wire_pattern_bindings(child, seen);
+            }
+            if let Some(CallableRestPlanV1::Capture { pattern, .. }) = rest {
+                mark_wire_pattern_bindings(pattern, seen);
+            }
+        }
+        CallablePatternV1::MapV2 { entries, .. } => {
+            for entry in entries {
+                mark_wire_pattern_bindings(&entry.child, seen);
+            }
+        }
+        CallablePatternV1::OrV2 { alternatives } => {
+            for alt in alternatives {
+                mark_wire_pattern_bindings(&alt.pattern, seen);
             }
         }
     }
@@ -1397,8 +1942,14 @@ fn validate_declaration_pattern_site(site: &CallablePatternSiteResolutionV1) -> 
     let TypeKnowledgeV1::Known { ty, .. } = &site.subject else {
         return Err(invalid("declaration pattern has no established subject type"));
     };
-    if !matches!(&site.pattern, CallablePatternV1::Product { .. }) || site.usefulness != CallablePatternUsefulnessV1::Useful {
+    if site.usefulness != CallablePatternUsefulnessV1::Useful {
         return Err(invalid("declaration pattern lacks an irrefutable product root"));
+    }
+    if !matches!(&site.pattern, CallablePatternV1::Product { .. }) {
+        // Unified irrefutable declaration patterns (MATCH001.C3: Or, Tuple,
+        // Record, Variant, Sequence, Wildcard, Binding) are already validated
+        // structurally by `ProofValidator::pattern`.
+        return Ok(());
     }
     fn visit(pattern: &CallablePatternV1, expected: ArtifactTypeId, bindings: &[CallablePatternBindingV1], count: &mut usize) -> Result<(), ArtifactError> {
         match pattern {
@@ -1916,8 +2467,8 @@ impl ProofValidator<'_> {
                         {
                             return Err(invalid("unsupported product pattern declaration"));
                         }
-                        if blocked.is_none() && fields.len() != info.components.iter().filter(|field| !field.local_name.starts_with('_')).count() {
-                            return Err(invalid("product pattern is incomplete for its projection"));
+                        if blocked.is_none() && fields.len() > info.components.iter().filter(|field| !field.local_name.starts_with('_')).count() {
+                            return Err(invalid("product pattern exceeds observable projection fields"));
                         }
                         for field in fields {
                             let component = info
@@ -2025,6 +2576,93 @@ impl ProofValidator<'_> {
                         }
                     }
                     self.pattern(&entry.child, depth + 1)?;
+                }
+            }
+            CallablePatternV1::Bool { .. } | CallablePatternV1::Unit => {}
+            CallablePatternV1::Int { .. } | CallablePatternV1::IntRange { .. } => {}
+            CallablePatternV1::String { value } | CallablePatternV1::Symbol { value } => {
+                self.text(value)?;
+            }
+            CallablePatternV1::CharRange { min_scalar, max_scalar } => {
+                if min_scalar > max_scalar || char::from_u32(*min_scalar).is_none() || char::from_u32(*max_scalar).is_none() {
+                    return Err(invalid("callable char range pattern bounds are invalid"));
+                }
+            }
+            CallablePatternV1::ExactSelector { .. } | CallablePatternV1::SelectorPattern { .. } => {}
+            CallablePatternV1::GeneralTypeTest {
+                inner,
+                subject_type,
+                target_type,
+                narrowed_subject,
+                ..
+            } => {
+                if let Some(ty) = subject_type {
+                    self.ty(*ty)?;
+                }
+                if let Some(ty) = target_type {
+                    self.ty(*ty)?;
+                }
+                self.knowledge(narrowed_subject)?;
+                self.pattern(inner, depth + 1)?;
+            }
+            CallablePatternV1::TupleV2 {
+                positionals,
+                pos_rest,
+                labeled,
+                lab_rest,
+                complete_rest,
+            } => {
+                for entry in positionals {
+                    self.row(depth)?;
+                    self.pattern(&entry.child, depth + 1)?;
+                }
+                for entry in labeled {
+                    self.row(depth)?;
+                    self.text(&entry.label)?;
+                    self.pattern(&entry.child, depth + 1)?;
+                }
+                for rest in [pos_rest, lab_rest, complete_rest].into_iter().flatten() {
+                    if let CallableRestPlanV1::Capture { remainder_type, pattern } = rest {
+                        self.knowledge(remainder_type)?;
+                        self.pattern(pattern, depth + 1)?;
+                    }
+                }
+            }
+            CallablePatternV1::RecordV2 { fields, rest } => {
+                for field in fields {
+                    self.row(depth)?;
+                    self.knowledge(&field.field_type)?;
+                    self.pattern(&field.child, depth + 1)?;
+                }
+                if let Some(CallableRestPlanV1::Capture { remainder_type, pattern }) = rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern, depth + 1)?;
+                }
+            }
+            CallablePatternV1::Sequence { owners, prefix, rest } => {
+                if !(*owners >= 1 && *owners <= 7) {
+                    return Err(invalid("callable sequence pattern owner mask must be in 1..=7"));
+                }
+                for child in prefix {
+                    self.pattern(child, depth + 1)?;
+                }
+                if let Some(CallableRestPlanV1::Capture { remainder_type, pattern }) = rest {
+                    self.knowledge(remainder_type)?;
+                    self.pattern(pattern, depth + 1)?;
+                }
+            }
+            CallablePatternV1::MapV2 { entries, .. } => {
+                for entry in entries {
+                    self.row(depth)?;
+                    if let CallableMapPatternKeyV2::Symbol { value } | CallableMapPatternKeyV2::String { value } = &entry.key {
+                        self.text(value)?;
+                    }
+                    self.pattern(&entry.child, depth + 1)?;
+                }
+            }
+            CallablePatternV1::OrV2 { alternatives } => {
+                for alt in alternatives {
+                    self.pattern(&alt.pattern, depth + 1)?;
                 }
             }
         }

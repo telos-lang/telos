@@ -1,7 +1,7 @@
 //! Identity-first semantic compatibility diff over `CLI_SCHEMA`.
 
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use telos_compiler_artifact::cli_schema::{CliAliasV2, CliCommandNodeV2, CliSchemaSectionV2, CliTargetSchemaV2};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -113,21 +113,59 @@ fn command_paths(target: &CliTargetSchemaV2) -> BTreeMap<Vec<&str>, &CliCommandN
         .collect()
 }
 
+// Command and binding numbers are local to each section. Source references
+// provide the cross-artifact identity where they identify a unique command.
+fn match_commands<'a>(
+    old: &BTreeMap<Vec<&str>, &CliCommandNodeV2>,
+    new: &BTreeMap<Vec<&str>, &'a CliCommandNodeV2>,
+) -> BTreeMap<telos_compiler_artifact::cli_schema::CliCommandId, &'a CliCommandNodeV2> {
+    let mut matches = BTreeMap::new();
+    let mut used = BTreeSet::new();
+    for command in old.values() {
+        let Some(source) = &command.source_ref else { continue };
+        if old.values().filter(|c| c.source_ref.as_ref() == Some(source)).count() != 1 {
+            continue;
+        }
+        let mut candidates = new.values().filter(|c| c.source_ref.as_ref() == Some(source));
+        if let Some(candidate) = candidates.next().filter(|_| candidates.next().is_none()) {
+            matches.insert(command.id, *candidate);
+            used.insert(candidate.id);
+        }
+    }
+    for (path, command) in old {
+        if matches.contains_key(&command.id) {
+            continue;
+        }
+        let candidate = new.get(path).copied().filter(|c| !used.contains(&c.id)).or_else(|| {
+            let parent = &path[..path.len().saturating_sub(1)];
+            let old_name = *path.last()?;
+            let mut candidates = new.iter().filter_map(|(new_path, c)| {
+                (new_path.len() == path.len()
+                    && &new_path[..new_path.len().saturating_sub(1)] == parent
+                    && !used.contains(&c.id)
+                    && c.aliases.iter().any(|a| a.spelling == old_name))
+                .then_some(*c)
+            });
+            let first = candidates.next()?;
+            candidates.next().is_none().then_some(first)
+        });
+        if let Some(candidate) = candidate {
+            matches.insert(command.id, candidate);
+            used.insert(candidate.id);
+        }
+    }
+    matches
+}
+
 fn diff_target(old: &CliTargetSchemaV2, new: &CliTargetSchemaV2, out: &mut Vec<SchemaChange>) {
     let old_cmds = command_paths(old);
     let new_cmds = command_paths(new);
+    let matches = match_commands(&old_cmds, &new_cmds);
+    let matched_new: BTreeSet<_> = matches.values().map(|c| c.id).collect();
 
     for (path, oc) in &old_cmds {
         let cname = path.join(" ");
-        let matched = new_cmds.get(path).copied().or_else(|| {
-            // Identity-first fallback: match a renamed command that retains the old name as an alias under the same parent path.
-            let parent = &path[..path.len().saturating_sub(1)];
-            let old_name = *path.last()?;
-            new_cmds.iter().find_map(|(new_path, nc)| {
-                (new_path.len() == path.len() && &new_path[..new_path.len().saturating_sub(1)] == parent && nc.aliases.iter().any(|a| a.spelling == old_name))
-                    .then_some(*nc)
-            })
-        });
+        let matched = matches.get(&oc.id).copied();
         let Some(nc) = matched else {
             out.push(SchemaChange {
                 severity: ChangeSeverity::Breaking,
@@ -137,12 +175,27 @@ fn diff_target(old: &CliTargetSchemaV2, new: &CliTargetSchemaV2, out: &mut Vec<S
             });
             continue;
         };
-        if nc.name != oc.name {
+        // Parent IDs are section-local too. Compare the matched parent identities.
+        let same_parent = match (oc.parent, nc.parent) {
+            (None, None) => true,
+            (Some(old_parent), Some(new_parent)) => matches.get(&old_parent).is_some_and(|parent| parent.id == new_parent),
+            _ => false,
+        };
+        if !same_parent {
             out.push(SchemaChange {
-                severity: ChangeSeverity::Compatible,
+                severity: ChangeSeverity::Breaking,
                 target: old.target_name.clone(),
                 command: cname.clone(),
-                message: format!("renamed command `{}` to `{}` (old spelling retained as alias)", oc.name, nc.name),
+                message: format!("moved command `{cname}` to a different parent"),
+            });
+        }
+        if nc.name != oc.name {
+            let retained = nc.aliases.iter().any(|a| a.spelling == oc.name);
+            out.push(SchemaChange {
+                severity: if retained { ChangeSeverity::Compatible } else { ChangeSeverity::Breaking },
+                target: old.target_name.clone(),
+                command: cname.clone(),
+                message: format!("renamed command `{}` to `{}`", oc.name, nc.name),
             });
         }
         diff_aliases(&oc.aliases, &nc.aliases, Some(&nc.name), &old.target_name, &cname, "command", out);
@@ -297,17 +350,9 @@ fn diff_target(old: &CliTargetSchemaV2, new: &CliTargetSchemaV2, out: &mut Vec<S
             });
         }
     }
-    for path in new_cmds.keys() {
+    for (path, command) in &new_cmds {
         let cname = path.join(" ");
-        let parent = &path[..path.len().saturating_sub(1)];
-        let is_rename = new_cmds.get(path).is_some_and(|nc| {
-            nc.aliases.iter().any(|a| {
-                let mut candidate = parent.to_vec();
-                candidate.push(a.spelling.as_str());
-                old_cmds.contains_key(&candidate)
-            })
-        });
-        if !old_cmds.contains_key(path) && !is_rename {
+        if !matched_new.contains(&command.id) {
             out.push(SchemaChange {
                 severity: ChangeSeverity::Compatible,
                 target: old.target_name.clone(),
@@ -497,6 +542,36 @@ mod tests {
                 .changes
                 .iter()
                 .any(|c| c.severity == ChangeSeverity::Compatible && c.message.contains("renamed command"))
+        );
+
+        // The source identity survives a spelling change even without an alias.
+        let mut identified = base.clone();
+        identified.targets[0].commands[1].source_ref = Some(telos_compiler_artifact::cli_schema::CliSourceRefV2 {
+            module: "app".into(),
+            declaration: "Run".into(),
+            member: None,
+        });
+        let mut changed = identified.clone();
+        changed.targets[0].commands[1].name = "exec".into();
+        changed.targets[0].commands[1].id = CliCommandId(7);
+        let report = diff_sections(&identified, &changed);
+        assert_eq!(report.breaking_count, 1);
+        assert!(report.changes[0].message.contains("renamed command"));
+        assert_eq!(report.compatible_count, 0);
+
+        let mut moved = identified.clone();
+        let mut group = moved.targets[0].commands[1].clone();
+        group.id = CliCommandId(2);
+        group.name = "tools".into();
+        group.source_ref = None;
+        moved.targets[0].commands[1].parent = Some(group.id);
+        moved.targets[0].commands.push(group);
+        let report = diff_sections(&identified, &moved);
+        assert!(
+            report
+                .changes
+                .iter()
+                .any(|c| c.severity == ChangeSeverity::Breaking && c.message.contains("moved command"))
         );
     }
 

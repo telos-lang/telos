@@ -293,6 +293,7 @@ fn selector_pattern_kind_out(kind: &SelectorKindPattern) -> SelectorPatternKindV
         SelectorKindPattern::Exact(kind) => SelectorPatternKindV1::Exact {
             kind: selector_kind_out(*kind),
         },
+        SelectorKindPattern::Any => SelectorPatternKindV1::AnyNamed,
     }
 }
 
@@ -320,16 +321,16 @@ fn selector_spec_out(selector: &SelectorSpecSyntax) -> SelectorSpecV1 {
             span: span(selector.range),
         },
         SelectorSpecSyntax::Pattern(selector) => SelectorSpecV1::Pattern {
-            base: if selector.is_subscript {
-                SelectorBaseV1::Subscript
-            } else {
-                SelectorBaseV1::Named { name: selector.base.clone() }
+            base: match &selector.base {
+                telos_ast::ast::SelectorPatternBaseSyntax::Subscript => SelectorBaseV1::Subscript,
+                telos_ast::ast::SelectorPatternBaseSyntax::Named(name) => SelectorBaseV1::Named { name: name.clone() },
+                telos_ast::ast::SelectorPatternBaseSyntax::Wildcard => SelectorBaseV1::Named { name: "_".to_string() },
             },
             kind: selector_pattern_kind_out(&selector.kind),
             prefix: selector.prefix.iter().map(selector_slot_out).collect(),
             suffix: selector.suffix.iter().map(selector_slot_out).collect(),
             base_span: span(selector.base_range),
-            gap_span: span(selector.gap_range),
+            gap_span: span(selector.gap_range.unwrap_or(selector.base_range)),
             span: span(selector.range),
         },
     }
@@ -507,12 +508,15 @@ fn selector_spec_in(selector: &SelectorSpecV1, allocations: &mut AllocationBudge
                 syntax_suffix.push(selector_slot_in(slot, allocations)?);
             }
             SelectorSpecSyntax::Pattern(SelectorPatternSyntax {
-                base,
+                base: if is_subscript {
+                    telos_ast::ast::SelectorPatternBaseSyntax::Subscript
+                } else {
+                    telos_ast::ast::SelectorPatternBaseSyntax::Named(base)
+                },
                 kind: selector_pattern_kind_in(kind),
                 prefix: syntax_prefix,
                 suffix: syntax_suffix,
-                is_subscript,
-                gap_range: range(gap_span)?,
+                gap_range: Some(range(gap_span)?),
                 base_range: range(base_span)?,
                 range: range(selector_span)?,
             })
@@ -1224,7 +1228,7 @@ fn project_linked_routes(
                         return None;
                     }
                     let remote_pattern = SelectorPattern::try_decode_pattern(&pattern.remote).ok()?;
-                    let remote = Selector::new(remote_pattern.base.clone(), selector.kind, selector.slots.clone()).ok()?;
+                    let remote = Selector::new(remote_pattern.base.as_exact()?, selector.kind, selector.slots.clone()).ok()?;
                     if !remote_pattern.matches(&remote) {
                         return None;
                     }

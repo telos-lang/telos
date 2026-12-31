@@ -220,12 +220,12 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
 fn bcat_09_non_root_source_declarations_are_not_implicitly_exported() {
     let provider = UniverseSourceProvider::new();
     let iface = provider
-        .load_interface(&make_universe_id(&["collection", "list"]))
-        .expect("canonical list interface");
+        .load_interface(&make_universe_id(&["collection", "range"]))
+        .expect("canonical range interface");
 
-    assert!(iface.declarations.contains_key("ListIter"), "source declaration must remain discoverable");
+    assert!(iface.declarations.contains_key("RangeIter"), "source declaration must remain discoverable");
     assert!(
-        iface.getter_route("ListIter").is_none(),
-        "universe.collection.list::ListIter is not public without an ordinary source export"
+        iface.getter_route("RangeIter").is_none(),
+        "universe.collection.range::RangeIter is not public without an ordinary source export"
     );
 }

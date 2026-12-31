@@ -7,9 +7,19 @@ use telos_common::source_layout::{PROJECT_STATE_DIRECTORY, is_telos_source_file_
 use telos_modules::layout::{SourceFileRole, map_relative_source_path};
 use telos_modules::{ImportSurface, InterfaceBuilder, ModuleComponent, ModuleId, ModuleKind, ModulePath, UNIVERSE_NODES, UnlinkedModuleInterface};
 
-const ITERATION_DECLARATIONS: [&str; 16] = [
+const ITERATION_DECLARATIONS: [&str; 26] = [
     "Iter",
     "Iterate",
+    "Cursor",
+    "IndexedCursor",
+    "StatefulCursor",
+    "PullIter",
+    "UnfoldIter",
+    "IndexedSourceIter",
+    "SequentialIter",
+    "VersionedIter",
+    "SequentialSource",
+    "IterableSource",
     "MappedIter",
     "FilterIter",
     "FilterMapIter",
@@ -26,7 +36,19 @@ const ITERATION_DECLARATIONS: [&str; 16] = [
     "IndexedIter",
 ];
 
-const COLLECTION_PUBLIC_EXPORTS: [(&str, &str); 29] = [
+const ITERATION_FACTORIES: [&str; 9] = [
+    "fromNext(_)",
+    "fromIndex(_)",
+    "fromIndex(_,_)",
+    "unfold(_,_)",
+    "once(_)",
+    "empty()",
+    "repeat(_)",
+    "generate(_)",
+    "iterable(_)",
+];
+
+const COLLECTION_PUBLIC_EXPORTS: [(&str, &str); 21] = [
     ("array", "Array"),
     ("bag", "Bag"),
     ("bijection", "Bijection"),
@@ -38,14 +60,6 @@ const COLLECTION_PUBLIC_EXPORTS: [(&str, &str); 29] = [
     ("map", "Map"),
     ("mutable_bag", "MutableBag"),
     ("ordered_set", "OrderedSet"),
-    ("pack", "Pack"),
-    ("pack", "PositionalPackView"),
-    ("pack", "LabeledPackView"),
-    ("pack", "PositionalTypePackView"),
-    ("pack", "LabeledTypePackView"),
-    ("pack", "PositionalPack"),
-    ("pack", "LabeledPack"),
-    ("pack", "CompletePack"),
     ("range", "Range"),
     ("range_map", "RangeMap"),
     ("record", "Record"),
@@ -114,9 +128,15 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
     assert_eq!(iteration.interface.kind, ModuleKind::Package);
     assert_eq!(
         iteration.interface.routes.len(),
-        ITERATION_DECLARATIONS.len(),
-        "iteration package exports exactly the public protocol and adapter set"
+        ITERATION_DECLARATIONS.len() + ITERATION_FACTORIES.len(),
+        "iteration package exports exactly the public protocol, cursor, factory, and adapter set"
     );
+    for factory in ITERATION_FACTORIES {
+        assert!(
+            iteration.interface.routes.keys().any(|selector| selector.encode() == factory),
+            "iteration factory `{factory}` is not exported"
+        );
+    }
     for name in ITERATION_DECLARATIONS {
         assert!(
             iteration.interface.getter_route(name).is_some(),

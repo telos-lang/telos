@@ -130,6 +130,7 @@ pub struct ComponentLinkedProduct {
     pub component_id: ComponentId,
     pub members: BTreeSet<ModuleId>,
     pub modules: BTreeMap<ModuleId, crate::linker::LinkedModule>,
+    pub semantic_modules: BTreeMap<ModuleId, crate::linker::SemanticLinkedModule>,
     pub graphs: crate::graph::ModuleGraphs,
     pub blocked_modules: BTreeSet<ModuleId>,
     pub diagnostics: Vec<ModuleDiagnostic>,
@@ -185,6 +186,7 @@ pub struct WorkspaceModuleStats {
 #[derive(Clone, Debug)]
 pub struct WorkspaceModuleUpdate {
     pub linked: Arc<LinkedProgram>,
+    pub semantic_linked: Arc<crate::linker::SemanticLinkedProgram>,
     pub sources: BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     pub interfaces: Arc<BTreeMap<ModuleId, Arc<UnlinkedModuleInterface>>>,
     /// Persistent exact import-product root for this publication.
@@ -542,6 +544,7 @@ enum StagedRebuild {
 
 pub struct RebuildOutput {
     pub linked: Arc<LinkedProgram>,
+    pub semantic_linked: Arc<crate::linker::SemanticLinkedProgram>,
     pub parsed_sources: BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     pub new_discovered_sources: Vec<WorkspaceSourceState>,
     pub interfaces: Arc<BTreeMap<ModuleId, (Arc<UnlinkedModuleInterface>, crate::fingerprint::InterfaceFingerprint)>>,
@@ -862,6 +865,7 @@ pub struct WorkspaceModuleSession {
     retained_components: BTreeMap<ComponentId, Arc<ComponentLinkedProduct>>,
     module_components: BTreeMap<ModuleId, ComponentId>,
     linked: Option<Arc<LinkedProgram>>,
+    semantic_linked: Option<Arc<crate::linker::SemanticLinkedProgram>>,
     resolved_imports: BTreeMap<(ModuleId, String), ModuleId>,
     diagnostics: BTreeMap<ModuleId, Vec<ModuleDiagnostic>>,
     blocked_modules: BTreeSet<ModuleId>,
@@ -934,6 +938,7 @@ impl WorkspaceModuleSession {
             retained_components: BTreeMap::new(),
             module_components: BTreeMap::new(),
             linked: None,
+            semantic_linked: None,
             resolved_imports: BTreeMap::new(),
             diagnostics: BTreeMap::new(),
             blocked_modules: BTreeSet::new(),
@@ -1120,7 +1125,17 @@ impl WorkspaceModuleSession {
                 EntryOwnership::Inline { synthetic } => ModuleId::synthetic(synthetic, ModulePath::root()),
             };
 
-            let parsed = parse_source(module.clone(), state.kind, state.location.clone(), state.text.clone())?;
+            let parsed = if state.parsed.text == state.text {
+                Arc::new(ParsedModuleUnit::new(
+                    module.clone(),
+                    state.kind,
+                    Some(state.location.clone()),
+                    state.text.clone(),
+                    Arc::clone(&state.parsed.program),
+                ))
+            } else {
+                parse_source(module.clone(), state.kind, state.location.clone(), state.text.clone())?
+            };
             let updated = WorkspaceSourceState {
                 module: module.clone(),
                 kind: state.kind,
@@ -1178,6 +1193,7 @@ impl WorkspaceModuleSession {
         self.retained_components = rebuild_output.retained_components;
         self.module_components = rebuild_output.module_components;
         self.linked = Some(rebuild_output.linked.clone());
+        self.semantic_linked = Some(rebuild_output.semantic_linked.clone());
         self.diagnostics = rebuild_output.diagnostics.clone();
         self.blocked_modules = rebuild_output.blocked_modules.clone();
         self.generation = self.generation.saturating_add(1);
@@ -1186,6 +1202,7 @@ impl WorkspaceModuleSession {
 
         Ok(WorkspaceModuleUpdate {
             linked: rebuild_output.linked,
+            semantic_linked: rebuild_output.semantic_linked,
             sources: rebuild_output.parsed_sources,
             interfaces,
             import_products: self.import_products.clone(),
@@ -1798,6 +1815,7 @@ impl WorkspaceModuleSession {
             }
             StagedRebuild::Retain(WorkspaceModuleUpdate {
                 linked: self.linked.clone().expect("retention requires an existing link"),
+                semantic_linked: self.semantic_linked.clone().expect("retention requires an existing semantic link"),
                 sources: target_sources_by_module
                     .iter_states()
                     .map(|(id, state)| (id.clone(), state.parsed.clone()))
@@ -1912,6 +1930,7 @@ impl WorkspaceModuleSession {
         self.retained_components = rebuild_output.retained_components;
         self.module_components = rebuild_output.module_components;
         self.linked = Some(rebuild_output.linked.clone());
+        self.semantic_linked = Some(rebuild_output.semantic_linked.clone());
         self.diagnostics = rebuild_output.diagnostics.clone();
         self.blocked_modules = rebuild_output.blocked_modules.clone();
 
@@ -1922,6 +1941,7 @@ impl WorkspaceModuleSession {
 
         Ok(WorkspaceModuleUpdate {
             linked: rebuild_output.linked,
+            semantic_linked: rebuild_output.semantic_linked,
             sources: rebuild_output.parsed_sources,
             interfaces,
             import_products: self.import_products.clone(),
@@ -2250,7 +2270,17 @@ impl WorkspaceModuleSession {
             let updated = if module == old_module && kind == state.kind {
                 state.clone()
             } else {
-                let parsed = parse_source(module.clone(), kind, state.location.clone(), state.text.clone())?;
+                let parsed = if state.parsed.text == state.text {
+                    Arc::new(ParsedModuleUnit::new(
+                        module.clone(),
+                        kind,
+                        Some(state.location.clone()),
+                        state.text.clone(),
+                        Arc::clone(&state.parsed.program),
+                    ))
+                } else {
+                    parse_source(module.clone(), kind, state.location.clone(), state.text.clone())?
+                };
                 WorkspaceSourceState {
                     module: module.clone(),
                     kind,
@@ -2436,6 +2466,7 @@ impl WorkspaceModuleSession {
             let topology = Arc::new(topology);
             return Ok(RebuildOutput {
                 linked: self.linked.clone().unwrap(),
+                semantic_linked: self.semantic_linked.clone().unwrap(),
                 parsed_sources,
                 new_discovered_sources: Vec::new(),
                 interfaces: Arc::new(interfaces),
@@ -2477,6 +2508,9 @@ impl WorkspaceModuleSession {
                 self.universe_source.clone().expect("source-backed module session owns a provider"),
             )
         };
+        for (id, parsed) in &parsed_sources {
+            resolver.seed_parsed(id.clone(), Arc::clone(parsed));
+        }
         let mut queue = VecDeque::from_iter(sources_by_module.iter_states().map(|(id, _)| id.clone()));
         let mut new_discovered_sources = Vec::new();
         let mut visited_modules = BTreeSet::new();
@@ -2641,14 +2675,22 @@ impl WorkspaceModuleSession {
             }
         }
 
-        let (linked, new_retained_components, linked_dependency_fingerprints) = if parsed_sources.is_empty() {
+        let (linked, semantic_linked, new_retained_components, linked_dependency_fingerprints) = if parsed_sources.is_empty() {
+            let empty_universe = Arc::new(universe.clone());
             (
                 Arc::new(LinkedProgram {
-                    universe: Arc::new(universe.clone()),
+                    universe: empty_universe.clone(),
                     modules: BTreeMap::new().into(),
                     graphs: crate::graph::ModuleGraphs::default(),
                     entry: ModuleId::universe_root(),
                     initialization_order: Vec::new(),
+                }),
+                Arc::new(crate::linker::SemanticLinkedProgram {
+                    universe: empty_universe,
+                    modules: BTreeMap::new(),
+                    references: crate::graph::ReferenceGraph::default(),
+                    semantics: crate::graph::SemanticGraph::default(),
+                    entry: ModuleId::universe_root(),
                 }),
                 BTreeMap::new(),
                 BTreeMap::new(),
@@ -2656,6 +2698,7 @@ impl WorkspaceModuleSession {
         } else {
             let mut new_retained_components = BTreeMap::new();
             let mut modules = BTreeMap::new();
+            let mut semantic_modules = BTreeMap::new();
             let mut graphs = crate::graph::ModuleGraphs::default();
             let mut linked_dep_fps = BTreeMap::new();
 
@@ -2698,6 +2741,7 @@ impl WorkspaceModuleSession {
                         component_id: comp_id.clone(),
                         members: members.clone(),
                         modules: comp_modules,
+                        semantic_modules: component.semantic_modules,
                         graphs: component.program.graphs,
                         blocked_modules: component.blocked_modules,
                         diagnostics: comp_diags,
@@ -2730,6 +2774,9 @@ impl WorkspaceModuleSession {
                     linked_dep_fps.insert(mod_id.clone(), private_fp);
                     modules.insert(mod_id.clone(), linked_mod.clone());
                 }
+                for (mod_id, sem_mod) in &comp_product.semantic_modules {
+                    semantic_modules.insert(mod_id.clone(), sem_mod.clone());
+                }
 
                 for diag in &comp_product.diagnostics {
                     diagnostics.entry(diag.module.clone()).or_default().push(diag.clone());
@@ -2744,13 +2791,23 @@ impl WorkspaceModuleSession {
 
             let initialization_order = graphs.runtime.initialization_order().unwrap_or_default();
             let entry = parsed_sources.keys().next().cloned().unwrap_or_else(ModuleId::universe_root);
+            let linked_universe = Arc::new(universe.clone());
+            let references = graphs.references.clone();
+            let semantics = graphs.semantics.clone();
             (
                 Arc::new(LinkedProgram {
-                    universe: Arc::new(universe.clone()),
+                    universe: linked_universe.clone(),
                     modules: modules.into(),
                     graphs,
-                    entry,
+                    entry: entry.clone(),
                     initialization_order,
+                }),
+                Arc::new(crate::linker::SemanticLinkedProgram {
+                    universe: linked_universe,
+                    modules: semantic_modules,
+                    references,
+                    semantics,
+                    entry,
                 }),
                 new_retained_components,
                 linked_dep_fps,
@@ -2784,6 +2841,7 @@ impl WorkspaceModuleSession {
 
         Ok(RebuildOutput {
             linked,
+            semantic_linked,
             parsed_sources,
             new_discovered_sources,
             interfaces: Arc::new(interfaces),

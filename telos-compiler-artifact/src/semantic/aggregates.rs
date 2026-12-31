@@ -1200,7 +1200,9 @@ fn validate_name(value: &str, limits: &ValidationLimits) -> Result<(), ArtifactE
 
 pub(crate) fn validate_owner(value: &StableDeclarationRef, limits: &ValidationLimits) -> Result<(), ArtifactError> {
     crate::identity::validate_persistent_project_ref(&value.module.project, limits)?;
-    if value.module.path.is_empty() || value.path.is_empty() {
+    // A package root has zero module components. ModuleWorld checks that
+    // this is the entry module. The declaration itself always has a path.
+    if value.path.is_empty() {
         return Err(invalid("structural owner identity has an empty path"));
     }
     validate_index_list(&value.module.path, limits)?;
@@ -1249,6 +1251,24 @@ mod owner_validation_tests {
             artifact_fingerprint: Fingerprint128([9; 16]),
         };
         assert!(contracts(package).validate(&ValidationLimits::default()).is_ok());
+    }
+
+    #[test]
+    fn structural_owner_allows_package_root_but_requires_named_declarations_and_segments() {
+        let limits = ValidationLimits::default();
+        let mut rows = contracts(StableProjectRef::Package {
+            package: "root_owner".into(),
+            version: "0.1.0".into(),
+            artifact_fingerprint: Fingerprint128([1; 16]),
+        });
+        let owner = &mut rows.declaration_shells[0].declaration;
+        owner.module.path = Box::new([]);
+        assert!(validate_owner(owner, &limits).is_ok());
+        owner.module.path = Box::new(["".into()]);
+        assert!(validate_owner(owner, &limits).is_err());
+        owner.module.path = Box::new([]);
+        owner.path = Box::new([]);
+        assert!(validate_owner(owner, &limits).is_err());
     }
 
     #[test]
