@@ -147,7 +147,7 @@ async function completionLabels(
             '.'
         );
         if (list && list.items.length > 0) {
-            lastLabels = list.items.map(item => item.label.toString());
+            lastLabels = list.items.map(item => typeof item.label === 'string' ? item.label : item.label.label);
             if (!predicate || predicate(lastLabels)) {
                 return lastLabels;
             }

@@ -314,7 +314,7 @@ async fn test_project_edit_rechecks_importer_without_polluting_unrelated_module(
             .any(|diagnostic| diagnostic["source"] == json!("telos-typecheck"))
     );
 
-    let changed_provider = "class User {}\nclass Admin is User {}\nexport (User, Admin)\n";
+    let changed_provider = "base class User {}\nclass Admin is User {}\nexport (User, Admin)\n";
     write_message(
         &mut client_end,
         &json!({

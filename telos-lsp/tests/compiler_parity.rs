@@ -53,6 +53,7 @@ async fn live_hover_consumes_the_same_canonical_formal_product_it_publishes() {
     let root = std::env::temp_dir().join(format!("telos-lsp-live-parity-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("create parity workspace");
+    let root = root.canonicalize().expect("canonicalize parity workspace");
     std::fs::write(root.join(".telos"), "").expect("write parity package marker");
     let root_uri = tower_lsp::lsp_types::Url::from_directory_path(&root).expect("parity workspace URI").to_string();
     let path = root.join("main.telos");

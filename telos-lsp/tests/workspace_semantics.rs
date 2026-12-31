@@ -109,7 +109,7 @@ async fn watched_file_rename_and_delete_follow_compiler_module_identity() {
     let provider_uri = workspace.file_uri("provider.telos");
     let renamed_uri = workspace.file_uri("renamed-provider.telos");
     let consumer_uri = workspace.file_uri("consumer.telos");
-    let provider = "class Product { oldMethod() -> Unit {} }\n";
+    let provider = "class Product { oldMethod() -> Unit {} }\nexport (Product)\n";
     let consumer_before = MarkedSource::parse("import .provider as Provider\n\nProvider.Product()./*@product*/oldMethod()\n");
     workspace.write("provider.telos", provider);
 

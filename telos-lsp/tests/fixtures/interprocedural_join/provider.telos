@@ -1,4 +1,6 @@
-class Service {
-  init Self() { }
-  consume(_ value: Cat | Dog) -> Cat | Dog = value
+class Service() {
+  consume(_ value: Dynamic) -> Dynamic
+    = value
 }
+
+export Service

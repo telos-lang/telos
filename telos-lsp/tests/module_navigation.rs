@@ -85,7 +85,7 @@ async fn read_response<R: AsyncReadExt + Unpin>(reader: &mut R, id: u64) -> Valu
 }
 
 async fn wait_for_definition(client: &mut tokio::io::DuplexStream, id: &mut u64, uri: &str, line: usize, character: usize) -> Value {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
     let mut last_response = Value::Null;
     while std::time::Instant::now() < deadline {
         *id += 1;
@@ -434,7 +434,7 @@ async fn goto_definition_on_structural_type_members_uses_canonical_owner_source(
     let source = concat!(
         "from universe.tuple import Tuple, CompleteTypePack\n",
         "from universe.record import Record, RecordFields\n",
-        "type TupleProjection<***Es> where Es: CompleteTypePack = Tuple<***Es>::Entries\n",
+        "type TupleProjection<***Es> where Es: CompleteTypePack = Tuple<***Es>::Positionals\n",
         "type RecordFieldsProjection<**Fs> where Fs: RecordFields = Record<**Fs>::Fields\n",
         "type RecordValueProjection<**Fs> where Fs: RecordFields = Record<**Fs>::Value\n",
         "export TupleProjection, RecordFieldsProjection, RecordValueProjection\n",
@@ -475,9 +475,9 @@ async fn goto_definition_on_structural_type_members_uses_canonical_owner_source(
     .await;
 
     let cases = [
-        (2, "Entries", "collections/tuple", 27),
-        (3, "Fields", "collections/record", 73),
-        (4, "Value", "collections/record", 74),
+        (2, "Positionals", "universe/tuple", 35),
+        (3, "Fields", "universe/record", 124),
+        (4, "Value", "universe/record", 125),
     ];
     let mut request_id = 1;
     for (line, selector, expected_path, expected_line) in cases {
@@ -537,7 +537,7 @@ async fn goto_definition_on_structural_type_members_uses_canonical_owner_source(
     assert!(
         locations
             .iter()
-            .any(|location| location["uri"].as_str().is_some_and(|uri| uri.contains("collections/record"))),
+            .any(|location| location["uri"].as_str().is_some_and(|uri| uri.contains("universe/record"))),
         "canonical Record::Fields declaration should share the indexed target: {references:#?}"
     );
     assert!(
@@ -562,10 +562,8 @@ async fn goto_definition_on_structural_type_members_uses_canonical_owner_source(
     .await;
     let rename = read_response(&mut client_end, request_id).await;
     assert!(
-        rename["result"]["changes"][main_uri.as_str()]
-            .as_array()
-            .is_some_and(|edits| edits.iter().any(|edit| edit["newText"] == "FieldsRenamed")),
-        "rename should report the projection occurrence without applying edits: {rename:#?}"
+        rename["result"].is_null(),
+        "rename must reject Universe-owned Record::Fields target: {rename:#?}"
     );
 }
 

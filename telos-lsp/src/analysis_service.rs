@@ -29,12 +29,28 @@ pub(crate) struct CachedSource {
 
 pub(crate) type SourceCache = Arc<RwLock<BTreeMap<Url, CachedSource>>>;
 
-/// One parsed live-document update waiting for canonical semantic analysis.
+/// One live-document update waiting for canonical semantic analysis.
+/// `program` is `None` when enqueued via `enqueue_raw_file_update`, so
+/// parsing and recovery run on the worker thread for the winning revision only.
 #[derive(Clone, Debug)]
 pub(crate) struct PendingSourceUpdate {
     pub(crate) revision: SourceRevision,
     pub(crate) text: Arc<str>,
-    pub(crate) program: Arc<Program>,
+    pub(crate) program: Option<Arc<Program>>,
+}
+
+/// RAII preemption guard returned by [`AnalysisService::notify_interactive_request`].
+/// Decrements `interactive_waiters` on drop so background workspace scanning
+/// resumes immediately when an interactive request finishes or unwinds.
+pub struct InteractiveRequestGuard<'a> {
+    shared: &'a WorkerShared,
+}
+
+impl Drop for InteractiveRequestGuard<'_> {
+    fn drop(&mut self) {
+        self.shared.interactive_waiters.fetch_sub(1, Ordering::AcqRel);
+        self.shared.condvar.notify_all();
+    }
 }
 
 /// Latest workspace discovery configuration.
@@ -123,6 +139,14 @@ pub(crate) struct WorkerShared {
     pub(crate) scan_in_progress: AtomicBool,
     /// Counter set owned by the semantic database served by this worker.
     pub(crate) counters: PerfCountersHandle,
+    /// Async waiter notification signaled whenever a new snapshot is published.
+    pub(crate) publication_notify: Arc<tokio::sync::Notify>,
+    /// Counter bumped by interactive requests so background scan chunks yield immediately.
+    pub(crate) interactive_waiters: AtomicU64,
+    /// Epoch-milliseconds timestamp of the last interactive overlay update for adaptive coalescing.
+    pub(crate) last_interactive_ms: AtomicU64,
+    /// Duration of the last completed semantic analysis batch in microseconds.
+    pub(crate) last_batch_duration_us: AtomicU64,
     #[cfg(test)]
     test_batch_gate: Mutex<Option<Arc<TestBatchGate>>>,
     #[cfg(test)]
@@ -267,6 +291,7 @@ enum PublicationKind {
 /// from emitting `Published` for a snapshot that requests cannot observe.
 fn publish_snapshot(
     publication: &SemanticPublication,
+    publication_notify: &tokio::sync::Notify,
     counters: &PerfCountersHandle,
     event_tx: &mpsc::UnboundedSender<AnalysisEvent>,
     snapshot: Arc<telos_semantic::SemanticSnapshot>,
@@ -275,6 +300,7 @@ fn publish_snapshot(
 ) {
     let generation = snapshot.generation;
     publication.publish(snapshot);
+    publication_notify.notify_waiters();
     match kind {
         PublicationKind::Interactive => counters.semantic_batches_published.fetch_add(1, Ordering::Relaxed),
         PublicationKind::Scan => counters.scan_batches_published.fetch_add(1, Ordering::Relaxed),
@@ -295,9 +321,11 @@ impl AnalysisService {
     /// Coalescing interval for background and mixed batches.
     pub const DEBOUNCE_DURATION: Duration = Duration::from_millis(150);
 
-    /// Bound the wait for one live buffer. A typing burst can replace the
-    /// queued revision without restarting this interval on every keystroke.
-    const INTERACTIVE_DELAY: Duration = Duration::from_millis(12);
+    /// Bound the wait for one live buffer during rapid typing bursts.
+    const INTERACTIVE_DELAY: Duration = Duration::from_millis(5);
+
+    /// Idle threshold above which the first interactive edit dispatches immediately.
+    const INTERACTIVE_BURST_WINDOW_MS: u64 = 50;
 
     /// Creates a new `AnalysisService` with a dedicated background worker thread.
     pub fn new() -> (Self, mpsc::UnboundedReceiver<AnalysisEvent>) {
@@ -318,6 +346,10 @@ impl AnalysisService {
             source_epochs: Mutex::new(BTreeMap::new()),
             scan_in_progress: AtomicBool::new(false),
             counters: counters.clone(),
+            publication_notify: Arc::new(tokio::sync::Notify::new()),
+            interactive_waiters: AtomicU64::new(0),
+            last_interactive_ms: AtomicU64::new(0),
+            last_batch_duration_us: AtomicU64::new(0),
             #[cfg(test)]
             test_batch_gate: Mutex::new(None),
             #[cfg(test)]
@@ -331,6 +363,7 @@ impl AnalysisService {
 
         let worker_thread = thread::Builder::new()
             .name("telos-lsp-analyzer".to_string())
+            .stack_size(32 * 1024 * 1024)
             .spawn(move || {
                 worker_loop(publication_clone, source_cache_clone, shared_clone, event_tx_clone);
             })
@@ -347,6 +380,53 @@ impl AnalysisService {
         )
     }
 
+    /// Queues raw `(uri, revision, text)` immediately without parsing on the
+    /// Tokio transport thread. The worker thread parses and recovers only the
+    /// winning (latest non-superseded) revision.
+    pub fn enqueue_raw_file_update(&self, uri: Url, revision: SourceRevision, text: Arc<str>) {
+        self.bump_source_epoch(&uri);
+        let mut pending = self.shared.pending.lock().expect("worker pending lock poisoned");
+        if !self.accepts_revision(&pending, &uri, revision) {
+            self.counters.source_updates_discarded.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        pending.removals.remove(&uri);
+        if pending
+            .file_updates
+            .insert(uri, PendingSourceUpdate { revision, text, program: None })
+            .is_some()
+        {
+            self.counters.source_updates_coalesced.fetch_add(1, Ordering::Relaxed);
+        }
+        self.counters.source_updates_enqueued.fetch_add(1, Ordering::Relaxed);
+        self.shared.epoch.fetch_add(1, Ordering::SeqCst);
+        self.shared.condvar.notify_all();
+    }
+
+    /// Signals that an interactive query (hover, completion, signature help)
+    /// is waiting so background scan steps yield promptly (`interruptGetErr`).
+    /// Hold the returned guard for the duration of the request.
+    pub fn notify_interactive_request(&self) -> InteractiveRequestGuard<'_> {
+        self.shared.interactive_waiters.fetch_add(1, Ordering::Release);
+        self.shared.condvar.notify_all();
+        InteractiveRequestGuard { shared: &self.shared }
+    }
+
+    /// Returns a JSON snapshot for `telos/serverStats` diagnostics.
+    pub fn stats_snapshot(&self) -> serde_json::Value {
+        let open_document_count = self.shared.open_documents.lock().expect("open documents lock poisoned").len();
+        let scan_in_progress = self.shared.scan_in_progress.load(Ordering::Acquire);
+        let last_batch_duration_us = self.shared.last_batch_duration_us.load(Ordering::Acquire);
+        let interactive_waiters = self.shared.interactive_waiters.load(Ordering::Acquire);
+        serde_json::json!({
+            "openDocumentCount": open_document_count,
+            "scanInProgress": scan_in_progress,
+            "lastBatchDurationUs": last_batch_duration_us,
+            "interactiveWaiters": interactive_waiters,
+            "counters": self.shared.counters.snapshot(),
+        })
+    }
+
     /// Enqueues or updates a source file revision for background semantic processing.
     pub fn enqueue_file_update(&self, uri: Url, revision: SourceRevision, text: Arc<str>, program: Arc<Program>) {
         self.enqueue_file_update_with_source(uri, revision, text, program);
@@ -361,7 +441,18 @@ impl AnalysisService {
             return;
         }
         pending.removals.remove(&uri);
-        if pending.file_updates.insert(uri, PendingSourceUpdate { revision, text, program }).is_some() {
+        if pending
+            .file_updates
+            .insert(
+                uri,
+                PendingSourceUpdate {
+                    revision,
+                    text,
+                    program: Some(program),
+                },
+            )
+            .is_some()
+        {
             self.counters.source_updates_coalesced.fetch_add(1, Ordering::Relaxed);
         }
         self.counters.source_updates_enqueued.fetch_add(1, Ordering::Relaxed);
@@ -382,7 +473,18 @@ impl AnalysisService {
                 continue;
             }
             pending.removals.remove(&uri);
-            if pending.file_updates.insert(uri, PendingSourceUpdate { revision, text, program }).is_some() {
+            if pending
+                .file_updates
+                .insert(
+                    uri,
+                    PendingSourceUpdate {
+                        revision,
+                        text,
+                        program: Some(program),
+                    },
+                )
+                .is_some()
+            {
                 self.counters.source_updates_coalesced.fetch_add(1, Ordering::Relaxed);
             }
             self.counters.source_updates_enqueued.fetch_add(1, Ordering::Relaxed);
@@ -423,7 +525,7 @@ impl AnalysisService {
         }
         for refresh in refreshes {
             self.bump_source_epoch(&refresh.uri);
-            if pending.removals.contains(&refresh.uri) {
+            if pending.removals.contains(&refresh.uri) || is_open_source(&self.shared, &refresh.uri) {
                 continue;
             }
             pending.disk_refreshes.insert(refresh.uri);
@@ -486,6 +588,62 @@ impl AnalysisService {
     pub fn shutdown(&self) {
         self.shared.shutdown.store(true, Ordering::SeqCst);
         self.shared.condvar.notify_all();
+        self.shared.publication_notify.notify_waiters();
+    }
+
+    /// Waits up to `timeout` for a semantic publication whose source matches `text`.
+    ///
+    /// Returns immediately if the current snapshot already matches or if `timeout` elapses.
+    pub async fn wait_for_exact_source(&self, uri: &Url, text: &str, timeout: Duration) -> Option<Arc<telos_semantic::SemanticSnapshot>> {
+        let Ok(path) = uri.to_file_path() else {
+            return self.snapshot();
+        };
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            let notified = self.shared.publication_notify.notified();
+            if let Some(snapshot) = self.snapshot() {
+                if snapshot
+                    .module_for_display_path(&path)
+                    .and_then(|module| snapshot.sources.get(module))
+                    .is_some_and(|published| published.text.as_ref() == text)
+                {
+                    return Some(snapshot);
+                }
+            }
+            if self.shared.shutdown.load(Ordering::SeqCst) {
+                return self.snapshot();
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                return self.snapshot();
+            }
+            if tokio::time::timeout(deadline - now, notified).await.is_err() {
+                return self.snapshot();
+            }
+        }
+    }
+
+    /// Waits up to `timeout` for any initial canonical semantic snapshot to be published.
+    ///
+    /// Returns immediately if a snapshot already exists or if `timeout` elapses.
+    pub async fn wait_for_snapshot(&self, timeout: Duration) -> Option<Arc<telos_semantic::SemanticSnapshot>> {
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            let notified = self.shared.publication_notify.notified();
+            if let Some(snapshot) = self.snapshot() {
+                return Some(snapshot);
+            }
+            if self.shared.shutdown.load(Ordering::SeqCst) {
+                return self.snapshot();
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                return self.snapshot();
+            }
+            if tokio::time::timeout(deadline - now, notified).await.is_err() {
+                return self.snapshot();
+            }
+        }
     }
 
     #[cfg(test)]
@@ -571,6 +729,7 @@ fn worker_loop(
                     Ok(semantic_publication) => {
                         publish_snapshot(
                             &publication,
+                            &shared.publication_notify,
                             &shared.counters,
                             &event_tx,
                             semantic_publication.snapshot.clone(),
@@ -676,7 +835,7 @@ fn worker_loop(
         // resolution. Give it one bounded turn before deep analysis of an
         // open document; otherwise a large first semantic batch can leave
         // cross-file declarations unavailable to interactive queries.
-        if scanner.is_some() && !pending.file_updates.is_empty() {
+        if scanner.is_some() && !pending.file_updates.is_empty() && shared.interactive_waiters.load(Ordering::Acquire) == 0 {
             drop(pending);
             if let Some(scan) = scanner.as_mut() {
                 let batch = scan.step_with_counters(ScanBudget::default(), Some(&shared.counters));
@@ -708,14 +867,29 @@ fn worker_loop(
 
         if !is_first_time {
             let interactive = pending.single_overlay().is_some_and(|uri| is_open_source(&shared, uri));
-            let wait = if interactive {
-                shared.condvar.wait_timeout_while(pending, AnalysisService::INTERACTIVE_DELAY, |pending| {
-                    !shared.shutdown.load(Ordering::SeqCst) && pending.single_overlay().is_some()
-                })
+            if interactive {
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                let prev_ms = shared.last_interactive_ms.swap(now_ms, Ordering::AcqRel);
+                let in_burst = now_ms.saturating_sub(prev_ms) <= AnalysisService::INTERACTIVE_BURST_WINDOW_MS;
+                if in_burst {
+                    pending = shared
+                        .condvar
+                        .wait_timeout_while(pending, AnalysisService::INTERACTIVE_DELAY, |pending| {
+                            !shared.shutdown.load(Ordering::SeqCst) && pending.single_overlay().is_some()
+                        })
+                        .expect("worker condvar wait_timeout poisoned")
+                        .0;
+                }
             } else {
-                shared.condvar.wait_timeout(pending, AnalysisService::DEBOUNCE_DURATION)
-            };
-            pending = wait.expect("worker condvar wait_timeout poisoned").0;
+                pending = shared
+                    .condvar
+                    .wait_timeout(pending, AnalysisService::DEBOUNCE_DURATION)
+                    .expect("worker condvar wait_timeout poisoned")
+                    .0;
+            }
         }
 
         // Process pending work batch
@@ -754,6 +928,7 @@ fn worker_loop(
             })));
 
             // Release lock during heavy semantic execution
+            let batch_started = std::time::Instant::now();
             drop(pending);
 
             #[cfg(test)]
@@ -802,14 +977,24 @@ fn worker_loop(
             }
             for (uri, update) in batch {
                 let Some(source) = source_location_for_uri(&uri) else { continue };
+                let recovered_program = update.program.unwrap_or_else(|| {
+                    let parsed = telos_ast::parser::parse(&update.text, 0);
+                    let program = crate::backend::semantic_recovery_parse(&update.text, &parsed)
+                        .map(|recovered| recovered.program)
+                        .unwrap_or(parsed.program);
+                    Arc::new(program)
+                });
                 mutations.push(telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
                     source,
                     text: update.text,
                     revision: update.revision,
-                    recovered_program: Some(update.program),
+                    recovered_program: Some(recovered_program),
                 });
             }
             let publication_result = compiler_workspace_state.session.apply_module_mutations_with_cancel(mutations, &cancel);
+            shared
+                .last_batch_duration_us
+                .store(batch_started.elapsed().as_micros() as u64, Ordering::Release);
             if cancel.is_cancelled() {
                 shared.counters.semantic_cancellation_requested.fetch_add(1, Ordering::Relaxed);
             }
@@ -879,6 +1064,7 @@ fn worker_loop(
             } else if let Some(candidate_snapshot) = candidate_snapshot {
                 publish_snapshot(
                     &publication,
+                    &shared.publication_notify,
                     &shared.counters,
                     &event_tx,
                     candidate_snapshot,
@@ -939,9 +1125,23 @@ fn has_analysis_work(pending: &PendingWork) -> bool {
     !pending.file_updates.is_empty() || !pending.removals.is_empty() || !pending.disk_refreshes.is_empty() || pending.full_workspace_rebuild_requested
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct CompilerWorkspaceState {
     session: telos_semantic::SemanticWorkspaceSession,
+}
+
+impl Default for CompilerWorkspaceState {
+    fn default() -> Self {
+        static NEXT_WORKSPACE_ID: AtomicU64 = AtomicU64::new(2);
+        let workspace_id = telos_semantic::identity::WorkspaceId::from_raw(NEXT_WORKSPACE_ID.fetch_add(1, Ordering::Relaxed));
+        let workspace_budget = telos_semantic::db::QueryBudget::interactive_default();
+        let session = match telos_semantic::canonical_image::canonical_universe_formal_image() {
+            Ok(image) => telos_semantic::SemanticWorkspaceSession::from_image(workspace_id, Arc::clone(image)),
+            Err(_) => telos_semantic::SemanticWorkspaceSession::with_workspace(workspace_id),
+        }
+        .with_query_budget(workspace_budget);
+        Self { session }
+    }
 }
 
 pub(crate) fn builtin_module_from_uri(uri: &Url) -> Option<telos_modules::ModuleId> {
@@ -1009,7 +1209,11 @@ fn refresh_disk_sources(env: &ScanEnv<'_>, refreshes: BTreeSet<Url>, delta: &mut
             continue;
         }
         let source_text: Arc<str> = Arc::from(text.as_str());
-        let program = Arc::new(parse.program);
+        let program = Arc::new(
+            crate::backend::semantic_recovery_parse(&text, &parse)
+                .map(|recovered| recovered.program)
+                .unwrap_or(parse.program),
+        );
         let revision = SourceRevision(1);
         if let Some(cache) = env.source_cache {
             cache
@@ -1027,7 +1231,7 @@ fn refresh_disk_sources(env: &ScanEnv<'_>, refreshes: BTreeSet<Url>, delta: &mut
             PendingSourceUpdate {
                 revision,
                 text: source_text,
-                program,
+                program: Some(program),
             },
         );
     }
@@ -1078,7 +1282,11 @@ fn process_scan_batch(
         );
         let parse = telos_ast::parser::parse(&text, 0);
         let source_text: Arc<str> = Arc::from(text.as_str());
-        let program = Arc::new(parse.program);
+        let program = Arc::new(
+            crate::backend::semantic_recovery_parse(&text, &parse)
+                .map(|recovered| recovered.program)
+                .unwrap_or(parse.program),
+        );
         let revision = SourceRevision(1);
         if let Some(cache) = env.source_cache {
             cache
@@ -1097,7 +1305,15 @@ fn process_scan_batch(
         // Publish discovered disk sources through the canonical session in
         // both modes. Local mode limits scheduling policy; it must not create
         // a second shallow semantic world for imported declarations.
-        semantic_files.push((discovered.uri, revision, source_text, program));
+        // Skip files that sit outside an enclosing Archon.toml package's `src/`
+        // root (tests/probes/benchmarks/examples, including nested negative-test
+        // fixtures with their own src-less Archon.toml) or belong to the
+        // built-in `universe` package when scanning the compiler monorepo root.
+        // Such files stay indexed in `source_cache` without poisoning the
+        // canonical workspace semantic mutation batch.
+        if !should_skip_scan_semantic_file(&discovered.path) {
+            semantic_files.push((discovered.uri, revision, source_text, program));
+        }
     }
     if !semantic_files.is_empty() {
         // Do not let a scan candidate cross a newer interactive update. The
@@ -1115,6 +1331,7 @@ fn process_scan_batch(
             },
             env.shared.counters.clone(),
         );
+        let batch_uris: Vec<String> = semantic_files.iter().map(|(uri, ..)| uri.to_string()).collect();
         let mutations = semantic_files.into_iter().filter_map(|(uri, revision, text, program)| {
             let source = source_location_for_uri(&uri)?;
             Some(telos_modules::WorkspaceSourceBatchMutation::SetDiskSnapshot {
@@ -1137,6 +1354,7 @@ fn process_scan_batch(
                 let effects = publication_effects_from_compiler(&publication.effects);
                 publish_snapshot(
                     env.publication,
+                    &env.shared.publication_notify,
                     &env.shared.counters,
                     env.event_tx,
                     publication.snapshot,
@@ -1148,12 +1366,69 @@ fn process_scan_batch(
                 env.shared.counters.scan_results_discarded_as_stale.fetch_add(1, Ordering::Relaxed);
             }
             ScanSemanticPublication::Failed(error) => {
+                let sample = batch_uris.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                let suffix = if batch_uris.len() > 3 {
+                    format!(" (+{} more)", batch_uris.len() - 3)
+                } else {
+                    String::new()
+                };
                 let _ = env.event_tx.send(AnalysisEvent::Error {
-                    message: format!("workspace scan semantic publication failed: {error}"),
+                    message: format!("workspace scan semantic publication failed: {error} [files: {sample}{suffix}]"),
                 });
             }
         }
     }
+}
+
+/// Returns `true` when `path` should stay in `source_cache` without entering
+/// the canonical workspace semantic mutation batch:
+/// 1. Any ancestor `Archon.toml` package has a `src/` directory and `path`
+///    sits outside that `src/` directory (e.g. `tests/`, `benchmarks/`,
+///    `probes/`, `examples/`, or nested `probes/fail/*` fixtures that carry
+///    their own `src/`-less `Archon.toml`).
+/// 2. An enclosing `Archon.toml` declares the built-in `universe` package
+///    (`name = "universe"`), which is already loaded by the compiler's Universe
+///    bootstrap and would otherwise collide as a user `ResolvedProjectId`.
+fn should_skip_scan_semantic_file(path: &std::path::Path) -> bool {
+    for dir in path.ancestors().skip(1) {
+        let manifest_path = dir.join(telos_modules::MANIFEST_FILE_NAME);
+        if !manifest_path.is_file() {
+            continue;
+        }
+        let src_dir = dir.join("src");
+        if src_dir.is_dir() && !path.starts_with(&src_dir) {
+            return true;
+        }
+        if is_builtin_universe_manifest(&manifest_path) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_builtin_universe_manifest(manifest_path: &std::path::Path) -> bool {
+    let Ok(contents) = std::fs::read_to_string(manifest_path) else {
+        return false;
+    };
+    let mut in_package_section = false;
+    for raw_line in contents.lines() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_package_section = line == "[package]";
+            continue;
+        }
+        if in_package_section
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "name"
+            && value.trim().trim_matches('"') == "universe"
+        {
+            return true;
+        }
+    }
+    false
 }
 
 enum ScanSemanticPublication<T> {
@@ -1246,5 +1521,73 @@ mod interactive_tests {
                 .semantic_publication_handle()
                 .contains_exact_source(&uri.to_file_path().unwrap(), latest)
         );
+    }
+
+    #[test]
+    fn notify_interactive_request_and_stats_snapshot_reflect_state() {
+        let (service, _events) = AnalysisService::new();
+        let uri = Url::parse("file:///stats.telos").unwrap();
+        service.mark_open(uri);
+        {
+            let _guard = service.notify_interactive_request();
+            let stats = service.stats_snapshot();
+            assert_eq!(stats["openDocumentCount"].as_u64(), Some(1));
+            assert_eq!(stats["interactiveWaiters"].as_u64(), Some(1));
+            assert_eq!(stats["scanInProgress"].as_bool(), Some(false));
+            assert!(stats["lastBatchDurationUs"].is_u64());
+            assert!(stats["counters"].is_object());
+        }
+        let after = service.stats_snapshot();
+        assert_eq!(after["interactiveWaiters"].as_u64(), Some(0));
+    }
+
+    #[test]
+    fn open_document_wins_over_disk_refresh() {
+        let (service, _events) = AnalysisService::new();
+        let uri = Url::parse("file:///open-precedence.telos").unwrap();
+        service.mark_open(uri.clone());
+        service.enqueue_disk_refresh(uri.clone());
+        let pending = service.shared.pending.lock().expect("pending lock");
+        assert!(!pending.disk_refreshes.contains(&uri), "open document must suppress queued disk refresh");
+    }
+
+    #[test]
+    fn skip_scan_semantic_file_excludes_nested_srcless_fixtures_and_builtin_universe() {
+        let root = std::env::temp_dir().join(format!("telos-lsp-scan-filter-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Normal package with src/ and nested src-less negative-test fixture
+        let pkg = root.join("packages/measure");
+        let pkg_src_file = pkg.join("src/units.telos");
+        let probe_fail_dir = pkg.join("prototypes/law-table/probes/fail/invalid-fallback");
+        let probe_fail_file = probe_fail_dir.join("main.telos");
+        std::fs::create_dir_all(pkg_src_file.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&probe_fail_dir).unwrap();
+        std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"measure\"\n").unwrap();
+        std::fs::write(&pkg_src_file, "class Units {}\n").unwrap();
+        std::fs::write(probe_fail_dir.join("Archon.toml"), "[package]\nname = \"invalid-fallback\"\n").unwrap();
+        std::fs::write(&probe_fail_file, "class Bad {}\n").unwrap();
+
+        // Built-in universe package inside monorepo
+        let universe = root.join("packages/universe");
+        let universe_file = universe.join("src/diagnostic/type_error.telos");
+        std::fs::create_dir_all(universe_file.parent().unwrap()).unwrap();
+        std::fs::write(universe.join("Archon.toml"), "[package]\nname = \"universe\"\nnamespace = \"universe\"\n").unwrap();
+        std::fs::write(&universe_file, "class TypeError {}\n").unwrap();
+
+        assert!(
+            !super::should_skip_scan_semantic_file(&pkg_src_file),
+            "normal package src file must be included"
+        );
+        assert!(
+            super::should_skip_scan_semantic_file(&probe_fail_file),
+            "nested src-less fixture inside outer package with src/ must be skipped"
+        );
+        assert!(
+            super::should_skip_scan_semantic_file(&universe_file),
+            "built-in universe package must be skipped during workspace scan"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

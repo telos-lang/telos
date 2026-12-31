@@ -1,6 +1,13 @@
 import * as assert from 'assert'
 import * as vscode from 'vscode'
-import { createLspClientLifecycle, LspClientLifecycleHandle } from '../../extension'
+import {
+    buildOnEnterRules,
+    createLspClientLifecycle,
+    LspClientLifecycleHandle,
+    mergeWatcherExcludes,
+    readInitializationOptions,
+    resolveLspServerPath
+} from '../../extension'
 
 function fakeClient(stop: () => Promise<void>): LspClientLifecycleHandle & { disposeCalls: number } {
     return {
@@ -23,12 +30,136 @@ suite('Telos extension', () => {
         const commands = await vscode.commands.getCommands(true)
         assert.ok(commands.includes('telos.restartLanguageServer'))
         assert.ok(commands.includes('telos.showLanguageServerOutput'))
+        assert.ok(commands.includes('telos.toggleParameterHints'))
+        assert.ok(commands.includes('telos.toggleRouteArmHints'))
+        assert.ok(commands.includes('telos.toggleXRayMode'))
+        assert.ok(commands.includes('telos.showServerStats'))
     })
 
     test('contributes standard LSP inlay-hint settings', () => {
         const configuration = vscode.workspace.getConfiguration('telos')
         assert.strictEqual(configuration.get<string>('inlayHints.types'), 'stable')
         assert.strictEqual(configuration.get<boolean>('inlayHints.suppressObvious'), true)
+        assert.strictEqual(configuration.get<boolean>('completion.showOperators'), false)
+        assert.strictEqual(configuration.get<string>('completion.callable.snippets'), 'fill_arguments')
+        assert.deepStrictEqual(configuration.get<string[]>('completion.excludedModules'), [])
+        assert.strictEqual(configuration.get<boolean>('inlayHints.returnTypes'), false)
+        assert.strictEqual(configuration.get<string>('inlayHints.parameterNames'), 'literals')
+        assert.strictEqual(configuration.get<boolean>('inlayHints.chainingHints'), false)
+        assert.strictEqual(configuration.get<boolean>('inlayHints.routeArm'), false)
+        assert.strictEqual(configuration.get<number>('inlayHints.maxLength'), 25)
+        assert.strictEqual(configuration.get<boolean>('inlayHints.hideNamedConstructor'), false)
+        assert.strictEqual(configuration.get<number>('hover.maxSubstitutionLength'), 32)
+        assert.strictEqual(configuration.get<number>('hover.maxRouteArms'), 6)
+    })
+
+    test('resolveLspServerPath enforces precedence order', () => {
+        const existing = new Set<string>()
+        const base = {
+            extensionPath: '/repo/tools/telos-vscode',
+            workspaceRoots: ['/repo'],
+            platform: 'darwin' as NodeJS.Platform,
+            arch: 'arm64',
+            fileExists: (p: string) => existing.has(p)
+        }
+
+        // 4. Fallback to PATH
+        assert.strictEqual(resolveLspServerPath(base), 'telos-lsp')
+
+        // 3c. debug build
+        existing.add('/repo/target/debug/telos-lsp')
+        assert.strictEqual(resolveLspServerPath(base), '/repo/target/debug/telos-lsp')
+
+        // 3b. release beats debug
+        existing.add('/repo/target/release/telos-lsp')
+        assert.strictEqual(resolveLspServerPath(base), '/repo/target/release/telos-lsp')
+
+        // 3a. release-fast beats release
+        existing.add('/repo/target/release-fast/telos-lsp')
+        assert.strictEqual(resolveLspServerPath(base), '/repo/target/release-fast/telos-lsp')
+
+        // 2. bundled beats local target builds
+        existing.add('/repo/tools/telos-vscode/server/darwin-arm64/telos-lsp')
+        assert.strictEqual(
+            resolveLspServerPath(base),
+            '/repo/tools/telos-vscode/server/darwin-arm64/telos-lsp'
+        )
+
+        // 1. explicit setting beats everything
+        assert.strictEqual(
+            resolveLspServerPath({ ...base, configured: '  /custom/telos-lsp  ' }),
+            '/custom/telos-lsp'
+        )
+    })
+
+    test('buildOnEnterRules handles doc and block comments', () => {
+        const rules = buildOnEnterRules()
+        assert.strictEqual(rules.length, 7)
+
+        const [docLine, modDocLine, blockEmpty, blockOpen, blockCont, blockClose, blockSingleClose] = rules
+        assert.ok(docLine.beforeText.test('  /// hello'))
+        assert.strictEqual(docLine.action.appendText, '/// ')
+
+        assert.ok(modDocLine.beforeText.test('//! module doc'))
+        assert.strictEqual(modDocLine.action.appendText, '//! ')
+
+        assert.ok(blockEmpty.beforeText.test('/**'))
+        assert.ok(blockEmpty.afterText?.test(' */'))
+        assert.strictEqual(blockEmpty.action.indentAction, vscode.IndentAction.IndentOutdent)
+        assert.strictEqual(blockEmpty.action.appendText, ' * ')
+
+        assert.ok(blockOpen.beforeText.test('  /** summary'))
+        assert.strictEqual(blockOpen.action.appendText, ' * ')
+
+        assert.ok(blockCont.beforeText.test(' * line'))
+        assert.ok(blockCont.previousLineText?.test(' /**'))
+        assert.strictEqual(blockCont.action.appendText, '* ')
+
+        assert.ok(blockClose.beforeText.test(' */'))
+        assert.strictEqual(blockClose.action.removeText, 1)
+
+        assert.ok(blockSingleClose.beforeText.test(' * end */'))
+        assert.strictEqual(blockSingleClose.action.removeText, 1)
+    })
+
+    test('mergeWatcherExcludes preserves user entries and adds Telos defaults', () => {
+        const first = mergeWatcherExcludes({ '**/.custom/**': true, '**/keep-false/**': false })
+        assert.strictEqual(first.changed, true)
+        assert.deepStrictEqual(first.next, {
+            '**/.custom/**': true,
+            '**/keep-false/**': false,
+            '**/target/**': true,
+            '**/.telos/**': true
+        })
+
+        const second = mergeWatcherExcludes(first.next)
+        assert.strictEqual(second.changed, false)
+    })
+
+    test('readInitializationOptions returns complete Wave 5 capability shape', () => {
+        const values = new Map<string, unknown>([
+            ['completion.showOperators', true],
+            ['inlayHints.parameterNames', 'all'],
+            ['hover.maxRouteArms', 10]
+        ])
+        const init = readInitializationOptions({
+            get: <T>(section: string, defaultValue: T): T =>
+                values.has(section) ? (values.get(section) as T) : defaultValue
+        })
+
+        assert.strictEqual(init.telos.completion.showOperators, true)
+        assert.strictEqual(init.telos.completion.callable.snippets, 'fill_arguments')
+        assert.deepStrictEqual(init.telos.completion.excludedModules, [])
+        assert.strictEqual(init.telos.inlayHints.parameterNames, 'all')
+        assert.strictEqual(init.telos.inlayHints.suppressObvious, true)
+        assert.strictEqual(init.telos.hover.maxSubstitutionLength, 32)
+        assert.strictEqual(init.telos.hover.maxRouteArms, 10)
+        assert.strictEqual(init.telos.hover.verbosity, false)
+        assert.strictEqual(init.telos.isVirtualDocumentSupported, true)
+        assert.deepStrictEqual(init.telos.clientCommands, [
+            'editor.action.triggerParameterHints',
+            'editor.action.triggerSuggest'
+        ])
     })
 
     test('starts replacement after stop failure while enabled', async () => {

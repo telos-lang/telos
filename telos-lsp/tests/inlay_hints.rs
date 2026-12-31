@@ -9,7 +9,9 @@ async fn stable_runtime_shapes_are_exposed_as_inlay_hints() {
     let uri = Url::from_file_path(fixture_path(relative)).unwrap().to_string();
 
     let mut lsp = TestLsp::start().await;
-    let init = lsp.initialize(None).await;
+    let init = lsp
+        .initialize_with_options(None, serde_json::json!({ "telos": { "inlayHints": { "suppressObvious": false } } }))
+        .await;
 
     assert!(
         init["result"]["capabilities"]["inlayHintProvider"].is_boolean() || init["result"]["capabilities"]["inlayHintProvider"].is_object(),

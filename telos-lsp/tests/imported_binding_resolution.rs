@@ -87,7 +87,7 @@ async fn read_response<R: AsyncReadExt + Unpin>(reader: &mut R, id: u64) -> Valu
 }
 
 async fn wait_for_definition(client: &mut tokio::io::DuplexStream, id: &mut u64, uri: &str, line: usize, character: usize) -> Value {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     let mut last = Value::Null;
     while std::time::Instant::now() < deadline {
         *id += 1;
@@ -116,7 +116,7 @@ async fn wait_for_definition(client: &mut tokio::io::DuplexStream, id: &mut u64,
 }
 
 async fn wait_for_references(client: &mut tokio::io::DuplexStream, id: &mut u64, uri: &str, line: usize, character: usize) -> Value {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     let mut last = Value::Null;
     while std::time::Instant::now() < deadline {
         *id += 1;

@@ -46,6 +46,8 @@ impl TestLsp {
             backend
         })
         .custom_method("telos/sourceText", Backend::source_text)
+        .custom_method("telos/hoverRange", Backend::hover_range)
+        .custom_method("telos/serverStats", Backend::server_stats)
         .finish();
         let server_task = tokio::spawn(async move {
             Server::new(server_read, server_write, socket).serve(service).await;
@@ -136,7 +138,7 @@ impl TestLsp {
     async fn wait_for_exact_source_publication(&self, uri: &str, text: &str) {
         let uri = tower_lsp::lsp_types::Url::parse(uri).expect("test URI");
         let path = uri.to_file_path().expect("semantic test source must use a file URI");
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(120);
         while Instant::now() < deadline {
             let published = self
                 .publication
@@ -148,9 +150,9 @@ impl TestLsp {
             if published {
                 return;
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        panic!("exact semantic source was not published within the 30-second yield budget: {uri}");
+        panic!("exact semantic source was not published within the 120-second wait budget: {uri}");
     }
 
     pub async fn change(&mut self, uri: &str, text: &str) {

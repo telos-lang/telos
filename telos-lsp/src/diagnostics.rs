@@ -23,6 +23,7 @@ pub fn syntax_error_to_diagnostic(error: &SyntaxError, index: &LineIndex) -> Dia
     Diagnostic {
         range: index.range(error.range.clone()),
         severity: Some(DiagnosticSeverity::ERROR),
+        code: Some(tower_lsp::lsp_types::NumberOrString::String(error.code().to_string())),
         source: Some("telos".to_string()),
         message: error.kind.to_string(),
         ..Diagnostic::default()
@@ -32,6 +33,31 @@ pub fn syntax_error_to_diagnostic(error: &SyntaxError, index: &LineIndex) -> Dia
 /// Converts every [`SyntaxError`] in `errors` into LSP [`Diagnostic`]s.
 pub fn syntax_errors_to_diagnostics(errors: &[SyntaxError], index: &LineIndex) -> Vec<Diagnostic> {
     errors.iter().map(|e| syntax_error_to_diagnostic(e, index)).collect()
+}
+
+/// Converts compiler-owned TelosDoc diagnostics into LSP [`Diagnostic`]s with
+/// `source: "telosdoc"` and stable diagnostic codes.
+pub fn doc_diagnostics_to_lsp_diagnostics(diagnostics: &[telos_semantic::documentation::DocDiagnostic], index: &LineIndex) -> Vec<Diagnostic> {
+    use telos_semantic::documentation::DocDiagnosticSeverity as DocSev;
+    diagnostics
+        .iter()
+        .map(|diag| {
+            let severity = match diag.severity {
+                DocSev::Error => DiagnosticSeverity::ERROR,
+                DocSev::Warning => DiagnosticSeverity::WARNING,
+                DocSev::Info => DiagnosticSeverity::INFORMATION,
+                DocSev::Hint => DiagnosticSeverity::HINT,
+            };
+            Diagnostic {
+                range: index.range(diag.range.start..diag.range.end),
+                severity: Some(severity),
+                code: Some(tower_lsp::lsp_types::NumberOrString::String(diag.code.as_str().to_string())),
+                source: Some("telosdoc".to_string()),
+                message: diag.message.to_string(),
+                ..Diagnostic::default()
+            }
+        })
+        .collect()
 }
 
 /// Converts a [`telos_semantic::SemanticDiagnostic`] into an LSP [`Diagnostic`].

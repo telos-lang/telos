@@ -9,6 +9,12 @@ use telos_ast::token::Token;
 /// prefixes.
 pub(crate) fn contextual_mut_ranges(text: &str) -> BTreeSet<(usize, usize)> {
     let tokens = Lexer::new(text).filter_map(Result::ok).collect::<Vec<_>>();
+    contextual_mut_ranges_from_tokens(&tokens)
+}
+
+/// Token-reusing variant of [`contextual_mut_ranges`] so callers like
+/// `semantic_tokens` only lex the buffer once.
+pub(crate) fn contextual_mut_ranges_from_tokens(tokens: &[(usize, Token, usize)]) -> BTreeSet<(usize, usize)> {
     let mut ranges = BTreeSet::new();
 
     for (index, (start, token, end)) in tokens.iter().enumerate() {
@@ -41,6 +47,12 @@ pub(crate) fn contextual_mut_ranges(text: &str) -> BTreeSet<(usize, usize)> {
 /// follows on the same line; ordinary identifiers named `any` stay ordinary.
 pub(crate) fn contextual_any_ranges(text: &str) -> BTreeSet<(usize, usize)> {
     let tokens = Lexer::new(text).filter_map(Result::ok).collect::<Vec<_>>();
+    contextual_any_ranges_from_tokens(text, &tokens)
+}
+
+/// Token-reusing variant of [`contextual_any_ranges`] so callers like
+/// `semantic_tokens` only lex the buffer once.
+pub(crate) fn contextual_any_ranges_from_tokens(text: &str, tokens: &[(usize, Token, usize)]) -> BTreeSet<(usize, usize)> {
     let mut ranges = BTreeSet::new();
 
     for (index, (start, token, end)) in tokens.iter().enumerate() {
@@ -63,7 +75,8 @@ pub(crate) fn contextual_any_ranges(text: &str) -> BTreeSet<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::contextual_any_ranges;
+    use super::{contextual_any_ranges, contextual_any_ranges_from_tokens, contextual_mut_ranges, contextual_mut_ranges_from_tokens};
+    use telos_ast::lexer::Lexer;
 
     #[test]
     fn any_is_contextual_only_before_a_same_line_identifier() {
@@ -72,5 +85,13 @@ mod tests {
         let existential_start = text.find("any Error").expect("existential prefix");
         assert!(ranges.contains(&(existential_start, existential_start + 3)));
         assert_eq!(ranges.len(), 1);
+    }
+
+    #[test]
+    fn from_tokens_matches_str_wrappers() {
+        let text = "let mut x: any Error = 1\nlet any = 2\nlet mut = 3\n";
+        let tokens = Lexer::new(text).filter_map(Result::ok).collect::<Vec<_>>();
+        assert_eq!(contextual_mut_ranges(text), contextual_mut_ranges_from_tokens(&tokens));
+        assert_eq!(contextual_any_ranges(text), contextual_any_ranges_from_tokens(text, &tokens));
     }
 }

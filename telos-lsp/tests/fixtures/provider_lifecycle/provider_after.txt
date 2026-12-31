@@ -1,3 +1,4 @@
 class Product {
-  newMethod() {}
+  newMethod() -> Unit {}
 }
+export (Product)

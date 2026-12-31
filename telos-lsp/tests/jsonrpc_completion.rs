@@ -37,7 +37,8 @@ async fn completion_is_receiver_aware_for_a_constructed_user_class() {
 
     let response = lsp.completion(uri, Position { line: 6, character: 2 }).await;
 
-    let items = response["result"].as_array().expect("completion items array");
+    assert_eq!(response["result"]["isIncomplete"], json!(false), "{response:#?}");
+    let items = response["result"]["items"].as_array().expect("completion list items array");
 
     let labels = completion_labels(&response);
 
@@ -47,7 +48,7 @@ async fn completion_is_receiver_aware_for_a_constructed_user_class() {
 
     let move_item = items.iter().find(|item| item["label"] == json!("move(_,to)")).expect("move item present");
 
-    assert_eq!(move_item["insertText"], json!("move(${1:_}, to: ${2:_})"));
+    assert_eq!(move_item["insertText"], json!("move(${1:x}, to: ${2:dest})"));
 
     for item in items {
         let rendered = item.to_string();
@@ -100,13 +101,34 @@ async fn completion_marks_partial_union_coverage() {
     lsp.open_and_wait(uri, text).await;
 
     let response = lsp.completion(uri, Position::new(11, 10)).await;
-    let items = response["result"].as_array().expect("completion items array");
+    assert_eq!(response["result"]["isIncomplete"], json!(false), "{response:#?}");
+    let items = response["result"]["items"].as_array().expect("completion list items array");
     let stroke = items.iter().find(|item| item["label"] == "stroke()").expect("Circle member present");
     let fill = items.iter().find(|item| item["label"] == "fill()").expect("Rectangle member present");
     assert!(stroke["detail"].as_str().unwrap_or_default().contains("1/2"));
     assert!(fill["detail"].as_str().unwrap_or_default().contains("1/2"));
-    let shared = items.iter().find(|item| item["label"] == "==(_)").expect("shared Object member present");
+    let shared = items
+        .iter()
+        .find(|item| {
+            let label = item["label"].as_str().unwrap_or_default();
+            label != "stroke()" && label != "fill()" && item["detail"].as_str().unwrap_or_default().contains("2/2")
+        })
+        .expect("named shared Object member present with 2/2 coverage");
     assert!(shared["detail"].as_str().unwrap_or_default().contains("2/2"));
+
+    lsp.notify(
+        "workspace/didChangeConfiguration",
+        json!({ "settings": { "telos": { "completion": { "showOperators": true } } } }),
+    )
+    .await;
+    let with_ops = lsp.completion(uri, Position::new(11, 10)).await;
+    assert_eq!(with_ops["result"]["isIncomplete"], json!(false), "{with_ops:#?}");
+    let ops_items = with_ops["result"]["items"].as_array().expect("completion list items array");
+    let eq_item = ops_items
+        .iter()
+        .find(|item| item["label"] == "==(_)")
+        .expect("==(_) present when showOperators=true");
+    assert!(eq_item["detail"].as_str().unwrap_or_default().contains("2/2"));
 
     lsp.finish().await;
 }

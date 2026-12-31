@@ -6,7 +6,7 @@
   "version": "0.0.1",
   "license": "MIT",
   "engines": {
-    "vscode": "^1.79.0"
+    "vscode": "^1.82.0"
   },
   "repository": {
     "url": "https://github.com/aureat/telos-vscode"
@@ -37,6 +37,26 @@
       {
         "command": "telos.showAnalysisStatus",
         "title": "Show Analysis Status",
+        "category": "Telos"
+      },
+      {
+        "command": "telos.toggleParameterHints",
+        "title": "Toggle Parameter Name Hints",
+        "category": "Telos"
+      },
+      {
+        "command": "telos.toggleRouteArmHints",
+        "title": "Toggle Route Arm Hints",
+        "category": "Telos"
+      },
+      {
+        "command": "telos.toggleXRayMode",
+        "title": "Toggle X-Ray Mode (Chaining Hints)",
+        "category": "Telos"
+      },
+      {
+        "command": "telos.showServerStats",
+        "title": "Show Server Stats",
         "category": "Telos"
       }
     ],
@@ -75,6 +95,19 @@
         "path": "./syntaxes/telos.tmLanguage.json"
       }
     ],
+    "semanticTokenScopes": [
+      {
+        "language": "telos",
+        "scopes": {
+          "selector": ["constant.other.symbol.telos", "entity.name.function.telos"]
+        }
+      }
+    ],
+    "configurationDefaults": {
+      "[telos]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
     "configuration": {
       "title": "Telos",
       "properties": {
@@ -86,7 +119,7 @@
         "telos.lsp.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Launch the in-process telos-lsp language server (over stdio), providing diagnostics, completion, hover, go-to-definition, find-references, workspace symbols, and semantic tokens. All 5 stages have landed (ADR-0056); this is now the only intelligence provider — disabling it leaves just static TextMate syntax highlighting, with no fallback."
+          "description": "Launch the in-process telos-lsp language server (over stdio), providing diagnostics, completion, hover, go-to-definition, find-references, workspace symbols, and semantic tokens. Disabling it leaves just static TextMate syntax highlighting, with no fallback."
         },
         "telos.lsp.serverPath": {
           "type": "string",
@@ -116,6 +149,23 @@
           "default": true,
           "description": "Show Telos LSP analysis status in the status bar."
         },
+        "telos.completion.showOperators": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include operator selectors in completion results."
+        },
+        "telos.completion.callable.snippets": {
+          "type": "string",
+          "enum": ["fill_arguments", "add_parenthesis", "none"],
+          "default": "fill_arguments",
+          "description": "Snippet expansion style for completed callable items."
+        },
+        "telos.completion.excludedModules": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Module names excluded from auto-completion suggestions."
+        },
         "telos.inlayHints.types": {
           "type": "string",
           "enum": ["off", "stable", "all"],
@@ -126,6 +176,47 @@
           "type": "boolean",
           "default": true,
           "description": "Hide hints whose literal initializer makes the value obvious."
+        },
+        "telos.inlayHints.returnTypes": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show inferred return type inlay hints on methods and functions."
+        },
+        "telos.inlayHints.parameterNames": {
+          "type": "string",
+          "enum": ["off", "literals", "all"],
+          "default": "literals",
+          "description": "Show parameter name inlay hints at call sites."
+        },
+        "telos.inlayHints.chainingHints": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show intermediate chaining inlay hints (X-Ray mode)."
+        },
+        "telos.inlayHints.routeArm": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show resolved route arm inlay hints on dynamic sends."
+        },
+        "telos.inlayHints.maxLength": {
+          "type": "number",
+          "default": 25,
+          "description": "Maximum character length of an inlay hint label before truncation."
+        },
+        "telos.inlayHints.hideNamedConstructor": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hide inlay hints when the initializer is a named constructor call."
+        },
+        "telos.hover.maxSubstitutionLength": {
+          "type": "number",
+          "default": 32,
+          "description": "Maximum length of substituted types displayed in hover tooltips."
+        },
+        "telos.hover.maxRouteArms": {
+          "type": "number",
+          "default": 6,
+          "description": "Maximum number of dispatch route arms displayed in hover tooltips."
         },
         "telos.trace.server": {
           "type": "string",
@@ -146,14 +237,14 @@
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src --ext ts",
     "test": "node ./out/test/runTest.js",
-    "test:lsp:e2e": "cargo build --manifest-path ../../Cargo.toml -p telos-lsp && npm test",
+    "test:lsp:e2e": "cargo build --manifest-path ../../Cargo.toml --profile release-fast -p telos-lsp && BIN=$(cd ../.. && pwd)/target/release-fast/telos-lsp && SHA=$(node -e \"const fs=require('fs'),c=require('crypto');console.log(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))\" \"$BIN\") && TELOS_TEST_LSP_PATH=\"$BIN\" TELOS_TEST_LSP_SHA256=\"$SHA\" npm test",
     "vsix": "npm run package && vsce package"
   },
   "devDependencies": {
     "@types/glob": "^8.1.0",
     "@types/mocha": "^10.0.1",
     "@types/node": "^22.20.1",
-    "@types/vscode": "^1.79.0",
+    "@types/vscode": "^1.82.0",
     "@typescript-eslint/eslint-plugin": "^5.59.8",
     "@typescript-eslint/parser": "^5.59.8",
     "@vscode/test-electron": "^3.1.0",
@@ -167,6 +258,6 @@
     "webpack-cli": "^5.1.1"
   },
   "dependencies": {
-    "vscode-languageclient": "^8.1.0"
+    "vscode-languageclient": "^9.0.1"
   }
 }

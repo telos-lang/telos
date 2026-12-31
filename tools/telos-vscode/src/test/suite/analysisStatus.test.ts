@@ -96,4 +96,97 @@ suite("AnalysisStatus Controller Unit Tests", () => {
 
         controller.dispose()
     })
+
+    test("debounces spinner when transitioning rapidly from ready to analyzing and back", async () => {
+        const controller = new AnalysisStatusBarController({ spinnerDebounceMs: 150, slowTaskToastMs: 2000 })
+        const base: AnalysisStatus = {
+            session: 1,
+            sequence: 1,
+            phase: "ready",
+            mode: "local",
+            discoveredFiles: 1,
+            indexedFiles: 1,
+            analyzedFiles: 1,
+            complete: true
+        }
+
+        controller.handleStatus(base)
+        assert.strictEqual(controller.getDisplayedText(), "$(check) Telos: Ready")
+
+        // Transition to analyzing: should NOT flash spinner immediately
+        controller.handleStatus({ ...base, sequence: 2, phase: "analyzing", complete: false })
+        assert.strictEqual(controller.getDisplayedText(), "$(check) Telos: Ready")
+
+        // Return to ready before 150 ms elapses
+        await new Promise(resolve => setTimeout(resolve, 40))
+        controller.handleStatus({ ...base, sequence: 3, phase: "ready", complete: true })
+        assert.strictEqual(controller.getDisplayedText(), "$(check) Telos: Ready")
+
+        // Even after debounce window passes, status must remain Ready
+        await new Promise(resolve => setTimeout(resolve, 140))
+        assert.strictEqual(controller.getDisplayedText(), "$(check) Telos: Ready")
+
+        controller.dispose()
+    })
+
+    test("shows spinner when analyzing persists beyond debounce window", async () => {
+        const controller = new AnalysisStatusBarController({ spinnerDebounceMs: 40, slowTaskToastMs: 2000 })
+        const base: AnalysisStatus = {
+            session: 1,
+            sequence: 1,
+            phase: "ready",
+            mode: "local",
+            discoveredFiles: 1,
+            indexedFiles: 1,
+            analyzedFiles: 1,
+            complete: true
+        }
+
+        controller.handleStatus(base)
+        assert.strictEqual(controller.getDisplayedText(), "$(check) Telos: Ready")
+
+        controller.handleStatus({ ...base, sequence: 2, phase: "analyzing", complete: false })
+        assert.strictEqual(controller.getDisplayedText(), "$(check) Telos: Ready")
+
+        await new Promise(resolve => setTimeout(resolve, 70))
+        assert.strictEqual(controller.getDisplayedText(), "$(sync~spin) Telos: Analyzing workspace")
+
+        controller.dispose()
+    })
+
+    test("fires slow-task notification once per sustained busy span", async () => {
+        const notices: string[] = []
+        const controller = new AnalysisStatusBarController({
+            spinnerDebounceMs: 0,
+            slowTaskToastMs: 40,
+            onSlowTask: status => notices.push(status.phase)
+        })
+        const base: AnalysisStatus = {
+            session: 1,
+            sequence: 1,
+            phase: "indexing",
+            mode: "workspace",
+            discoveredFiles: 5,
+            indexedFiles: 1,
+            analyzedFiles: 0,
+            complete: false
+        }
+
+        controller.handleStatus(base)
+        await new Promise(resolve => setTimeout(resolve, 70))
+        assert.deepStrictEqual(notices, ["indexing"])
+
+        // Further busy updates in same span should not re-notify
+        controller.handleStatus({ ...base, sequence: 2, phase: "analyzing" })
+        await new Promise(resolve => setTimeout(resolve, 70))
+        assert.deepStrictEqual(notices, ["indexing"])
+
+        // Resetting via ready allows future slow spans to notify again
+        controller.handleStatus({ ...base, sequence: 3, phase: "ready", complete: true })
+        controller.handleStatus({ ...base, sequence: 4, phase: "analyzing" })
+        await new Promise(resolve => setTimeout(resolve, 70))
+        assert.deepStrictEqual(notices, ["indexing", "analyzing"])
+
+        controller.dispose()
+    })
 })

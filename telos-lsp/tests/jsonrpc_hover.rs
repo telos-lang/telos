@@ -22,6 +22,61 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower_lsp::{LspService, Server};
 
+#[tokio::test]
+async fn cli_hover_navigation_and_edits_follow_the_current_derivation() {
+    use crate::support::TestLsp;
+    use tower_lsp::lsp_types::{Position, Url};
+
+    let workspace = ScratchWorkspace::new("cli-hover");
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/cli").canonicalize().unwrap();
+    workspace.write("Archon.toml", &format!(
+        "[package]\nname = \"editor-demo\"\nnamespace = \"editor_demo\"\nversion = \"0.1.0\"\n[[bin]]\nname = \"editor-demo\"\nentry = \"editor_demo.main\"\n[dependencies]\ncli = {{ path = {:?} }}\n",
+        cli
+    ));
+    std::fs::create_dir_all(workspace.root.join("src")).unwrap();
+    workspace.write("src/.telos", "");
+    let path = workspace.write("src/main.telos", "");
+    let root_uri = workspace.uri();
+    let uri = Url::from_file_path(&path).unwrap().to_string();
+    let source = concat!(
+        "from cli.arguments import CliArguments\n",
+        "from cli.attributes import defaultValue, help\n",
+        "data ServeArgs(@defaultValue(8080) @help(\"TCP port\") port: Int) deriving CliArguments\n",
+        "let _ = ServeArgs.cli\n",
+    )
+    .to_string();
+    let position = |text: &str, needle: &str| {
+        let offset = text.find(needle).unwrap();
+        let prefix = &text[..offset];
+        Position::new(
+            prefix.bytes().filter(|b| *b == b'\n').count() as u32,
+            prefix.rsplit('\n').next().unwrap().encode_utf16().count() as u32,
+        )
+    };
+
+    let mut lsp = TestLsp::start().await;
+    lsp.initialize(Some(&root_uri)).await;
+    lsp.open_and_wait(&uri, &source).await;
+    let hover = lsp.hover(&uri, position(&source, "port: Int")).await;
+    let contents = hover["result"]["contents"]["value"].as_str().unwrap_or_default();
+    assert!(contents.contains("TCP port") && contents.contains("8080"), "{hover:#?}");
+    let reference = position(&source, "ServeArgs.cli");
+    let definition = lsp
+        .request("textDocument/definition", json!({ "textDocument": { "uri": uri }, "position": reference }))
+        .await;
+    assert!(
+        definition["result"].as_array().is_some_and(|locations| !locations.is_empty()) || definition["result"]["uri"].is_string(),
+        "{definition:#?}"
+    );
+
+    let edited = source.replace("@defaultValue(8080)", "@defaultValue(9090)");
+    lsp.change_and_wait(&uri, &edited).await;
+    let hover = lsp.hover(&uri, position(&edited, "port: Int")).await;
+    let contents = hover["result"]["contents"]["value"].as_str().unwrap_or_default();
+    assert!(contents.contains("9090") && !contents.contains("8080"), "{hover:#?}");
+    lsp.finish().await;
+}
+
 use telos_lsp::{Backend, SemanticPublicationHandle};
 
 /// Writes one JSON-RPC message to `w` using the LSP `Content-Length` framing.
@@ -305,7 +360,7 @@ async fn phaldoc_adjacency_attaches_and_blank_line_breaks_it() {
     did_open(&mut client_end, &publication, uri, text).await;
 
     // Adjacent doc attaches.
-    let response = hover_at(&mut client_end, 2, uri, text, "move(_ x)").await;
+    let response = hover_at(&mut client_end, 2, uri, text, "move(_ x: Int)").await;
     let value = response["result"]["contents"]["value"].as_str().expect("markup contents");
     assert!(value.contains("Moves the point."), "{value:?}");
     assert!(value.contains("move(_)"), "{value:?}");
@@ -353,7 +408,7 @@ async fn selector_keying_gives_each_arity_its_own_doc() {
     assert!(zero_value.contains("Zero-arg greeting."), "{zero_value:?}");
     assert!(!zero_value.contains("Greeting with a name."), "{zero_value:?}");
 
-    let one_offset = text.rfind("greet(_ name)").unwrap();
+    let one_offset = text.rfind("greet(_ name: Dynamic)").unwrap();
     let line = text[..one_offset].matches('\n').count();
     let col = one_offset - text[..one_offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
     write_message(
@@ -382,7 +437,10 @@ async fn selector_keying_gives_each_arity_its_own_doc() {
 async fn cross_file_hover_resolves_the_doc_from_the_declaring_file() {
     let workspace = ScratchWorkspace::new("cross-file");
     workspace.write(".telos", "");
-    workspace.write("mover.telos", "class Mover {\n  /// Moves the mover by `x`.\n  move(_ x: Int) -> Unit { }\n}\n");
+    workspace.write(
+        "mover.telos",
+        "class Mover {\n  /// Moves the mover by `x`.\n  move(_ x: Int) -> Unit { }\n}\nexport (Mover)\n",
+    );
     let main_text = "import .mover as MoverModule\nlet m = MoverModule.Mover();\nm.move(1);\n";
     workspace.write("main.telos", main_text);
 
@@ -476,10 +534,10 @@ async fn selector_hover_sets_range_to_the_resolved_selector_span() {
     let text = "class Point {\n  move(_ x: Int) -> Unit { }\n}\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
-    let response = hover_at(&mut client_end, 2, uri, text, "move(_ x)").await;
+    let response = hover_at(&mut client_end, 2, uri, text, "move(_ x: Int)").await;
     let range = &response["result"]["range"];
     assert!(!range.is_null(), "{response:#?}");
-    let (line, character) = position_of(text, "move(_ x)");
+    let (line, character) = position_of(text, "move(_ x: Int)");
     assert_eq!(range["start"]["line"].as_u64(), Some(line as u64));
     assert_eq!(range["start"]["character"].as_u64(), Some(character as u64));
     assert_eq!(range["end"]["line"].as_u64(), Some(line as u64));

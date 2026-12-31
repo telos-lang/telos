@@ -344,7 +344,7 @@ fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn format_doc_reference(reference: &DocReferenceSyntax) -> String {
+pub(crate) fn format_doc_reference(reference: &DocReferenceSyntax) -> String {
     match reference {
         DocReferenceSyntax::LexicalDeclaration { path, .. } => path.to_string(),
         DocReferenceSyntax::Member { owner, side, selector, .. } => {
@@ -361,63 +361,148 @@ fn format_doc_reference(reference: &DocReferenceSyntax) -> String {
     }
 }
 
-/// Formats a compiler-owned documentation record into markdown sections:
-/// summary paragraph, directives (`@param`, `@typeparam`, `@returns`, `@raises`, `@see`),
-/// and fenced code examples.
+/// Formats a compiler-owned documentation record into markdown sections in
+/// canonical TelosDoc order: summary, `body_markdown`, `@typeparam`, `@param`,
+/// `@returns`, `@raises`, `@requires`/`@ensures` seam, fenced `@example`, `@see`.
 pub fn render_doc_record(doc: &DocumentationRecord) -> Vec<String> {
+    render_doc_record_with_links(doc, |_| None)
+}
+
+/// Formats a compiler-owned documentation record while resolving doc references
+/// through `resolve_link` into clickable Markdown links when available.
+pub fn render_doc_record_with_links<F>(doc: &DocumentationRecord, mut resolve_link: F) -> Vec<String>
+where
+    F: FnMut(&DocReferenceSyntax) -> Option<String>,
+{
     let mut sections = Vec::new();
-    if let Some(summary) = &doc.summary {
-        if !summary.is_empty() {
-            sections.push(summary.to_string());
-        }
+    let trimmed_summary = doc.summary.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(summary) = trimmed_summary {
+        sections.push(summary.to_string());
     }
-    let mut directive_lines = Vec::new();
+    let body = doc.body_markdown.trim();
+    let body_rest = if let Some(summary) = trimmed_summary {
+        body.strip_prefix(summary).map(str::trim).unwrap_or(body)
+    } else {
+        body
+    };
+    if !body_rest.is_empty() {
+        sections.push(body_rest.to_string());
+    }
+
+    let mut typeparams = Vec::new();
+    let mut params = Vec::new();
+    let mut returns = Vec::new();
+    let mut raises = Vec::new();
+    let mut see = Vec::new();
+
     for dir in doc.directives.iter() {
         match dir {
-            ResolvedDocDirective::Param(p) => {
-                if p.description.is_empty() {
-                    directive_lines.push(format!("- **@param** `{}`", p.authored_name));
-                } else {
-                    directive_lines.push(format!("- **@param** `{}` {}", p.authored_name, p.description));
-                }
-            }
             ResolvedDocDirective::TypeParam(tp) => {
                 if tp.description.is_empty() {
-                    directive_lines.push(format!("- **@typeparam** `{}`", tp.authored_name));
+                    typeparams.push(format!("- **@typeparam** `{}`", tp.authored_name));
                 } else {
-                    directive_lines.push(format!("- **@typeparam** `{}` {}", tp.authored_name, tp.description));
+                    typeparams.push(format!("- **@typeparam** `{}` {}", tp.authored_name, tp.description));
+                }
+            }
+            ResolvedDocDirective::Param(p) => {
+                if p.description.is_empty() {
+                    params.push(format!("- **@param** `{}`", p.authored_name));
+                } else {
+                    params.push(format!("- **@param** `{}` {}", p.authored_name, p.description));
                 }
             }
             ResolvedDocDirective::Returns(r) => {
-                directive_lines.push(format!("- **@returns** {}", r.description));
+                returns.push(format!("- **@returns** {}", r.description));
             }
             ResolvedDocDirective::Raises(r) => {
-                let target = format_doc_reference(&r.target);
+                let target_text = format_doc_reference(&r.target);
+                let link = resolve_link(&r.target)
+                    .map(|href| format!("[`{target_text}`]({href})"))
+                    .unwrap_or_else(|| format!("`{target_text}`"));
                 if r.description.is_empty() {
-                    directive_lines.push(format!("- **@raises** `{target}`"));
+                    raises.push(format!("- **@raises** {link}"));
                 } else {
-                    directive_lines.push(format!("- **@raises** `{target}` {}", r.description));
+                    raises.push(format!("- **@raises** {link} {}", r.description));
                 }
             }
             ResolvedDocDirective::See(s) => {
                 let targets = s
                     .targets
                     .iter()
-                    .map(|t| format!("`{}`", format_doc_reference(t)))
+                    .map(|t| {
+                        let text = format_doc_reference(t);
+                        resolve_link(t).map(|href| format!("[`{text}`]({href})")).unwrap_or_else(|| format!("`{text}`"))
+                    })
                     .collect::<Vec<_>>()
                     .join(", ");
-                directive_lines.push(format!("- **@see** {targets}"));
+                see.push(format!("- **@see** {targets}"));
             }
         }
     }
-    if !directive_lines.is_empty() {
-        sections.push(directive_lines.join("\n"));
+
+    for group in [typeparams, params, returns, raises] {
+        if !group.is_empty() {
+            sections.push(group.join("\n"));
+        }
     }
     for example in doc.examples.iter() {
         let lang = if example.language.is_empty() { "telos" } else { &example.language };
         sections.push(format!("```{lang}\n{}\n```", example.source));
     }
+    if !see.is_empty() {
+        sections.push(see.join("\n"));
+    }
     sections
+}
+
+/// Renders a canonical [`telos_semantic::RouteHoverView`] per D4: concise badge
+/// plus up to `max_arms` arms by default, or full table + `discriminating_slots`
+/// when `verbose` is true.
+pub fn render_route_hover(route: &telos_semantic::RouteHoverView, max_arms: usize, verbose: bool) -> String {
+    let badge = match route.dispatch {
+        telos_semantic::RouteDispatchView::Static => "statically selected",
+        telos_semantic::RouteDispatchView::Residual => "residual runtime dispatch",
+        telos_semantic::RouteDispatchView::DeclarationArm => "declaration arm",
+        telos_semantic::RouteDispatchView::SelectorOverloads => "selector overloads",
+    };
+    let mut sections = vec![format!(
+        "**Typed route** `{}.{}` — {} arm(s) *({badge})*",
+        route.domain_name,
+        route.selector_encoded,
+        route.arms.len()
+    )];
+    if verbose && !route.discriminating_slots.is_empty() {
+        let slots = route.discriminating_slots.iter().map(|s| format!("#{s}")).collect::<Vec<_>>().join(", ");
+        sections.push(format!("Discriminating slots: {slots}"));
+    }
+    let limit = if verbose { route.arms.len() } else { max_arms.min(route.arms.len()) };
+    let mut lines = Vec::with_capacity(limit + 1);
+    for arm in route.arms.iter().take(limit) {
+        let preds = if arm.predicates.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", arm.predicates.join(", "))
+        };
+        lines.push(format!("- `{}`{preds}", arm.signature_text));
+    }
+    if route.arms.len() > limit {
+        lines.push(format!("- *… +{} more arm(s)*", route.arms.len() - limit));
+    }
+    sections.push(lines.join("\n"));
+    if !route.sibling_selectors.is_empty() {
+        let siblings = route.sibling_selectors.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(", ");
+        sections.push(format!("Sibling selectors: {siblings}"));
+    }
+    sections.join("\n\n")
+}
+
+/// Renders a compact HoverAction footer (`Go to Type | Implementations | References`).
+pub fn render_hover_actions(actions: &[(&str, &str)]) -> String {
+    actions
+        .iter()
+        .map(|(label, command_uri)| format!("[{label}]({command_uri})"))
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
 /// The contract-view seam (plan's explicit "must not preclude").

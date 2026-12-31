@@ -33,15 +33,14 @@ use serde_json::Value as JsonValue;
 use telos_common::source_layout::{PACKAGE_ROOT_FILE, SOURCE_SUFFIX};
 use tower_lsp::jsonrpc::Result;
 use tower_lsp::lsp_types::{
-    CompletionOptions, CompletionParams, CompletionResponse, DidChangeConfigurationParams, DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
-    DidChangeWorkspaceFoldersParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, FileChangeType, GotoDefinitionParams, GotoDefinitionResponse,
-    Hover, HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InitializeResult, InitializedParams, InlayHint, InlayHintOptions,
-    InlayHintParams, InlayHintServerCapabilities, Location, MarkupContent, MarkupKind, MessageType, OneOf, Position, PositionEncodingKind,
-    PrepareRenameResponse, ReferenceParams, Registration, RenameParams, SemanticTokensDelta, SemanticTokensDeltaParams, SemanticTokensEdit,
-    SemanticTokensFullDeltaResult, SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams, SemanticTokensResult,
-    SemanticTokensServerCapabilities, ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SymbolInformation, SymbolKind,
-    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit, WorkspaceFoldersServerCapabilities,
-    WorkspaceServerCapabilities, WorkspaceSymbolParams,
+    CompletionList, CompletionOptions, CompletionParams, CompletionResponse, DidChangeConfigurationParams, DidChangeTextDocumentParams,
+    DidChangeWatchedFilesParams, DidChangeWorkspaceFoldersParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, FileChangeType, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InitializeResult, InitializedParams, InlayHint,
+    InlayHintOptions, InlayHintParams, InlayHintServerCapabilities, Location, MarkupContent, MarkupKind, MessageType, OneOf, Position, PositionEncodingKind,
+    PrepareRenameResponse, ReferenceParams, Registration, RenameParams, SemanticTokensDelta, SemanticTokensDeltaParams, SemanticTokensFullDeltaResult,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams, SemanticTokensResult, SemanticTokensServerCapabilities, ServerCapabilities,
+    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SymbolInformation, SymbolKind, TextDocumentPositionParams, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Url, WorkspaceEdit, WorkspaceFoldersServerCapabilities, WorkspaceServerCapabilities, WorkspaceSymbolParams,
 };
 use tower_lsp::{Client, LanguageServer};
 
@@ -76,7 +75,7 @@ type CompilerFieldHover = (
     Option<telos_semantic::advisory::AdvisoryFact>,
 );
 
-type LineIndexCache = Arc<Mutex<BTreeMap<(telos_modules::ModuleId, usize, usize), Arc<LineIndex>>>>;
+type LineIndexCache = Arc<Mutex<HashMap<telos_modules::ModuleId, (Arc<str>, Arc<LineIndex>)>>>;
 
 struct DiagnosticPublication {
     diagnostics: Vec<tower_lsp::lsp_types::Diagnostic>,
@@ -148,6 +147,10 @@ fn combined_diagnostics_for(
             &diagnostic_sources,
         ));
     }
+    let doc_diags = compiler_snapshot.documentation.diagnostics_for_module(module);
+    if !doc_diags.is_empty() {
+        diagnostics.extend(crate::diagnostics::doc_diagnostics_to_lsp_diagnostics(doc_diags, &document.line_index));
+    }
     Some(DiagnosticPublication {
         diagnostics,
         version: document.version,
@@ -156,7 +159,13 @@ fn combined_diagnostics_for(
 
 fn compiler_module_for_uri<'a>(compiler: &'a telos_semantic::SemanticSnapshot, uri: &Url) -> Option<&'a telos_modules::ModuleId> {
     if let Ok(path) = uri.to_file_path() {
-        return compiler.module_for_display_path(&path);
+        if let Some(module) = compiler.module_for_display_path(&path) {
+            return Some(module);
+        }
+        if let Some(source) = crate::source_transport::source_id_for_uri(uri) {
+            return compiler.module_for_source(&source);
+        }
+        return None;
     }
     let module = crate::analysis_service::builtin_module_from_uri(uri)?;
     compiler
@@ -175,6 +184,16 @@ fn compiler_uri_for_module(compiler: &telos_semantic::SemanticSnapshot, module: 
         .ok()
         .or_else(|| Url::parse(source.source_id.0.as_ref()).ok())
         .or_else(|| telos_modules::universe_module_uri(module).and_then(|raw| Url::parse(&raw).ok()))
+}
+
+/// Parameters for the custom `telos/hoverRange` request.
+#[derive(Clone, Debug, Deserialize)]
+pub struct HoverRangeParams {
+    /// Target document identifier.
+    #[serde(rename = "textDocument")]
+    pub text_document: tower_lsp::lsp_types::TextDocumentIdentifier,
+    /// Selected range inside the document.
+    pub range: tower_lsp::lsp_types::Range,
 }
 
 /// Parameters for the read-only virtual source provider request.
@@ -205,6 +224,22 @@ pub struct ServerConfig {
     pub inlay_hints: HintPolicy,
     /// Whether obvious literal initializers should omit their hint.
     pub suppress_obvious: bool,
+    /// Full Wave 3 inlay-hint configuration.
+    pub inlay_hint_config: crate::inlay_hints::InlayHintConfig,
+    /// Whether dot completion includes operator selectors by default.
+    pub show_operators: bool,
+    /// How callable completion items format parameter snippets.
+    pub snippet_mode: completion::CallableSnippetMode,
+    /// Module path substrings excluded from completion (`--` prefix opts back in).
+    pub excluded_modules: Vec<String>,
+    /// Client-advertised commands allowed on completion items and hover footers.
+    pub client_commands: Vec<String>,
+    /// Maximum Unicode scalar values shown for truncated type substitutions.
+    pub max_substitution_len: usize,
+    /// Maximum route arms shown inline in concise hover mode.
+    pub max_route_arms: usize,
+    /// Whether hover renders expanded route details.
+    pub hover_verbose: bool,
 }
 
 impl Default for ServerConfig {
@@ -213,7 +248,15 @@ impl Default for ServerConfig {
             analysis_mode: AnalysisMode::Local,
             analysis_exclude: Vec::new(),
             inlay_hints: HintPolicy::Stable,
-            suppress_obvious: false,
+            suppress_obvious: true,
+            inlay_hint_config: crate::inlay_hints::InlayHintConfig::default(),
+            show_operators: false,
+            snippet_mode: completion::CallableSnippetMode::FillArguments,
+            excluded_modules: Vec::new(),
+            client_commands: Vec::new(),
+            max_substitution_len: 32,
+            max_route_arms: 6,
+            hover_verbose: false,
         }
     }
 }
@@ -262,6 +305,113 @@ impl ServerConfig {
         }
         if let Some(suppress) = value.get("telos.inlayHints.suppressObvious").and_then(JsonValue::as_bool) {
             config.suppress_obvious = suppress;
+        }
+        config.inlay_hint_config.policy = config.inlay_hints;
+        config.inlay_hint_config.suppress_obvious = config.suppress_obvious;
+        if let Some(rt) = value
+            .get("telos.inlayHints.returnTypes")
+            .and_then(JsonValue::as_bool)
+            .or_else(|| hints.and_then(|h| h.get("returnTypes")).and_then(JsonValue::as_bool))
+        {
+            config.inlay_hint_config.return_types = rt;
+        }
+        if let Some(pn) = value
+            .get("telos.inlayHints.parameterNames")
+            .and_then(JsonValue::as_str)
+            .or_else(|| hints.and_then(|h| h.get("parameterNames")).and_then(JsonValue::as_str))
+        {
+            config.inlay_hint_config.parameter_names = match pn {
+                "off" => crate::inlay_hints::ParameterNameHints::Off,
+                "all" => crate::inlay_hints::ParameterNameHints::All,
+                _ => crate::inlay_hints::ParameterNameHints::Literals,
+            };
+        }
+        if let Some(ch) = value
+            .get("telos.inlayHints.chainingHints")
+            .and_then(JsonValue::as_bool)
+            .or_else(|| hints.and_then(|h| h.get("chainingHints")).and_then(JsonValue::as_bool))
+        {
+            config.inlay_hint_config.chaining_hints = ch;
+        }
+        if let Some(ra) = value
+            .get("telos.inlayHints.routeArm")
+            .and_then(JsonValue::as_bool)
+            .or_else(|| hints.and_then(|h| h.get("routeArm")).and_then(JsonValue::as_bool))
+        {
+            config.inlay_hint_config.route_arm = ra;
+        }
+        if let Some(ml) = value
+            .get("telos.inlayHints.maxLength")
+            .and_then(JsonValue::as_u64)
+            .or_else(|| hints.and_then(|h| h.get("maxLength")).and_then(JsonValue::as_u64))
+        {
+            config.inlay_hint_config.max_length = (ml > 0).then_some(ml as usize);
+        }
+        if let Some(hn) = value
+            .get("telos.inlayHints.hideNamedConstructor")
+            .and_then(JsonValue::as_bool)
+            .or_else(|| hints.and_then(|h| h.get("hideNamedConstructor")).and_then(JsonValue::as_bool))
+        {
+            config.inlay_hint_config.hide_named_constructor = hn;
+        }
+        if let Some(show_ops) = value.get("telos.completion.showOperators").and_then(JsonValue::as_bool) {
+            config.show_operators = show_ops;
+        } else if let Some(show_ops) = root
+            .get("completion")
+            .or_else(|| lsp.get("completion"))
+            .and_then(|c| c.get("showOperators"))
+            .and_then(JsonValue::as_bool)
+        {
+            config.show_operators = show_ops;
+        }
+        let completion_obj = root.get("completion").or_else(|| lsp.get("completion"));
+        if let Some(mode) = value.get("telos.completion.callable.snippets").and_then(JsonValue::as_str).or_else(|| {
+            completion_obj
+                .and_then(|c| c.get("callable"))
+                .and_then(|c| c.get("snippets"))
+                .and_then(JsonValue::as_str)
+        }) {
+            config.snippet_mode = match mode {
+                "add_parenthesis" => completion::CallableSnippetMode::AddParenthesis,
+                "none" => completion::CallableSnippetMode::None,
+                _ => completion::CallableSnippetMode::FillArguments,
+            };
+        }
+        if let Some(arr) = value
+            .get("telos.completion.excludedModules")
+            .and_then(JsonValue::as_array)
+            .or_else(|| completion_obj.and_then(|c| c.get("excludedModules")).and_then(JsonValue::as_array))
+        {
+            config.excluded_modules = arr.iter().filter_map(JsonValue::as_str).map(ToString::to_string).collect();
+        }
+        if let Some(arr) = value
+            .get("telos.clientCommands")
+            .and_then(JsonValue::as_array)
+            .or_else(|| root.get("clientCommands").and_then(JsonValue::as_array))
+        {
+            config.client_commands = arr.iter().filter_map(JsonValue::as_str).map(ToString::to_string).collect();
+        }
+        let hover_obj = root.get("hover").or_else(|| lsp.get("hover"));
+        if let Some(max_sub) = value
+            .get("telos.hover.maxSubstitutionLength")
+            .and_then(JsonValue::as_u64)
+            .or_else(|| hover_obj.and_then(|h| h.get("maxSubstitutionLength")).and_then(JsonValue::as_u64))
+        {
+            config.max_substitution_len = max_sub as usize;
+        }
+        if let Some(max_arms) = value
+            .get("telos.hover.maxRouteArms")
+            .and_then(JsonValue::as_u64)
+            .or_else(|| hover_obj.and_then(|h| h.get("maxRouteArms")).and_then(JsonValue::as_u64))
+        {
+            config.max_route_arms = max_arms as usize;
+        }
+        if let Some(v) = value
+            .get("telos.hover.verbosity")
+            .and_then(JsonValue::as_str)
+            .or_else(|| hover_obj.and_then(|h| h.get("verbosity")).and_then(JsonValue::as_str))
+        {
+            config.hover_verbose = v == "verbose";
         }
         config
     }
@@ -317,6 +467,12 @@ pub struct Backend {
     /// Last semantic-token result per open document, retained only for the
     /// protocol's result-id/delta window.
     semantic_tokens: Mutex<BTreeMap<Url, CachedSemanticTokens>>,
+    /// Byte-anchored inlay hints retained across stale revisions to avoid flicker.
+    cached_hints: Mutex<HashMap<Url, crate::inlay_hints::CachedHintState>>,
+    /// Whether the client advertised snippet support in `initialize`.
+    client_snippet_support: RwLock<bool>,
+    /// Preserved user-selected `activeSignature` per `(uri, open_paren_offset)`.
+    signature_states: Mutex<HashMap<(Url, usize), usize>>,
     /// Request-adaptation line indexes keyed by immutable source identity.
     /// The cache stores indexes, not source text or snapshots.
     line_index_cache: LineIndexCache,
@@ -324,6 +480,7 @@ pub struct Backend {
 
 struct CachedSemanticTokens {
     revision: telos_modules::SourceRevision,
+    semantic_generation: Option<u64>,
     result_id: String,
     data: Vec<tower_lsp::lsp_types::SemanticToken>,
 }
@@ -389,7 +546,10 @@ impl Backend {
             inlay_refresh: Arc::new(PublicationRefresh::default()),
             semantic_token_refresh: Arc::new(PublicationRefresh::default()),
             semantic_tokens: Mutex::new(BTreeMap::new()),
-            line_index_cache: Arc::new(Mutex::new(BTreeMap::new())),
+            cached_hints: Mutex::new(HashMap::new()),
+            client_snippet_support: RwLock::new(true),
+            signature_states: Mutex::new(HashMap::new()),
+            line_index_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -410,9 +570,84 @@ impl Backend {
         self.parity.clone()
     }
 
+    /// Serves live server counters and diagnostics for `telos/serverStats`.
+    pub async fn server_stats(&self, _params: Option<JsonValue>) -> Result<JsonValue> {
+        Ok(self.analysis.stats_snapshot())
+    }
+
+    async fn run_isolated<T>(&self, method: &str, context: &str, f: impl FnOnce() -> T) -> Result<T> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            Ok(result) => Ok(result),
+            Err(_) => {
+                self.client
+                    .log_message(MessageType::ERROR, format!("internal panic during {method} for `{context}`"))
+                    .await;
+                Err(tower_lsp::jsonrpc::Error::internal_error())
+            }
+        }
+    }
+
+    /// Serves the exact formal type covering a selected expression range.
+    pub async fn hover_range(&self, params: HoverRangeParams) -> Result<Option<Hover>> {
+        let uri_str = params.text_document.uri.to_string();
+        self.run_isolated("telos/hoverRange", &uri_str, || {
+            let request = self.request_context(&params.text_document.uri)?;
+            if !matches!(request.source_match, SourceMatch::Exact) {
+                return None;
+            }
+            let compiler = request.compiler.as_deref()?;
+            let module = request.compiler_module()?;
+            let start = request.document.line_index.offset(params.range.start);
+            let end = request.document.line_index.offset(params.range.end);
+            let expr_text = request.document.text.get(start..end.max(start)).unwrap_or_default().trim();
+            let probe = if start < end { start } else { start.saturating_sub(1) };
+            let target = self.compiler_target_at_request(&request, probe)?;
+            let ty_text = match target {
+                telos_semantic::SemanticTargetId::Binding(binding) => compiler
+                    .formal_binding_at(&binding)
+                    .map(|state| telos_semantic::TypePresenter::new(&compiler.store).present_knowledge(&state.current).text()),
+                telos_semantic::SemanticTargetId::Callable(callable) => compiler.callable_signatures().get(&callable).map(|sig| {
+                    let presenter = telos_semantic::TypePresenter::new(&compiler.store);
+                    let source = compiler.source_index().callable_source(&callable);
+                    telos_semantic::CallablePresentation::from_signature(sig, source, &presenter).return_type.text()
+                }),
+                telos_semantic::SemanticTargetId::Field(field) => compiler
+                    .field_signatures
+                    .get(&field)
+                    .and_then(|sig| sig.declared_type.canonical_type())
+                    .map(|ty| telos_semantic::TypePresenter::new(&compiler.store).present_type(ty)),
+                telos_semantic::SemanticTargetId::Declaration(decl) => Some(decl.name.to_string()),
+                _ => None,
+            };
+            let Some(ty_text) = ty_text else {
+                let _ = module;
+                return None;
+            };
+            let snippet = if expr_text.is_empty() {
+                crate::format::fence_telos(&ty_text)
+            } else {
+                crate::format::fence_telos(&format!("{expr_text}: {ty_text}"))
+            };
+            Some(Hover {
+                contents: markdown_contents(snippet),
+                range: Some(params.range),
+            })
+        })
+        .await
+    }
+
     /// Serves canonical Universe source text to an editor content
     /// provider without mutating or refreshing semantic state.
     pub async fn source_text(&self, params: SourceTextParams) -> Result<Option<String>> {
+        if let Some(module) = builtin_module_from_uri(&params.uri) {
+            let snapshot = match self.analysis.snapshot() {
+                Some(snapshot) => Some(snapshot),
+                None => self.analysis.wait_for_snapshot(std::time::Duration::from_secs(2)).await,
+            };
+            if let Some(text) = snapshot.and_then(|s| s.presentation_source(&module).map(str::to_owned)) {
+                return Ok(Some(text));
+            }
+        }
         match virtual_source_text(&params.uri) {
             Ok(Some(text)) => return Ok(Some(text)),
             Ok(None) => {}
@@ -549,21 +784,23 @@ impl Backend {
         for offset in [offset, offset.saturating_sub(1)] {
             if let Some(site) = source.expression_site_at(offset)
                 && let telos_semantic::SourceOwner::Callable(callable) = &site.id.owner
+                && let Some(owner) = callable.owner.try_declaration()
             {
-                return Some(callable.owner.declaration().clone());
+                return Some(owner.clone());
             }
         }
         source.structure.sites.values().filter_map(|site| {
             let telos_semantic::SourceSiteKind::Callable(callable) = &site.kind else {
                 return None;
             };
-            site.range.contains(offset).then_some(callable.owner.declaration().clone())
+            let owner = callable.owner.try_declaration()?;
+            site.range.contains(offset).then_some(owner.clone())
         }).min_by_key(|owner| {
             source
                 .structure
                 .sites
                 .values()
-                .find(|site| matches!(&site.kind, telos_semantic::SourceSiteKind::Callable(callable) if callable.owner.declaration() == owner && site.range.contains(offset)))
+                .find(|site| matches!(&site.kind, telos_semantic::SourceSiteKind::Callable(callable) if callable.owner.try_declaration() == Some(owner) && site.range.contains(offset)))
                 .map_or(usize::MAX, |site| site.range.len())
         })
     }
@@ -611,21 +848,39 @@ impl Backend {
         let selector = callable.selector.encode();
         let advisory = compiler.advisory_callable(callable).map(|summary| summary.return_fact.clone());
         let native = compiler.editor().native_callable_presentation(callable);
-        let visibility = compiler
-            .surfaces
-            .get(callable.owner.declaration())?
-            .surface(callable.side)
-            .callable_visibility
-            .get(&callable.selector)
-            .copied()
-            .unwrap_or_default();
+        let owner = if let Some(owner) = callable.owner.try_declaration() {
+            owner.clone()
+        } else {
+            let impl_id = callable.owner.conformance()?;
+            compiler
+                .conformance_index
+                .iter()
+                .find(|(_, contribution)| &contribution.impl_id == impl_id)
+                .map(|(_, contribution)| contribution.target.declaration().clone())?
+        };
+        let visibility = if callable.is_module_function() || callable.owner.conformance().is_some() {
+            compiler
+                .surfaces
+                .get(&owner)
+                .and_then(|surface| surface.surface(callable.side).callable_visibility.get(&callable.selector).copied())
+                .unwrap_or_default()
+        } else {
+            compiler
+                .surfaces
+                .get(&owner)?
+                .surface(callable.side)
+                .callable_visibility
+                .get(&callable.selector)
+                .copied()
+                .unwrap_or_default()
+        };
         if let (Some(parity), Some(module)) = (&self.parity, request.compiler_module()) {
             parity.observe_hover(module, &telos_semantic::SemanticTargetId::Callable(callable.clone()), Some(&formal));
         }
         Some((
             selector,
             SelectorSite {
-                owner: callable.owner.declaration().clone(),
+                owner,
                 receiver: None,
                 kind,
                 visibility,
@@ -798,28 +1053,35 @@ impl<'a> SnapshotLocationMapper<'a> {
         };
         let uri = self.uri_for_module(module)?.clone();
         if !self.line_indices.contains_key(module) {
-            let text = self
-                .compiler
-                .sources
-                .get(module)
-                .map(|published| published.text.as_ref())
-                .or_else(|| self.compiler.presentation_source(module))?;
-            let cache_key = (module.clone(), text.as_ptr() as usize, text.len());
-            let cached = self
-                .line_index_cache
-                .as_ref()
-                .and_then(|cache| cache.lock().expect("line-index cache lock poisoned").get(&cache_key).cloned());
-            let index = if let Some(index) = cached {
-                index
-            } else {
-                let index = Arc::new(LineIndex::new(text));
-                if let Some(cache) = &self.line_index_cache {
-                    cache.lock().expect("line-index cache lock poisoned").insert(cache_key, index.clone());
+            let index = if let Some(published) = self.compiler.sources.get(module) {
+                let cached = self.line_index_cache.as_ref().and_then(|cache| {
+                    cache
+                        .lock()
+                        .expect("line-index cache lock poisoned")
+                        .get(module)
+                        .and_then(|(cached_text, cached_index)| Arc::ptr_eq(cached_text, &published.text).then(|| Arc::clone(cached_index)))
+                });
+                if let Some(index) = cached {
+                    index
+                } else {
+                    let index = Arc::new(LineIndex::from_arc(Arc::clone(&published.text)));
+                    if let Some(cache) = &self.line_index_cache {
+                        cache
+                            .lock()
+                            .expect("line-index cache lock poisoned")
+                            .insert(module.clone(), (Arc::clone(&published.text), Arc::clone(&index)));
+                    }
+                    if let Some(counters) = &self.counters {
+                        counters.reference_line_indexes_built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    index
                 }
+            } else {
+                let text = self.compiler.presentation_source(module)?;
                 if let Some(counters) = &self.counters {
                     counters.reference_line_indexes_built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
-                index
+                Arc::new(LineIndex::new(text))
             };
             self.line_indices.insert(module.clone(), index);
             if let Some(counters) = &self.counters {
@@ -948,41 +1210,213 @@ impl Backend {
     }
 
     /// Resolves read-only signature help from the pinned source and semantic snapshot.
+    #[allow(dead_code)]
     fn signature_help_at(&self, uri: &Url, position: Position) -> Option<SignatureHelp> {
         let request = self.request_context(uri)?;
+        self.signature_help_at_request(&request, uri, position, None)
+    }
+
+    fn signature_help_at_request(
+        &self,
+        request: &RequestContext,
+        uri: &Url,
+        position: Position,
+        previous_active_signature: Option<usize>,
+    ) -> Option<SignatureHelp> {
         let offset = request.document.line_index.offset(position);
         let site = signature_help::call_site_at(&request.document.text, offset)?;
 
-        if matches!(request.source_match, SourceMatch::Exact)
-            && let Some(compiler) = request.compiler.as_deref()
+        if let Some(compiler) = request.compiler.as_deref()
             && let Some(module) = request.compiler_module()
-            && let Some(signature) = compiler_signature_for_call(compiler, module, &site)
         {
-            let advisory = compiler.advisory_callable(&signature.callable);
-            let doc = compiler.editor().callable_documentation(&signature.callable);
-            return Some(signature_help::render_signature_help(
-                signature,
-                &compiler.store,
-                advisory,
-                doc,
-                site.active_parameter,
-            ));
+            let signatures = compiler_signatures_for_call(compiler, module, &site);
+            if !signatures.is_empty() {
+                let stored = previous_active_signature.or_else(|| {
+                    self.signature_states
+                        .lock()
+                        .expect("signature state lock poisoned")
+                        .get(&(uri.clone(), site.open_paren_offset))
+                        .copied()
+                });
+                let candidates = signatures
+                    .into_iter()
+                    .map(|signature| {
+                        let advisory = compiler.advisory_callable(&signature.callable);
+                        let doc = compiler.editor().callable_documentation(&signature.callable);
+                        let entry = telos_semantic::identity::DispatchEntryId::new(
+                            signature.callable.owner.clone(),
+                            signature.callable.selector.clone(),
+                            signature.callable.side,
+                        );
+                        let route_arm_count = compiler.module_routes.get(&entry).map(|r| r.arms.len()).filter(|&n| n > 1);
+                        let (route_arm_index, dispatch_status) = if route_arm_count.is_some() {
+                            (Some(0), Some(telos_semantic::RouteDispatchStatus::CandidateResidual))
+                        } else {
+                            (None, None)
+                        };
+                        signature_help::SignatureHelpCandidate {
+                            signature,
+                            advisory,
+                            doc,
+                            route_arm_index,
+                            route_arm_count,
+                            dispatch_status,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let help = signature_help::render_signature_help_candidates(
+                    &candidates,
+                    &compiler.store,
+                    site.active_parameter,
+                    site.active_label.as_deref(),
+                    stored.or(Some(0)),
+                );
+                if let Some(active) = help.active_signature {
+                    self.signature_states
+                        .lock()
+                        .expect("signature state lock poisoned")
+                        .insert((uri.clone(), site.open_paren_offset), active as usize);
+                }
+                return Some(help);
+            }
         }
         None
+    }
+
+    fn compiler_enclosing_callable_at(
+        &self,
+        compiler: &telos_semantic::SemanticSnapshot,
+        module: &telos_modules::ModuleId,
+        offset: usize,
+    ) -> Option<telos_semantic::identity::CallableId> {
+        let source = compiler.source_index().module(module)?;
+        for probe in [offset, offset.saturating_sub(1)] {
+            if let Some(site) = source.expression_site_at(probe)
+                && let telos_semantic::SourceOwner::Callable(callable) = &site.id.owner
+            {
+                return Some(callable.clone());
+            }
+        }
+        if let Some(callable) = source
+            .structure
+            .callable_sources
+            .values()
+            .filter(|info| info.declaration_range.contains(offset))
+            .min_by_key(|info| info.declaration_range.len())
+            .map(|info| info.id.clone())
+        {
+            return Some(callable);
+        }
+        source
+            .structure
+            .sites
+            .values()
+            .filter_map(|site| {
+                let callable = match (&site.kind, &site.id.owner) {
+                    (telos_semantic::SourceSiteKind::Callable(callable), _) => callable,
+                    (_, telos_semantic::SourceOwner::Callable(callable)) => callable,
+                    _ => return None,
+                };
+                site.range.contains(offset).then_some((site.range.len(), callable.clone()))
+            })
+            .min_by_key(|(len, _)| *len)
+            .map(|(_, callable)| callable)
+    }
+
+    fn compiler_keyword_hover(
+        &self,
+        compiler: &telos_semantic::SemanticSnapshot,
+        module: &telos_modules::ModuleId,
+        word: &str,
+        offset: usize,
+    ) -> Option<String> {
+        match word {
+            "self" => {
+                let owner = self.compiler_callable_owner_at(compiler, module, offset)?;
+                let mut sections = if let Some(callable) = self.compiler_enclosing_callable_at(compiler, module, offset) {
+                    vec![format!(
+                        "```telos\n// receiver in {}::{}\nself: {}\n```",
+                        owner.name,
+                        callable.selector.encode(),
+                        owner.name
+                    )]
+                } else {
+                    vec![format!("```telos\nself: {}\n```", owner.name)]
+                };
+                if let Some(doc) = compiler
+                    .documentation
+                    .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Declaration(owner))
+                {
+                    sections.extend(hover::render_doc_record(doc.as_ref()));
+                }
+                Some(sections.join("\n\n---\n\n"))
+            }
+            "super" => {
+                let owner = self.compiler_callable_owner_at(compiler, module, offset)?;
+                if let Some(superclass) = compiler.hierarchy.superclass(&owner) {
+                    let mut sections = vec![format!("```telos\nsuper: {}\n```", superclass.name)];
+                    if let Some(doc) = compiler
+                        .documentation
+                        .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Declaration(superclass.clone()))
+                    {
+                        sections.extend(hover::render_doc_record(doc.as_ref()));
+                    }
+                    Some(sections.join("\n\n---\n\n"))
+                } else {
+                    Some(format!("`super` — `{}` has no declared superclass", owner.name))
+                }
+            }
+            "Self" => {
+                let owner = self.compiler_callable_owner_at(compiler, module, offset)?;
+                let mut sections = vec![format!("```telos\nSelf = {}\n```", owner.name)];
+                if let Some(doc) = compiler
+                    .documentation
+                    .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Declaration(owner))
+                {
+                    sections.extend(hover::render_doc_record(doc.as_ref()));
+                }
+                Some(sections.join("\n\n---\n\n"))
+            }
+            "return" => {
+                let callable = self.compiler_enclosing_callable_at(compiler, module, offset)?;
+                let signature = compiler.callable_signatures.get(&callable)?;
+                let presenter = telos_semantic::TypePresenter::new(&compiler.store);
+                let source = compiler.source_index().callable_source(&callable);
+                let return_type = telos_semantic::CallablePresentation::from_signature(signature, source, &presenter).return_type;
+                Some(format!("```telos\nreturn -> {}\n```", return_type.text()))
+            }
+            "throw" => {
+                let callable = self.compiler_enclosing_callable_at(compiler, module, offset)?;
+                let doc = compiler.editor().callable_documentation(&callable)?;
+                let raises = doc
+                    .directives
+                    .iter()
+                    .filter_map(|dir| match dir {
+                        telos_semantic::documentation::ResolvedDocDirective::Raises(r) => {
+                            let target = hover::format_doc_reference(&r.target);
+                            if r.description.is_empty() {
+                                Some(format!("- **@raises** `{target}`"))
+                            } else {
+                                Some(format!("- **@raises** `{target}` {}", r.description))
+                            }
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                if raises.is_empty() {
+                    None
+                } else {
+                    Some(format!("**throw** _(keyword)_\n\n{}", raises.join("\n")))
+                }
+            }
+            _ => None,
+        }
     }
 
     fn hover_at_request(&self, request: &RequestContext, _uri: &Url, position: Position) -> Option<Hover> {
         let offset = request.document.line_index.offset(position);
         if !matches!(request.source_match, SourceMatch::Exact) {
             return None;
-        }
-        if let Some((word, range)) = hover::keyword_at_offset(&request.document.text, offset)
-            && let Some(blurb) = hover::keyword_blurb(word)
-        {
-            return Some(Hover {
-                contents: markdown_contents(format!("`{word}` — {blurb}")),
-                range: Some(request.document.line_index.range(range)),
-            });
         }
         let compiler = request.compiler.as_deref()?;
         let module = request.compiler_module()?;
@@ -992,19 +1426,50 @@ impl Backend {
                 range: Some(request.document.line_index.range(range)),
             });
         }
-        let occurrence = compiler.occurrence_at(module, offset);
-        let Some(occurrence) = occurrence else {
-            // Stale or unmapped text is syntax-only. Semantic fallbacks would
-            // make an older index an accidental second authority.
-            return None;
-        };
-        let span = request
-            .document
-            .line_index
-            .range(occurrence.occurrence.range.start..occurrence.occurrence.range.end);
+        if let Some(occurrence) = compiler.occurrence_at(module, offset) {
+            let span = request
+                .document
+                .line_index
+                .range(occurrence.occurrence.range.start..occurrence.occurrence.range.end);
+            if let Some(target) = self.compiler_target_at_request(request, offset) {
+                if let Some(hover) = self.render_target_hover(request, compiler, target, span) {
+                    return Some(hover);
+                }
+            }
+        }
+        if let Some((word, range)) = hover::keyword_at_offset(&request.document.text, offset) {
+            if let Some(contents) = self.compiler_keyword_hover(compiler, module, word, offset) {
+                return Some(Hover {
+                    contents: markdown_contents(contents),
+                    range: Some(request.document.line_index.range(range)),
+                });
+            }
+            if let Some(blurb) = hover::keyword_blurb(word) {
+                return Some(Hover {
+                    contents: markdown_contents(format!("`{word}` — {blurb}")),
+                    range: Some(request.document.line_index.range(range)),
+                });
+            }
+        }
+        if let Some((ident, range)) = hover::identifier_at_offset(&request.document.text, offset)
+            && ident == "Self"
+            && let Some(contents) = self.compiler_keyword_hover(compiler, module, "Self", offset)
+        {
+            return Some(Hover {
+                contents: markdown_contents(contents),
+                range: Some(request.document.line_index.range(range)),
+            });
+        }
+        None
+    }
 
-        if matches!(request.source_match, SourceMatch::Exact)
-            && let Some(target) = self.compiler_target_at_request(request, offset)
+    fn render_target_hover(
+        &self,
+        request: &RequestContext,
+        compiler: &telos_semantic::SemanticSnapshot,
+        target: telos_semantic::SemanticTargetId,
+        span: tower_lsp::lsp_types::Range,
+    ) -> Option<Hover> {
         {
             match target {
                 telos_semantic::SemanticTargetId::Callable(callable) => {
@@ -1012,6 +1477,15 @@ impl Backend {
                         && let Some(mut contents) =
                             hover::render_selector_hover_with_formal_value(&selector, &[site], doc.as_deref(), Some(&formal), advisory.as_ref())
                     {
+                        if let Some(module) = request.compiler_module()
+                            && let Some(route) = compiler
+                                .editor()
+                                .route_hover_at(module, 0, &telos_semantic::SemanticTargetId::Callable(callable.clone()))
+                        {
+                            let cfg = self.config.read().expect("server config lock poisoned");
+                            contents.push_str("\n\n---\n\n");
+                            contents.push_str(&hover::render_route_hover(&route, cfg.max_route_arms, cfg.hover_verbose));
+                        }
                         if let Some(native) = native {
                             contents.push_str("\n\n---\n\n");
                             contents.push_str(&hover::render_native_callable_details(native.documentation));
@@ -1033,6 +1507,52 @@ impl Backend {
                             range: Some(span),
                         });
                     }
+                    if let Some(info) = compiler.source_index().declaration_source(&declaration) {
+                        let doc = compiler
+                            .documentation
+                            .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Declaration(declaration.clone()));
+                        let kind = match info.kind {
+                            telos_semantic::source_index::SourceDeclarationKind::Class => "class",
+                            telos_semantic::source_index::SourceDeclarationKind::Data => "data",
+                            telos_semantic::source_index::SourceDeclarationKind::TypeData => "type data",
+                            telos_semantic::source_index::SourceDeclarationKind::Trait => "trait",
+                            telos_semantic::source_index::SourceDeclarationKind::TypeAlias => "type alias",
+                            telos_semantic::source_index::SourceDeclarationKind::IntrinsicType => "intrinsic type",
+                        };
+                        let mut sections = vec![format!("`{}` — {kind}", declaration.name)];
+                        if let Some(doc) = doc.as_deref() {
+                            sections.extend(hover::render_doc_record(doc));
+                        }
+                        return Some(Hover {
+                            contents: markdown_contents(sections.join("\n\n---\n\n")),
+                            range: Some(span),
+                        });
+                    }
+                }
+                telos_semantic::SemanticTargetId::Variant(variant) => {
+                    let mut sections = vec![format!("`{}::{}` — variant", variant.owner.name, variant.selector.encode())];
+                    if let Some(doc) = compiler
+                        .editor()
+                        .target_documentation(&telos_semantic::SemanticTargetId::Variant(variant.clone()))
+                    {
+                        sections.extend(hover::render_doc_record(doc));
+                    }
+                    return Some(Hover {
+                        contents: markdown_contents(sections.join("\n\n---\n\n")),
+                        range: Some(span),
+                    });
+                }
+                telos_semantic::SemanticTargetId::DataComponent(component) => {
+                    let name = compiler
+                        .data_semantics
+                        .get(&component.owner)
+                        .and_then(|info| info.components.iter().find(|candidate| candidate.id == component))
+                        .map(|c| c.external_label.as_deref().unwrap_or(c.local_name.as_ref()))
+                        .unwrap_or("component");
+                    return Some(Hover {
+                        contents: markdown_contents(format!("`{}.{name}` — data component", component.owner.name)),
+                        range: Some(span),
+                    });
                 }
                 telos_semantic::SemanticTargetId::Field(field) => {
                     if let Some((name, site, doc, advisory)) = self.compiler_field_hover(request, &field)
@@ -1081,8 +1601,15 @@ impl Backend {
                 }
                 telos_semantic::SemanticTargetId::Module(module) => {
                     if let Some(uri) = self.compiler_uri_for_module(compiler, &module) {
+                        let mut blocks = vec![format!("module: `{uri}`")];
+                        if let Some(doc) = compiler
+                            .documentation
+                            .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Module(module.clone()))
+                        {
+                            blocks.extend(hover::render_doc_record(doc.as_ref()));
+                        }
                         return Some(Hover {
-                            contents: markdown_contents(format!("module: `{uri}`")),
+                            contents: markdown_contents(blocks.join("\n\n")),
                             range: Some(span),
                         });
                     }
@@ -1108,7 +1635,7 @@ fn is_identifier(value: &str) -> bool {
 /// at the cursor, e.g. `_client.` inside a method body. The user-facing parse
 /// and diagnostics stay untouched; only the semantic snapshot sees the dot
 /// replaced by a space, keeping every source range stable.
-fn semantic_recovery_parse(text: &str, parsed: &telos_ast::parser::Parse) -> Option<telos_ast::parser::Parse> {
+pub(crate) fn semantic_recovery_parse(text: &str, parsed: &telos_ast::parser::Parse) -> Option<telos_ast::parser::Parse> {
     if parsed.errors.is_empty() {
         return None;
     }
@@ -1121,49 +1648,93 @@ fn semantic_recovery_parse(text: &str, parsed: &telos_ast::parser::Parse) -> Opt
 }
 
 fn blank_incomplete_member_dots(text: &str) -> String {
+    #[derive(Clone, Copy, Eq, PartialEq)]
+    enum LexState {
+        Code { paren_depth: usize },
+        String { delimiter: u8 },
+    }
+
     let bytes = text.as_bytes();
     let mut output = bytes.to_vec();
-    let mut quote = None;
-    let mut escaped = false;
-    for index in 0..bytes.len() {
+    let mut stack = vec![LexState::Code { paren_depth: 0 }];
+    let mut index = 0;
+    while index < bytes.len() {
         let byte = bytes[index];
-        if let Some(delimiter) = quote {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == delimiter {
-                quote = None;
+        match stack.last_mut() {
+            Some(LexState::String { delimiter }) => {
+                let delim = *delimiter;
+                if byte == b'\\' {
+                    if delim == b'"' && bytes.get(index + 1) == Some(&b'(') {
+                        stack.push(LexState::Code { paren_depth: 0 });
+                        index += 2;
+                        continue;
+                    }
+                    index = (index + 2).min(bytes.len());
+                    continue;
+                }
+                if byte == delim {
+                    stack.pop();
+                }
+                index += 1;
             }
-            continue;
-        }
-        if byte == b'"' || byte == b'\'' {
-            quote = Some(byte);
-            continue;
-        }
-        if byte != b'.' || index == 0 || !is_member_receiver_byte(bytes[index - 1]) {
-            continue;
-        }
-        let mut next = index + 1;
-        while next < bytes.len() && bytes[next].is_ascii_whitespace() {
-            next += 1;
-        }
-        if next == bytes.len() || matches!(bytes[next], b'}' | b')' | b']' | b',') {
-            output[index] = b' ';
+            Some(LexState::Code { paren_depth }) => {
+                if byte == b'"' || byte == b'\'' {
+                    stack.push(LexState::String { delimiter: byte });
+                    index += 1;
+                    continue;
+                }
+                if byte == b'(' {
+                    *paren_depth += 1;
+                    index += 1;
+                    continue;
+                }
+                if byte == b')' {
+                    if *paren_depth > 0 {
+                        *paren_depth -= 1;
+                    } else if stack.len() > 1 {
+                        stack.pop();
+                    }
+                    index += 1;
+                    continue;
+                }
+                if byte == b'.' && index > 0 && is_member_receiver_byte(bytes[index - 1]) {
+                    let mut next = index + 1;
+                    while next < bytes.len() && matches!(bytes[next], b' ' | b'\t') {
+                        next += 1;
+                    }
+                    if next == bytes.len()
+                        || matches!(bytes[next], b'\n' | b'\r' | b';' | b'}' | b')' | b']' | b',')
+                        || (bytes[next] == b'/' && bytes.get(next + 1) == Some(&b'/'))
+                    {
+                        output[index] = b' ';
+                    }
+                }
+                index += 1;
+            }
+            None => break,
         }
     }
     String::from_utf8(output).expect("replacing ASCII bytes preserves UTF-8")
+}
+
+#[allow(dead_code)]
+fn is_universe_site(site: &telos_semantic::SourceSiteId) -> bool {
+    let module = match &site.owner {
+        telos_semantic::SourceOwner::Module(module) => module,
+        telos_semantic::SourceOwner::Callable(callable) => callable.owner.module(),
+    };
+    module.project == telos_modules::ProjectIdentity::Universe || telos_modules::universe_module_uri(module).is_some()
 }
 
 fn is_member_receiver_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b')' | b']')
 }
 
-fn compiler_signature_for_call<'a>(
+fn compiler_signatures_for_call<'a>(
     compiler: &'a telos_semantic::SemanticSnapshot,
     module: &telos_modules::ModuleId,
     site: &signature_help::CallSite,
-) -> Option<&'a telos_semantic::CallableSemanticSignature> {
+) -> Vec<&'a telos_semantic::CallableSemanticSignature> {
     let exact = compiler
         .occurrence_at(module, site.name_range.start)
         .filter(|occurrence| occurrence.occurrence.role == telos_semantic::OccurrenceRole::Call)
@@ -1171,20 +1742,29 @@ fn compiler_signature_for_call<'a>(
             Some(telos_semantic::SemanticTargetId::Callable(callable)) => Some(callable.clone()),
             _ => None,
         });
-    if let Some(callable) = exact {
-        return compiler.callable_signatures().get(&callable);
+    if let Some(callable) = exact
+        && let Some(signature) = compiler.callable_signatures().get(&callable)
+    {
+        return vec![signature];
     }
 
-    let receiver_range = site.receiver_range?;
-    let receiver = compiler.editor().resolve_receiver_at(module, receiver_range)?;
-    let selector = telos_common::selector::Selector::try_decode_exact(&site.selector).ok()?;
+    let Some(receiver_range) = site.receiver_range else {
+        return Vec::new();
+    };
+    let Some(receiver) = compiler.editor().resolve_receiver_at(module, receiver_range) else {
+        return Vec::new();
+    };
+    let Ok(selector) = telos_common::selector::Selector::try_decode_exact(&site.selector) else {
+        return Vec::new();
+    };
     let pattern = telos_semantic::PartialCallPattern::from_selector_prefix(&selector);
     let access = compiler.editor().access_context_at(module, site.name_range.start);
-    let candidates = compiler.editor().callable_candidates(&receiver, &pattern, &access);
-    let [callable] = candidates.as_slice() else {
-        return None;
-    };
-    compiler.callable_signatures().get(callable)
+    compiler
+        .editor()
+        .callable_candidates(&receiver, &pattern, &access)
+        .into_iter()
+        .filter_map(|callable| compiler.callable_signatures().get(&callable))
+        .collect()
 }
 
 /// Wraps `value` as an LSP [`HoverContents::Markup`] block of
@@ -1235,6 +1815,15 @@ impl LanguageServer for Backend {
             .and_then(|watch| watch.dynamic_registration)
             .unwrap_or(false);
         *self.watch_registration.write().expect("watch registration lock poisoned") = dynamic_watch;
+        let snippet_support = params
+            .capabilities
+            .text_document
+            .as_ref()
+            .and_then(|td| td.completion.as_ref())
+            .and_then(|c| c.completion_item.as_ref())
+            .and_then(|ci| ci.snippet_support)
+            .unwrap_or(true);
+        *self.client_snippet_support.write().expect("snippet support lock poisoned") = snippet_support;
         let mut roots: Vec<Url> = params.workspace_folders.unwrap_or_default().into_iter().map(|folder| folder.uri).collect();
         #[allow(deprecated)]
         if let Some(root_uri) = params.root_uri {
@@ -1247,33 +1836,50 @@ impl LanguageServer for Backend {
 
         Ok(InitializeResult {
             capabilities: ServerCapabilities {
-                text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+                text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::INCREMENTAL)),
                 position_encoding: Some(PositionEncodingKind::UTF16),
                 definition_provider: Some(OneOf::Left(true)),
+                type_definition_provider: Some(tower_lsp::lsp_types::TypeDefinitionProviderCapability::Simple(true)),
+                implementation_provider: Some(tower_lsp::lsp_types::ImplementationProviderCapability::Simple(true)),
                 references_provider: Some(OneOf::Left(true)),
+                document_highlight_provider: Some(OneOf::Left(true)),
+                document_symbol_provider: Some(OneOf::Left(true)),
+                folding_range_provider: Some(tower_lsp::lsp_types::FoldingRangeProviderCapability::Simple(true)),
+                selection_range_provider: Some(tower_lsp::lsp_types::SelectionRangeProviderCapability::Simple(true)),
                 rename_provider: Some(OneOf::Right(tower_lsp::lsp_types::RenameOptions {
                     prepare_provider: Some(true),
                     work_done_progress_options: Default::default(),
                 })),
                 workspace_symbol_provider: Some(OneOf::Left(true)),
                 completion_provider: Some(CompletionOptions {
-                    // `.` triggers member completion; the client also
-                    // re-requests on identifier characters as the user types.
-                    trigger_characters: Some(vec![".".to_string()]),
+                    resolve_provider: Some(true),
+                    // `.` triggers member/module completion; `:` triggers `::` variant and type annotation completion.
+                    trigger_characters: Some(vec![".".to_string(), ":".to_string()]),
                     ..CompletionOptions::default()
                 }),
                 signature_help_provider: Some(SignatureHelpOptions {
-                    trigger_characters: Some(vec!["(".to_string(), ",".to_string()]),
-                    retrigger_characters: Some(vec![",".to_string()]),
+                    trigger_characters: Some(vec!["(".to_string(), ",".to_string(), ":".to_string(), "<".to_string()]),
+                    retrigger_characters: Some(vec![",".to_string(), ":".to_string(), ")".to_string()]),
                     ..SignatureHelpOptions::default()
                 }),
+                code_action_provider: Some(tower_lsp::lsp_types::CodeActionProviderCapability::Options(
+                    tower_lsp::lsp_types::CodeActionOptions {
+                        code_action_kinds: Some(vec![
+                            tower_lsp::lsp_types::CodeActionKind::QUICKFIX,
+                            tower_lsp::lsp_types::CodeActionKind::REFACTOR,
+                            tower_lsp::lsp_types::CodeActionKind::SOURCE_ORGANIZE_IMPORTS,
+                        ]),
+                        ..Default::default()
+                    },
+                )),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 inlay_hint_provider: Some(OneOf::Right(InlayHintServerCapabilities::Options(InlayHintOptions {
-                    resolve_provider: Some(false),
+                    resolve_provider: Some(true),
                     ..InlayHintOptions::default()
                 }))),
                 semantic_tokens_provider: Some(SemanticTokensServerCapabilities::SemanticTokensOptions(SemanticTokensOptions {
                     legend: semantic_tokens::legend(),
+                    range: Some(true),
                     full: Some(SemanticTokensFullOptions::Delta { delta: Some(true) }),
                     ..SemanticTokensOptions::default()
                 })),
@@ -1397,13 +2003,20 @@ impl LanguageServer for Backend {
     /// Applies changed settings and refreshes semantic analysis when configuration changes.
     async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
         let new_config = ServerConfig::from_json(Some(&params.settings));
-        let old_analysis_config = self.config.read().expect("server config lock poisoned").analysis_config();
+        let (old_analysis_config, old_hint_config) = {
+            let current = self.config.read().expect("server config lock poisoned");
+            (current.analysis_config(), current.inlay_hint_config.clone())
+        };
         let new_analysis_config = new_config.analysis_config();
+        let hint_changed = old_hint_config != new_config.inlay_hint_config;
         *self.config.write().expect("server config lock poisoned") = new_config;
 
         if old_analysis_config != new_analysis_config {
             let roots = self.workspace_roots.read().expect("workspace root lock poisoned").clone();
             self.schedule_workspace_scan(&roots);
+        }
+        if hint_changed {
+            let _ = self.client.inlay_hint_refresh().await;
         }
     }
 
@@ -1434,6 +2047,9 @@ impl LanguageServer for Backend {
         let mut removals = Vec::new();
         let mut refreshes = Vec::new();
         for change in params.changes {
+            if change.uri.to_file_path().is_err() {
+                continue;
+            }
             if self.documents.snapshot(&change.uri).is_some() {
                 continue;
             }
@@ -1486,18 +2102,18 @@ impl LanguageServer for Backend {
         let _span = PerfSpan::start_with_counters("did_change_source_parse", self.perf_counters());
         let uri = params.text_document.uri;
         let version = params.text_document.version;
-        let Some(change) = params.content_changes.into_iter().next_back() else {
+        let Some((revision, text, deltas)) = self.documents.apply_incremental_changes(&uri, params.content_changes, Some(version)) else {
             return;
         };
-        self.documents.open_or_update_versioned(uri.clone(), change.text, Some(version));
+        if !deltas.is_empty() {
+            if let Some(cached) = self.cached_hints.lock().expect("cached hints lock poisoned").get_mut(&uri) {
+                cached.pending_deltas.extend(deltas);
+            }
+        }
         self.analysis.mark_open(uri.clone());
-        if let Some((revision, text, program)) = self.documents.with_document(&uri, |doc| {
-            let recovered = semantic_recovery_parse(doc.text.as_ref(), &doc.parse);
-            let program = recovered.map(|p| p.program).unwrap_or_else(|| doc.parse.program.clone());
-            self.cache_source(uri.clone(), doc.text.clone());
-            (doc.revision, doc.text.clone(), program)
-        }) {
-            self.update_semantic_for_source(&uri, revision, text, program);
+        self.cache_source(uri.clone(), Arc::clone(&text));
+        if crate::source_transport::source_location_for_uri(&uri).is_some() {
+            self.analysis.enqueue_raw_file_update(uri.clone(), revision, text);
         }
         self.publish_diagnostics_for(uri, Some(version)).await;
     }
@@ -1512,12 +2128,17 @@ impl LanguageServer for Backend {
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri;
         self.semantic_tokens.lock().expect("semantic token cache lock poisoned").remove(&uri);
+        self.cached_hints.lock().expect("cached hints lock poisoned").remove(&uri);
+        self.signature_states
+            .lock()
+            .expect("signature state lock poisoned")
+            .retain(|(cached_uri, _), _| cached_uri != &uri);
         self.documents.close(&uri);
         self.analysis.mark_closed(&uri);
         let _revision = self.documents.bump_revision(&uri);
         if uri.to_file_path().is_ok() {
             self.analysis.enqueue_disk_refresh(uri.clone());
-        } else {
+        } else if builtin_module_from_uri(&uri).is_none() {
             self.remove_indexed_file(&uri);
         }
         self.client.publish_diagnostics(uri, Vec::new(), None).await;
@@ -1533,21 +2154,120 @@ impl LanguageServer for Backend {
     /// method — the index only covers user `.telos` source; `core-table.json`
     /// lookup is a later stage, plan DEC-LSP-B).
     async fn goto_definition(&self, params: GotoDefinitionParams) -> Result<Option<GotoDefinitionResponse>> {
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-
-        let offset = request.document.line_index.offset(position);
-        if let Some(target) = self.compiler_target_at_request(&request, offset)
-            && let Some(compiler) = request.compiler.as_deref()
-        {
-            let locations = self.compiler_target_locations(compiler, &target);
-            if !locations.is_empty() {
-                return Ok(Some(GotoDefinitionResponse::Array(locations)));
+        let uri_str = uri.to_string();
+        self.run_isolated("definition", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            let offset = request.document.line_index.offset(position);
+            let target = self.compiler_target_at_request(&request, offset)?;
+            let compiler = request.compiler.as_deref()?;
+            let mut locations = if let Some(module) = request.compiler_module() {
+                crate::navigation::route_aware_definition_targets(compiler, module, offset, &target)
+                    .into_iter()
+                    .flat_map(|t| self.compiler_target_locations(compiler, &t))
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            if locations.is_empty() {
+                locations = self.compiler_target_locations(compiler, &target);
             }
-        }
+            (!locations.is_empty()).then_some(GotoDefinitionResponse::Array(locations))
+        })
+        .await
+    }
 
-        Ok(None)
+    async fn goto_type_definition(
+        &self,
+        params: tower_lsp::lsp_types::request::GotoTypeDefinitionParams,
+    ) -> Result<Option<tower_lsp::lsp_types::request::GotoTypeDefinitionResponse>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri = params.text_document_position_params.text_document.uri;
+        let position = params.text_document_position_params.position;
+        let uri_str = uri.to_string();
+        self.run_isolated("typeDefinition", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            let compiler = request.compiler.as_deref()?;
+            let module = request.compiler_module()?;
+            let offset = request.document.line_index.offset(position);
+            let targets = crate::navigation::type_definition_targets(compiler, module, offset);
+            let mut locations = Vec::new();
+            for target in targets {
+                locations.extend(self.compiler_target_locations(compiler, &target));
+            }
+            locations.sort_by_key(|a| (a.uri.as_str().to_owned(), a.range.start.line, a.range.start.character));
+            locations.dedup();
+            (!locations.is_empty()).then_some(GotoDefinitionResponse::Array(locations))
+        })
+        .await
+    }
+
+    async fn goto_implementation(
+        &self,
+        params: tower_lsp::lsp_types::request::GotoImplementationParams,
+    ) -> Result<Option<tower_lsp::lsp_types::request::GotoImplementationResponse>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri = params.text_document_position_params.text_document.uri;
+        let position = params.text_document_position_params.position;
+        let uri_str = uri.to_string();
+        self.run_isolated("implementation", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            let compiler = request.compiler.as_deref()?;
+            let offset = request.document.line_index.offset(position);
+            let target = self.compiler_target_at_request(&request, offset)?;
+            let mut mapper = SnapshotLocationMapper::new_with_counters_and_cache(compiler, self.perf_counters(), self.line_index_cache.clone());
+            let locations = crate::navigation::implementation_locations(compiler, &target, |site| mapper.site_location(site));
+            (!locations.is_empty()).then_some(GotoDefinitionResponse::Array(locations))
+        })
+        .await
+    }
+
+    async fn document_symbol(&self, params: tower_lsp::lsp_types::DocumentSymbolParams) -> Result<Option<tower_lsp::lsp_types::DocumentSymbolResponse>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri_str = params.text_document.uri.to_string();
+        self.run_isolated("documentSymbol", &uri_str, || {
+            let request = self.request_context(&params.text_document.uri)?;
+            let symbols = crate::navigation::document_symbols(&request.document);
+            Some(tower_lsp::lsp_types::DocumentSymbolResponse::Nested(symbols))
+        })
+        .await
+    }
+
+    async fn document_highlight(&self, params: tower_lsp::lsp_types::DocumentHighlightParams) -> Result<Option<Vec<tower_lsp::lsp_types::DocumentHighlight>>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri = params.text_document_position_params.text_document.uri;
+        let position = params.text_document_position_params.position;
+        let uri_str = uri.to_string();
+        self.run_isolated("documentHighlight", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            let compiler = request.compiler.as_deref()?;
+            let module = request.compiler_module()?;
+            let offset = request.document.line_index.offset(position);
+            Some(crate::navigation::document_highlights(compiler, &request.document, module, offset))
+        })
+        .await
+    }
+
+    async fn folding_range(&self, params: tower_lsp::lsp_types::FoldingRangeParams) -> Result<Option<Vec<tower_lsp::lsp_types::FoldingRange>>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri_str = params.text_document.uri.to_string();
+        self.run_isolated("foldingRange", &uri_str, || {
+            let request = self.request_context(&params.text_document.uri)?;
+            Some(crate::navigation::folding_ranges(&request.document))
+        })
+        .await
+    }
+
+    async fn selection_range(&self, params: tower_lsp::lsp_types::SelectionRangeParams) -> Result<Option<Vec<tower_lsp::lsp_types::SelectionRange>>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri_str = params.text_document.uri.to_string();
+        self.run_isolated("selectionRange", &uri_str, || {
+            let request = self.request_context(&params.text_document.uri)?;
+            Some(crate::navigation::selection_ranges(&request.document, params.positions))
+        })
+        .await
     }
 
     /// Resolves the selector under the cursor and returns every recorded
@@ -1555,129 +2275,143 @@ impl LanguageServer for Backend {
     /// definition site(s) too when `context.include_declaration` is set
     /// (the LSP `references` convention).
     async fn references(&self, params: ReferenceParams) -> Result<Option<Vec<Location>>> {
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document_position.text_document.uri;
         let position = params.text_document_position.position;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-
-        let offset = request.document.line_index.offset(position);
-        if let Some(target) = self.compiler_target_at_request(&request, offset)
-            && let Some(compiler) = request.compiler.as_deref()
-        {
+        let uri_str = uri.to_string();
+        self.run_isolated("references", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            let offset = request.document.line_index.offset(position);
+            let target = self.compiler_target_at_request(&request, offset)?;
+            let compiler = request.compiler.as_deref()?;
             let locations = self.compiler_reference_locations(compiler, &target, params.context.include_declaration);
-            if !locations.is_empty() {
-                return Ok(Some(locations));
-            }
-        }
-
-        Ok(None)
+            (!locations.is_empty()).then_some(locations)
+        })
+        .await
     }
 
     async fn prepare_rename(&self, params: TextDocumentPositionParams) -> Result<Option<PrepareRenameResponse>> {
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document.uri;
         let position = params.position;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-        if !matches!(request.source_match, SourceMatch::Exact) {
-            return Ok(None);
-        }
-        let offset = request.document.line_index.offset(position);
-        let Some(target) = self.compiler_target_at_request(&request, offset) else {
-            return Ok(None);
-        };
-        let Some(compiler) = request.compiler.as_deref() else { return Ok(None) };
-        let [telos_semantic::SemanticDefinitionLocation::SourceSite(_)] = compiler.editor().definition_locations(&target).as_slice() else {
-            return Ok(None);
-        };
-        let Some(module) = request.compiler_module() else { return Ok(None) };
-        let Some(occurrence) = compiler.occurrence_at(module, offset) else {
-            return Ok(None);
-        };
-        let range = request
-            .document
-            .line_index
-            .range(occurrence.occurrence.range.start..occurrence.occurrence.range.end);
-        let Some(placeholder) = request.document.text.get(occurrence.occurrence.range.start..occurrence.occurrence.range.end) else {
-            return Ok(None);
-        };
-        if placeholder.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(PrepareRenameResponse::RangeWithPlaceholder {
-            range,
-            placeholder: placeholder.to_owned(),
-        }))
+        let uri_str = uri.to_string();
+        self.run_isolated("prepareRename", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            if !matches!(request.source_match, SourceMatch::Exact) {
+                return None;
+            }
+            let offset = request.document.line_index.offset(position);
+            let target = self.compiler_target_at_request(&request, offset)?;
+            let compiler = request.compiler.as_deref()?;
+            if crate::navigation::validate_rename_target(compiler, &target).is_err() {
+                return None;
+            }
+            let definitions = compiler.editor().definition_locations(&target);
+            let [telos_semantic::SemanticDefinitionLocation::SourceSite(_)] = definitions.as_slice() else {
+                return None;
+            };
+            let module = request.compiler_module()?;
+            let occurrence = compiler.occurrence_at(module, offset)?;
+            let range = request
+                .document
+                .line_index
+                .range(occurrence.occurrence.range.start..occurrence.occurrence.range.end);
+            let placeholder = request.document.text.get(occurrence.occurrence.range.start..occurrence.occurrence.range.end)?;
+            if placeholder.is_empty() {
+                return None;
+            }
+            Some(PrepareRenameResponse::RangeWithPlaceholder {
+                range,
+                placeholder: placeholder.to_owned(),
+            })
+        })
+        .await
     }
 
     async fn rename(&self, params: RenameParams) -> Result<Option<WorkspaceEdit>> {
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document_position.text_document.uri;
         let position = params.text_document_position.position;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-        if !matches!(request.source_match, SourceMatch::Exact) || !is_identifier(&params.new_name) {
-            return Ok(None);
-        }
-        let offset = request.document.line_index.offset(position);
-        let Some(target) = self.compiler_target_at_request(&request, offset) else {
-            return Ok(None);
-        };
-        let Some(compiler) = request.compiler.as_deref() else { return Ok(None) };
-        let definitions = compiler.editor().definition_locations(&target);
-        let [telos_semantic::SemanticDefinitionLocation::SourceSite(_)] = definitions.as_slice() else {
-            return Ok(None);
-        };
-
-        let mut sites = compiler.editor().reference_sites(&target);
-        sites.extend(compiler.editor().definition_sites(&target).iter().cloned());
-        sites.sort();
-        sites.dedup();
-        if sites.is_empty() {
-            return Ok(None);
-        }
-        let mut mapper = SnapshotLocationMapper::new_with_counters_and_cache(compiler, self.perf_counters(), self.line_index_cache.clone());
-        let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
-        let mut seen = BTreeSet::new();
-        for site in sites {
-            let Some(location) = mapper.site_location(&site) else { continue };
-            let key = (
-                location.uri.to_string(),
-                location.range.start.line,
-                location.range.start.character,
-                location.range.end.line,
-                location.range.end.character,
-            );
-            if seen.insert(key) {
-                changes.entry(location.uri).or_default().push(TextEdit {
-                    range: location.range,
-                    new_text: params.new_name.clone(),
-                });
+        let uri_str = uri.to_string();
+        self.run_isolated("rename", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            if !matches!(request.source_match, SourceMatch::Exact) || !is_identifier(&params.new_name) {
+                return None;
             }
-        }
-        if changes.is_empty() {
-            return Ok(None);
-        }
-        for edits in changes.values_mut() {
-            edits.sort_by_key(|edit| (edit.range.start.line, edit.range.start.character, edit.range.end.line, edit.range.end.character));
-        }
-        Ok(Some(WorkspaceEdit {
-            changes: Some(changes),
-            document_changes: None,
-            change_annotations: None,
-        }))
+            let offset = request.document.line_index.offset(position);
+            let target = self.compiler_target_at_request(&request, offset)?;
+            let compiler = request.compiler.as_deref()?;
+            if crate::navigation::validate_rename_target(compiler, &target).is_err() {
+                return None;
+            }
+            let definitions = compiler.editor().definition_locations(&target);
+            let [telos_semantic::SemanticDefinitionLocation::SourceSite(_)] = definitions.as_slice() else {
+                return None;
+            };
+
+            let mut sites = compiler.editor().reference_sites(&target);
+            sites.extend(compiler.editor().definition_sites(&target).iter().cloned());
+            if let telos_semantic::SemanticTargetId::Callable(callable) = &target
+                && let Some(paired) = crate::navigation::paired_accessor_callable(compiler, callable)
+            {
+                let paired_target = telos_semantic::SemanticTargetId::Callable(paired);
+                if crate::navigation::validate_rename_target(compiler, &paired_target).is_ok() {
+                    sites.extend(compiler.editor().reference_sites(&paired_target));
+                    sites.extend(compiler.editor().definition_sites(&paired_target).iter().cloned());
+                }
+            }
+            sites.sort();
+            sites.dedup();
+            if sites.is_empty() {
+                return None;
+            }
+            let mut mapper = SnapshotLocationMapper::new_with_counters_and_cache(compiler, self.perf_counters(), self.line_index_cache.clone());
+            let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
+            let mut seen = BTreeSet::new();
+            for site in sites {
+                let Some(location) = mapper.site_location(&site) else { continue };
+                let key = (
+                    location.uri.to_string(),
+                    location.range.start.line,
+                    location.range.start.character,
+                    location.range.end.line,
+                    location.range.end.character,
+                );
+                if seen.insert(key) {
+                    changes.entry(location.uri).or_default().push(TextEdit {
+                        range: location.range,
+                        new_text: params.new_name.clone(),
+                    });
+                }
+            }
+            if changes.is_empty() {
+                return None;
+            }
+            for edits in changes.values_mut() {
+                edits.sort_by_key(|edit| (edit.range.start.line, edit.range.start.character, edit.range.end.line, edit.range.end.character));
+            }
+            Some(WorkspaceEdit {
+                changes: Some(changes),
+                document_changes: None,
+                change_annotations: None,
+            })
+        })
+        .await
     }
 
     /// Answers `workspace/symbol` from compiler-owned source declarations
     /// whose names contain `params.query`.
-    ///
-    /// Every result reports [`SymbolKind::METHOD`] — the index does not yet
-    /// distinguish getter/setter/construct/field kinds in a
-    /// `SymbolKind`-shaped way; refining this is left to a later stage
-    /// (hover, Stage 4, already needs that per-kind rendering and is the
-    /// natural place to add it once).
     async fn symbol(&self, params: WorkspaceSymbolParams) -> Result<Option<Vec<SymbolInformation>>> {
-        let symbols = self
-            .analysis
-            .snapshot()
-            .map(|compiler| self.compiler_workspace_symbols(&compiler, &params.query))
-            .unwrap_or_default();
-        Ok(Some(symbols))
+        let query = params.query.clone();
+        self.run_isolated("workspace/symbol", &query, || {
+            let symbols = self
+                .analysis
+                .snapshot()
+                .map(|compiler| self.compiler_workspace_symbols(&compiler, &params.query))
+                .unwrap_or_default();
+            Some(symbols)
+        })
+        .await
     }
 
     /// Answers `textDocument/completion` (Stage 3): receiver-aware member
@@ -1690,48 +2424,273 @@ impl LanguageServer for Backend {
     /// Returns `Ok(None)` if the document is not open.
     async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
         let _span = PerfSpan::start_with_counters("completion", self.perf_counters());
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document_position.text_document.uri;
         let position = params.text_document_position.position;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-        let offset = request.document.line_index.offset(position);
-        let privileged = false;
-        let line_prefix = request.document.text[..offset].rsplit('\n').next().unwrap_or_default();
-        if let Some(items) = completion::cli_attributes(line_prefix) {
-            return Ok(Some(CompletionResponse::Array(items)));
+        let Some(mut request) = self.request_context(&uri) else { return Ok(None) };
+        if !matches!(request.source_match, SourceMatch::Exact) && crate::source_transport::source_location_for_uri(&uri).is_some() {
+            let updated_snapshot = self
+                .analysis
+                .wait_for_exact_source(&uri, request.document.text.as_ref(), std::time::Duration::from_millis(250))
+                .await;
+            request = RequestContext::new(request.document, updated_snapshot, &uri);
         }
-        let import_context = crate::import_completion::detect_import_context(line_prefix);
-        let mut items = if let Some(context) = import_context {
-            match (request.compiler.as_deref(), request.compiler_module(), request.source_match) {
-                (Some(compiler), Some(module), SourceMatch::Exact) => crate::import_completion::import_completions(compiler, module, &context),
-                _ => Vec::new(),
+        let uri_str = uri.to_string();
+        self.run_isolated("completion", &uri_str, || {
+            let offset = request.document.line_index.offset(position);
+            let privileged = false;
+            let cfg = self.config.read().expect("server config lock poisoned").clone();
+            let show_operators = cfg.show_operators;
+            let client_snippet_support = *self.client_snippet_support.read().expect("snippet support lock poisoned");
+            let snippet_mode = if client_snippet_support {
+                cfg.snippet_mode
+            } else {
+                completion::CallableSnippetMode::None
+            };
+            let double_colon = completion::double_colon_target_at(&request.document.text, offset);
+            let is_type_colon = completion::is_type_annotation_position(&request.document.text, offset);
+            if params.context.as_ref().and_then(|c| c.trigger_character.as_deref()) == Some(":") && double_colon.is_none() && !is_type_colon {
+                return Ok(Some(CompletionResponse::List(CompletionList {
+                    is_incomplete: false,
+                    items: Vec::new(),
+                })));
             }
-        } else if let (Some(compiler), Some(module)) = (request.compiler.as_deref(), request.compiler_module())
-            && matches!(request.source_match, SourceMatch::Exact)
-        {
-            let resolved = self.compiler_receiver(&request, position);
-            let lexical_class = self.compiler_callable_owner_at(compiler, module, offset);
-            completion::compiler_contextual_completions(
-                compiler,
-                completion::CompilerCompletionContext {
-                    resolved: resolved.as_ref(),
-                    lexical_class: lexical_class.as_ref(),
-                    privileged,
-                    module,
-                    text: &request.document.text,
-                    offset,
-                    type_kind_position: completion::is_generic_kind_position(&request.document.parse.program, offset),
-                },
-            )
-        } else {
-            completion::syntax_visible_completions(&request.document.parse.program, &request.document.text, offset)
-        };
-        if let Some(target) = completion::target_at_snapshot(&request.document, position)
-            && !target.partial_member.is_empty()
-        {
-            items.retain(|item| item.label.starts_with(&target.partial_member));
-        }
+            let line_prefix = request.document.text[..offset].rsplit('\n').next().unwrap_or_default();
+            if let Some(items) = completion::cli_attributes(line_prefix) {
+                return Ok(Some(CompletionResponse::List(CompletionList { is_incomplete: false, items })));
+            }
+            let import_context = crate::import_completion::detect_import_context(line_prefix);
+            let items = if let Some(context) = import_context {
+                match (request.compiler.as_deref(), request.compiler_module(), request.source_match) {
+                    (Some(compiler), Some(module), SourceMatch::Exact) => crate::import_completion::import_completions(compiler, module, &context),
+                    _ => Vec::new(),
+                }
+            } else if let (Some(compiler), Some(module)) = (request.compiler.as_deref(), request.compiler_module())
+                && matches!(request.source_match, SourceMatch::Exact)
+            {
+                let resolved = self.compiler_receiver(&request, position);
+                let module_receiver = completion::target_at_snapshot(&request.document, position)
+                    .and_then(|target| compiler.editor().resolve_module_receiver_at(module, target.receiver_range));
+                let lexical_class = self.compiler_callable_owner_at(compiler, module, offset);
+                completion::compiler_contextual_completions(
+                    compiler,
+                    completion::CompilerCompletionContext {
+                        resolved: resolved.as_ref(),
+                        module_receiver: module_receiver.as_ref(),
+                        lexical_class: lexical_class.as_ref(),
+                        privileged,
+                        show_operators,
+                        module,
+                        text: &request.document.text,
+                        offset,
+                        type_kind_position: completion::is_generic_kind_position(&request.document.parse.program, offset),
+                        snippet_mode,
+                        excluded_modules: &cfg.excluded_modules,
+                        client_commands: &cfg.client_commands,
+                        expected_type: None,
+                        generation: compiler.generation,
+                    },
+                )
+            } else if let (Some(compiler), Some(module)) = (request.compiler.as_deref(), request.compiler_module())
+                && double_colon.is_some()
+            {
+                let lexical_class = self.compiler_callable_owner_at(compiler, module, offset);
+                completion::compiler_contextual_completions(
+                    compiler,
+                    completion::CompilerCompletionContext {
+                        resolved: None,
+                        module_receiver: None,
+                        lexical_class: lexical_class.as_ref(),
+                        privileged,
+                        show_operators,
+                        module,
+                        text: &request.document.text,
+                        offset,
+                        type_kind_position: false,
+                        snippet_mode,
+                        excluded_modules: &cfg.excluded_modules,
+                        client_commands: &cfg.client_commands,
+                        expected_type: None,
+                        generation: compiler.generation,
+                    },
+                )
+            } else if let (Some(compiler), Some(module), Some(target)) = (
+                request.compiler.as_deref(),
+                request.compiler_module(),
+                completion::target_at_snapshot(&request.document, position),
+            ) && compiler
+                .sources
+                .get(module)
+                .and_then(|published| published.text.get(target.receiver_range.start..target.receiver_range.end))
+                == request.document.text.get(target.receiver_range.start..target.receiver_range.end)
+            {
+                let resolved = compiler.editor().resolve_receiver_at(module, target.receiver_range);
+                let module_receiver = compiler.editor().resolve_module_receiver_at(module, target.receiver_range);
+                let lexical_class = self.compiler_callable_owner_at(compiler, module, target.receiver_range.start);
+                completion::compiler_contextual_completions(
+                    compiler,
+                    completion::CompilerCompletionContext {
+                        resolved: resolved.as_ref(),
+                        module_receiver: module_receiver.as_ref(),
+                        lexical_class: lexical_class.as_ref(),
+                        privileged,
+                        show_operators,
+                        module,
+                        text: &request.document.text,
+                        offset,
+                        type_kind_position: completion::is_generic_kind_position(&request.document.parse.program, offset),
+                        snippet_mode,
+                        excluded_modules: &cfg.excluded_modules,
+                        client_commands: &cfg.client_commands,
+                        expected_type: None,
+                        generation: compiler.generation,
+                    },
+                )
+            } else {
+                completion::syntax_visible_completions(&request.document.parse.program, &request.document.text, offset)
+            };
+            Ok(Some(CompletionResponse::List(CompletionList { is_incomplete: false, items })))
+        })
+        .await?
+    }
 
-        Ok(Some(CompletionResponse::Array(items)))
+    /// Lazily resolves documentation and details for a completion item.
+    async fn completion_resolve(&self, mut item: tower_lsp::lsp_types::CompletionItem) -> Result<tower_lsp::lsp_types::CompletionItem> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let label = item.label.clone();
+        self.run_isolated("completionItem/resolve", &label, || {
+            let Some(data) = item.data.clone() else {
+                return item;
+            };
+            let Ok(payload) = serde_json::from_value::<completion::CompletionResolveData>(data) else {
+                return item;
+            };
+            if let Some(compiler) = self.analysis.snapshot() {
+                let rendered = if let Some(owner_name) = payload.owner.as_deref() {
+                    let callable_doc = compiler
+                        .callable_signatures()
+                        .iter()
+                        .find(|(c, _)| c.owner.try_declaration().is_some_and(|d| d.name.as_ref() == owner_name) && c.selector.encode() == payload.symbol)
+                        .and_then(|(c, _)| compiler.editor().callable_documentation(c));
+                    if let Some(doc) = callable_doc {
+                        hover::render_doc_record(doc).join("\n\n")
+                    } else if let Some(decl) = compiler.surfaces.keys().find(|d| d.name.as_ref() == owner_name) {
+                        let field_doc = compiler
+                            .surfaces
+                            .get(decl)
+                            .and_then(|s| {
+                                let inst_field = telos_semantic::identity::FieldId {
+                                    owner: decl.clone(),
+                                    side: telos_semantic::DispatchSide::Instance,
+                                    name: payload.symbol.as_str().into(),
+                                };
+                                s.instance.get_field(&payload.symbol).map(|_| inst_field)
+                            })
+                            .and_then(|field| {
+                                compiler
+                                    .documentation
+                                    .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Field(field))
+                            });
+                        let variant_doc = compiler
+                            .enum_semantics
+                            .enum_info(decl)
+                            .and_then(|info| info.variants.iter().find(|v| v.selector.encode() == payload.symbol))
+                            .and_then(|variant| {
+                                compiler
+                                    .documentation
+                                    .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Variant((*variant).clone()))
+                            });
+                        let decl_doc = if payload.symbol == owner_name {
+                            compiler
+                                .documentation
+                                .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Declaration(decl.clone()))
+                        } else {
+                            None
+                        };
+                        field_doc
+                            .or(variant_doc)
+                            .or(decl_doc)
+                            .map(|d| hover::render_doc_record(d.as_ref()).join("\n\n"))
+                            .unwrap_or_default()
+                    } else {
+                        // Module-qualified functions or declarations (`owner_name` is a module segment)
+                        let module_fn_doc = compiler
+                            .callable_signatures()
+                            .iter()
+                            .find(|(c, _)| {
+                                c.is_module_function()
+                                    && c.module().path.to_string().rsplit('.').next() == Some(owner_name)
+                                    && c.selector.encode() == payload.symbol
+                            })
+                            .and_then(|(c, _)| compiler.editor().callable_documentation(c));
+                        if let Some(doc) = module_fn_doc {
+                            hover::render_doc_record(doc).join("\n\n")
+                        } else {
+                            String::new()
+                        }
+                    }
+                } else {
+                    // Unqualified targets: declarations (classes, data, enums, traits, aliases), module functions, or modules.
+                    let decl_doc = compiler
+                        .declarations
+                        .iter()
+                        .map(|(d, _)| d)
+                        .chain(compiler.trait_headers.iter().map(|(d, _)| d))
+                        .chain(compiler.type_aliases.iter().map(|(d, _)| d))
+                        .find(|d| d.name.as_ref() == payload.symbol)
+                        .and_then(|decl| {
+                            compiler
+                                .documentation
+                                .get_arc(&telos_semantic::documentation::DocumentationOwnerId::Declaration(decl.clone()))
+                        });
+                    if let Some(doc) = decl_doc {
+                        hover::render_doc_record(doc.as_ref()).join("\n\n")
+                    } else if let Some(doc) = compiler
+                        .callable_signatures()
+                        .iter()
+                        .find(|(c, _)| c.is_module_function() && c.selector.encode() == payload.symbol)
+                        .and_then(|(c, _)| compiler.editor().callable_documentation(c))
+                    {
+                        hover::render_doc_record(doc).join("\n\n")
+                    } else if let Some(doc) = compiler.documentation.iter().find_map(|(owner, record)| match owner {
+                        telos_semantic::documentation::DocumentationOwnerId::Module(module)
+                            if module.path.to_string().rsplit('.').next() == Some(payload.symbol.as_str()) =>
+                        {
+                            Some(record)
+                        }
+                        _ => None,
+                    }) {
+                        hover::render_doc_record(doc).join("\n\n")
+                    } else {
+                        String::new()
+                    }
+                };
+                if !rendered.is_empty() {
+                    item.documentation = Some(tower_lsp::lsp_types::Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: rendered,
+                    }));
+                }
+            }
+            // Never emit empty `additional_text_edits: Some(vec![])`.
+            if item.additional_text_edits.as_ref().is_some_and(Vec::is_empty) {
+                item.additional_text_edits = None;
+            }
+            item
+        })
+        .await
+    }
+
+    /// Answers `textDocument/codeAction` with compiler diagnostic fixes and targeted assists.
+    async fn code_action(&self, params: tower_lsp::lsp_types::CodeActionParams) -> Result<Option<tower_lsp::lsp_types::CodeActionResponse>> {
+        let _interactive = self.analysis.notify_interactive_request();
+        let uri = params.text_document.uri;
+        let uri_str = uri.to_string();
+        self.run_isolated("codeAction", &uri_str, || {
+            let request = self.request_context(&uri)?;
+            Some(crate::code_actions::code_actions_for_request(&request, &uri, params.range))
+        })
+        .await
     }
 
     /// Answers `textDocument/hover` (Stage 4). See `Self::hover_at` for the
@@ -1740,104 +2699,230 @@ impl LanguageServer for Backend {
     /// this request never performs disk I/O or waits for semantic analysis.
     async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
         let _span = PerfSpan::start_with_counters("hover", self.perf_counters());
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
-        Ok(self.hover_at(&uri, position))
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.hover_at(&uri, position))) {
+            Ok(result) => Ok(result),
+            Err(_) => {
+                self.client
+                    .log_message(MessageType::ERROR, format!("internal panic during hover for `{uri}`"))
+                    .await;
+                Err(tower_lsp::jsonrpc::Error::internal_error())
+            }
+        }
     }
 
-    /// Answers `textDocument/signatureHelp` from the pinned read-only snapshot.
+    /// Answers `textDocument/signatureHelp` from the pinned read-only snapshot,
+    /// waiting up to 150 ms for an exact publication when stale.
     async fn signature_help(&self, params: SignatureHelpParams) -> Result<Option<SignatureHelp>> {
         let _span = PerfSpan::start_with_counters("signature_help", self.perf_counters());
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document_position_params.text_document.uri;
         let position = params.text_document_position_params.position;
-        Ok(self.signature_help_at(&uri, position))
+        let previous = params
+            .context
+            .as_ref()
+            .and_then(|c| c.active_signature_help.as_ref())
+            .and_then(|h| h.active_signature)
+            .map(|idx| idx as usize);
+        let Some(mut request) = self.request_context(&uri) else {
+            return Ok(None);
+        };
+        if !matches!(request.source_match, SourceMatch::Exact) && crate::source_transport::source_location_for_uri(&uri).is_some() {
+            let updated_snapshot = self
+                .analysis
+                .wait_for_exact_source(&uri, request.document.text.as_ref(), std::time::Duration::from_millis(150))
+                .await;
+            request = RequestContext::new(request.document, updated_snapshot, &uri);
+        }
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.signature_help_at_request(&request, &uri, position, previous)
+        })) {
+            Ok(result) => Ok(result),
+            Err(_) => {
+                self.client
+                    .log_message(MessageType::ERROR, format!("internal panic during signatureHelp for `{uri}`"))
+                    .await;
+                Err(tower_lsp::jsonrpc::Error::internal_error())
+            }
+        }
     }
 
     /// Answers standard inlay-hint requests from the live semantic database.
     async fn inlay_hint(&self, params: InlayHintParams) -> Result<Option<Vec<InlayHint>>> {
         let _span = PerfSpan::start_with_counters("inlay", self.perf_counters());
-        let config = self.config.read().expect("server config lock poisoned").clone();
+        let _interactive = self.analysis.notify_interactive_request();
         let uri = params.text_document.uri.clone();
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-        Ok(Some(crate::inlay_hints::hints_for_request_with_parity(
-            &request,
-            params.range,
-            config.inlay_hints,
-            config.suppress_obvious,
-            self.parity.as_ref(),
-        )))
+        let uri_str = uri.to_string();
+        self.run_isolated("inlayHint", &uri_str, || {
+            let config = self.config.read().expect("server config lock poisoned").clone();
+            let request = self.request_context(&uri)?;
+            let hints = match request.source_match {
+                SourceMatch::Exact => {
+                    let anchored = if let Some(compiler) = request.compiler.as_deref() {
+                        let mut mapper = SnapshotLocationMapper::new_with_counters_and_cache(compiler, self.perf_counters(), self.line_index_cache.clone());
+                        crate::inlay_hints::hints_for_request_with_config_and_mapper(
+                            &request,
+                            params.range,
+                            &config.inlay_hint_config,
+                            self.parity.as_ref(),
+                            |decl_name| {
+                                let decl = compiler.surfaces.keys().find(|d| d.name.as_ref() == decl_name).cloned()?;
+                                let def_sites = compiler.editor().definition_sites(&telos_semantic::SemanticTargetId::Declaration(decl));
+                                def_sites.first().and_then(|site| mapper.site_location(site))
+                            },
+                        )
+                    } else {
+                        crate::inlay_hints::anchored_hints_for_request_with_parity(
+                            &request,
+                            params.range,
+                            config.inlay_hints,
+                            config.suppress_obvious,
+                            self.parity.as_ref(),
+                        )
+                    };
+                    let rendered = anchored.iter().map(|entry| entry.hint.clone()).collect();
+                    if let Some(compiler) = request.compiler.as_deref() {
+                        self.cached_hints.lock().expect("cached hints lock poisoned").insert(
+                            uri,
+                            crate::inlay_hints::CachedHintState {
+                                snapshot_generation: compiler.generation,
+                                snapshot_revision: request.document.revision,
+                                hints: anchored,
+                                pending_deltas: Vec::new(),
+                            },
+                        );
+                    }
+                    rendered
+                }
+                SourceMatch::Stale => self
+                    .cached_hints
+                    .lock()
+                    .expect("cached hints lock poisoned")
+                    .get(&uri)
+                    .map(|state| crate::inlay_hints::shift_cached_hints(state, &request.document.line_index, params.range))
+                    .unwrap_or_default(),
+                SourceMatch::Unmapped => Vec::new(),
+            };
+            Some(hints)
+        })
+        .await
     }
 
-    /// Answers `textDocument/semanticTokens/full` (Stage 5): a flat,
-    /// lexer-driven token-coloring pass over the whole document
-    /// ([`semantic_tokens::tokens_for`]).
-    ///
-    /// Runs directly off the document's cached text and [`LineIndex`] — no
-    /// parse tree involved, so this works even on a currently-unparseable
-    /// buffer (diagnostics squiggle it red; tokens still color it).
-    ///
-    /// Returns `Ok(None)` if the document is not open.
+    async fn inlay_hint_resolve(&self, hint: InlayHint) -> Result<InlayHint> {
+        self.run_isolated("inlayHint/resolve", "hint", || {
+            if let Some(snapshot) = self.analysis.snapshot() {
+                crate::inlay_hints::resolve_inlay_hint(&snapshot, hint)
+            } else {
+                hint
+            }
+        })
+        .await
+    }
+
+    /// Answers `textDocument/semanticTokens/full` (Stage 5).
     async fn semantic_tokens_full(&self, params: SemanticTokensParams) -> Result<Option<SemanticTokensResult>> {
         let uri = params.text_document.uri;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-        let cached = self.semantic_tokens_for_request(&request);
-        Ok(Some(SemanticTokensResult::Tokens(tower_lsp::lsp_types::SemanticTokens {
-            result_id: Some(cached.result_id),
-            data: cached.data,
-        })))
+        let uri_str = uri.to_string();
+        self.run_isolated("semanticTokens/full", &uri_str, || {
+            let Some(request) = self.request_context(&uri) else { return Ok(None) };
+            let cached = self.semantic_tokens_for_request(&request);
+            if self.documents.snapshot(&uri).is_some_and(|latest| latest.revision != request.document.revision) {
+                return Err(tower_lsp::jsonrpc::Error::request_cancelled());
+            }
+            Ok(Some(SemanticTokensResult::Tokens(tower_lsp::lsp_types::SemanticTokens {
+                result_id: Some(cached.result_id),
+                data: cached.data,
+            })))
+        })
+        .await?
     }
 
     /// Answers `textDocument/semanticTokens/full/delta` from the same cached
-    /// token vector used by the full request. A changed document is represented
-    /// as one protocol edit; clients still receive the exact complete result
-    /// without a second parse/classification pass.
+    /// token vector used by the full request.
     async fn semantic_tokens_full_delta(&self, params: SemanticTokensDeltaParams) -> Result<Option<SemanticTokensFullDeltaResult>> {
         let uri = params.text_document.uri;
-        let Some(request) = self.request_context(&uri) else { return Ok(None) };
-        let previous = self
-            .semantic_tokens
-            .lock()
-            .expect("semantic token cache lock poisoned")
-            .get(&uri)
-            .and_then(|entry| (entry.result_id == params.previous_result_id).then(|| (entry.data.len(), entry.result_id.clone())));
-        let cached = self.semantic_tokens_for_request(&request);
-        let result = match previous {
-            Some((_len, result_id)) if result_id == cached.result_id => SemanticTokensFullDeltaResult::TokensDelta(SemanticTokensDelta {
-                result_id: Some(result_id),
-                edits: Vec::new(),
-            }),
-            Some((len, _)) => SemanticTokensFullDeltaResult::TokensDelta(SemanticTokensDelta {
-                result_id: Some(cached.result_id),
-                edits: vec![SemanticTokensEdit {
-                    start: 0,
-                    delete_count: len as u32,
-                    data: Some(cached.data),
-                }],
-            }),
-            None => SemanticTokensFullDeltaResult::Tokens(tower_lsp::lsp_types::SemanticTokens {
-                result_id: Some(cached.result_id),
-                data: cached.data,
-            }),
-        };
-        Ok(Some(result))
+        let uri_str = uri.to_string();
+        self.run_isolated("semanticTokens/full/delta", &uri_str, || {
+            let Some(request) = self.request_context(&uri) else { return Ok(None) };
+            let previous = self
+                .semantic_tokens
+                .lock()
+                .expect("semantic token cache lock poisoned")
+                .get(&uri)
+                .and_then(|entry| (entry.result_id == params.previous_result_id).then(|| (entry.data.clone(), entry.result_id.clone())));
+            let cached = self.semantic_tokens_for_request(&request);
+            if self.documents.snapshot(&uri).is_some_and(|latest| latest.revision != request.document.revision) {
+                return Err(tower_lsp::jsonrpc::Error::request_cancelled());
+            }
+            let result = match previous {
+                Some((_, result_id)) if result_id == cached.result_id => SemanticTokensFullDeltaResult::TokensDelta(SemanticTokensDelta {
+                    result_id: Some(result_id),
+                    edits: Vec::new(),
+                }),
+                Some((prev_data, _)) => SemanticTokensFullDeltaResult::TokensDelta(SemanticTokensDelta {
+                    result_id: Some(cached.result_id),
+                    edits: semantic_tokens::compute_token_delta(&prev_data, &cached.data),
+                }),
+                None => SemanticTokensFullDeltaResult::Tokens(tower_lsp::lsp_types::SemanticTokens {
+                    result_id: Some(cached.result_id),
+                    data: cached.data,
+                }),
+            };
+            Ok(Some(result))
+        })
+        .await?
+    }
+
+    async fn semantic_tokens_range(
+        &self,
+        params: tower_lsp::lsp_types::SemanticTokensRangeParams,
+    ) -> Result<Option<tower_lsp::lsp_types::SemanticTokensRangeResult>> {
+        let uri = params.text_document.uri;
+        let uri_str = uri.to_string();
+        self.run_isolated("semanticTokens/range", &uri_str, || {
+            let Some(request) = self.request_context(&uri) else { return Ok(None) };
+            let cached = self.semantic_tokens_for_request(&request);
+            if self.documents.snapshot(&uri).is_some_and(|latest| latest.revision != request.document.revision) {
+                return Err(tower_lsp::jsonrpc::Error::request_cancelled());
+            }
+            let data = semantic_tokens::tokens_for_range(&cached.data, params.range);
+            Ok(Some(tower_lsp::lsp_types::SemanticTokensRangeResult::Tokens(
+                tower_lsp::lsp_types::SemanticTokens {
+                    result_id: Some(cached.result_id),
+                    data,
+                },
+            )))
+        })
+        .await?
     }
 }
 
 impl Backend {
     fn semantic_tokens_for_request(&self, request: &RequestContext) -> CachedSemanticTokens {
+        let semantic_generation = if matches!(request.source_match, SourceMatch::Exact) {
+            request.compiler.as_deref().map(|compiler| compiler.generation)
+        } else {
+            None
+        };
         if let Some(cached) = self.semantic_tokens.lock().expect("semantic token cache lock poisoned").get(&request.uri)
             && cached.revision == request.document.revision
+            && cached.semantic_generation == semantic_generation
         {
             return CachedSemanticTokens {
                 revision: cached.revision,
+                semantic_generation: cached.semantic_generation,
                 result_id: cached.result_id.clone(),
                 data: cached.data.clone(),
             };
         }
         let data = semantic_tokens::tokens_for_request(request);
-        let result_id = format!("{}:{}", request.document.revision.0, data.len());
+        let gen_tag = semantic_generation.map_or_else(|| "none".to_string(), |g| g.to_string());
+        let result_id = format!("{}:{}:{}", request.document.revision.0, gen_tag, data.len());
         let cached = CachedSemanticTokens {
             revision: request.document.revision,
+            semantic_generation,
             result_id,
             data,
         };
@@ -1845,6 +2930,7 @@ impl Backend {
             request.uri.clone(),
             CachedSemanticTokens {
                 revision: cached.revision,
+                semantic_generation: cached.semantic_generation,
                 result_id: cached.result_id.clone(),
                 data: cached.data.clone(),
             },
@@ -1853,13 +2939,14 @@ impl Backend {
     }
 }
 
-fn virtual_source_text(uri: &Url) -> std::result::Result<Option<String>, telos_modules::ModuleLoadError> {
+fn virtual_source_text(uri: &Url) -> std::result::Result<Option<String>, Box<telos_modules::ModuleLoadError>> {
     let Some(module) = builtin_module_from_uri(uri) else {
         return Ok(None);
     };
     telos_modules::UniverseSourceProvider::new()
         .source_text(&module)
         .map(|text| Some(text.to_string()))
+        .map_err(Box::new)
 }
 
 #[cfg(test)]
@@ -1942,11 +3029,11 @@ mod tests {
         let backend = service.inner();
         let uri = Url::parse("file:///completion.telos").unwrap();
         let text = [
-            "base class Animal {",
+            "base class Animal() {",
             "  move() -> Unit {}",
             "}",
             "",
-            "class Dog is Animal {",
+            "class Dog() is Animal() {",
             "  bark() -> Unit {}",
             "}",
             "",
@@ -1973,8 +3060,12 @@ mod tests {
         };
         let response = backend.completion(params).await.unwrap();
         let labels: Vec<String> = match response {
+            Some(tower_lsp::lsp_types::CompletionResponse::List(list)) => {
+                assert!(!list.is_incomplete, "completion list should be complete");
+                list.items.into_iter().map(|i| i.label).collect()
+            }
             Some(tower_lsp::lsp_types::CompletionResponse::Array(items)) => items.into_iter().map(|i| i.label).collect(),
-            _ => Vec::new(),
+            None => Vec::new(),
         };
         assert!(labels.iter().any(|l| l == "bark()"), "missing bark() in {labels:?}");
         assert!(labels.iter().any(|l| l == "move()"), "missing move() in {labels:?}");

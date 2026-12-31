@@ -1,3 +1,4 @@
 class User {
   aOnly() -> Unit {}
 }
+export (User)

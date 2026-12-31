@@ -20,6 +20,8 @@ async fn main() {
     let (service, socket) = LspService::build(Backend::new)
         .custom_method("telos/sourceText", Backend::source_text)
         .custom_method("telos/exactSourcePublished", Backend::exact_source_published)
+        .custom_method("telos/hoverRange", Backend::hover_range)
+        .custom_method("telos/serverStats", Backend::server_stats)
         .finish();
     Server::new(stdin, stdout, socket).serve(service).await;
 }

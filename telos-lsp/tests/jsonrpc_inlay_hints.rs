@@ -2,14 +2,16 @@
 
 use serde_json::json;
 
-use crate::support::TestLsp;
+use crate::support::{TestLsp, hint_labels};
 
 #[tokio::test]
 async fn inlay_hint_returns_runtime_value_for_literal_binding() {
     let mut lsp = TestLsp::start().await;
-    let init = lsp.initialize(None).await;
+    let init = lsp
+        .initialize_with_options(None, json!({ "telos": { "inlayHints": { "suppressObvious": false } } }))
+        .await;
     assert!(init["result"]["capabilities"]["inlayHintProvider"].is_object(), "{init:#?}");
-    assert_eq!(init["result"]["capabilities"]["inlayHintProvider"]["resolveProvider"], json!(false));
+    assert_eq!(init["result"]["capabilities"]["inlayHintProvider"]["resolveProvider"], json!(true));
 
     let uri = "file:///workspace/main.telos";
     lsp.open_and_wait(uri, "let text = \"hello\"\n").await;
@@ -17,7 +19,7 @@ async fn inlay_hint_returns_runtime_value_for_literal_binding() {
     let response = lsp.inlay_hints(uri, 1).await;
     let hints = response["result"].as_array().expect("inlay hint array");
     assert_eq!(hints.len(), 1);
-    assert_eq!(hints[0]["label"], json!(": String"));
+    assert_eq!(hint_labels(&response), [": String"]);
 
     lsp.finish().await;
 }
@@ -25,7 +27,8 @@ async fn inlay_hint_returns_runtime_value_for_literal_binding() {
 #[tokio::test]
 async fn inlay_hint_skips_explicit_binding_annotation() {
     let mut lsp = TestLsp::start().await;
-    lsp.initialize(None).await;
+    lsp.initialize_with_options(None, json!({ "telos": { "inlayHints": { "suppressObvious": false } } }))
+        .await;
 
     let uri = "file:///workspace/annotated.telos";
     lsp.open_and_wait(uri, "let annotated: Int = 1\nlet inferred = 2\n").await;
@@ -33,7 +36,7 @@ async fn inlay_hint_skips_explicit_binding_annotation() {
     let response = lsp.inlay_hints(uri, 2).await;
     let hints = response["result"].as_array().expect("inlay hint array");
     assert_eq!(hints.len(), 1, "only unannotated binding should receive a hint: {response:#?}");
-    assert_eq!(hints[0]["label"], json!(": Int"));
+    assert_eq!(hint_labels(&response), [": Int"]);
 
     lsp.finish().await;
 }
@@ -57,7 +60,7 @@ async fn body_edit_refreshes_the_inferred_local_at_its_current_position() {
         let hints = response["result"].as_array().expect("inlay hints");
         assert_eq!(hints.len(), 1, "{response:#?}");
         assert_eq!(hints[0]["position"], json!({"line": line, "character": 17}));
-        assert_eq!(hints[0]["label"], label);
+        assert_eq!(hint_labels(&response), [label]);
     }
     lsp.finish().await;
 }

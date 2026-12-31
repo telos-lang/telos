@@ -14,7 +14,7 @@ class CellNum {
     _raw = raw
   }
 
-  /*@factory_decl*/Self.of(_ raw: Int) -> CellNum {
+  Self./*@factory_decl*/of(_ raw: Int) -> CellNum {
     /*@primary_constructor_call*/CellNum(raw)
   }
 
@@ -37,6 +37,7 @@ class Probe {
     let path = std::env::temp_dir().join(format!("telos-constructor-factory-{}.telos", std::process::id()));
 
     std::fs::write(&path, &source.text).unwrap();
+    let path = path.canonicalize().unwrap();
 
     let uri = Url::from_file_path(&path).unwrap().to_string();
 

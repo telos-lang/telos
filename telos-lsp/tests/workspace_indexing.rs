@@ -29,6 +29,7 @@ impl ScratchWorkspace {
         let root = std::env::temp_dir().join(format!("telos-lsp-plan-b-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("create Plan B workspace");
+        let root = root.canonicalize().expect("canonicalize Plan B workspace");
         std::fs::write(root.join(".telos"), "").expect("write package marker");
         Self { root }
     }
@@ -256,8 +257,10 @@ async fn many_references_in_few_modules_build_only_few_line_indexes() {
         )
         .await;
     let locations = references["result"].as_array().expect("reference result array");
-    assert_eq!(locations.iter().filter(|location| location["uri"] == main_uri).count(), 128);
-    assert_eq!(locations.iter().filter(|location| location["uri"] == provider_uri).count(), 1);
+    // 1 import specifier (`Circle` in `from .provider import Circle as Shape`) + 128 uses of `Shape`.
+    assert_eq!(locations.iter().filter(|location| location["uri"] == main_uri).count(), 129);
+    // 1 declaration (`class Circle {}`) + 1 export specifier (`export Circle`).
+    assert_eq!(locations.iter().filter(|location| location["uri"] == provider_uri).count(), 2);
     let after = lsp.counter_snapshot();
     assert!(after.reference_source_modules_converted - before.reference_source_modules_converted <= 2);
     assert!(after.reference_line_indexes_built - before.reference_line_indexes_built <= 2);

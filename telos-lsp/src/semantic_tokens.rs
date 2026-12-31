@@ -38,7 +38,7 @@ use telos_ast::ast::{BehaviorMember, ClassMember, Expr, Statement};
 use telos_ast::lexer::Lexer;
 use telos_ast::token::{StringSegment, Token};
 use telos_common::range::SourceRange;
-use tower_lsp::lsp_types::{SemanticToken, SemanticTokenType, SemanticTokensLegend};
+use tower_lsp::lsp_types::{Range, SemanticToken, SemanticTokenModifier, SemanticTokenType, SemanticTokensEdit, SemanticTokensLegend};
 
 use crate::line_index::LineIndex;
 use crate::request_context::{RequestContext, SourceMatch};
@@ -127,14 +127,33 @@ impl SemanticTokenKind {
     }
 }
 
+/// The 7 semantic token modifiers this server declares, in legend bit order.
+const TOKEN_MODIFIERS: &[SemanticTokenModifier] = &[
+    SemanticTokenModifier::DECLARATION,
+    SemanticTokenModifier::READONLY,
+    SemanticTokenModifier::MODIFICATION,
+    SemanticTokenModifier::DEPRECATED,
+    SemanticTokenModifier::STATIC,
+    SemanticTokenModifier::DEFAULT_LIBRARY,
+    SemanticTokenModifier::ABSTRACT,
+];
+
+const MOD_DECLARATION: u32 = 1 << 0;
+#[allow(dead_code)]
+const MOD_READONLY: u32 = 1 << 1;
+const MOD_MODIFICATION: u32 = 1 << 2;
+const MOD_DEPRECATED: u32 = 1 << 3;
+const MOD_STATIC: u32 = 1 << 4;
+const MOD_DEFAULT_LIBRARY: u32 = 1 << 5;
+#[allow(dead_code)]
+const MOD_ABSTRACT: u32 = 1 << 6;
+
 /// Builds the [`SemanticTokensLegend`] this server advertises at
 /// `initialize` time (`capabilities.semantic_tokens_provider.legend`).
-///
-/// No token modifiers are declared for this first cut (see the module doc).
 pub fn legend() -> SemanticTokensLegend {
     SemanticTokensLegend {
         token_types: TOKEN_TYPES.to_vec(),
-        token_modifiers: Vec::new(),
+        token_modifiers: TOKEN_MODIFIERS.to_vec(),
     }
 }
 
@@ -285,6 +304,8 @@ struct RawToken {
     end: usize,
     /// The classified kind.
     kind: SemanticTokenKind,
+    /// Bitset matching [`TOKEN_MODIFIERS`].
+    modifiers: u32,
 }
 
 /// Lexes `text` and appends every classified [`RawToken`] to `out`, in
@@ -295,28 +316,28 @@ struct RawToken {
 /// [`Lexer`] runs over just `expr`'s source, position 0) and still produce
 /// absolute offsets into the original document.
 fn collect_tokens(text: &str, offset: usize, out: &mut Vec<RawToken>) {
+    let lexed = Lexer::new(text).filter_map(Result::ok).collect::<Vec<_>>();
+    collect_tokens_from_lexed(&lexed, offset, out);
+}
+
+fn collect_tokens_from_lexed(lexed: &[(usize, Token, usize)], offset: usize, out: &mut Vec<RawToken>) {
     let mut attribute_marker = false;
-    for item in Lexer::new(text) {
-        let Ok((start, token, end)) = item else {
-            // A lex error mid-recursion (e.g. an unterminated interpolation
-            // body) contributes no token; diagnostics already surface it
-            // separately (`crate::diagnostics`).
-            continue;
-        };
+    for (start, token, end) in lexed {
         match token {
             Token::StringInterp(segments) => {
-                push_string_interp(&segments, offset, offset + start, offset + end, out);
+                push_string_interp(segments, offset, offset + start, offset + end, out);
             }
             Token::String(_) | Token::Char(_) => out.push(RawToken {
                 start: offset + start,
                 end: offset + end,
                 kind: SemanticTokenKind::String,
+                modifiers: 0,
             }),
             other => {
-                let kind = if attribute_marker && is_builtin_attribute_name(&other) {
+                let kind = if attribute_marker && is_builtin_attribute_name(other) {
                     Some(SemanticTokenKind::Keyword)
                 } else {
-                    classify(&other)
+                    classify(other)
                 };
                 attribute_marker = matches!(other, Token::At);
                 if let Some(kind) = kind {
@@ -324,6 +345,7 @@ fn collect_tokens(text: &str, offset: usize, out: &mut Vec<RawToken>) {
                         start: offset + start,
                         end: offset + end,
                         kind,
+                        modifiers: 0,
                     });
                 }
             }
@@ -367,6 +389,7 @@ fn apply_symbol_operator_overrides(text: &str, raw: &mut Vec<RawToken>) {
                 start: hash_end,
                 end,
                 kind: SemanticTokenKind::Selector,
+                modifiers: 0,
             });
         }
     }
@@ -424,6 +447,7 @@ fn push_string_interp(segments: &[StringSegment], input_offset: usize, token_sta
                 start: cursor,
                 end: backslash_paren,
                 kind: SemanticTokenKind::String,
+                modifiers: 0,
             });
         }
         collect_tokens(source, expr_open, out);
@@ -435,6 +459,7 @@ fn push_string_interp(segments: &[StringSegment], input_offset: usize, token_sta
             start: cursor,
             end: token_end,
             kind: SemanticTokenKind::String,
+            modifiers: 0,
         });
     }
 }
@@ -458,6 +483,7 @@ fn line_localize(text: &str, raw: &[RawToken]) -> Vec<RawToken> {
                         start: frag_start,
                         end: p,
                         kind: token.kind,
+                        modifiers: token.modifiers,
                     });
                 }
                 if bytes[p] == b'\r' && p + 1 < limit && bytes[p + 1] == b'\n' {
@@ -475,6 +501,7 @@ fn line_localize(text: &str, raw: &[RawToken]) -> Vec<RawToken> {
                 start: frag_start,
                 end: limit,
                 kind: token.kind,
+                modifiers: token.modifiers,
             });
         }
     }
@@ -490,13 +517,26 @@ fn line_localize(text: &str, raw: &[RawToken]) -> Vec<RawToken> {
 /// never reorders the lexer's own output, including its recursive
 /// interpolation expansion).
 fn encode(text: &str, line_index: &LineIndex, raw: &[RawToken]) -> Vec<SemanticToken> {
-    let localized = line_localize(text, raw);
+    let mut localized = line_localize(text, raw);
+    localized.sort_by_key(|token| (token.start, token.end));
+    localized.dedup_by(|a, b| a.start == b.start && a.end == b.end);
+
     let mut result = Vec::with_capacity(localized.len());
     let mut prev_line = 0u32;
     let mut prev_start = 0u32;
+    let mut prev_end_char = 0u32;
     for token in &localized {
+        if token.start >= token.end || token.end > text.len() || !text.is_char_boundary(token.start) || !text.is_char_boundary(token.end) {
+            continue;
+        }
         let start_pos = line_index.position(token.start);
         let length: u32 = text[token.start..token.end].chars().map(|c| c.len_utf16() as u32).sum();
+        if length == 0 {
+            continue;
+        }
+        if !result.is_empty() && (start_pos.line < prev_line || (start_pos.line == prev_line && start_pos.character < prev_end_char)) {
+            continue;
+        }
 
         let delta_line = start_pos.line - prev_line;
         let delta_start = if delta_line == 0 {
@@ -510,33 +550,93 @@ fn encode(text: &str, line_index: &LineIndex, raw: &[RawToken]) -> Vec<SemanticT
             delta_start,
             length,
             token_type: token.kind.legend_index(),
-            token_modifiers_bitset: 0,
+            token_modifiers_bitset: token.modifiers,
         });
 
         prev_line = start_pos.line;
         prev_start = start_pos.character;
+        prev_end_char = start_pos.character + length;
     }
     result
 }
 
-/// Computes the full `semanticTokens/full` payload for `text`, delta-encoded
-/// per the LSP wire format via `line_index`.
+/// Computes a minimal LSP `SemanticTokensDelta` edit list between `previous`
+/// and `next` using a canonical 5-`u32` prefix/suffix diff.
 ///
-/// `line_index` must be built over the same `text` (callers pass a
-/// [`crate::documents::Document`]'s cached pair, which are always rebuilt
-/// together — see `documents.rs`).
-/// Computes semantic tokens from one coherent document/generation pair.
+/// Returns an empty `Vec` when the two token streams are identical.
+pub fn compute_token_delta(previous: &[SemanticToken], next: &[SemanticToken]) -> Vec<SemanticTokensEdit> {
+    if previous == next {
+        return Vec::new();
+    }
+    let common_prefix = previous.iter().zip(next.iter()).take_while(|(a, b)| a == b).count();
+    let prev_tail = &previous[common_prefix..];
+    let next_tail = &next[common_prefix..];
+    let common_suffix = prev_tail.iter().rev().zip(next_tail.iter().rev()).take_while(|(a, b)| a == b).count();
+
+    let delete_tokens = prev_tail.len() - common_suffix;
+    let insert_end = next_tail.len() - common_suffix;
+    let data = if insert_end > 0 { Some(next_tail[..insert_end].to_vec()) } else { None };
+
+    vec![SemanticTokensEdit {
+        start: (common_prefix * 5) as u32,
+        delete_count: (delete_tokens * 5) as u32,
+        data,
+    }]
+}
+
+/// Filters a delta-encoded semantic token slice to `range` (inclusive of
+/// `range.start.line..=range.end.line`), re-anchoring relative deltas from
+/// the first emitted token.
+pub fn tokens_for_range(tokens: &[SemanticToken], range: Range) -> Vec<SemanticToken> {
+    let mut abs_line = 0u32;
+    let mut abs_start = 0u32;
+    let mut out = Vec::new();
+    let mut prev_line = 0u32;
+    let mut prev_start = 0u32;
+
+    for token in tokens {
+        abs_line += token.delta_line;
+        abs_start = if token.delta_line == 0 {
+            abs_start + token.delta_start
+        } else {
+            token.delta_start
+        };
+        if abs_line < range.start.line {
+            continue;
+        }
+        if abs_line > range.end.line {
+            break;
+        }
+        let delta_line = abs_line - prev_line;
+        let delta_start = if delta_line == 0 { abs_start - prev_start } else { abs_start };
+        out.push(SemanticToken {
+            delta_line,
+            delta_start,
+            length: token.length,
+            token_type: token.token_type,
+            token_modifiers_bitset: token.token_modifiers_bitset,
+        });
+        prev_line = abs_line;
+        prev_start = abs_start;
+    }
+    out
+}
+
+/// Computes semantic tokens from one coherent document/generation pair,
+/// lexing the buffer only once (`P2-2`).
 pub fn tokens_for_request(request: &RequestContext) -> Vec<SemanticToken> {
+    let text = &request.document.text;
+    let lexed = Lexer::new(text).filter_map(Result::ok).collect::<Vec<_>>();
     let mut raw = Vec::new();
-    collect_tokens(&request.document.text, 0, &mut raw);
-    apply_contextual_mut_overrides(&request.document.text, &mut raw);
-    apply_contextual_any_overrides(&request.document.text, &mut raw);
-    apply_symbol_operator_overrides(&request.document.text, &mut raw);
+    collect_tokens_from_lexed(&lexed, 0, &mut raw);
+    apply_contextual_mut_overrides_from_tokens(&lexed, &mut raw);
+    apply_contextual_any_overrides_from_tokens(text, &lexed, &mut raw);
+    apply_symbol_operator_overrides(text, &mut raw);
     if matches!(request.source_match, SourceMatch::Exact)
         && let (Some(compiler), Some(module)) = (request.compiler.as_deref(), request.compiler_module())
         && let Some(source) = compiler.source_index.module(module)
     {
-        apply_compiler_occurrence_overrides(source, &mut raw);
+        apply_compiler_occurrence_overrides(compiler, source, &mut raw);
         apply_decl_name_overrides_program(&request.document.parse.program, &mut raw);
     } else {
         // The parse is owned by DocumentSnapshot. Never reparse live text in
@@ -544,11 +644,11 @@ pub fn tokens_for_request(request: &RequestContext) -> Vec<SemanticToken> {
         // revision as the line index and lexer input.
         apply_decl_name_overrides_program(&request.document.parse.program, &mut raw);
     }
-    encode(&request.document.text, &request.document.line_index, &raw)
+    encode(text, &request.document.line_index, &raw)
 }
 
-fn apply_contextual_mut_overrides(text: &str, raw: &mut [RawToken]) {
-    let ranges = crate::contextual::contextual_mut_ranges(text);
+fn apply_contextual_mut_overrides_from_tokens(tokens: &[(usize, Token, usize)], raw: &mut [RawToken]) {
+    let ranges = crate::contextual::contextual_mut_ranges_from_tokens(tokens);
     for token in raw {
         if ranges.contains(&(token.start, token.end)) {
             token.kind = SemanticTokenKind::Keyword;
@@ -556,6 +656,16 @@ fn apply_contextual_mut_overrides(text: &str, raw: &mut [RawToken]) {
     }
 }
 
+fn apply_contextual_any_overrides_from_tokens(text: &str, tokens: &[(usize, Token, usize)], raw: &mut [RawToken]) {
+    let ranges = crate::contextual::contextual_any_ranges_from_tokens(text, tokens);
+    for token in raw {
+        if ranges.contains(&(token.start, token.end)) {
+            token.kind = SemanticTokenKind::Keyword;
+        }
+    }
+}
+
+#[cfg(test)]
 fn apply_contextual_any_overrides(text: &str, raw: &mut [RawToken]) {
     let ranges = crate::contextual::contextual_any_ranges(text);
     for token in raw {
@@ -565,13 +675,42 @@ fn apply_contextual_any_overrides(text: &str, raw: &mut [RawToken]) {
     }
 }
 
-fn apply_compiler_occurrence_overrides(source: &telos_semantic::source_index::ModuleSourceIndex, raw: &mut [RawToken]) {
+fn apply_compiler_occurrence_overrides(
+    compiler: &telos_semantic::SemanticSnapshot,
+    source: &telos_semantic::source_index::ModuleSourceIndex,
+    raw: &mut [RawToken],
+) {
     let mut occurrences_map = std::collections::BTreeMap::new();
     for occurrence in source.occurrences.all() {
-        occurrences_map.insert((occurrence.range.start, occurrence.range.end), occurrence.kind);
+        let mut mods = 0u32;
+        if occurrence.role == telos_semantic::source_index::OccurrenceRole::Declaration {
+            mods |= MOD_DECLARATION;
+        } else if occurrence.role == telos_semantic::source_index::OccurrenceRole::Write {
+            mods |= MOD_MODIFICATION;
+        }
+        if let Some(target) = compiler.source_index.target_for(&occurrence.site) {
+            match target {
+                telos_semantic::SemanticTargetId::Callable(callable) => {
+                    if callable.side == telos_semantic::DispatchSide::Class {
+                        mods |= MOD_STATIC;
+                    }
+                    if compiler.deprecations.callable(callable).is_some() {
+                        mods |= MOD_DEPRECATED;
+                    }
+                    if callable.owner.module().project == telos_modules::ProjectIdentity::Universe {
+                        mods |= MOD_DEFAULT_LIBRARY;
+                    }
+                }
+                telos_semantic::SemanticTargetId::Declaration(decl) if decl.module.project == telos_modules::ProjectIdentity::Universe => {
+                    mods |= MOD_DEFAULT_LIBRARY;
+                }
+                _ => {}
+            }
+        }
+        occurrences_map.insert((occurrence.range.start, occurrence.range.end), (occurrence.kind, mods));
     }
     for token in raw.iter_mut() {
-        if let Some(kind) = occurrences_map.get(&(token.start, token.end)) {
+        if let Some((kind, mods)) = occurrences_map.get(&(token.start, token.end)) {
             token.kind = match kind {
                 telos_semantic::source_index::OccurrenceKind::Parameter => SemanticTokenKind::Parameter,
                 telos_semantic::source_index::OccurrenceKind::Binding => SemanticTokenKind::Variable,
@@ -581,6 +720,7 @@ fn apply_compiler_occurrence_overrides(source: &telos_semantic::source_index::Mo
                 telos_semantic::source_index::OccurrenceKind::Module => SemanticTokenKind::Variable,
                 telos_semantic::source_index::OccurrenceKind::Operator => SemanticTokenKind::Operator,
             };
+            token.modifiers |= *mods;
         }
     }
 }
@@ -621,11 +761,13 @@ fn apply_decl_name_overrides_program(program: &telos_ast::ast::Program, raw: &mu
                 start: decl.range.start,
                 end: decl.range.start + 1,
                 kind: decl.kind,
+                modifiers: 0,
             });
             raw.push(RawToken {
                 start: decl.range.end - 1,
                 end: decl.range.end,
                 kind: decl.kind,
+                modifiers: 0,
             });
         }
     }
@@ -1145,6 +1287,7 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
             collect_decl_names_in_expr(&membership.candidates, out);
         }
         Expr::TypeTest(test) => collect_decl_names_in_expr(&test.subject, out),
+        Expr::MatchTest(test) => collect_decl_names_in_expr(&test.subject, out),
         Expr::Match(match_expr) => {
             collect_decl_names_in_expr(&match_expr.value, out);
             for arm in &match_expr.arms {
@@ -1165,6 +1308,7 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
         | Expr::SelfVar { .. }
         | Expr::SelfClass { .. }
         | Expr::CurrentModule { .. }
+        | Expr::CatchAllTarget { .. }
         | Expr::SuperVar { .. }
         | Expr::Ellipsis { .. }
         | Expr::Symbol(_)
@@ -1203,5 +1347,106 @@ mod contextual_tests {
             tokens.iter().find(|token| token.start == ordinary).map(|token| token.kind),
             Some(SemanticTokenKind::Variable)
         );
+    }
+
+    #[test]
+    fn legend_declares_all_seven_modifiers() {
+        let leg = super::legend();
+        assert_eq!(leg.token_modifiers.len(), 7);
+    }
+
+    #[test]
+    fn compute_token_delta_handles_identical_replace_insert_and_delete() {
+        use tower_lsp::lsp_types::SemanticToken;
+        let tok = |dl, ds, l, t| SemanticToken {
+            delta_line: dl,
+            delta_start: ds,
+            length: l,
+            token_type: t,
+            token_modifiers_bitset: 0,
+        };
+        let a = vec![tok(0, 0, 3, 0), tok(0, 4, 1, 1), tok(0, 2, 1, 5)];
+        assert!(super::compute_token_delta(&a, &a).is_empty());
+
+        let mut b = a.clone();
+        b[1] = tok(0, 4, 5, 1);
+        let edits = super::compute_token_delta(&a, &b);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].start, 5);
+        assert_eq!(edits[0].delete_count, 5);
+        assert_eq!(edits[0].data.as_ref().map(|d| d.len()), Some(1));
+
+        let mut c = a.clone();
+        c.insert(1, tok(0, 4, 2, 0));
+        let ins_edits = super::compute_token_delta(&a, &c);
+        assert_eq!(ins_edits[0].start, 5);
+        assert_eq!(ins_edits[0].delete_count, 0);
+        assert_eq!(ins_edits[0].data.as_ref().map(|d| d.len()), Some(1));
+
+        let mut d = a.clone();
+        d.remove(1);
+        let del_edits = super::compute_token_delta(&a, &d);
+        assert_eq!(del_edits[0].start, 5);
+        assert_eq!(del_edits[0].delete_count, 5);
+        assert!(del_edits[0].data.is_none());
+    }
+
+    #[test]
+    fn tokens_for_range_reanchors_deltas_accurately() {
+        use tower_lsp::lsp_types::{Position, Range, SemanticToken};
+        let tok = |dl, ds, l, t| SemanticToken {
+            delta_line: dl,
+            delta_start: ds,
+            length: l,
+            token_type: t,
+            token_modifiers_bitset: 0,
+        };
+        let all = vec![tok(0, 0, 3, 0), tok(2, 4, 5, 1), tok(0, 6, 2, 3), tok(1, 0, 1, 0)];
+        let slice = super::tokens_for_range(
+            &all,
+            Range {
+                start: Position { line: 2, character: 0 },
+                end: Position { line: 2, character: 100 },
+            },
+        );
+        assert_eq!(slice.len(), 2);
+        assert_eq!((slice[0].delta_line, slice[0].delta_start, slice[0].length), (2, 4, 5));
+        assert_eq!((slice[1].delta_line, slice[1].delta_start, slice[1].length), (0, 6, 2));
+    }
+
+    #[test]
+    fn encode_skips_zero_length_and_overlapping_tokens() {
+        let text = "abc def\n";
+        let idx = crate::line_index::LineIndex::new(text);
+        let raw = vec![
+            RawToken {
+                start: 0,
+                end: 0,
+                kind: SemanticTokenKind::Keyword,
+                modifiers: 0,
+            },
+            RawToken {
+                start: 0,
+                end: 3,
+                kind: SemanticTokenKind::Keyword,
+                modifiers: 0,
+            },
+            RawToken {
+                start: 1,
+                end: 4,
+                kind: SemanticTokenKind::Variable,
+                modifiers: 0,
+            },
+            RawToken {
+                start: 4,
+                end: 7,
+                kind: SemanticTokenKind::Variable,
+                modifiers: 0,
+            },
+        ];
+        let encoded = super::encode(text, &idx, &raw);
+        assert_eq!(encoded.len(), 2);
+        assert_eq!((encoded[0].delta_line, encoded[0].delta_start, encoded[0].length), (0, 0, 3));
+        assert_eq!((encoded[1].delta_line, encoded[1].delta_start, encoded[1].length), (0, 4, 3));
     }
 }

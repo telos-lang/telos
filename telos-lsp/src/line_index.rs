@@ -13,6 +13,8 @@
 //! future jump target. Hence exhaustive table-driven tests over ASCII,
 //! multibyte, and line-ending edge cases below.
 
+use std::sync::Arc;
+
 use tower_lsp::lsp_types::Position;
 
 /// Maps byte offsets in a source string to LSP `(line, character)` positions.
@@ -33,7 +35,7 @@ pub struct LineIndex {
     /// Retained so [`LineIndex::position`] can count UTF-16 code units
     /// between a line's start and the requested offset without the caller
     /// re-supplying the text.
-    text: String,
+    text: Arc<str>,
     /// Byte offset of the start of each line, in ascending order.
     ///
     /// `line_starts[0]` is always `0`. `line_starts[i]` is the byte
@@ -50,16 +52,19 @@ impl LineIndex {
     /// byte offset landing exactly on the `\r` still maps to a valid
     /// in-line column rather than being folded into the newline.
     pub fn new(text: &str) -> Self {
+        Self::from_arc(Arc::from(text))
+    }
+
+    /// Builds a [`LineIndex`] sharing an existing `Arc<str>` buffer without
+    /// duplicating the document text.
+    pub fn from_arc(text: Arc<str>) -> Self {
         let mut line_starts = vec![0];
         for (i, b) in text.bytes().enumerate() {
             if b == b'\n' {
                 line_starts.push(i + 1);
             }
         }
-        Self {
-            text: text.to_string(),
-            line_starts,
-        }
+        Self { text, line_starts }
     }
 
     /// Converts a byte offset into `text` into a 0-based LSP [`Position`].
@@ -138,6 +143,59 @@ impl LineIndex {
             start: self.position(range.start),
             end: self.position(range.end),
         }
+    }
+
+    /// Incrementally applies a ranged LSP text edit, rescanning only
+    /// `replacement` for new line breaks and shifting subsequent line starts
+    /// without re-scanning the entire buffer (`P1-12`).
+    pub fn apply_edit(&self, range: tower_lsp::lsp_types::Range, replacement: &str) -> (Self, crate::inlay_hints::ByteEditDelta) {
+        let mut old_start = self.offset(range.start);
+        let mut old_end = self.offset(range.end);
+        if old_end < old_start {
+            std::mem::swap(&mut old_start, &mut old_end);
+        }
+        old_start = old_start.min(self.text.len());
+        old_end = old_end.min(self.text.len());
+
+        let start_line = self.line_of(old_start);
+        let end_line = self.line_of(old_end);
+        let new_len = replacement.len();
+        let byte_delta = new_len as isize - (old_end - old_start) as isize;
+
+        let mut new_text = String::with_capacity((self.text.len() as isize + byte_delta).max(0) as usize);
+        new_text.push_str(&self.text[..old_start]);
+        new_text.push_str(replacement);
+        new_text.push_str(&self.text[old_end..]);
+
+        let mut line_starts = Vec::with_capacity(self.line_starts.len());
+        line_starts.extend_from_slice(&self.line_starts[..=start_line]);
+        let mut added_lines = 0isize;
+        for (i, b) in replacement.bytes().enumerate() {
+            if b == b'\n' {
+                line_starts.push(old_start + i + 1);
+                added_lines += 1;
+            }
+        }
+        let removed_lines = (end_line - start_line) as isize;
+        for &start in &self.line_starts[end_line + 1..] {
+            line_starts.push((start as isize + byte_delta) as usize);
+        }
+
+        let delta = crate::inlay_hints::ByteEditDelta {
+            old_start,
+            old_end,
+            new_len,
+            old_start_line: start_line as u32,
+            old_end_line: end_line as u32,
+            line_delta: added_lines - removed_lines,
+        };
+        (
+            Self {
+                text: Arc::from(new_text),
+                line_starts,
+            },
+            delta,
+        )
     }
 
     /// Finds the 0-based line index containing byte `offset`.
@@ -333,5 +391,39 @@ mod tests {
         let r = index.range(2..9);
         assert_eq!(r.start, Position { line: 0, character: 2 });
         assert_eq!(r.end, Position { line: 2, character: 1 });
+    }
+
+    #[test]
+    fn apply_edit_matches_full_rebuild() {
+        use tower_lsp::lsp_types::Range;
+        let cases: &[(&str, Range, &str)] = &[
+            // Same-line replace
+            ("let x = 1\nlet y = 2\n", Range::new(Position::new(0, 8), Position::new(0, 9)), "42"),
+            // Multi-line insert
+            (
+                "let x = 1\nlet y = 2\n",
+                Range::new(Position::new(0, 9), Position::new(0, 9)),
+                "\nlet z = 3\nlet w = 4",
+            ),
+            // Multi-line delete
+            ("a\nb\nc\nd\n", Range::new(Position::new(1, 0), Position::new(3, 0)), ""),
+            // CRLF edit
+            ("abc\r\ndef\r\nghi\r\n", Range::new(Position::new(1, 0), Position::new(1, 3)), "x\r\ny"),
+            // Emoji UTF-16 boundary edit (😀 is 2 UTF-16 code units)
+            ("😀x\nline2\n", Range::new(Position::new(0, 2), Position::new(0, 3)), "🎉"),
+        ];
+        for (text, range, replacement) in cases {
+            let original = LineIndex::new(text);
+            let (updated, delta) = original.apply_edit(*range, replacement);
+            let expected_text = {
+                let start = original.offset(range.start);
+                let end = original.offset(range.end);
+                format!("{}{}{}", &text[..start], replacement, &text[end..])
+            };
+            let rebuilt = LineIndex::new(&expected_text);
+            assert_eq!(updated.text.as_ref(), expected_text.as_str());
+            assert_eq!(updated.line_starts, rebuilt.line_starts);
+            assert_eq!(delta.new_len, replacement.len());
+        }
     }
 }

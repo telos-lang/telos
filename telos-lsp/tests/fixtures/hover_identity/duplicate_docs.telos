@@ -5,5 +5,5 @@ class A {
 
 class B {
   /// B ping documentation.
-  /*@b_ping*/ping() { }
+  /*@b_ping*/ping() -> Unit { }
 }

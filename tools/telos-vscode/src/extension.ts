@@ -1,22 +1,37 @@
-import { commands, ExtensionContext, OutputChannel, TextDocumentContentProvider, Uri, window, workspace } from "vscode"
-import { existsSync } from "node:fs"
-import { join } from "node:path"
+import {
+    commands,
+    ConfigurationTarget,
+    EventEmitter,
+    ExtensionContext,
+    IndentAction,
+    languages,
+    OnEnterRule,
+    OutputChannel,
+    TextDocument,
+    TextDocumentContentProvider,
+    Uri,
+    window,
+    workspace
+} from "vscode"
+import { existsSync, statSync } from "node:fs"
+import { isAbsolute, join, resolve } from "node:path"
 import { registerRunFile } from "./run"
-import { LanguageClient, LanguageClientOptions, ServerOptions, TransportKind } from "vscode-languageclient/node"
+import {
+    Hover as LspHover,
+    LanguageClient,
+    LanguageClientOptions,
+    ServerOptions,
+    TransportKind
+} from "vscode-languageclient/node"
 import { AnalysisStatusBarController } from "./analysisStatus"
 
 /**
- * The running `telos-lsp` client, if `telos.lsp.enabled` is `true`
- * (the default — U-LSP's 5 stages have superseded every TS provider this
- * extension used to carry: `diagnostics.ts`, `completions.ts`, `context.ts`,
- * `hover.ts`, all deleted; the regex TextMate grammar is now a fallback-only
- * colorizer, layered under by `textDocument/semanticTokens/full` whenever
- * the client is running).
+ * The running `telos-lsp` client, if `telos.lsp.enabled` is `true`.
  *
  * `undefined` when the flag is set `false` — an escape hatch with no TS
- * fallback left to degrade to (ADR-0056 §6 end state): a user who disables
- * the flag gets no diagnostics/completion/hover/go-to-def, just syntax
- * highlighting from the grammar.
+ * fallback left to degrade to: a user who disables the flag gets no
+ * diagnostics/completion/hover/go-to-def, just syntax highlighting from
+ * the TextMate grammar.
  */
 let lspClient: LanguageClient | undefined
 let lspOutput: OutputChannel | undefined
@@ -53,6 +68,7 @@ interface LspClientLifecycleOptions<T extends LspClientLifecycleHandle> {
     setClient(client: T | undefined): void
     isEnabled(): boolean
     start(): T
+    onStarted?(): void
     log(message: string): void
 }
 
@@ -93,6 +109,7 @@ export function createLspClientLifecycle<T extends LspClientLifecycleHandle>(
             // Calling stop() while a LanguageClient is still starting fails and
             // disposing it then invalidates its in-flight start continuation.
             await client.start?.()
+            options.onStarted?.()
         } catch (error) {
             if (options.getClient() === client) {
                 options.setClient(undefined)
@@ -131,23 +148,163 @@ export function createLspClientLifecycle<T extends LspClientLifecycleHandle>(
 }
 
 /**
- * Resolves the `telos-lsp` server binary the same way `run.ts` resolves
- * the `telos` CLI: reads the `telos.lsp.serverPath` setting, defaulting
- * to `"telos-lsp"` resolved on `$PATH`.
+ * Builds programmatic `onEnterRules` for Telos doc comments:
+ * 1. `///` doc-comment continuation
+ * 2. `//!` module doc-comment continuation
+ * 3. 5-rule `/* * *\/` block doc-comment suite (Metals + TypeScript pattern)
  */
-function getLspServerPath(context: ExtensionContext): string {
-    const configured = workspace.getConfiguration("telos").get<string>("lsp.serverPath", "").trim()
+export function buildOnEnterRules(): OnEnterRule[] {
+    return [
+        {
+            // /// ...| -> continue with "/// "
+            beforeText: /^\s*\/\/\/.*$/,
+            action: { indentAction: IndentAction.None, appendText: "/// " }
+        },
+        {
+            // //! ...| -> continue with "//! "
+            beforeText: /^\s*\/\/!.*$/,
+            action: { indentAction: IndentAction.None, appendText: "//! " }
+        },
+        {
+            // /** | */ -> indent and insert " * ", keeping closing " */" below
+            beforeText: /^\s*\/\*\*(?!\/)([^\*]|\*(?!\/))*$/,
+            afterText: /^\s*\*\/$/,
+            action: { indentAction: IndentAction.IndentOutdent, appendText: " * " }
+        },
+        {
+            // /** ...| -> continue doc comment with " * "
+            beforeText: /^\s*\/\*\*(?!\/)([^\*]|\*(?!\/))*$/,
+            action: { indentAction: IndentAction.None, appendText: " * " }
+        },
+        {
+            // * ...| -> continue interior doc comment line with "* "
+            beforeText: /^(\t|[ ])*[ ]\*([ ]([^\*]|\*(?!\/))*)?$/,
+            previousLineText: /^\s*(\/\*\*|\*(?!\/))/,
+            action: { indentAction: IndentAction.None, appendText: "* " }
+        },
+        {
+            // */| -> dedent one space after closing block comment
+            beforeText: /^(\t|[ ])*[ ]\*\/\s*$/,
+            action: { indentAction: IndentAction.None, removeText: 1 }
+        },
+        {
+            // * ... */| -> dedent one space after single-line closing block comment
+            beforeText: /^(\t|[ ])*[ ]\*[^/]*\*\/\s*$/,
+            action: { indentAction: IndentAction.None, removeText: 1 }
+        }
+    ]
+}
+
+const DEFAULT_WATCHER_EXCLUDES = ["**/target/**", "**/.telos/**"] as const
+
+/** Merges Telos default `files.watcherExclude` globs without clobbering user entries. */
+export function mergeWatcherExcludes(
+    current: Record<string, boolean> | undefined
+): { next: Record<string, boolean>; changed: boolean } {
+    const next: Record<string, boolean> = { ...(current ?? {}) }
+    let changed = false
+    for (const pattern of DEFAULT_WATCHER_EXCLUDES) {
+        if (next[pattern] !== true) {
+            next[pattern] = true
+            changed = true
+        }
+    }
+    return { next, changed }
+}
+
+async function ensureWatcherExcludes(): Promise<void> {
+    if (!workspace.workspaceFolders?.length) {
+        return
+    }
+    try {
+        const filesConfig = workspace.getConfiguration("files")
+        const inspected = filesConfig.inspect<Record<string, boolean>>("watcherExclude")
+        const { next, changed } = mergeWatcherExcludes(inspected?.workspaceValue)
+        if (changed) {
+            await filesConfig.update("watcherExclude", next, ConfigurationTarget.Workspace)
+        }
+    } catch (error) {
+        lspOutput?.appendLine(`Unable to update files.watcherExclude: ${String(error)}`)
+    }
+}
+
+export interface ResolveLspServerPathOptions {
+    configured?: string
+    extensionPath: string
+    workspaceRoots?: string[]
+    platform?: NodeJS.Platform
+    arch?: string
+    fileExists?: (path: string) => boolean
+}
+
+/**
+ * Resolves the `telos-lsp` binary path with strict precedence:
+ * 1. Explicit `telos.lsp.serverPath`
+ * 2. Bundled `server/<platform>-<arch>/telos-lsp`
+ * 3. Local dev workspace builds (`release-fast`, `release`, `debug`)
+ * 4. `"telos-lsp"` on `$PATH`
+ */
+export function resolveLspServerPath(options: ResolveLspServerPathOptions): string {
+    const configured = (options.configured ?? "").trim()
     if (configured) {
         return configured
     }
 
-    const executable = process.platform === "win32" ? "telos-lsp.exe" : "telos-lsp"
-    const bundled = join(context.extensionPath, "server", `${process.platform}-${process.arch}`, executable)
-    return existsSync(bundled) ? bundled : "telos-lsp"
+    const platform = options.platform ?? process.platform
+    const arch = options.arch ?? process.arch
+    const fileExists = options.fileExists ?? existsSync
+    const executable = platform === "win32" ? "telos-lsp.exe" : "telos-lsp"
+
+    const bundled = join(options.extensionPath, "server", `${platform}-${arch}`, executable)
+    if (fileExists(bundled)) {
+        return bundled
+    }
+
+    const candidateRoots = [
+        ...(options.workspaceRoots ?? []),
+        resolve(options.extensionPath, "..", "..")
+    ]
+    const profiles = ["release-fast", "release", "debug"]
+    for (const root of candidateRoots) {
+        for (const profile of profiles) {
+            const candidate = join(root, "target", profile, executable)
+            if (fileExists(candidate)) {
+                return candidate
+            }
+        }
+    }
+
+    return "telos-lsp"
 }
 
-function readInitializationOptions() {
-    const config = workspace.getConfiguration("telos")
+function getLspServerPath(context: ExtensionContext): string {
+    const configured = workspace.getConfiguration("telos").get<string>("lsp.serverPath", "")
+    const resolved = resolveLspServerPath({
+        configured,
+        extensionPath: context.extensionPath,
+        workspaceRoots: (workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath)
+    })
+
+    const version = context.extension.packageJSON?.version ?? "unknown"
+    const absPath = isAbsolute(resolved) ? resolved : resolved
+    let mtimeInfo = "PATH lookup"
+    if (existsSync(absPath)) {
+        try {
+            mtimeInfo = `mtime=${statSync(absPath).mtime.toISOString()}`
+        } catch {
+            mtimeInfo = "mtime=unavailable"
+        }
+    }
+    lspOutput?.appendLine(`[telos-vscode v${version}] Using telos-lsp: ${absPath} (${mtimeInfo})`)
+    return resolved
+}
+
+export interface ConfigurationReader {
+    get<T>(section: string, defaultValue: T): T
+}
+
+export function readInitializationOptions(configOverride?: ConfigurationReader) {
+    const config = configOverride ?? workspace.getConfiguration("telos")
     return {
         telos: {
             analysis: {
@@ -155,15 +312,50 @@ function readInitializationOptions() {
                 exclude: config.get<string[]>("analysis.exclude", []),
                 logLevel: config.get<string>("analysis.logLevel", "info")
             },
+            completion: {
+                showOperators: config.get<boolean>("completion.showOperators", false),
+                callable: {
+                    snippets: config.get<string>("completion.callable.snippets", "fill_arguments")
+                },
+                excludedModules: config.get<string[]>("completion.excludedModules", [])
+            },
             inlayHints: {
                 types: config.get<string>("inlayHints.types", "stable"),
-                suppressObvious: config.get<boolean>("inlayHints.suppressObvious", true)
-            }
+                suppressObvious: config.get<boolean>("inlayHints.suppressObvious", true),
+                returnTypes: config.get<boolean>("inlayHints.returnTypes", false),
+                parameterNames: config.get<string>("inlayHints.parameterNames", "literals"),
+                chainingHints: config.get<boolean>("inlayHints.chainingHints", false),
+                routeArm: config.get<boolean>("inlayHints.routeArm", false),
+                maxLength: config.get<number>("inlayHints.maxLength", 25),
+                hideNamedConstructor: config.get<boolean>("inlayHints.hideNamedConstructor", false)
+            },
+            hover: {
+                maxSubstitutionLength: config.get<number>("hover.maxSubstitutionLength", 32),
+                maxRouteArms: config.get<number>("hover.maxRouteArms", 6),
+                verbosity: false
+            },
+            isVirtualDocumentSupported: true,
+            clientCommands: [
+                "editor.action.triggerParameterHints",
+                "editor.action.triggerSuggest"
+            ]
         }
     }
 }
 
 let statusBarController: AnalysisStatusBarController | undefined
+let virtualSourceChanged: EventEmitter<Uri> | undefined
+
+function refreshVirtualTelosDocuments(): void {
+    if (!virtualSourceChanged) {
+        return
+    }
+    for (const doc of workspace.textDocuments) {
+        if (doc.uri.scheme === "telos") {
+            virtualSourceChanged.fire(doc.uri)
+        }
+    }
+}
 
 /**
  * Constructs and starts the `vscode-languageclient` `LanguageClient` that
@@ -177,11 +369,44 @@ function startLspClient(context: ExtensionContext): LanguageClient {
         debug: { command, transport: TransportKind.stdio }
     }
 
+    let client: LanguageClient
+
     const clientOptions: LanguageClientOptions = {
-        documentSelector: [{ scheme: "file", language: "telos" }],
+        documentSelector: [
+            { scheme: "file", language: "telos" },
+            { scheme: "telos", language: "telos" }
+        ],
         initializationOptions: readInitializationOptions(),
         outputChannel: lspOutput,
+        markdown: { isTrusted: true },
         middleware: {
+            provideHover: async (document, position, token, next) => {
+                const activeEditor = window.activeTextEditor
+                const selection = activeEditor?.selection
+                if (
+                    activeEditor &&
+                    selection &&
+                    !selection.isEmpty &&
+                    activeEditor.document.uri.toString() === document.uri.toString() &&
+                    selection.contains(position)
+                ) {
+                    try {
+                        const raw = await client.sendRequest<LspHover | null>("telos/hoverRange", {
+                            textDocument: { uri: document.uri.toString() },
+                            range: {
+                                start: { line: selection.start.line, character: selection.start.character },
+                                end: { line: selection.end.line, character: selection.end.character }
+                            }
+                        }, token)
+                        if (raw) {
+                            return client.protocol2CodeConverter.asHover(raw)
+                        }
+                    } catch {
+                        // Fall back cleanly to standard hover when server lacks telos/hoverRange
+                    }
+                }
+                return next(document, position, token)
+            },
             provideInlayHints: async (document, range, token, next) => {
                 if (process.env.TELOS_TEST_LSP_TRACE !== "1") {
                     return next(document, range, token)
@@ -221,7 +446,7 @@ function startLspClient(context: ExtensionContext): LanguageClient {
         }
     }
 
-    const client = new LanguageClient("telosLsp", "Telos Language Server", serverOptions, clientOptions)
+    client = new LanguageClient("telosLsp", "Telos Language Server", serverOptions, clientOptions)
 
     client.onNotification("telos/analysisLog", (event: AnalysisLogEvent) => {
         if (shouldShowAnalysisLog(event.level)) {
@@ -272,6 +497,7 @@ function ensureLspClientLifecycle(context: ExtensionContext): LspClientLifecycle
             setClient: client => { lspClient = client },
             isEnabled: () => workspace.getConfiguration("telos").get<boolean>("lsp.enabled", true),
             start: () => startLspClient(context),
+            onStarted: () => refreshVirtualTelosDocuments(),
             log: message => lspOutput?.appendLine(message)
         })
         context.subscriptions.push(lspLifecycle)
@@ -292,8 +518,26 @@ export function activate(context: ExtensionContext) {
     lspOutput = window.createOutputChannel("Telos Language Server")
     context.subscriptions.push(lspOutput)
 
+    context.subscriptions.push(
+        languages.setLanguageConfiguration("telos", {
+            onEnterRules: buildOnEnterRules()
+        })
+    )
+
+    void ensureWatcherExcludes()
+
+    virtualSourceChanged = new EventEmitter<Uri>()
+    context.subscriptions.push(virtualSourceChanged)
+
     const virtualSourceProvider: TextDocumentContentProvider = {
+        onDidChange: virtualSourceChanged.event,
         provideTextDocumentContent: async (uri: Uri): Promise<string> => {
+            try {
+                await ensureLspClientLifecycle(context).startIfEnabled()
+            } catch (error) {
+                lspOutput?.appendLine(`Language server startup failed before virtual source request: ${String(error)}`)
+                return ""
+            }
             if (!lspClient) {
                 return ""
             }
@@ -307,6 +551,16 @@ export function activate(context: ExtensionContext) {
     }
     context.subscriptions.push(workspace.registerTextDocumentContentProvider("telos", virtualSourceProvider))
 
+    const ensureVirtualTelosLanguage = (doc: TextDocument) => {
+        if (doc.uri.scheme === "telos" && doc.languageId !== "telos") {
+            void languages.setTextDocumentLanguage(doc, "telos")
+        }
+    }
+    for (const doc of workspace.textDocuments) {
+        ensureVirtualTelosLanguage(doc)
+    }
+    context.subscriptions.push(workspace.onDidOpenTextDocument(ensureVirtualTelosLanguage))
+
     statusBarController = new AnalysisStatusBarController()
     context.subscriptions.push(statusBarController)
 
@@ -314,10 +568,42 @@ export function activate(context: ExtensionContext) {
 
     context.subscriptions.push(commands.registerCommand("telos.restartLanguageServer", async () => {
         await restartLspClient(context)
+        refreshVirtualTelosDocuments()
     }))
     context.subscriptions.push(commands.registerCommand("telos.showLanguageServerOutput", () => lspOutput?.show()))
     context.subscriptions.push(commands.registerCommand("telos.showAnalysisStatus", async () => {
         await statusBarController?.showStatusPopover()
+    }))
+    context.subscriptions.push(commands.registerCommand("telos.toggleParameterHints", async () => {
+        const config = workspace.getConfiguration("telos")
+        const current = config.get<string>("inlayHints.parameterNames", "literals")
+        const next = current === "off" ? "literals" : "off"
+        await config.update("inlayHints.parameterNames", next, ConfigurationTarget.Global)
+    }))
+    context.subscriptions.push(commands.registerCommand("telos.toggleRouteArmHints", async () => {
+        const config = workspace.getConfiguration("telos")
+        const current = config.get<boolean>("inlayHints.routeArm", false)
+        await config.update("inlayHints.routeArm", !current, ConfigurationTarget.Global)
+    }))
+    context.subscriptions.push(commands.registerCommand("telos.toggleXRayMode", async () => {
+        const config = workspace.getConfiguration("telos")
+        const current = config.get<boolean>("inlayHints.chainingHints", false)
+        await config.update("inlayHints.chainingHints", !current, ConfigurationTarget.Global)
+    }))
+    context.subscriptions.push(commands.registerCommand("telos.showServerStats", async () => {
+        if (!lspClient) {
+            void window.showInformationMessage("Telos Language Server is not running.")
+            return
+        }
+        try {
+            const stats = await lspClient.sendRequest<unknown>("telos/serverStats", {})
+            lspOutput?.appendLine(`[stats] ${JSON.stringify(stats, null, 2)}`)
+            lspOutput?.show(true)
+        } catch (error) {
+            const message = `Telos server stats are not available yet: ${String(error)}`
+            lspOutput?.appendLine(message)
+            void window.showInformationMessage("Telos server stats are not supported by the running server.")
+        }
     }))
     // Read-only analysis observability for external editor tests and tooling.
     context.subscriptions.push(commands.registerCommand("telos.inspectAnalysisStatus", () => statusBarController?.getLastStatus()))

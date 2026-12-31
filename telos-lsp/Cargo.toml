@@ -95,3 +95,7 @@ path = "tests/scan_publication.rs"
 [[test]]
 name = "project_startup"
 path = "tests/project_startup.rs"
+
+[[test]]
+name = "ide_experience_regression"
+path = "tests/ide_experience_regression.rs"

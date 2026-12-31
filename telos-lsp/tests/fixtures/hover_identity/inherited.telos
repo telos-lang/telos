@@ -1,11 +1,9 @@
-class Animal {
+base class Animal {
   /// Animal speech documentation.
   speak() -> Unit { }
 }
 
-class Dog is Animal {
-  init Self() { }
-}
+class Dog() is Animal
 
 let dog = Dog()
 dog./*@speak*/speak()

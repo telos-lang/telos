@@ -58,9 +58,10 @@ impl Document {
     /// Parses `text` with semantic and client-visible LSP revisions.
     pub fn new_with_revision_and_version(text: String, revision: SourceRevision, version: Option<i32>) -> Self {
         let parse = Arc::new(parser::parse(&text, 0));
-        let line_index = Arc::new(LineIndex::new(&text));
+        let text: Arc<str> = Arc::from(text);
+        let line_index = Arc::new(LineIndex::from_arc(Arc::clone(&text)));
         Self {
-            text: Arc::from(text),
+            text,
             parse,
             line_index,
             revision,
@@ -110,6 +111,57 @@ impl DocumentStore {
         };
         self.documents.insert(uri, Document::new_with_revision_and_version(text, revision, version));
         revision
+    }
+
+    /// Applies one or more LSP incremental (or full-text `range: None`) content
+    /// changes to an open document using [`LineIndex::apply_edit`] without
+    /// running `semantic_recovery_parse` on the transport thread (`P1-12`).
+    ///
+    /// Note: updates `Document.text`, `Document.line_index`, `Document.revision`,
+    /// and `Document.version` while retaining the previous `Document.parse`
+    /// until the caller or worker replaces it with a fresh parse. Returns the
+    /// assigned revision, new shared `Arc<str>`, and all [`ByteEditDelta`]s.
+    pub fn apply_incremental_changes(
+        &self,
+        uri: &Url,
+        changes: Vec<tower_lsp::lsp_types::TextDocumentContentChangeEvent>,
+        version: Option<i32>,
+    ) -> Option<(SourceRevision, Arc<str>, Vec<crate::inlay_hints::ByteEditDelta>)> {
+        let mut entry = self.documents.get_mut(uri)?;
+        let mut line_index = (*entry.line_index).clone();
+        let mut text = Arc::clone(&entry.text);
+        let mut deltas = Vec::with_capacity(changes.len());
+        for change in changes {
+            if let Some(range) = change.range {
+                let (next_index, delta) = line_index.apply_edit(range, &change.text);
+                let mut next_text =
+                    String::with_capacity((text.len() as isize + delta.new_len as isize - (delta.old_end - delta.old_start) as isize).max(0) as usize);
+                next_text.push_str(&text[..delta.old_start]);
+                next_text.push_str(&change.text);
+                next_text.push_str(&text[delta.old_end..]);
+                text = Arc::from(next_text);
+                line_index = next_index;
+                deltas.push(delta);
+            } else {
+                if let Some(delta) = crate::inlay_hints::ByteEditDelta::between(&text, &change.text) {
+                    deltas.push(delta);
+                }
+                let next: Arc<str> = Arc::from(change.text);
+                line_index = LineIndex::from_arc(Arc::clone(&next));
+                text = next;
+            }
+        }
+        let revision = {
+            let mut rev = self.revisions.entry(uri.clone()).or_insert(0);
+            *rev += 1;
+            SourceRevision(*rev)
+        };
+        entry.text = Arc::clone(&text);
+        entry.line_index = Arc::new(line_index);
+        entry.parse = Arc::new(telos_ast::parser::parse(&text, 0));
+        entry.revision = revision;
+        entry.version = version;
+        Some((revision, text, deltas))
     }
 
     /// Removes the document for `uri`, e.g. on `did_close`.
@@ -204,6 +256,32 @@ mod tests {
         store.open_or_update(u.clone(), "let x = 1\n".to_string());
         assert!(store.close(&u));
         assert_eq!(store.with_document(&u, |_| ()), None);
+    }
+
+    #[test]
+    fn apply_incremental_changes_matches_full_text_document() {
+        use tower_lsp::lsp_types::{Position, Range, TextDocumentContentChangeEvent};
+        let store = DocumentStore::new();
+        let u = uri("file:///inc.telos");
+        store.open_or_update_versioned(u.clone(), "let x = 1\nlet y = 2\n".to_string(), Some(1));
+        let (rev, text, deltas) = store
+            .apply_incremental_changes(
+                &u,
+                vec![TextDocumentContentChangeEvent {
+                    range: Some(Range::new(Position::new(0, 8), Position::new(0, 9))),
+                    range_length: None,
+                    text: "42".to_string(),
+                }],
+                Some(2),
+            )
+            .expect("incremental apply");
+        assert_eq!(rev.0, 2);
+        assert_eq!(deltas.len(), 1);
+        assert_eq!(text.as_ref(), "let x = 42\nlet y = 2\n");
+        let fresh = Document::new(text.to_string());
+        let snap = store.snapshot(&u).unwrap();
+        assert_eq!(snap.line_index.offset(Position::new(1, 4)), fresh.line_index.offset(Position::new(1, 4)));
+        assert_eq!(snap.version, Some(2));
     }
 
     #[test]

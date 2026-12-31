@@ -1,8 +1,8 @@
-class Grandparent {
+base class Grandparent {
   grandOnly() -> Unit {}
 }
 
-class Parent is Grandparent {
+base class Parent is Grandparent {
   parentOnly() -> Unit {}
   shared() -> Unit {}
 }

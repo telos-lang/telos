@@ -115,6 +115,7 @@ fn publish_local(args: PublishLocalArgs) -> anyhow::Result<PathBuf> {
     Ok(destination)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn publish_into_staging(
     workspace: &Path,
     target_dir: &Path,
