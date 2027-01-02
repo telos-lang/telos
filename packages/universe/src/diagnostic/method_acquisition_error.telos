@@ -1,5 +1,9 @@
 //! Recoverable failures when acquiring an exact implementation capability.
 
+from .protocol import Error
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
 /// Exact Method acquisition failure (METHODACQ-STRUCTURED).
 /// This value does not represent a send failure or a method-body exception.
 export data MethodAcquisitionError {
@@ -21,3 +25,24 @@ export data MethodAcquisitionError {
   /// A symbolic rest declaration requires an explicit exact-selector scope.
   ExactSelectorRequired
 }
+
+impl Display for MethodAcquisitionError {
+  format(_ writer: any TextWriter) -> Unit {
+    match self {
+      MethodAcquisitionError::Unavailable =>
+        writer.write("method is unavailable to the acquiring viewer")
+      MethodAcquisitionError::NoApplicableArm =>
+        writer.write("no authorized arm covers the requested argument pack")
+      MethodAcquisitionError::AmbiguousArm =>
+        writer.write("no unique least authorized arm covers the requested argument pack")
+      MethodAcquisitionError::IncompatibleHolder =>
+        writer.write("receiver domain is incompatible with the represented holder")
+      MethodAcquisitionError::IncompatibleWorld =>
+        writer.write("descriptor or snapshot cannot be revalidated in the represented world")
+      MethodAcquisitionError::ExactSelectorRequired =>
+        writer.write("symbolic rest declaration requires an explicit exact-selector scope")
+    }
+  }
+}
+
+impl Error for MethodAcquisitionError {}

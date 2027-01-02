@@ -293,13 +293,47 @@ fn occurrence_frame_at<'a>(vm: &'a VM, args: &[Value]) -> PhResult<Option<&'a Fr
 #[telos_native_macros::primitive(Error, "occurrenceFrame(_,_)", side = class, visibility = internal)]
 pub fn occurrence_frame(vm: &mut VM, _: &Value, args: &[Value]) -> PhResult<Value> {
     let row = match occurrence_frame_at(vm, args)? {
-        Some(FrameRecord::Normal { line, span, .. }) => [1, i64::from(*line), span.start as i64, span.end as i64],
-        Some(FrameRecord::Native { .. }) => [2, 0, 0, 0],
-        Some(FrameRecord::FiberBoundary { spawn_line, .. }) => [3, i64::from(*spawn_line), 0, 0],
-        Some(FrameRecord::AwaitBoundary { line, span, .. }) => [4, i64::from(*line), span.start as i64, span.end as i64],
-        None => [0; 4],
+        Some(FrameRecord::Normal { module, source_id, line, span, .. }) => {
+            let col = vm
+                .find_module_by_symbol(*module)
+                .and_then(|id| vm.heap.module(id).source_at(*source_id))
+                .map_or(0, |source| crate::diagnostics::line_col(source, span.start).1 as i64);
+            [1, i64::from(*line), span.start as i64, span.end as i64, col]
+        }
+        Some(FrameRecord::Native { .. }) => [2, 0, 0, 0, 0],
+        Some(FrameRecord::FiberBoundary { spawn_line, .. }) => [3, i64::from(*spawn_line), 0, 0, 0],
+        Some(FrameRecord::AwaitBoundary { module, line, span, .. }) => {
+            let col = module
+                .and_then(|sym| vm.find_module_by_symbol(sym))
+                .map(|id| vm.heap.module(id))
+                .filter(|m| m.sources.len() == 1)
+                .and_then(|m| m.source_at(0))
+                .map_or(0, |source| crate::diagnostics::line_col(source, span.start).1 as i64);
+            [4, i64::from(*line), span.start as i64, span.end as i64, col]
+        }
+        None => [0; 5],
     };
     Ok(Value::obj(vm.heap.alloc_list(row.into_iter().map(Value::int).collect())))
+}
+
+#[telos_native_macros::primitive(Error, "occurrenceFile(_,_)", side = class, visibility = internal)]
+pub fn occurrence_file(vm: &mut VM, _: &Value, args: &[Value]) -> PhResult<Value> {
+    let path = match occurrence_frame_at(vm, args)? {
+        Some(FrameRecord::Normal { module, .. }) => vm
+            .find_module_by_symbol(*module)
+            .map(|id| vm.heap.module(id).path.clone())
+            .filter(|p| !p.is_empty()),
+        Some(FrameRecord::AwaitBoundary { module: Some(sym), .. }) => vm
+            .find_module_by_symbol(*sym)
+            .map(|id| vm.heap.module(id).path.clone())
+            .filter(|p| !p.is_empty()),
+        _ => None,
+    };
+    let Some(path) = path else {
+        return Ok(vm.none_value());
+    };
+    let text = vm.alloc_string_value(path);
+    Ok(crate::primitive::option::wrap_some(vm, text)?)
 }
 
 #[telos_native_macros::primitive(Error, "occurrenceLabel(_,_,_)", side = class, visibility = internal)]

@@ -27,6 +27,7 @@ native base class Error is Object {
   internal native Self.occurrenceTruncated(_ handle: Dynamic) -> Bool
   internal native Self.occurrenceDisabled(_ handle: Dynamic) -> Bool
   internal native Self.occurrenceFrame(_ handle: Dynamic, _ index: Int) -> List<Int>
+  internal native Self.occurrenceFile(_ handle: Dynamic, _ index: Int) -> Option<String>
   internal native Self.occurrenceLabel(_ handle: Dynamic, _ index: Int, _ method: Bool) -> String
   internal native Self.rethrowOccurrence(_ handle: Dynamic, _ awaiting: Bool) -> Never
 
@@ -120,7 +121,9 @@ export class Traceback {
     }
     if name == "" { return RaiseOrigin::Unavailable }
     let line: Option<Int> = if row.rawAt(1) > 0 { Some(row.rawAt(1)) } else { None }
-    RaiseOrigin::Source(moduleName: name, file: None, start: row.rawAt(2), end: row.rawAt(3), line: line, column: None)
+    let column: Option<Int> = if row.rawAt(4) > 0 { Some(row.rawAt(4)) } else { None }
+    let file: Option<String> = Error.occurrenceFile(_capture, index)
+    RaiseOrigin::Source(moduleName: name, file: file, start: row.rawAt(2), end: row.rawAt(3), line: line, column: column)
   }
 
   internal origin -> RaiseOrigin = site(-1, Error.occurrenceFrame(_capture, -1))

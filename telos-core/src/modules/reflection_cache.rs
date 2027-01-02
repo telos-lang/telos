@@ -471,7 +471,7 @@ impl ReflectionCache {
                 let error_owner = Self::source_universe_declaration(&["reflect", "uri"], "UriSyntaxError");
                 let reason = vm.alloc_string_value(reason);
                 let error = vm.construct_registered_data_named(&error_owner, [("reason", reason)])?;
-                Self::construct_source_variant(vm, &result_owner, "Err", vec![error])
+                Self::construct_source_variant(vm, &result_owner, "Error", vec![error])
             }
         }
     }

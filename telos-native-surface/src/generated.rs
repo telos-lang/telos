@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 607usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 608usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -22682,6 +22682,56 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
                     positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: None,
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Error,
+                side: NativeDispatch::Class,
+                selector: "occurrenceFile(_,_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Internal,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Unknown, ::telos_native_meta::TypeExprSpec::Unknown],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Unknown, ::telos_native_meta::TypeExprSpec::Unknown],
                     labeled: &[],
                     rest: None,
                 },

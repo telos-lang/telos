@@ -1,0 +1,93 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.error import Raised, RaiseOrigin
+from universe.diagnostic.method_acquisition_error import MethodAcquisitionError
+from universe.diagnostic.protocol import AnyError, MessageError
+from universe.diagnostic.unimplemented import Unimplemented
+from universe.feature.unsupported import Unsupported
+from universe.reflect.uri import Uri, UriSyntaxError
+
+class Stubbed() {
+  todo() -> Int { unimplemented() }
+  decline() -> Int { unsupported() }
+}
+
+// 1. Unimplemented conforms to Error/Display: typed on-handler, attempt(), Fiber.error.
+let mut caughtUnimp = ""
+let mut unimpPackedMsg = ""
+try {
+  Stubbed().todo()
+} on Unimplemented e {
+  let packed: AnyError = e
+  caughtUnimp = e.message
+  unimpPackedMsg = packed.message
+}
+/// @expect true
+caughtUnimp.contains("todo()") and unimpPackedMsg == caughtUnimp
+
+let runTodo: () -> Int = || { Stubbed().todo() }
+let unimpAttempt: Result<Int, AnyError> = runTodo.attempt()
+/// @expect true
+unimpAttempt.isErr and (unimpAttempt.unwrapErr is Unimplemented)
+
+let unimpFiber = Fiber(|| { Stubbed().todo() })
+let _ = unimpFiber.try()
+/// @expect true
+unimpFiber.error.isSome and (unimpFiber.error.unwrap is Unimplemented)
+
+// 2. Unsupported conforms to Error/Display: typed on-handler, attempt(), Fiber.error.
+let mut caughtUnsup = ""
+let mut unsupPackedMsg = ""
+try {
+  Stubbed().decline()
+} on Unsupported e {
+  let packed: AnyError = e
+  caughtUnsup = e.message
+  unsupPackedMsg = packed.message
+}
+/// @expect true
+caughtUnsup.contains("decline()") and unsupPackedMsg == caughtUnsup
+
+let runDecline: () -> Int = || { Stubbed().decline() }
+let unsupAttempt: Result<Int, AnyError> = runDecline.attempt()
+/// @expect true
+unsupAttempt.isErr and (unsupAttempt.unwrapErr is Unsupported)
+
+let unsupFiber = Fiber(|| { Stubbed().decline() })
+let _ = unsupFiber.try()
+/// @expect true
+unsupFiber.error.isSome and (unsupFiber.error.unwrap is Unsupported)
+
+// 3. MethodAcquisitionError and UriSyntaxError conform to Error/Display and work with Result.get().
+let mut caughtAcq = false
+let acqResult: Result<Int, MethodAcquisitionError> = Result::Error(MethodAcquisitionError::Unavailable)
+try {
+  acqResult.get()
+} on MethodAcquisitionError e {
+  let packed: AnyError = e
+  caughtAcq = e == MethodAcquisitionError::Unavailable and e.message.size > 0 and packed.message == e.message
+}
+/// @expect true
+caughtAcq
+
+let mut caughtUri = false
+try {
+  Uri.parse("://bad").get()
+} on UriSyntaxError e {
+  let packed: AnyError = e
+  caughtUri = e.message == e.reason and e.message.size > 0 and packed.message == e.message
+}
+/// @expect true
+caughtUri
+
+// 4. RaiseOrigin::Source populates file and 1-based column alongside line/span.
+let raised = (|| { throw MessageError("origin-check") }).attemptRaised().unwrapErr
+let hasFileAndCol = match raised.origin {
+  RaiseOrigin::Source(moduleName: _, file: f, start: _, end: _, line: l, column: c) =>
+    f.isSome and l.isSome and c.isSome and c.unwrap >= 1
+  _ => false
+}
+/// @expect true
+hasFileAndCol

@@ -5,6 +5,10 @@
 //! RFC 3986 forbids, so a constructed `Uri` is always well formed and its text
 //! is derived, never stored.
 
+from universe.diagnostic.protocol import Error
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
 /// URI scheme: an ASCII letter followed by letters, digits, `+`, `-` or `.`.
 ///
 /// The text is stored lowercase, so schemes compare case-insensitively by value.
@@ -45,6 +49,12 @@ native data Uri {
 
 /// Failure to parse a URI value.
 data UriSyntaxError internal(reason: String)
+
+impl Display for UriSyntaxError {
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.reason) }
+}
+
+impl Error for UriSyntaxError {}
 
 impl Uri {
   /// Parses and normalizes one URI string.

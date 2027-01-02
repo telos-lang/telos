@@ -1612,8 +1612,21 @@ pub(crate) fn prove_runtime_existential_evidence(
         }
         let mut views = Vec::with_capacity(view_refs.len());
         for view_ref in view_refs {
-            let evidence = match runtime_conformance_proof(snapshot, &mut adapter.store, subject_id, view_ref.clone()) {
-                GenericObligationProof::Conformance(GenericConformanceProof::Proven(evidence)) => evidence,
+            // A sum case keeps its exact runtime payload, while a conformance
+            // declared on its enclosing sum owns the checked header contract.
+            let preferred_subject = conforming_receiver(&vm.typing_registry, snapshot, &adapter.store, subject_id, &view_ref.declaration);
+            let (view_subject_id, evidence) = match runtime_conformance_proof(snapshot, &mut adapter.store, preferred_subject, view_ref.clone()) {
+                GenericObligationProof::Conformance(GenericConformanceProof::Proven(evidence)) => (preferred_subject, evidence),
+                GenericObligationProof::Conformance(GenericConformanceProof::Missing) if preferred_subject != subject_id => {
+                    match runtime_conformance_proof(snapshot, &mut adapter.store, subject_id, view_ref.clone()) {
+                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(evidence)) => (subject_id, evidence),
+                        GenericObligationProof::Conformance(GenericConformanceProof::Missing) => {
+                            refuted = true;
+                            continue 'authorities;
+                        }
+                        _ => continue 'authorities,
+                    }
+                }
                 GenericObligationProof::Conformance(GenericConformanceProof::Missing) => {
                     refuted = true;
                     continue 'authorities;
@@ -1624,7 +1637,7 @@ pub(crate) fn prove_runtime_existential_evidence(
                 .trait_surfaces
                 .get(&view_ref.declaration)
                 .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing surface for `{}`", view_ref.declaration.name)))?;
-            let conformance = GenericConformanceKey::new(TypeTerm::Canonical(subject_id), view_ref.clone());
+            let conformance = GenericConformanceKey::new(TypeTerm::Canonical(view_subject_id), view_ref.clone());
             let mut slots = vec![None; surface.requirement_layout.ordered_requirements().len()];
             for (requirement, _) in surface.iter() {
                 let Some(slot) = surface.requirement_slot(requirement).map(|slot| slot as usize).filter(|slot| *slot < slots.len()) else {
@@ -1645,7 +1658,7 @@ pub(crate) fn prove_runtime_existential_evidence(
             if let Some(plan) = crate::modules::semantic_lowering::packed_header_plan(
                 snapshot,
                 &mut adapter.store,
-                subject_id,
+                view_subject_id,
                 &view_ref,
                 &GenericEvidenceEnvironment::empty(),
                 Some(evidence),

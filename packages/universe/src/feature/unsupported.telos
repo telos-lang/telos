@@ -1,5 +1,8 @@
 //! Structured errors raised by the reserved `unsupported()` intrinsic.
 
+from universe.diagnostic.protocol import Error
+from universe.text.format import Display
+from universe.text.writer import TextWriter
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 
@@ -27,8 +30,7 @@ export data Unsupported {
   )
 }
 
-// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
-impl Unsupported {
+impl Error for Unsupported {
   /// Returns the message for this unsupported operation.
   ///
   /// @returns A message identifying the declined member or unsupported operands.
@@ -41,4 +43,8 @@ impl Unsupported {
         "unsupported operands for \(o): \(l) and \(r)"
     }
   }
+}
+
+impl Display for Unsupported {
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.message) }
 }
