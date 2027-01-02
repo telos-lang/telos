@@ -1877,6 +1877,7 @@ fn map_member_selector(selector: TypeMemberSelectorV1) -> TypeMemberSelector {
         TypeMemberSelectorV1::Named { name } if name == "At" => TypeMemberSelector::Subscript,
         TypeMemberSelectorV1::Named { name } => TypeMemberSelector::Named(name.into_boxed_str()),
         TypeMemberSelectorV1::Subscript => TypeMemberSelector::Subscript,
+        TypeMemberSelectorV1::Any => unreachable!("wildcard selector is invalid for exact type-member selector"),
     }
 }
 

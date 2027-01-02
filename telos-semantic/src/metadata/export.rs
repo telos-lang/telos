@@ -255,10 +255,10 @@ fn export_selector_pattern_argument(pattern: &telos_common::selector::SelectorPa
         base: match &pattern.base {
             telos_common::selector::SelectorBasePattern::Named(name) => TypeMemberSelectorRef::Named(name.clone().into_boxed_str()),
             telos_common::selector::SelectorBasePattern::Subscript => TypeMemberSelectorRef::Subscript,
-            telos_common::selector::SelectorBasePattern::Any => TypeMemberSelectorRef::Named("_".into()),
+            telos_common::selector::SelectorBasePattern::Any => TypeMemberSelectorRef::Any,
         },
         kind: match &pattern.kind {
-            SelectorKindPattern::Any => Pattern::AnyNamed,
+            SelectorKindPattern::Any => Pattern::Any,
             SelectorKindPattern::AnyNamed => Pattern::AnyNamed,
             SelectorKindPattern::NamedAccessors => Pattern::NamedAccessors,
             SelectorKindPattern::AnySubscript => Pattern::AnySubscript,
@@ -278,6 +278,7 @@ fn fingerprint_selector_pattern_argument(hash: &mut FingerprintBuilder, pattern:
             hash.write_str(name);
         }
         Base::Subscript => hash.write_u8(1),
+        Base::Any => hash.write_u8(3),
     }
     match &pattern.kind {
         Pattern::AnyNamed => hash.write_u8(0),
@@ -293,6 +294,7 @@ fn fingerprint_selector_pattern_argument(hash: &mut FingerprintBuilder, pattern:
                 Kind::SubscriptSet => 4,
             });
         }
+        Pattern::Any => hash.write_u8(4),
     }
     for slots in [&pattern.prefix, &pattern.suffix] {
         hash.write_u32(slots.len() as u32);
@@ -2248,6 +2250,7 @@ impl<'a> MetadataExporter<'a> {
                         fp_b.write_str(name);
                     }
                     telos_type_meta::type_node::TypeMemberSelectorRef::Subscript => fp_b.write_u8(1),
+                    telos_type_meta::type_node::TypeMemberSelectorRef::Any => fp_b.write_u8(3),
                 }
                 fp_b.write_u32(projection.arguments.len() as u32);
                 for argument in projection.arguments.iter() {
@@ -3115,6 +3118,9 @@ impl<'a> MetadataExporter<'a> {
                     }
                     telos_type_meta::type_node::TypeMemberSelectorRef::Subscript => {
                         fp_b.write_u8(1);
+                    }
+                    telos_type_meta::type_node::TypeMemberSelectorRef::Any => {
+                        fp_b.write_u8(3);
                     }
                 }
                 fp_b.write_u32(proj.arguments.len() as u32);

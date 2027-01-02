@@ -235,6 +235,7 @@ fn selector_base(selector: &TypeMemberSelectorV1, allocations: &mut AllocationBu
     Ok(match selector {
         TypeMemberSelectorV1::Named { name } => SelectorBase::Named(allocations.string(name).map_err(ArtifactError::Allocation)?),
         TypeMemberSelectorV1::Subscript => SelectorBase::Subscript,
+        TypeMemberSelectorV1::Any => return Err(invalid("wildcard selector is invalid for exact selector base")),
     })
 }
 
@@ -247,6 +248,7 @@ fn type_member_selector(selector: &TypeMemberSelectorV1, allocations: &mut Alloc
             TypeMemberSelector::Named(allocations.boxed_str(name).map_err(ArtifactError::Allocation)?)
         }
         TypeMemberSelectorV1::Subscript => TypeMemberSelector::Subscript,
+        TypeMemberSelectorV1::Any => return Err(invalid("wildcard selector is invalid for exact type-member selector")),
     })
 }
 

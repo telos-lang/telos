@@ -8235,6 +8235,7 @@ fn portable_query_product_ref(
                         && match &row.selector {
                             telos_compiler_artifact::semantic::type_store::TypeMemberSelectorV1::Named { name } => name.as_str() == owner.selector.as_ref(),
                             telos_compiler_artifact::semantic::type_store::TypeMemberSelectorV1::Subscript => owner.selector.as_ref() == "[]",
+                            telos_compiler_artifact::semantic::type_store::TypeMemberSelectorV1::Any => false,
                         }
                 },
                 "type-member query owner has no semantic row",

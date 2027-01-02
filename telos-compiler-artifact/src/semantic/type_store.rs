@@ -31,7 +31,9 @@ pub const TYPE_GRAPH_SCHEMA_V11: u32 = 11;
 pub const TYPE_GRAPH_SCHEMA_V12: u32 = 12;
 /// Private open positional/labeled kinded lanes for variadic inference.
 pub const TYPE_GRAPH_SCHEMA_V13: u32 = 13;
-pub const TYPE_GRAPH_SCHEMA_CURRENT: u32 = TYPE_GRAPH_SCHEMA_V13;
+/// Wildcard selector patterns (`TypeMemberSelectorV1::Any`, `SelectorKindPatternV1::Any`).
+pub const TYPE_GRAPH_SCHEMA_V14: u32 = 14;
+pub const TYPE_GRAPH_SCHEMA_CURRENT: u32 = TYPE_GRAPH_SCHEMA_V14;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -356,8 +358,8 @@ record!(
     }
 );
 record!(#[derive(serde::Serialize)] AssociatedProjectionV1 { subject: ArtifactTypeId, trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, requirement_owner: StableDeclarationRef, requirement_index: u32 });
-tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript });
-tagged!(#[derive(serde::Serialize)] SelectorKindPatternV1 { 0 => AnyNamed, 1 => NamedAccessors, 2 => AnySubscript, 3 => Exact { kind: SelectorKindV1 } });
+tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript, 3 => Any });
+tagged!(#[derive(serde::Serialize)] SelectorKindPatternV1 { 0 => AnyNamed, 1 => NamedAccessors, 2 => AnySubscript, 3 => Exact { kind: SelectorKindV1 }, 4 => Any });
 record!(#[derive(serde::Serialize)] SelectorPatternArgumentV1 { base: TypeMemberSelectorV1, kind: SelectorKindPatternV1, prefix: Vec<SelectorSlotV1>, suffix: Vec<SelectorSlotV1>, has_gap: bool });
 tagged!(#[derive(serde::Serialize)] ProjectionSubjectV1 { 0 => Type { ty: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId } });
 tagged!(#[derive(serde::Serialize)] TypeMemberArgumentV1 { 0 => Type { ty: ArtifactTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactRecordRowId }, 3 => SelectorPattern { pattern: SelectorPatternArgumentV1 } });
@@ -543,6 +545,24 @@ impl TypeGraphV1 {
                 .iter()
                 .any(|ty| matches!(ty, ScopedTypeV1::OpenTypePack { .. } | ScopedTypeV1::OpenLabeledTypePack { .. }))
     }
+    pub fn uses_wildcard_selector_patterns(&self) -> bool {
+        let is_wildcard = |pattern: &SelectorPatternArgumentV1| {
+            matches!(pattern.base, TypeMemberSelectorV1::Any) || matches!(pattern.kind, SelectorKindPatternV1::Any)
+        };
+        self.types.iter().any(|ty| match &ty.form {
+            TypeV1::TypeMemberProjection { projection } => {
+                matches!(projection.selector, TypeMemberSelectorV1::Any)
+                    || projection.arguments.iter().any(|arg| matches!(arg, TypeMemberArgumentV1::SelectorPattern { pattern } if is_wildcard(pattern)))
+            }
+            _ => false,
+        }) || self.scoped.iter().any(|ty| match ty {
+            ScopedTypeV1::TypeMemberProjection { projection } => {
+                matches!(projection.selector, TypeMemberSelectorV1::Any)
+                    || projection.arguments.iter().any(|arg| matches!(arg, ScopedTypeMemberArgumentV1::SelectorPattern { pattern } if is_wildcard(pattern)))
+            }
+            _ => false,
+        })
+    }
     pub fn uses_exact_scoped_callables(&self) -> bool {
         self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::CallableExact { .. }))
     }
@@ -615,6 +635,7 @@ impl TypeGraphV1 {
                 && schema != TYPE_GRAPH_SCHEMA_V11
                 && schema != TYPE_GRAPH_SCHEMA_V12
                 && schema != TYPE_GRAPH_SCHEMA_V13
+                && schema != TYPE_GRAPH_SCHEMA_V14
             {
                 return Err(invalid("unsupported type graph schema"));
             }
@@ -636,6 +657,9 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V13 && graph.uses_open_kinded_lanes() {
                 return Err(invalid("open kinded lane terms require type graph schema V13"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V14 && graph.uses_wildcard_selector_patterns() {
+                return Err(invalid("wildcard selector patterns require type graph schema V14"));
             }
             if schema < TYPE_GRAPH_SCHEMA_V11 && graph.uses_declared_rest_domains() {
                 return Err(invalid("declared structural rest domains require type graph schema V11"));
@@ -2080,8 +2104,8 @@ mod tests {
         };
         assert!(graph.uses_open_kinded_lanes());
 
-        let bytes = graph.encode().expect("V13 open-lane graph");
-        assert_eq!(&bytes[..4], &TYPE_GRAPH_SCHEMA_V13.to_le_bytes());
+        let bytes = graph.encode().expect("V14 open-lane graph");
+        assert_eq!(&bytes[..4], &TYPE_GRAPH_SCHEMA_V14.to_le_bytes());
         assert_eq!(TypeGraphV1::decode(&bytes, &ValidationLimits::default()).unwrap(), graph);
 
         let mut legacy = bytes;

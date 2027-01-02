@@ -3862,6 +3862,8 @@ data Choice {
     Left(_ value: Int)
     Right(_ value: Int)
 }
+protocol HasX { x -> Int }
+type PickAll<T: Type>: Type = T::Surface::Pick<#...>::Open
 
 class Matcher {}
 impl Matcher {
@@ -3928,14 +3930,23 @@ impl Matcher {
         }
         acc
     }
+
+    Self.readPickedPoint(_ p: PickAll<HasX>) -> Int {
+        p.x
+    }
 }
 
-export Point, Choice, Matcher
+export Point, Choice, HasX, PickAll, Matcher
 "#,
             ),
         ],
     );
     let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build MC-ART-01 pattern provider");
+    let provider_world = semantic_world(&provider_artifact.bytes, &limits);
+    assert!(
+        provider_world.type_graph.uses_wildcard_selector_patterns(),
+        "MC-ART-01 provider must exercise V14 wildcard selector pattern encoding for Pick<#...>"
+    );
     std::fs::remove_dir_all(provider.join("src")).expect("deny provider source");
 
     let consumer = package(
@@ -3947,7 +3958,7 @@ export Point, Choice, Matcher
             (
                 "main.telos",
                 r#"
-from matchprovider.main import Point, Choice, Matcher
+from matchprovider.main import Point, Choice, HasX, PickAll, Matcher
 
 let (Choice::Left(v) | Choice::Right(v)) = Choice::Right(9)
 let m = Map<String, Int>().setting(42, for: "k")
@@ -3962,6 +3973,7 @@ print(Matcher.testMatches(3))
 print(Matcher.sumArray([1, 2, 3, 4]))
 print(Matcher.matchMap(m))
 print(Matcher.tupleForSum((1, a: 2), [3, 4]))
+print(Matcher.readPickedPoint(Point(77, 1, 2)))
 "#,
             ),
         ],
@@ -3980,6 +3992,6 @@ print(Matcher.tupleForSum((1, a: 2), [3, 4]))
     loaded.install_into(&mut vm).expect("execute source-denied MC-ART-01 consumer");
     assert_eq!(
         String::from_utf8_lossy(&captured.bytes()),
-        "small\nmid\nlower\n16\n11\n3:ok\ntrue\nfalse\n10\n42\n10\n"
+        "small\nmid\nlower\n16\n11\n3:ok\ntrue\nfalse\n10\n42\n10\n77\n"
     );
 }

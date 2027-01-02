@@ -225,6 +225,7 @@ pub struct LabeledTypePackElementRef {
 pub enum TypeMemberSelectorRef {
     Named(Box<str>),
     Subscript,
+    Any,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
@@ -242,6 +243,7 @@ pub enum SelectorKindPatternRef {
     NamedAccessors,
     AnySubscript,
     Exact(SelectorKindRef),
+    Any,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

@@ -778,6 +778,7 @@ fn type_member_row_matches_owner(row: &TypeMemberDeclarationRecordV1, owner: &St
     match &row.selector {
         crate::semantic::type_store::TypeMemberSelectorV1::Named { name } => name.as_str() == owner.selector.as_ref(),
         crate::semantic::type_store::TypeMemberSelectorV1::Subscript => owner.selector.as_ref() == "[]",
+        crate::semantic::type_store::TypeMemberSelectorV1::Any => false,
     }
 }
 
@@ -1219,6 +1220,7 @@ fn type_member_index_key(row: &TypeMemberDeclarationRecordV1) -> (&StableDeclara
     let selector = match &row.selector {
         crate::semantic::type_store::TypeMemberSelectorV1::Named { name } => name.as_str(),
         crate::semantic::type_store::TypeMemberSelectorV1::Subscript => "[]",
+        crate::semantic::type_store::TypeMemberSelectorV1::Any => "_",
     };
     (&row.owner, selector)
 }
@@ -2158,6 +2160,7 @@ fn validate_v4_semantic_query_product_owner(root: &QueryRootEntryV4, world: &Sem
                 && match &row.selector {
                     crate::semantic::type_store::TypeMemberSelectorV1::Named { name } => name.as_str() == owner.selector.as_ref(),
                     crate::semantic::type_store::TypeMemberSelectorV1::Subscript => owner.selector.as_ref() == "[]",
+                    crate::semantic::type_store::TypeMemberSelectorV1::Any => false,
                 }
         }),
         (K::ModuleStaticBindingCatalog | K::ModuleStaticBindings, F::ModuleStaticBindings, O::Module(owner)) => {

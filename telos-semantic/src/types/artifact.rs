@@ -2013,10 +2013,10 @@ fn pattern_argument_out(pattern: &SelectorPattern) -> SelectorPatternArgumentV1 
         base: match &pattern.base {
             telos_common::selector::SelectorBasePattern::Named(name) => TypeMemberSelectorV1::Named { name: name.clone() },
             telos_common::selector::SelectorBasePattern::Subscript => TypeMemberSelectorV1::Subscript,
-            telos_common::selector::SelectorBasePattern::Any => TypeMemberSelectorV1::Named { name: "_".to_string() },
+            telos_common::selector::SelectorBasePattern::Any => TypeMemberSelectorV1::Any,
         },
         kind: match &pattern.kind {
-            SelectorKindPattern::Any => SelectorKindPatternV1::AnyNamed,
+            SelectorKindPattern::Any => SelectorKindPatternV1::Any,
             SelectorKindPattern::AnyNamed => SelectorKindPatternV1::AnyNamed,
             SelectorKindPattern::NamedAccessors => SelectorKindPatternV1::NamedAccessors,
             SelectorKindPattern::AnySubscript => SelectorKindPatternV1::AnySubscript,
@@ -2029,12 +2029,14 @@ fn pattern_argument_out(pattern: &SelectorPattern) -> SelectorPatternArgumentV1 
 }
 
 pub(crate) fn pattern_argument_in(pattern: &SelectorPatternArgumentV1, allocations: &mut AllocationBudget) -> Result<SelectorPattern, ArtifactError> {
-    use telos_common::selector::SelectorKindPattern;
+    use telos_common::selector::{SelectorBasePattern, SelectorKindPattern};
     let base = match &pattern.base {
-        TypeMemberSelectorV1::Named { name } => SelectorBase::Named(allocations.string(name).map_err(ArtifactError::Allocation)?),
-        TypeMemberSelectorV1::Subscript => SelectorBase::Subscript,
+        TypeMemberSelectorV1::Named { name } => SelectorBasePattern::Named(allocations.string(name).map_err(ArtifactError::Allocation)?),
+        TypeMemberSelectorV1::Subscript => SelectorBasePattern::Subscript,
+        TypeMemberSelectorV1::Any => SelectorBasePattern::Any,
     };
     let kind = match &pattern.kind {
+        SelectorKindPatternV1::Any => SelectorKindPattern::Any,
         SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
         SelectorKindPatternV1::NamedAccessors => SelectorKindPattern::NamedAccessors,
         SelectorKindPatternV1::AnySubscript => SelectorKindPattern::AnySubscript,
@@ -2064,16 +2066,25 @@ pub(crate) fn pattern_argument_in(pattern: &SelectorPatternArgumentV1, allocatio
         if !suffix.is_empty() {
             return Err(invalid("exact selector pattern has a suffix"));
         }
-        let selector = Selector::new(base, exact_kind, prefix).map_err(|_| invalid("invalid exact selector pattern"))?;
-        return Ok(SelectorPattern {
-            base: selector.base.into(),
-            kind: SelectorKindPattern::Exact(selector.kind),
-            prefix: selector.slots,
-            suffix,
-            has_gap: false,
-        });
+        let exact_base = match base {
+            SelectorBasePattern::Named(name) => Some(SelectorBase::Named(name)),
+            SelectorBasePattern::Subscript => Some(SelectorBase::Subscript),
+            SelectorBasePattern::Any => None,
+        };
+        if let Some(exact_base) = exact_base {
+            let selector = Selector::new(exact_base, exact_kind, prefix).map_err(|_| invalid("invalid exact selector pattern"))?;
+            return Ok(SelectorPattern {
+                base: selector.base.into(),
+                kind: SelectorKindPattern::Exact(selector.kind),
+                prefix: selector.slots,
+                suffix,
+                has_gap: false,
+            });
+        }
+        return SelectorPattern::new(SelectorBasePattern::Any, SelectorKindPattern::Exact(exact_kind), prefix, suffix, false)
+            .map_err(|_| invalid("invalid selector pattern argument"));
     }
-    SelectorPattern::new(base.into(), kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid("invalid selector pattern argument"))
+    SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid("invalid selector pattern argument"))
 }
 fn operation_out(value: &FamilyOperationShape) -> OperationV1 {
     OperationV1 {
@@ -4516,6 +4527,7 @@ fn selector_in_with_allocation_budget(value: &TypeMemberSelectorV1, allocations:
     Ok(match value {
         TypeMemberSelectorV1::Named { name } => TypeMemberSelector::Named(allocations.boxed_str(name).map_err(ArtifactError::Allocation)?),
         TypeMemberSelectorV1::Subscript => TypeMemberSelector::Subscript,
+        TypeMemberSelectorV1::Any => return Err(invalid("wildcard selector is invalid for exact type-member selector")),
     })
 }
 fn operation_in_with_allocation_budget(value: &OperationV1, allocations: &mut AllocationBudget) -> Result<FamilyOperationShape, ArtifactError> {
@@ -5929,5 +5941,76 @@ mod artifact_owner_catalog_regressions {
         let module = module_in_with_allocation_budget(&stable, &mut allocations, Some(&catalog)).unwrap();
         assert_eq!(module.project, ProjectIdentity::Resolved(id));
         assert!(module.path.is_root());
+    }
+
+    #[test]
+    fn wildcard_selector_pattern_round_trips_and_requires_schema_v14() {
+        use telos_common::selector::{SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorPattern};
+        use telos_compiler_artifact::semantic::type_store::{
+            ArtifactKindId, ArtifactTypeId, KindV1, ProjectionSubjectV1, TYPE_GRAPH_SCHEMA_V13, TYPE_GRAPH_SCHEMA_V14, TypeEntryV1, TypeGraphV1,
+            TypeMemberArgumentV1, TypeMemberSelectorV1, TypeProjectionV1, TypeV1,
+        };
+
+        let any_all = SelectorPattern::new(SelectorBasePattern::Any, SelectorKindPattern::Any, Vec::new(), Vec::new(), true).unwrap();
+        let any_getter = SelectorPattern::new(
+            SelectorBasePattern::Any,
+            SelectorKindPattern::Exact(SelectorKind::Getter),
+            Vec::new(),
+            Vec::new(),
+            false,
+        )
+        .unwrap();
+
+        let mut allocations = AllocationBudget::new(64 * 1024);
+        for pattern in [&any_all, &any_getter] {
+            let wire = pattern_argument_out(pattern);
+            let round_tripped = pattern_argument_in(&wire, &mut allocations).expect("wildcard selector round-trip");
+            assert_eq!(&round_tripped, pattern);
+        }
+
+        let graph = TypeGraphV1 {
+            types: vec![
+                TypeEntryV1 {
+                    form: TypeV1::Any,
+                    kind: ArtifactKindId(0),
+                },
+                TypeEntryV1 {
+                    form: TypeV1::TypeMemberProjection {
+                        projection: TypeProjectionV1 {
+                            subject: ProjectionSubjectV1::Type { ty: ArtifactTypeId(0) },
+                            selector: TypeMemberSelectorV1::Named { name: "Pick".into() },
+                            arguments: vec![TypeMemberArgumentV1::SelectorPattern {
+                                pattern: pattern_argument_out(&any_all),
+                            }],
+                            source: None,
+                            viewer: None,
+                        },
+                    },
+                    kind: ArtifactKindId(0),
+                },
+            ],
+            kinds: vec![KindV1::Type],
+            parameters: vec![],
+            current_parameters: vec![],
+            rows: vec![],
+            families: vec![],
+            variants: vec![],
+            static_domains: vec![],
+            static_constructors: vec![],
+            scoped: vec![],
+            lambdas: vec![],
+            variance_overrides: vec![],
+            values: Default::default(),
+        };
+        assert!(graph.uses_wildcard_selector_patterns());
+
+        let bytes = graph.encode().expect("encode V14 wildcard selector graph");
+        assert_eq!(&bytes[..4], &TYPE_GRAPH_SCHEMA_V14.to_le_bytes());
+        assert_eq!(TypeGraphV1::decode(&bytes, &ValidationLimits::default()).unwrap(), graph);
+
+        let mut legacy = bytes;
+        legacy[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V13.to_le_bytes());
+        let err = TypeGraphV1::decode(&legacy, &ValidationLimits::default()).unwrap_err();
+        assert!(err.to_string().contains("schema V14"), "{err}");
     }
 }

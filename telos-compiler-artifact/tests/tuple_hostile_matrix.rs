@@ -67,7 +67,7 @@ fn root_module_ref() -> StableModuleRef {
 }
 
 fn sample_bundle() -> SemanticMetadataBundle {
-    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 31, "TM31 schema version must be 31");
+    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 32, "TM32 schema version must be 32");
     SemanticMetadataBundle {
         header: SemanticMetadataHeader {
             schema_version: TYPE_METADATA_SCHEMA_VERSION,
@@ -898,5 +898,5 @@ fn retired_pack_identity_error_variant_and_codec_surface() {
     assert_eq!(STATIC_VALUE_GRAPH_SCHEMA_V5, 5);
     assert_eq!(EXECUTABLE_SCHEMA_V45, 45);
     assert_eq!(PORTABLE_BYTECODE_ABI_V21, 21);
-    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 31);
+    assert_eq!(TYPE_METADATA_SCHEMA_VERSION, 32);
 }

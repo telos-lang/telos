@@ -2200,12 +2200,16 @@ fn validate_tuple_at_installations(
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> Result<(), ExecutableValidationError> {
     for (index, prototype) in image.prototypes.iter().enumerate() {
+        let has_expression_tuple_slot = prototype.code.iter().enumerate().any(|(ip, op)| {
+            matches!(op, PortableInstructionV1::GetTupleSlot { .. })
+                && !prototype.code[..ip].iter().any(|prev| matches!(prev, PortableInstructionV1::MatchTupleShape { .. }))
+        });
         if !prototype.has_checked_pack_call_environments()
             && !prototype
                 .send_sites
                 .iter()
                 .any(|site| site.tuple_at.is_some() || site.actual_scalar_arguments.is_some())
-            && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
+            && !has_expression_tuple_slot
         {
             continue;
         }

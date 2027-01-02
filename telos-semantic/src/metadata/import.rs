@@ -47,13 +47,15 @@ pub fn resolve_stable_declaration(decl: &StableDeclarationRef, projects: &Projec
 fn import_selector_pattern_argument(
     pattern: &telos_type_meta::type_node::SelectorPatternRef,
 ) -> Result<telos_common::selector::SelectorPattern, MetadataExportError> {
-    use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+    use telos_common::selector::{Selector, SelectorBase, SelectorBasePattern, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_type_meta::type_node::{SelectorKindPatternRef as Pattern, SelectorKindRef as Kind, SelectorSlotRef as Slot, TypeMemberSelectorRef as Base};
     let base = match &pattern.base {
-        Base::Named(name) => SelectorBase::Named(name.to_string()),
-        Base::Subscript => SelectorBase::Subscript,
+        Base::Named(name) => SelectorBasePattern::Named(name.to_string()),
+        Base::Subscript => SelectorBasePattern::Subscript,
+        Base::Any => SelectorBasePattern::Any,
     };
     let kind = match &pattern.kind {
+        Pattern::Any => SelectorKindPattern::Any,
         Pattern::AnyNamed => SelectorKindPattern::AnyNamed,
         Pattern::NamedAccessors => SelectorKindPattern::NamedAccessors,
         Pattern::AnySubscript => SelectorKindPattern::AnySubscript,
@@ -84,16 +86,24 @@ fn import_selector_pattern_argument(
         if !suffix.is_empty() {
             return Err(invalid());
         }
-        let selector = Selector::new(base, kind, prefix).map_err(|_| invalid())?;
-        return Ok(SelectorPattern {
-            base: selector.base.into(),
-            kind: SelectorKindPattern::Exact(selector.kind),
-            prefix: selector.slots,
-            suffix,
-            has_gap: false,
-        });
+        let exact_base = match base {
+            SelectorBasePattern::Named(name) => Some(SelectorBase::Named(name)),
+            SelectorBasePattern::Subscript => Some(SelectorBase::Subscript),
+            SelectorBasePattern::Any => None,
+        };
+        if let Some(exact_base) = exact_base {
+            let selector = Selector::new(exact_base, kind, prefix).map_err(|_| invalid())?;
+            return Ok(SelectorPattern {
+                base: selector.base.into(),
+                kind: SelectorKindPattern::Exact(selector.kind),
+                prefix: selector.slots,
+                suffix,
+                has_gap: false,
+            });
+        }
+        return SelectorPattern::new(SelectorBasePattern::Any, SelectorKindPattern::Exact(kind), prefix, suffix, false).map_err(|_| invalid());
     }
-    SelectorPattern::new(base.into(), kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid())
+    SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid())
 }
 
 pub struct SemanticMetadataImporter<'a> {
@@ -346,6 +356,9 @@ impl<'a> SemanticMetadataImporter<'a> {
                 let selector = match &projection.selector {
                     TypeMemberSelectorRef::Named(name) => TypeMemberSelector::Named(name.clone()),
                     TypeMemberSelectorRef::Subscript => TypeMemberSelector::Subscript,
+                    TypeMemberSelectorRef::Any => {
+                        return Err(MetadataExportError::StaticValue("wildcard selector is invalid for type-member projection selector".into()));
+                    }
                 };
                 let mut arguments = Vec::with_capacity(projection.arguments.len());
                 for argument in projection.arguments.iter() {

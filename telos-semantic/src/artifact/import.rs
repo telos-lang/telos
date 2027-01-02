@@ -1767,6 +1767,7 @@ pub(crate) fn import_type_member_selector(selector: &TypeMemberSelectorV1) -> cr
     match selector {
         TypeMemberSelectorV1::Named { name } => crate::types::type_member::TypeMemberSelector::Named(name.clone().into_boxed_str()),
         TypeMemberSelectorV1::Subscript => crate::types::type_member::TypeMemberSelector::Subscript,
+        TypeMemberSelectorV1::Any => unreachable!("wildcard selector is invalid for exact type-member selector"),
     }
 }
 
@@ -1775,6 +1776,7 @@ fn import_associated_selector(selector: &TypeMemberSelectorV1) -> telos_common::
     match selector {
         TypeMemberSelectorV1::Named { name } => telos_common::selector::SelectorBase::Named(name.clone()),
         TypeMemberSelectorV1::Subscript => telos_common::selector::SelectorBase::Subscript,
+        TypeMemberSelectorV1::Any => unreachable!("wildcard selector is invalid for exact associated selector"),
     }
 }
 
@@ -4949,6 +4951,11 @@ fn import_selector_base_with_allocation_budget(
     Ok(match base {
         TypeMemberSelectorV1::Named { name } => telos_common::selector::SelectorBase::Named(allocations.string(name).map_err(allocation_error)?),
         TypeMemberSelectorV1::Subscript => telos_common::selector::SelectorBase::Subscript,
+        TypeMemberSelectorV1::Any => {
+            return Err(ArtifactError::Validation(ValidationError::ReferentialIntegrity(
+                "wildcard selector is invalid for exact selector base".into(),
+            )));
+        }
     })
 }
 
@@ -4959,6 +4966,11 @@ pub(crate) fn import_type_member_selector_with_allocation_budget(
     Ok(match selector {
         TypeMemberSelectorV1::Named { name } => crate::types::type_member::TypeMemberSelector::Named(allocations.boxed_str(name).map_err(allocation_error)?),
         TypeMemberSelectorV1::Subscript => crate::types::type_member::TypeMemberSelector::Subscript,
+        TypeMemberSelectorV1::Any => {
+            return Err(ArtifactError::Validation(ValidationError::ReferentialIntegrity(
+                "wildcard selector is invalid for exact type-member selector".into(),
+            )));
+        }
     })
 }
 

@@ -41,7 +41,7 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema 29 adds `StaticValueNode::Range` for canonical numeric Range metadata.
 /// Schema 30 adds `ScopedTypeNode::ExactCase` for parameterized exact-case aliases.
 /// Schema 31 carries existential trait applications and their associated bindings.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 31;
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 32;
 /// V2 qualifies nominal structural fingerprints by the complete stable declaration identity.
 pub const SEMANTIC_MODEL_VERSION: u32 = 2;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;

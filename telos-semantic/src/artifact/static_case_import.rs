@@ -160,6 +160,7 @@ fn selector_base(base: &TypeMemberSelectorV1, allocations: &mut AllocationBudget
     Ok(match base {
         TypeMemberSelectorV1::Named { name } => SelectorBase::Named(allocations.string(name).map_err(ArtifactError::Allocation)?),
         TypeMemberSelectorV1::Subscript => SelectorBase::Subscript,
+        TypeMemberSelectorV1::Any => return Err(invalid("wildcard selector is invalid for exact selector base")),
     })
 }
 

@@ -4387,6 +4387,9 @@ impl SemanticWorldV3 {
         if self.type_graph.uses_open_kinded_lanes() {
             return Err(invalid("open kinded lane terms require semantic world schema V59"));
         }
+        if self.type_graph.uses_wildcard_selector_patterns() {
+            return Err(invalid("wildcard selector patterns require semantic world schema V79"));
+        }
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V3);
@@ -4420,6 +4423,9 @@ impl SemanticWorldV3 {
             }
             if world.type_graph.uses_open_kinded_lanes() {
                 return Err(invalid("open kinded lane terms require semantic world schema V59"));
+            }
+            if world.type_graph.uses_wildcard_selector_patterns() {
+                return Err(invalid("wildcard selector patterns require semantic world schema V79"));
             }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
@@ -7368,6 +7374,9 @@ impl SemanticWorldV4 {
             if schema < SEMANTIC_WORLD_SCHEMA_V59 && world.type_graph.uses_open_kinded_lanes() {
                 return Err(invalid("open kinded lane terms require semantic world schema V59"));
             }
+            if schema < SEMANTIC_WORLD_SCHEMA_V79 && world.type_graph.uses_wildcard_selector_patterns() {
+                return Err(invalid("wildcard selector patterns require semantic world schema V79"));
+            }
             if schema < SEMANTIC_WORLD_SCHEMA_V55 && world.type_graph.uses_declared_rest_domains() {
                 return Err(invalid("declared structural rest domains require semantic world schema V55"));
             }
@@ -9184,9 +9193,12 @@ fn compare_exact_selectors(left: &ExactSelectorV1, right: &ExactSelectorV1) -> s
     use TypeMemberSelectorV1 as Base;
     let base_order = match (&left.base, &right.base) {
         (Base::Named { name: left }, Base::Named { name: right }) => left.cmp(right),
-        (Base::Named { .. }, Base::Subscript) => std::cmp::Ordering::Less,
+        (Base::Named { .. }, Base::Subscript | Base::Any) => std::cmp::Ordering::Less,
         (Base::Subscript, Base::Named { .. }) => std::cmp::Ordering::Greater,
         (Base::Subscript, Base::Subscript) => std::cmp::Ordering::Equal,
+        (Base::Subscript, Base::Any) => std::cmp::Ordering::Less,
+        (Base::Any, Base::Named { .. } | Base::Subscript) => std::cmp::Ordering::Greater,
+        (Base::Any, Base::Any) => std::cmp::Ordering::Equal,
     };
     base_order
         .then_with(|| selector_kind_order(&left.kind).cmp(&selector_kind_order(&right.kind)))

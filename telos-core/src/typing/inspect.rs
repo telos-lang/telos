@@ -936,6 +936,7 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                         match &proj.selector {
                             telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) => name.as_ref(),
                             telos_type_meta::type_node::TypeMemberSelectorRef::Subscript => "[]",
+                            telos_type_meta::type_node::TypeMemberSelectorRef::Any => "_",
                         }
                     )
                 }
