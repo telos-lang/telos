@@ -134,7 +134,7 @@ impl Backoff {
   /// @raises ArgumentError If `attempt` is negative.
   waitBefore(_ attempt: Int) -> Unit {
     let delay = delayFor(attempt)
-    if delay == 0 {
+    if delay.isZero {
       return ()
     }
 

@@ -38,6 +38,7 @@
 //! ```
 
 from universe.diagnostic.argument import ArgumentError
+from universe.diagnostic.protocol import AnyError
 from universe.system import System
 from .execution import Execution, ExecutionStop, Continuation, ResumeError
 from .fiber import Fiber
@@ -72,6 +73,19 @@ export class Turn {
     let previous = _active
     _active = Some(turn)
     try { return right.resume() } ensure { _active = previous }
+  }
+
+  /// Binds the turn for one discontinuation drive and restores the previous
+  /// binding on every exit.
+  ///
+  /// @param turn Scheduling context for the job being discontinued.
+  /// @param right Continuation to discontinue once.
+  /// @param cause Error injected at the suspended site.
+  /// @returns The execution stop or a refusal to enter.
+  internal Self.driveDiscontinue(_ turn: Turn, _ right: Continuation, _ cause: AnyError) -> Result<ExecutionStop, ResumeError> {
+    let previous = _active
+    _active = Some(turn)
+    try { return right.discontinue(cause) } ensure { _active = previous }
   }
 
   /// Whether this turn is bound to the fiber executing the check.
@@ -184,7 +198,7 @@ export class Turn {
   checkpoint() -> Unit {
     checkOwner()
     _remaining = _remaining - 1
-    if _remaining == 0 { yield() }
+    if _remaining <= 0 { yield() }
     ()
   }
 

@@ -47,6 +47,7 @@
 
 from universe.diagnostic.protocol import AnyError
 from universe.diagnostic.error import Raised
+from universe.system import System
 from .execution import Continuation, Execution, ExecutionStop, ResumeError
 from .fiber import Fiber
 
@@ -163,9 +164,9 @@ export class Port<Q> {
     _install = Some(|| { request })
     try {
       Execution.suspend()
-    } catch error {
+    } catch error, captured {
       clear()
-      throw error
+      captured.rethrow()
     }
     ()
   }
@@ -193,9 +194,9 @@ export class Port<Q> {
     })
     try {
       Execution.suspend()
-    } catch error {
+    } catch error, captured {
       clear()
-      throw error
+      captured.rethrow()
     }
     clear()
     answer.unwrap
@@ -350,7 +351,10 @@ export class Next<Q, R> {
         let mut request: Option<Q> = None
         let mut failure: Option<AnyError> = None
         try {
-          request = Some(port.take())
+          System.withoutSuspension(|| {
+            request = Some(port.take())
+            ()
+          })
         } catch error, captured {
           failure = captured.witnessed
           if failure.isNone { captured.rethrow() }

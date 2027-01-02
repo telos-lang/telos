@@ -736,8 +736,26 @@ export class Executor {
       }
       throw Error("Execution could not enter from this driver")
     }
+    finishAdvance(right, job, attempt.unwrap)
+  }
+
+  /// Discontinues a suspended job after a wake-registration installer failed
+  /// before any wake committed, preserving cleanup and terminal bookkeeping.
+  private discontinueJob<T>(_ right: Continuation, _ job: Job<T>, _ cause: AnyError) -> Unit {
+    let attempt = Turn.driveDiscontinue(job.turn, right, cause)
+    if attempt.isErr {
+      let arrival = admit(job.id, || { discontinueJob(right, job, cause) })
+      if _traceLimit > 0 {
+        record(job.id, ExecutorCause::Refusal, ExecutorState::Running, ExecutorState::Ready, Some(arrival), None)
+      }
+      throw Error("Execution could not enter from this driver")
+    }
+    finishAdvance(right, job, attempt.unwrap)
+  }
+
+  private finishAdvance<T>(_ right: Continuation, _ job: Job<T>, _ stop: ExecutionStop) -> Unit {
     _turns = _turns + 1
-    match attempt.unwrap {
+    match stop {
       ExecutionStop::Suspended(next) => {
         let registration = job.turn.takeRegistration()
         let resume = || { advance(next, job) }
@@ -750,7 +768,17 @@ export class Executor {
           if _traceLimit > 0 {
             record(id, ExecutorCause::Park, ExecutorState::Running, ExecutorState::Waiting, None, Some(number))
           }
-          registration.unwrap.call(|| { wake(id, number) })
+          try {
+            registration.unwrap.call(|| { wake(id, number) })
+          } catch error, captured {
+            if _waiting.remove(number).isSome {
+              let cause: AnyError = captured.witnessed.unwrapOrElse(|| { Error("Wait registration failed") })
+              let arrival = admit(id, || { discontinueJob(next, job, cause) })
+              if _traceLimit > 0 {
+                record(id, ExecutorCause::Wake, ExecutorState::Waiting, ExecutorState::Ready, Some(arrival), Some(number))
+              }
+            }
+          }
         } else {
           let arrival = admit(job.id, resume)
           if _traceLimit > 0 {

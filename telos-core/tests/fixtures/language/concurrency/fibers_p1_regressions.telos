@@ -1,0 +1,101 @@
+@!test
+@!phase.run
+@!group("concurrency.scheduling")
+
+from universe.concurrency import Backoff, Execution, ExecutionStop, Executor, Next, Reply, Scheduler, Step, Turn
+from universe.time import Duration
+from universe.traits import Eq, Hash
+
+// 1. Backoff.waitBefore returns immediately on zero delay without sleeping.
+let backoffDriver = Executor.fifo()
+let zeroNone = backoffDriver.spawn |turn| {
+  Backoff.none.waitBefore(0)
+  11
+}
+let zeroFixed = backoffDriver.spawn |turn| {
+  Backoff.fixed(Duration.milliseconds(0)).waitBefore(0)
+  22
+}
+/// @expect true
+backoffDriver.runOne()
+/// @expect true
+zeroNone.isReady
+/// @expect 11
+backoffDriver.runUntil(zeroNone)
+/// @expect true
+backoffDriver.runOne()
+/// @expect true
+zeroFixed.isReady
+/// @expect 22
+backoffDriver.runUntil(zeroFixed)
+backoffDriver.close()
+
+// 2. Turn.checkpoint() still yields after a caught refused yield in a native frame.
+class CheckpointKey(_ turn: Turn) {
+  mut _calls: Int = 0
+  hash -> Int {
+    _calls = _calls + 1
+    if _calls == 1 { _turn.checkpoint() }
+    0
+  }
+}
+impl Eq for CheckpointKey {}
+impl Hash for CheckpointKey {}
+
+let cpDriver = Executor(Scheduler.fifo(), budget: 1)
+let mut cpRefusal = ""
+let mut reachedAfterYield = false
+let cpJob = cpDriver.spawn |turn| {
+  let s = MutSet<CheckpointKey>()
+  let key = CheckpointKey(turn)
+  try {
+    s.insert(key)
+    ()
+  } catch error {
+    cpRefusal = error.class.name
+    ()
+  }
+  // Budget reached 0 during the refused yield above; the next legal checkpoint must still yield.
+  turn.checkpoint()
+  reachedAfterYield = true
+  99
+}
+/// @expect true
+cpDriver.runOne()
+/// @expect "CannotYieldAcrossNativeFrame"
+cpRefusal
+/// @expect false
+reachedAfterYield
+/// @expect false
+cpJob.isReady
+/// @expect 99
+cpDriver.runUntil(cpJob)
+/// @expect true
+reachedAfterYield
+cpDriver.close()
+
+// 3. Port.ask request builder cannot suspend an enclosing outer Execution.
+let mut outerSuspended = false
+let mut builderFailed = ""
+let outer = Execution.create(|| {
+  let inner = Next<Reply<Int>, Int>.create(|port| {
+    port.ask<Int>(|reply| {
+      Execution.suspend()
+      reply
+    })
+  })
+  match inner.resume().unwrap {
+    Step::Failed(error) => { builderFailed = error.class.name }
+    _ => { builderFailed = "unexpected" }
+  }
+  ()
+})
+match outer.resume().unwrap {
+  ExecutionStop::Suspended(_) => { outerSuspended = true }
+  ExecutionStop::Returned => { outerSuspended = false }
+  ExecutionStop::Failed(e) => { builderFailed = "outer:" + e.class.name }
+}
+/// @expect false
+outerSuspended
+/// @expect "CannotYieldAcrossNativeFrame"
+builderFailed
