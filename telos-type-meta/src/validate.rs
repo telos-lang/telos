@@ -1181,6 +1181,24 @@ fn validate_scoped_binder_contexts(
     Ok(())
 }
 
+fn validate_projection_selector<'a>(
+    schema: u32,
+    selector: &crate::type_node::TypeMemberSelectorRef,
+    mut patterns: impl Iterator<Item = &'a crate::type_node::SelectorPatternRef>,
+) -> Result<(), MetadataValidationError> {
+    use crate::type_node::{SelectorKindPatternRef, TypeMemberSelectorRef};
+
+    if matches!(selector, TypeMemberSelectorRef::Any) {
+        return Err(MetadataValidationError::Malformed("type-member projection requires a concrete selector".into()));
+    }
+    if schema < 32 && patterns.any(|p| matches!(p.base, TypeMemberSelectorRef::Any) || matches!(p.kind, SelectorKindPatternRef::Any)) {
+        return Err(MetadataValidationError::Malformed(
+            "wildcard selector patterns require metadata schema 32 or newer".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn validate_metadata_bundle(bundle: &SemanticMetadataBundle, limits: &ValidationLimits) -> Result<(), MetadataValidationError> {
     validate_metadata_bundle_with_budget(bundle, limits, &mut crate::allocation::AllocationBudget::new(usize::MAX))
 }
@@ -2227,6 +2245,14 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             TypeNode::TypeMemberProjection(proj) => {
+                validate_projection_selector(
+                    bundle.header.schema_version,
+                    &proj.selector,
+                    proj.arguments.iter().filter_map(|arg| match arg {
+                        crate::type_node::TypeMemberArgumentRef::SelectorPattern(pattern) => Some(pattern),
+                        _ => None,
+                    }),
+                )?;
                 if proj.subject.0 as usize >= i {
                     return Err(MetadataValidationError::TopologicalOrderViolation {
                         index: i as u32,
@@ -2430,6 +2456,14 @@ pub fn validate_metadata_bundle_with_budget(
                 validate_static_type_application(bundle, &application.definition, &actual_kinds_scratch, entry.kind)?;
             }
             ScopedTypeNode::TypeMemberProjection(projection) => {
+                validate_projection_selector(
+                    bundle.header.schema_version,
+                    &projection.selector,
+                    projection.arguments.iter().filter_map(|arg| match arg {
+                        crate::scoped_type::ScopedTypeMemberArgumentRef::SelectorPattern(pattern) => Some(pattern),
+                        _ => None,
+                    }),
+                )?;
                 if projection.subject.0 as usize >= i {
                     return Err(MetadataValidationError::TopologicalOrderViolation {
                         index: i as u32,

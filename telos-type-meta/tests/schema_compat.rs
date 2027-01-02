@@ -2498,3 +2498,77 @@ fn schema_v29_static_range_roundtrip_and_hostile_controls() {
     tampered.static_values[0].structural_fingerprint = Fingerprint128::ZERO;
     assert!(validate_metadata_bundle(&tampered, &ValidationLimits::default()).is_err());
 }
+
+#[test]
+fn wildcard_selector_patterns_require_schema_32_and_concrete_projection_names() {
+    use telos_type_meta::scoped_type::{ScopedTypeMemberArgumentRef, ScopedTypeMemberProjectionRef};
+    use telos_type_meta::type_node::{SelectorKindPatternRef, SelectorPatternRef, TypeMemberArgumentRef};
+
+    let limits = ValidationLimits::default();
+    for scoped in [false, true] {
+        for (base, kind) in [
+            (TypeMemberSelectorRef::Any, SelectorKindPatternRef::AnyNamed),
+            (TypeMemberSelectorRef::Named("_".into()), SelectorKindPatternRef::Any),
+            (TypeMemberSelectorRef::Any, SelectorKindPatternRef::Any),
+        ] {
+            let pattern = SelectorPatternRef {
+                base,
+                kind,
+                prefix: Box::new([]),
+                suffix: Box::new([]),
+                has_gap: true,
+            };
+            let mut bundle = sample_bundle(32, false);
+            let selector = TypeMemberSelectorRef::Named("Pick".into());
+            if scoped {
+                let entry = |form| ScopedTypeNodeEntry {
+                    kind: KindNodeId(0),
+                    form,
+                    structural_fingerprint: Fingerprint128::ZERO,
+                };
+                bundle.scoped_types = Box::new([
+                    entry(ScopedTypeNode::Free(TypeNodeId(0))),
+                    entry(ScopedTypeNode::TypeMemberProjection(ScopedTypeMemberProjectionRef {
+                        subject: ScopedTypeNodeId(0),
+                        selector,
+                        arguments: Box::new([ScopedTypeMemberArgumentRef::SelectorPattern(pattern)]),
+                        source_declaration: None,
+                    })),
+                ]);
+            } else {
+                bundle.types = Box::new([
+                    bundle.types[0].clone(),
+                    TypeNodeEntry {
+                        kind: KindNodeId(0),
+                        form: TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+                            subject: TypeNodeId(0),
+                            selector,
+                            arguments: Box::new([TypeMemberArgumentRef::SelectorPattern(pattern)]),
+                            source_declaration: None,
+                        }),
+                        structural_fingerprint: Fingerprint128::ZERO,
+                    },
+                ]);
+            }
+            let json = encode_metadata_json(&bundle).unwrap();
+            assert_eq!(decode_metadata_json(&json, &limits).unwrap(), bundle);
+            bundle.header.schema_version = 31;
+            let error = validate_metadata_bundle(&bundle, &limits).unwrap_err();
+            assert!(error.to_string().contains("schema 32"), "{error}");
+            bundle.header.schema_version = 32;
+            if scoped {
+                let ScopedTypeNode::TypeMemberProjection(p) = &mut bundle.scoped_types[1].form else {
+                    unreachable!()
+                };
+                p.selector = TypeMemberSelectorRef::Any;
+            } else {
+                let TypeNode::TypeMemberProjection(p) = &mut bundle.types[1].form else {
+                    unreachable!()
+                };
+                p.selector = TypeMemberSelectorRef::Any;
+            }
+            let error = validate_metadata_bundle(&bundle, &limits).unwrap_err();
+            assert!(error.to_string().contains("concrete selector"), "{error}");
+        }
+    }
+}

@@ -2630,32 +2630,38 @@ mod artifact_relocation_validation_tests {
 
         let limits = ValidationLimits::default();
         let projects = telos_modules::ProjectUniverse::new();
-        let mut source = TypeStore::new();
-        let subject = source.any();
-        let pattern = SelectorPattern::exact(&Selector::getter("render").unwrap());
-        let projection = source.type_member_projection(
-            TypeLevelProjection {
-                subject: ProjectionSubject::Type(subject),
-                selector: TypeMemberSelector::Named("Pick".into()),
-                arguments: vec![TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern.clone()))].into_boxed_slice(),
-                source_declaration: None,
-                viewer: None,
-            },
-            KindId::TYPE,
-        );
-        let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
-        let wire_id = export.ty(projection).unwrap();
-        let graph = export.project_graph(&source, &limits).unwrap();
-        let bytes = graph.encode().unwrap();
-        let mut older_schema = bytes.clone();
-        older_schema[..4].copy_from_slice(&4u32.to_le_bytes());
-        assert!(telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&older_schema, &limits).is_err());
-        let decoded = telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&bytes, &limits).unwrap();
-        let (restored, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
-        let TypeData::TypeMemberProjection(projection) = restored.get(relocation.ty(wire_id).unwrap()) else {
-            panic!("expected a type-member projection");
-        };
-        assert_eq!(projection.arguments.as_ref(), &[TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))]);
+        for (member, pattern) in [
+            ("Pick", SelectorPattern::exact(&Selector::getter("render").unwrap())),
+            ("Pick", SelectorPattern::everything()),
+            ("Pick", SelectorPattern::try_decode_pattern("_=(_)").unwrap()),
+            ("UnderstandsPattern", SelectorPattern::everything()),
+        ] {
+            let mut source = TypeStore::new();
+            let subject = source.any();
+            let projection = source.type_member_projection(
+                TypeLevelProjection {
+                    subject: ProjectionSubject::Type(subject),
+                    selector: TypeMemberSelector::Named(member.into()),
+                    arguments: vec![TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern.clone()))].into_boxed_slice(),
+                    source_declaration: None,
+                    viewer: None,
+                },
+                KindId::TYPE,
+            );
+            let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+            let wire_id = export.ty(projection).unwrap();
+            let graph = export.project_graph(&source, &limits).unwrap();
+            let bytes = graph.encode().unwrap();
+            let mut older_schema = bytes.clone();
+            older_schema[..4].copy_from_slice(&4u32.to_le_bytes());
+            assert!(telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&older_schema, &limits).is_err());
+            let decoded = telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&bytes, &limits).unwrap();
+            let (restored, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
+            let TypeData::TypeMemberProjection(projection) = restored.get(relocation.ty(wire_id).unwrap()) else {
+                panic!("expected a type-member projection");
+            };
+            assert_eq!(projection.arguments.as_ref(), &[TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern))]);
+        }
     }
 
     #[test]

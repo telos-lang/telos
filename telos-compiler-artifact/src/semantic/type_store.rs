@@ -994,6 +994,9 @@ impl TypeGraphV1 {
                     }
                 }
                 TypeV1::TypeMemberProjection { projection } => {
+                    if matches!(projection.selector, TypeMemberSelectorV1::Any) {
+                        return Err(invalid("type-member projection requires a concrete selector"));
+                    }
                     match &projection.subject {
                         ProjectionSubjectV1::Type { ty } => index!(ty, types),
                         ProjectionSubjectV1::RecordRow { row } => index!(row, rows),
@@ -1136,6 +1139,9 @@ impl TypeGraphV1 {
                     index!(result_kind, kinds);
                 }
                 ScopedTypeV1::TypeMemberProjection { projection } => {
+                    if matches!(projection.selector, TypeMemberSelectorV1::Any) {
+                        return Err(invalid("type-member projection requires a concrete selector"));
+                    }
                     match projection.subject {
                         ScopedProjectionSubjectV1::Type { ty } => index!(ty, scoped),
                         ScopedProjectionSubjectV1::RecordRow { row } => index!(row, scoped),
@@ -2007,6 +2013,27 @@ impl TypeGraphV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selector_pattern_rejects_unknown_base_and_kind_tags() {
+        for (bytes, expected) in [
+            (&[2u8][..], "invalid TypeMemberSelectorV1 tag"),
+            (&[3, 5][..], "invalid SelectorKindPatternV1 tag"),
+        ] {
+            let limits = ValidationLimits::default();
+            let mut allocations = AllocationBudget::new(1024);
+            let mut input = Decode {
+                reader: BinaryReader::new(bytes),
+                limits,
+                allocations: &mut allocations,
+                items_left: limits.max_semantic_entries_per_family,
+                depth: 0,
+                semantic_world_schema: None,
+            };
+            let error = SelectorPatternArgumentV1::read(&mut input).unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+        }
+    }
 
     #[test]
     fn older_graph_schema_rejects_embedded_bound_family() {

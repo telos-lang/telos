@@ -3995,3 +3995,57 @@ print(Matcher.readPickedPoint(Point(77, 1, 2)))
         "small\nmid\nlower\n16\n11\n3:ok\ntrue\nfalse\n10\n42\n10\n77\n"
     );
 }
+
+#[test]
+fn wildcard_pick_executes_from_source_denied_provider() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "pickprovider",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+protocol HasX { x -> Int }
+type PickAll<T: Type>: Type = T::Surface::Pick<#...>::Open
+export HasX, PickAll
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish wildcard projection");
+    assert!(semantic_world(&artifact.bytes, &limits).type_graph.uses_wildcard_selector_patterns());
+    std::fs::remove_dir_all(provider.join("src")).expect("deny provider source");
+    let consumer = package(
+        &root,
+        "pickconsumer",
+        &["pickprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from pickprovider.main import HasX, PickAll
+data Point(_ x: Int)
+fn read(_ point: PickAll<HasX>) -> Int { point.x }
+print(read(Point(77)))
+"#,
+            ),
+        ],
+    );
+    let dependencies = std::slice::from_ref(&artifact.bytes);
+    let compiled = build_full_package_telosc(&consumer, &universe, dependencies, &limits).expect("instantiate imported wildcard projection");
+    std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer source");
+    let loaded = load_package_telosc_from_bytes(&compiled.bytes, &universe, dependencies, &limits).expect("load source-denied projection");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute imported projection");
+    assert_eq!(captured.bytes(), b"77\n");
+}
