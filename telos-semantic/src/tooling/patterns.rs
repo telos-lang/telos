@@ -71,6 +71,27 @@ fn format_variant_pattern(variant: &VariantInfo) -> Option<(Selector, String)> {
 }
 
 impl MissingCaseEditPlan {
+    /// Builds a viewer-filtered missing-case edit plan using the centralized
+    /// [`crate::tooling::witness_format`] formatter for all witness shapes.
+    pub fn from_witnesses_with_tables(
+        witnesses: &[CoverageWitness],
+        viewer: Option<&crate::identity::ModuleId>,
+        store: &crate::types::store::TypeStore,
+        enum_table: Option<&crate::enum_semantics::EnumSemanticTable>,
+        data_table: Option<&crate::data_semantics::DataSemanticTable>,
+    ) -> Self {
+        let formatted = crate::tooling::witness_format::format_coverage_witnesses(witnesses, viewer, store, enum_table, data_table);
+        let missing_arms = formatted
+            .into_iter()
+            .map(|pattern_syntax| MissingCaseArmPlan {
+                pattern_syntax: pattern_syntax.into_boxed_str(),
+                variant: None,
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        Self { missing_arms }
+    }
+
     pub fn from_witnesses(witnesses: &[CoverageWitness], variants: &[&VariantInfo]) -> Self {
         let mut arms = Vec::new();
         let mut seen = BTreeSet::new();
@@ -78,9 +99,8 @@ impl MissingCaseEditPlan {
         for witness in witnesses {
             match witness {
                 CoverageWitness::Char(value) => {
-                    let escaped = value.escape_default().collect::<String>();
                     arms.push(MissingCaseArmPlan {
-                        pattern_syntax: format!("'{}'", escaped).into_boxed_str(),
+                        pattern_syntax: crate::tooling::witness_format::format_char_literal(*value).into_boxed_str(),
                         variant: None,
                     });
                 }

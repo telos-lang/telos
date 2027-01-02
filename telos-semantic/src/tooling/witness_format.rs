@@ -24,12 +24,12 @@ pub fn format_coverage_witness(
     match witness {
         CoverageWitness::Wildcard => "_".to_string(),
         CoverageWitness::Bool(b) => b.to_string(),
-        CoverageWitness::Char(ch) => format!("'{}'", ch.escape_default()),
+        CoverageWitness::Char(ch) => format_char_literal(*ch),
         CoverageWitness::CharRange { lo, hi } => {
             if lo == hi {
-                format!("'{}'", lo.escape_default())
+                format_char_literal(*lo)
             } else {
-                format!("'{}'..='{}'", lo.escape_default(), hi.escape_default())
+                format!("{}..={}", format_char_literal(*lo), format_char_literal(*hi))
             }
         }
         CoverageWitness::Int(n) => n.to_bigint().to_string(),
@@ -59,16 +59,14 @@ pub fn format_coverage_witness(
             format_variant_with_fields(info, fields, is_same_module, viewer, store, enum_table, data_table)
         }
         CoverageWitness::Product { owner, fields, .. } => {
-            let is_same_module = viewer.is_some_and(|v| v == &owner.module);
             let Some(info) = data_table.and_then(|t| t.data_info(owner)) else {
                 return "_".to_string();
             };
             let mut rendered = Vec::new();
-            let mut hid_any = false;
             for (idx, comp) in info.components.iter().enumerate() {
-                let visible = is_same_module || !comp.local_name.starts_with('_');
-                if !visible {
-                    hid_any = true;
+                // Slot-only components (`_name`) are never projectable even for the declaring module
+                // (`DATA-DIAG-NO-LEAK`), and hidden components must never emit `...`.
+                if !comp.is_projectable() {
                     continue;
                 }
                 let child = fields
@@ -81,11 +79,14 @@ pub fn format_coverage_witness(
                     None => rendered.push(child),
                 }
             }
-            if hid_any {
-                rendered.push("...".to_string());
-            }
             match info.shape {
-                crate::data_semantics::DataShape::Record => format!("{} {{ {} }}", owner.name, rendered.join(", ")),
+                crate::data_semantics::DataShape::Record => {
+                    if rendered.is_empty() {
+                        format!("{} {{}}", owner.name)
+                    } else {
+                        format!("{} {{ {} }}", owner.name, rendered.join(", "))
+                    }
+                }
                 crate::data_semantics::DataShape::Tuple => format!("{}({})", owner.name, rendered.join(", ")),
             }
         }
@@ -149,11 +150,16 @@ pub fn format_coverage_witness(
         CoverageWitness::MapNonEmpty => "Map { ... }".to_string(),
         CoverageWitness::TypeTest { target, inner } => {
             let ty_text = crate::TypePresenter::new(store).present_type(*target);
+            let formatted_target = if matches!(store.get(*target), crate::TypeData::Union(_) | crate::TypeData::Callable(_)) {
+                format!("({ty_text})")
+            } else {
+                ty_text
+            };
             let inner_text = format_coverage_witness(inner, viewer, store, enum_table, data_table);
             if inner_text == "_" {
-                format!("is {ty_text}")
+                format!("is {formatted_target}")
             } else {
-                format!("({inner_text}) is {ty_text}")
+                format!("({inner_text}) is {formatted_target}")
             }
         }
         CoverageWitness::Opaque(_) => "_".to_string(),
@@ -214,12 +220,35 @@ fn format_variant_with_fields(
     format!("{base_name}({})", parts.join(", "))
 }
 
+pub(crate) fn format_char_literal(ch: char) -> String {
+    match ch {
+        '\\' => "'\\\\'".to_string(),
+        '\'' => "'\\''".to_string(),
+        '\n' => "'\\n'".to_string(),
+        '\r' => "'\\r'".to_string(),
+        '\t' => "'\\t'".to_string(),
+        '\0' => "'\\0'".to_string(),
+        '"' => "'\"'".to_string(),
+        c if c.is_control() => format!("'\\u{{{:x}}}'", c as u32),
+        c => format!("'{c}'"),
+    }
+}
+
+fn is_plain_record_identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 fn format_field_key(key: &FieldKey) -> String {
     match key {
-        FieldKey::Symbol(s) => s.to_string(),
+        FieldKey::Symbol(s) if is_plain_record_identifier(s) => s.to_string(),
+        FieldKey::Symbol(s) => format!("#{s:?}"),
         FieldKey::String(s) => format!("{s:?}"),
-        FieldKey::Int(n) => n.to_bigint().to_string(),
-        FieldKey::Bool(b) => b.to_string(),
+        FieldKey::Int(n) => format!("[{}]", n.to_bigint()),
+        FieldKey::Bool(b) => format!("[{b}]"),
     }
 }
 
@@ -283,5 +312,47 @@ mod tests {
         for (witness, expected) in cases {
             assert_eq!(format_coverage_witness(&witness, None, &store, None, None), expected);
         }
+    }
+
+    #[test]
+    fn formats_quote_char_bracketed_keys_and_union_type_tests_parseably() {
+        let mut store = TypeStore::new();
+        let int_ty = store.nominal(crate::identity::DeclarationId::new(ModuleId::universe_root(), "Int".into()));
+        let str_ty = store.nominal(crate::identity::DeclarationId::new(ModuleId::universe_root(), "String".into()));
+        let union_ty = store.union(&[int_ty, str_ty]);
+
+        let quote_char = format_coverage_witness(&CoverageWitness::Char('"'), None, &store, None, None);
+        assert_eq!(quote_char, "'\"'");
+        let record_pat = format_coverage_witness(
+            &CoverageWitness::Record {
+                fields: Box::new([
+                    (FieldKey::int(StaticInt::Small(0)), CoverageWitness::Wildcard),
+                    (FieldKey::bool(true), CoverageWitness::Wildcard),
+                    (FieldKey::symbol("k-1"), CoverageWitness::Wildcard),
+                ]),
+                has_rest: false,
+            },
+            None,
+            &store,
+            None,
+            None,
+        );
+        assert_eq!(record_pat, "{ [0]: _, [true]: _, #\"k-1\": _ }");
+        let type_pat = format_coverage_witness(
+            &CoverageWitness::TypeTest {
+                target: union_ty,
+                inner: Box::new(CoverageWitness::Wildcard),
+            },
+            None,
+            &store,
+            None,
+            None,
+        );
+        assert_eq!(type_pat, "is (Int | String)");
+
+        // Every formatted witness must parse cleanly inside a match arm.
+        let sample = format!("match x {{\n  {quote_char} => 1\n  {record_pat} => 2\n  {type_pat} => 3\n}}");
+        let parsed = telos_ast::parse(&sample, 0);
+        assert!(parsed.errors.is_empty(), "formatted witnesses failed to parse: {:?}", parsed.errors);
     }
 }

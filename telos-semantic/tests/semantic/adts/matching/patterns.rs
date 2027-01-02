@@ -1056,3 +1056,35 @@ fn alwaysReturns(_ x: Int) -> Int {
         .collect();
     assert!(errors.is_empty(), "expected no errors for irrefutable returning if-let, got: {errors:#?}");
 }
+
+#[test]
+fn nominal_product_witness_omits_slot_only_field_and_ellipsis() {
+    let case = analyze_adt(
+        r#"
+data Account {
+  active: Bool
+  _passwordHash: String
+}
+
+fn check(_ acc: Account) -> Int {
+  match acc {
+    Account { active: true } => 1
+  }
+}
+"#,
+    );
+    let diag = case
+        .diagnostics()
+        .find(|d| d.code == telos_semantic::diagnostic::DiagnosticCode::MatchNonExhaustive)
+        .expect("expected non-exhaustive match diagnostic");
+    assert!(
+        diag.message.contains("Account { active: False }") || diag.message.contains("Account { active: false }"),
+        "expected clean projected witness, got: {}",
+        diag.message
+    );
+    assert!(
+        !diag.message.contains("_passwordHash") && !diag.message.contains("..."),
+        "DATA-DIAG-NO-LEAK violation: {}",
+        diag.message
+    );
+}

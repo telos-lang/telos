@@ -601,10 +601,11 @@ impl CoverageEngine {
                 DomainDecomposition::Empty => return ExhaustivenessResult::Proven,
                 DomainDecomposition::Blocked(b) => return ExhaustivenessResult::Blocked(b),
                 DomainDecomposition::Closed(cases) => {
+                    let store = &*eval_ctx.store;
                     let witnesses: Vec<CoverageWitness> = cases
                         .iter()
                         .take(MAX_COVERAGE_WITNESSES)
-                        .map(|case| construct_case_witness(case, &self.root, &[]))
+                        .map(|case| construct_case_witness(store, case, &self.root, &[]))
                         .collect();
                     return ExhaustivenessResult::Missing(witnesses.into_boxed_slice());
                 }
@@ -658,12 +659,13 @@ impl CoverageEngine {
                     };
                 }
                 DomainDecomposition::ClosedWithChar(cases) => {
+                    let store = &*eval_ctx.store;
                     let mut witnesses = vec![CoverageWitness::Char('\0')];
                     witnesses.extend(
                         cases
                             .iter()
                             .take(MAX_COVERAGE_WITNESSES - 1)
-                            .map(|case| construct_case_witness(case, &self.root, &[])),
+                            .map(|case| construct_case_witness(store, case, &self.root, &[])),
                     );
                     return ExhaustivenessResult::Missing(witnesses.into_boxed_slice());
                 }
@@ -1829,7 +1831,7 @@ pub(super) fn useful_internal(
                             }
                             let field_count = case.fields.len().min(child_wits.len());
                             let tail = child_wits.split_off(field_count);
-                            let witness = construct_case_witness(case, head_subject, &child_wits);
+                            let witness = construct_case_witness(ctx.store, case, head_subject, &child_wits);
                             return UsefulnessSearch::Useful(prepend_witness(witness, tail));
                         }
                         UsefulnessSearch::Blocked(b) => return UsefulnessSearch::Blocked(b),
@@ -2378,7 +2380,7 @@ fn useful_closed_case(
             }
             let field_count = case.fields.len().min(child_wits.len());
             let tail = child_wits.split_off(field_count);
-            let witness = construct_case_witness(case, head_subject, &child_wits);
+            let witness = construct_case_witness(ctx.store, case, head_subject, &child_wits);
             UsefulnessSearch::Useful(prepend_witness(witness, tail))
         }
         UsefulnessSearch::Blocked(reason) => UsefulnessSearch::Blocked(reason),
@@ -2614,7 +2616,7 @@ fn specialize_matrix_for_case_with_context(
     specialized
 }
 
-fn construct_case_witness(case: &ConstructorCase, subject: &CoverageSubject, field_witnesses: &[CoverageWitness]) -> CoverageWitness {
+fn construct_case_witness(store: &TypeStore, case: &ConstructorCase, subject: &CoverageSubject, field_witnesses: &[CoverageWitness]) -> CoverageWitness {
     let build_fields = || -> Box<[CoverageWitness]> {
         case.fields
             .iter()
@@ -2647,7 +2649,18 @@ fn construct_case_witness(case: &ConstructorCase, subject: &CoverageSubject, fie
                 lab_open: false,
             }
         }
-        ConstructorHead::Product { ty } => CoverageWitness::Opaque(*ty),
+        ConstructorHead::Product { ty } => {
+            if let Some(owner) = store.nominal_origin_declaration(*ty) {
+                let indexed: Box<[(usize, CoverageWitness)]> = build_fields().into_vec().into_iter().enumerate().collect();
+                CoverageWitness::Product {
+                    owner: owner.clone(),
+                    ty: *ty,
+                    fields: indexed,
+                }
+            } else {
+                CoverageWitness::Opaque(*ty)
+            }
+        }
         ConstructorHead::ListNil => CoverageWitness::Sequence {
             elements: Box::new([]),
             open_tail: false,

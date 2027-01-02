@@ -138,8 +138,8 @@ fn fill_missing_match_arms_action(uri: &Url, text: &str, line_index: &LineIndex,
     }
     let insert_at = close?;
     let arms_text = if let Some(rest) = diag_message.split("missing cases:").nth(1) {
-        let rendered: Vec<String> = rest
-            .split(", ")
+        let rendered: Vec<String> = split_top_level_witnesses(rest)
+            .into_iter()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|pat| format!("  {pat} => todo()\n"))
@@ -160,6 +160,61 @@ fn fill_missing_match_arms_action(uri: &Url, text: &str, line_index: &LineIndex,
         is_preferred: Some(false),
         ..CodeAction::default()
     })
+}
+
+/// Splits a comma-separated list of formatted coverage witnesses without
+/// breaking inside nested tuples, records, sequences, variants, or literals.
+fn split_top_level_witnesses(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let mut paren = 0usize;
+    let mut brace = 0usize;
+    let mut bracket = 0usize;
+    let mut in_string = false;
+    let mut in_char = false;
+    let mut escaped = false;
+
+    for (idx, ch) in text.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if in_string {
+            match ch {
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        if in_char {
+            match ch {
+                '\\' => escaped = true,
+                '\'' => in_char = false,
+                _ => {}
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '\'' => in_char = true,
+            '(' => paren += 1,
+            ')' => paren = paren.saturating_sub(1),
+            '{' => brace += 1,
+            '}' => brace = brace.saturating_sub(1),
+            '[' => bracket += 1,
+            ']' => bracket = bracket.saturating_sub(1),
+            ',' if paren == 0 && brace == 0 && bracket == 0 => {
+                parts.push(&text[start..idx]);
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    if start <= text.len() {
+        parts.push(&text[start..]);
+    }
+    parts
 }
 
 fn auto_import_action(
@@ -330,4 +385,43 @@ fn add_let_type_annotation_action(
         edit: Some(edit),
         ..CodeAction::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_top_level_witnesses_preserves_nested_patterns_and_literals() {
+        let raw = " (1, 2), { a: _, b: \", \" }, Pair(_, _), [_, _], ',', is (Int | String)";
+        let parts: Vec<&str> = split_top_level_witnesses(raw).into_iter().map(str::trim).collect();
+        assert_eq!(
+            parts,
+            vec!["(1, 2)", "{ a: _, b: \", \" }", "Pair(_, _)", "[_, _]", "','", "is (Int | String)"]
+        );
+    }
+
+    #[test]
+    fn fill_missing_match_arms_generates_parseable_nested_witness_arms() {
+        let src = "match x {\n  (0, 0) => 1\n}";
+        let line_index = LineIndex::new(src);
+        let uri = Url::parse("file:///test.telos").unwrap();
+        let action = fill_missing_match_arms_action(
+            &uri,
+            src,
+            &line_index,
+            SourceRange::new(0, src.len()),
+            "non-exhaustive match; missing cases: (1, 2), { a: _, b: _ }, Pair(_, _), [_, _]",
+        )
+        .expect("quick fix action");
+        let changes = action.edit.unwrap().changes.unwrap();
+        let inserted = &changes[&uri][0].new_text;
+        assert_eq!(
+            inserted,
+            "  (1, 2) => todo()\n  { a: _, b: _ } => todo()\n  Pair(_, _) => todo()\n  [_, _] => todo()\n"
+        );
+        let updated = format!("{}{inserted}}}", &src[..src.len() - 1]);
+        let parsed = telos_ast::parse(&updated, 0);
+        assert!(parsed.errors.is_empty(), "generated match failed to parse: {:?}", parsed.errors);
+    }
 }

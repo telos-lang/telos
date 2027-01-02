@@ -437,6 +437,14 @@ fn compiler_double_colon_completions(
     };
     let mut items = Vec::new();
     let is_same_module = owner.module == *module;
+    let is_same_package = owner.module.project == module.project;
+    let vis_accessible = |vis: telos_semantic::surface::MemberVisibility| match vis {
+        telos_semantic::surface::MemberVisibility::Public => true,
+        telos_semantic::surface::MemberVisibility::Package | telos_semantic::surface::MemberVisibility::Internal => is_same_package,
+        telos_semantic::surface::MemberVisibility::Module
+        | telos_semantic::surface::MemberVisibility::Protected
+        | telos_semantic::surface::MemberVisibility::Private => is_same_module,
+    };
     if let Some(enum_info) = db.enum_semantics.enum_info(&owner) {
         for variant_id in enum_info.variants.iter() {
             let variant_info = db.enum_semantics.variant_info(variant_id);
@@ -444,26 +452,34 @@ fn compiler_double_colon_completions(
                 let Some(info) = variant_info else {
                     continue;
                 };
-                if info.visibility.name != telos_semantic::surface::MemberVisibility::Public {
+                if !vis_accessible(info.visibility.name) {
                     continue;
                 }
             }
-            let public_payload =
-                is_same_module || variant_info.is_some_and(|info| info.visibility.payload == telos_semantic::surface::MemberVisibility::Public);
-            let selector = match variant_info {
-                Some(info) if !is_same_module => info.projected_selector().unwrap_or_else(|_| variant_id.selector.clone()),
-                _ => variant_id.selector.clone(),
-            };
-            let label = selector.encode();
-            let base_name = selector_base_text(&selector.base).to_string();
-            let (insert_text, insert_text_format) = match variant_info {
-                Some(info) if info.is_singleton() => (base_name.clone(), InsertTextFormat::PLAIN_TEXT),
-                Some(info) if public_payload => match &info.constructor {
-                    Some(ctor) => (variant_snippet(&base_name, ctor), InsertTextFormat::SNIPPET),
-                    None => (method_snippet(&label), InsertTextFormat::SNIPPET),
-                },
-                Some(_) => (format!("{base_name}(...)"), InsertTextFormat::PLAIN_TEXT),
-                None => (method_snippet(&label), InsertTextFormat::SNIPPET),
+            let public_payload = is_same_module || variant_info.is_some_and(|info| vis_accessible(info.visibility.payload));
+            let base_name = selector_base_text(&variant_id.selector.base).to_string();
+            let (label, insert_text, insert_text_format) = match variant_info {
+                Some(info) if info.is_singleton() => (base_name.clone(), base_name.clone(), InsertTextFormat::PLAIN_TEXT),
+                Some(info) if public_payload => {
+                    let selector = if is_same_module {
+                        variant_id.selector.clone()
+                    } else {
+                        info.projected_selector().unwrap_or_else(|_| variant_id.selector.clone())
+                    };
+                    let label = selector.encode();
+                    let (insert, fmt) = match &info.constructor {
+                        Some(ctor) => (variant_snippet(&base_name, ctor), InsertTextFormat::SNIPPET),
+                        None => (method_snippet(&label), InsertTextFormat::SNIPPET),
+                    };
+                    (label, insert, fmt)
+                }
+                // DATA-DIAG-NO-LEAK: never fall back to raw canonical `variant_id.selector`
+                // when payload visibility is restricted; expose only `base_name(...)`.
+                Some(_) => (format!("{base_name}(...)"), format!("{base_name}(...)"), InsertTextFormat::PLAIN_TEXT),
+                None => {
+                    let label = variant_id.selector.encode();
+                    (label.clone(), method_snippet(&label), InsertTextFormat::SNIPPET)
+                }
             };
             let documentation = db
                 .editor()
