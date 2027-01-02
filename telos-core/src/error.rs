@@ -315,6 +315,25 @@ impl PhError {
         matches!(self, Self::NativeDecline)
     }
 
+    /// Whether this failure represents a catchable guest condition that may
+    /// enter guest `try`/`on`/`catch`/`ensure` handlers or fiber failure slots.
+    ///
+    /// Internal VM bugs, private operator declines, and host/compiler/loader
+    /// failures are never converted into synthetic guest `Error` objects.
+    pub fn is_catchable_guest_failure(&self) -> bool {
+        match self.underlying() {
+            Self::Runtime(RuntimeError::Internal(_))
+            | Self::NativeDecline
+            | Self::Io(_)
+            | Self::Parse(_)
+            | Self::Compile(_)
+            | Self::ModuleInitialization(_)
+            | Self::ProgramCompile(_) => false,
+            Self::Runtime(_) | Self::StringError(_) | Self::StrError(_) => true,
+            Self::NativeOrigin { .. } => unreachable!("underlying() unwraps NativeOrigin"),
+        }
+    }
+
     /// The original failure under transport-only native provenance.
     pub(crate) fn underlying(&self) -> &Self {
         let mut current = self;

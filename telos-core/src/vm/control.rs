@@ -663,7 +663,7 @@ impl VM {
                             return self.complete_control_activation(destination, checked_return, val, base_frames);
                         }
                         Transfer::Raise(err) => {
-                            let error_val = self.capture_error_value(&err);
+                            let error_val = self.try_capture_error_value(&err)?;
                             let err = self.capture_guest_raise(err, error_val, callback_floor);
                             self.unwind_to(stack_base, callback_floor);
 
@@ -756,7 +756,7 @@ impl VM {
                     // the original producer while its frames are still live.
                     let saved = match transfer {
                         Transfer::Raise(error) => {
-                            let payload = self.capture_error_value(&error);
+                            let payload = self.try_capture_error_value(&error)?;
                             Transfer::Raise(self.capture_guest_raise(error, payload, callback_floor))
                         }
                         other => other,
@@ -788,7 +788,7 @@ impl VM {
                         Transfer::Raise(cleanup_err) => {
                             // A replacement failure owns the displaced occurrence,
                             // never a mutation of the reusable Error payload.
-                            let payload = self.capture_error_value(&cleanup_err);
+                            let payload = self.try_capture_error_value(&cleanup_err)?;
                             let mut replacement = self.capture_guest_raise(cleanup_err, payload, callback_floor);
                             if let Transfer::Raise(previous) = saved_transfer.as_ref()
                                 && let Some(displaced) = previous.occurrence()
@@ -2128,6 +2128,58 @@ mod tests {
             vm.report_unhandled_scheduler_failures().expect("flush"),
             0,
             "uncaught root-fiber raise must not be recorded as a detached scheduler failure"
+        );
+    }
+
+    #[test]
+    fn non_guest_internal_and_host_errors_refuse_guest_capture_and_escape_handlers() {
+        let mut vm = VM::new_native();
+        let module = vm.create_module("capture_boundary", "capture_boundary");
+
+        let internal: PhError = RuntimeError::Internal("vm invariant broken".into()).into();
+        let io_err: PhError = crate::error::IoError::BrokenPipe("broken pipe".into()).into();
+        assert!(!internal.is_catchable_guest_failure());
+        assert!(!io_err.is_catchable_guest_failure());
+        assert!(!PhError::NativeDecline.is_catchable_guest_failure());
+
+        assert!(vm.try_capture_error_value(&internal).is_err());
+        assert!(vm.try_capture_error_value(&io_err).is_err());
+        assert!(vm.try_capture_error_value(&PhError::NativeDecline).is_err());
+
+        // Classified guest errors still materialize an Error instance with kind metadata.
+        let div_zero: PhError = RuntimeError::DivideByZero.into();
+        assert!(div_zero.is_catchable_guest_failure());
+        let captured = vm.try_capture_error_value(&div_zero).expect("guest DivideByZero captures");
+        let inst = vm.heap.instance(captured.as_obj().expect("Error instance"));
+        assert_eq!(inst.class, vm.universe.classes.error_class);
+        assert_eq!(inst.slots[1].symbol_value(), Some(vm.interner.intern("divideByZero")));
+
+        // An active OnBody / EnsureBody control record must NOT swallow RuntimeError::Internal.
+        let handler = Value::obj(test_closure(&mut vm, module));
+        let error_class = Value::obj(vm.universe.classes.error_class);
+        let record = ControlActivation {
+            id: ControlId(1),
+            owner: None,
+            phase: ControlPhase::OnBody {
+                class: error_class,
+                target: None,
+                handler,
+                with_occurrence: false,
+            },
+            destination: ControlDestination::StackOperand { target_index: 0 },
+            stack_base: 0,
+            callback_floor: 0,
+            source_range: SourceRange::default(),
+            checked_return: None,
+            caller_authority: (None, crate::method::RuntimeAccessOrigin::none()),
+        };
+        vm.control_stack.records.push(record);
+        let err = vm
+            .step_control_transfer(Transfer::Raise(internal))
+            .expect_err("OnBody must refuse to capture RuntimeError::Internal");
+        assert!(
+            matches!(err, crate::error::VmDriveError::Guest(PhError::Runtime(RuntimeError::Internal(_)))),
+            "expected preserved RuntimeError::Internal, got {err:?}"
         );
     }
 }

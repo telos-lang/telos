@@ -428,15 +428,24 @@ impl VM {
     /// always set at the moment of raise, not deferred to a fiber-boundary wrap.
     pub fn raise_numeric_error(&mut self, err: RuntimeError) -> crate::error::PhError {
         let error = crate::error::PhError::Runtime(err);
-        let value = self.capture_error_value(&error);
-        Self::raise_structured(value, error.to_string()).into()
+        match self.try_capture_error_value(&error) {
+            Ok(value) => Self::raise_structured(value, error.to_string()).into(),
+            Err(non_guest) => non_guest,
+        }
     }
 
     /// Materialize only an already classified guest failure. Handler and
     /// fiber boundaries use the same payload and native kind policy.
-    pub(super) fn capture_error_value(&mut self, failure: &crate::error::PhError) -> Value {
+    ///
+    /// Non-guest outcomes (`RuntimeError::Internal`, host I/O, parser/compiler,
+    /// module-initialization, or private `NativeDecline`) are never wrapped
+    /// into catchable guest `Error` instances.
+    pub(super) fn try_capture_error_value(&mut self, failure: &crate::error::PhError) -> PhResult<Value> {
+        if !failure.is_catchable_guest_failure() {
+            return Err(failure.clone());
+        }
         if let Some(value) = failure.raised_value() {
-            return value;
+            return Ok(value);
         }
         let failure = failure.underlying();
         let class = self.universe.classes.error_class;
@@ -447,7 +456,7 @@ impl VM {
         {
             instance.slots[1] = kind;
         }
-        Value::obj(self.heap.alloc(Object::Instance(instance)))
+        Ok(Value::obj(self.heap.alloc(Object::Instance(instance))))
     }
 
     /// Snapshot the producer before a callback floor is unwound. A miss or

@@ -2156,6 +2156,9 @@ impl VM {
                     if self.exit_status().is_some() {
                         return Ok(self.unit_value());
                     }
+                    if !e.is_catchable_guest_failure() {
+                        return Err(e.into());
+                    }
                     if !self.control_stack.is_empty() {
                         match self.step_control_transfer(Transfer::Raise(e.clone()))? {
                             ControlStepOutcome::Continued => continue,
@@ -2183,7 +2186,7 @@ impl VM {
                         }
                     }
 
-                    let mut error_value = self.capture_error_value(&e);
+                    let mut error_value = self.try_capture_error_value(&e)?;
                     // A terminal observer may read the result long after the
                     // producer stack has gone. A direct root fault still has
                     // live frames and keeps its original host error variant.
@@ -2277,7 +2280,7 @@ impl VM {
                                         ControlStepOutcome::Continued => break,
                                         ControlStepOutcome::Completed(_) => break,
                                         ControlStepOutcome::Propagate(Transfer::Raise(e2)) => {
-                                            error_value = self.capture_error_value(&e2);
+                                            error_value = self.try_capture_error_value(&e2)?;
                                             e = self.capture_guest_raise(e2, error_value, 0);
                                             failed = resumer;
                                             continue;
@@ -4531,6 +4534,9 @@ impl VM {
             }
             if self.exit_status().is_some() {
                 return Ok(self.unit_value());
+            }
+            if !error.is_catchable_guest_failure() {
+                return Err(error.into());
             }
             if !self.control_stack.top().is_some_and(|control| control.callback_floor > base_frames) {
                 return Err(crate::error::VmDriveError::Guest(error));
