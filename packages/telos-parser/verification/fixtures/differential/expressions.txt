@@ -11,6 +11,7 @@ a << b + c
 a + b << c
 a == b < c
 a < b <= c
+a matches b
 a understands b < c
 a + b .. c * d
 a ..= b + c

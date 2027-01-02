@@ -64,6 +64,15 @@ fn normalize(_ output: ParseOutput<ExprId>, _ id: ExprId) -> String {
       normalize(output, right),
     ])
     Expr::RelationChain(operands, operators) => {
+      // This parser stores contextual operators in a chain. The shared
+      // match-test subset only admits a single name pattern.
+      if operators.size == 1 and spelling(output, operators.at(0)) == "matches" {
+        let pattern = match output.arena.get(operands.at(1)).value {
+          Expr::Name(token) => atom("pattern-name", spelling(output, token))
+          _ => { throw Error("unsupported normalized match pattern") }
+        }
+        return node("matches", [normalize(output, operands.at(0)), pattern])
+      }
       let ops = List<String>()
       let values = List<String>()
       let mut i = 0

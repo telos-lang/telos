@@ -86,6 +86,12 @@ fn normalize(expr: &Expr, source: &str) -> Result<String, String> {
             normalize(&value.left, source)?,
             normalize(&value.right, source)?,
         ]),
+        Expr::MatchTest(value) if !value.negated => {
+            let telos_ast::ast::Pattern::Name { name, .. } = &value.pattern else {
+                return Err(format!("unsupported match pattern: {:?}", value.pattern));
+            };
+            node("matches", vec![normalize(&value.subject, source)?, atom("pattern-name", name)])
+        }
         Expr::ComparisonChain(value) => {
             let operators = node("ops", value.operators.iter().map(|op| atom("op", relation(op))).collect());
             let operands = node("operands", value.operands.iter().map(|e| normalize(e, source)).collect::<Result<_, _>>()?);
