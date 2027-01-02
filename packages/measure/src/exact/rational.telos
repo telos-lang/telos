@@ -1,4 +1,6 @@
 from universe.diagnostic import ArgumentError
+from universe.text.format import Display
+from universe.text.writer import TextWriter
 
 /// Exact rational number backed by arbitrary-precision `Int`.
 ///
@@ -220,6 +222,10 @@ impl Rational {
   const Self.septillion -> Rational = Rational(1_000_000_000_000_000_000_000_000, 1)
   const Self.octillion -> Rational = Rational(1_000_000_000_000_000_000_000_000_000, 1)
   const Self.nonillion -> Rational = Rational(1_000_000_000_000_000_000_000_000_000_000, 1)
+}
+
+impl Display for Rational {
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.toString) }
 }
 
 export Rational

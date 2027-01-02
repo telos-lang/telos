@@ -15,6 +15,13 @@ use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_by
 use telos_core::vm::BufferedOutput;
 use telos_semantic::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 
+fn assert_console_image(image: &telos_compiler_artifact::executable::image::ExecutableImageV1) {
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V49, PORTABLE_BYTECODE_ABI_V21};
+    assert!(image.requires_executable_schema_v49());
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V49);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V21);
+}
+
 fn build_diagnostics(error: TeloscArtifactError) -> Vec<SemanticDiagnostic> {
     let diagnostics = match error {
         TeloscArtifactError::PackageCompilerImage(PackageCompilerImageError::Compile(ProgramCompileError::Semantic(diagnostics))) => diagnostics,
@@ -643,6 +650,31 @@ fn semver_static_consumer_reduces_from_source_denied_provider_artifact() {
     let provider = package(&root, "semver", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
     let semver_source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/semver/src");
     copy_directory(&semver_source, &provider.join("src"));
+    // The package binary is an interactive CLI. Exercise the library with
+    // deterministic initialization before the source-denied consumer runs.
+    std::fs::write(
+        provider.join("src/main.telos"),
+        r#"
+from .version import Version
+from .requirement import Requirement
+
+const compiler = Version.of(1, 8, 3)
+const supported = Requirement.compatibleWith(Version.of(1, 5, 0))
+const accepted = supported.matches(compiler)
+
+print(compiler.toString)
+print(supported.toString)
+print(accepted)
+
+const parsed = Version.parse("1.8.4-alpha.2+f39ca1")
+const rendered = match parsed {
+  Result::Ok(version) => version.toString
+  Result::Error(_) => "invalid version"
+}
+print(rendered)
+"#,
+    )
+    .expect("write static semver provider driver");
     let provider_artifact =
         build_full_package_telosc(&provider, &universe, &[], &limits).expect("build a full semver package artifact from the copied provider source");
 
@@ -1022,15 +1054,15 @@ print(runtime.visible)
 }
 
 #[test]
-fn labeled_pack_field_executes_from_source_denied_package() {
-    use telos_compiler_artifact::semantic::world::CallableAssociatedResolutionKindV1;
+fn labeled_tuple_field_executes_from_source_denied_package() {
+    use telos_compiler_artifact::semantic::world::{CallableAssociatedResolutionKindV1, CallableTupleAtSlotV1};
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
     let provider = package(
         &root,
-        "packfield",
+        "tuplefield",
         &[],
         &[
             (".telos", "expose .main\n"),
@@ -1038,7 +1070,7 @@ fn labeled_pack_field_executes_from_source_denied_package() {
                 "main.telos",
                 r#"
 fn currency() -> String {
-    let arguments = Pack(7, currency: "USD")
+    let arguments = (7, currency: "USD")
     arguments.currency
 }
 print(currency())
@@ -1046,14 +1078,19 @@ print(currency())
             ),
         ],
     );
-    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build package with labeled Pack projection");
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build package with labeled Tuple projection");
     let world = semantic_world(&artifact.bytes, &limits);
     assert!(
         world
             .callable_analyses
             .iter()
             .flat_map(|analysis| &analysis.associated_resolutions)
-            .any(|resolution| { matches!(resolution.kind, CallableAssociatedResolutionKindV1::DataExpansionField { logical_index: 1, .. }) }),
+            .any(|resolution| matches!(
+                &resolution.kind,
+                CallableAssociatedResolutionKindV1::TupleProjection {
+                    named: true, key, slot: CallableTupleAtSlotV1::Labeled { index: 0 }, ..
+                } if key == "currency"
+            )),
         "portable callable analysis must retain the labeled slot"
     );
     std::fs::remove_dir_all(provider.join("src")).expect("deny package sources");
@@ -1062,7 +1099,7 @@ print(currency())
     let output = BufferedOutput::new();
     let captured = output.handle();
     vm.set_output(Box::new(output));
-    loaded.install_into(&mut vm).expect("execute source-denied Pack projection");
+    loaded.install_into(&mut vm).expect("execute source-denied Tuple projection");
     assert_eq!(captured.bytes(), b"USD\n");
 }
 
@@ -1274,11 +1311,11 @@ base class Animal {
     speak -> Int { 1 }
 }
 
-class Dog is Animal {
+class Dog() is Animal {
     speak -> Int { 2 }
 }
 
-class Cat is Animal {
+class Cat() is Animal {
     speak -> Int { 3 }
 }
 
@@ -1363,18 +1400,19 @@ export Animal, Dog, Cat, CarrierOps
         "provider semantic world must persist V37 RuntimeCarrier type-test evidence"
     );
 
-    // Verify V22/ABI-12 executable image carries all 4 carrier opcodes.
+    // The provider combines carrier operations with runtime intrinsics.
     let container = TeloscContainerView::parse(&provider_artifact.bytes, &limits).expect("parse provider container");
     let exec_section = container.require_section(SectionKind::Executable).expect("provider executable section");
     let mut budget = AllocationBudget::new(64 * 1024 * 1024);
-    let exec_image = ExecutableImageV1::decode(exec_section, &limits, &ExecutableImageLimitsV1::default(), &mut budget).expect("decode V22 executable image");
+    let exec_image =
+        ExecutableImageV1::decode(exec_section, &limits, &ExecutableImageLimitsV1::default(), &mut budget).expect("decode carrier executable image");
     assert_eq!(
         exec_image.compatibility.executable_schema,
-        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V22
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V37
     );
     assert_eq!(
         exec_image.compatibility.portable_bytecode_abi,
-        telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V12
+        telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V19
     );
     let all_ops: Vec<_> = exec_image.prototypes.iter().flat_map(|p| p.code.iter()).collect();
     assert!(all_ops.iter().any(|op| matches!(op, PortableInstructionV1::TypeTestRuntime { .. })));
@@ -1613,11 +1651,11 @@ base class Animal {
     speak -> Int { 1 }
 }
 
-class Dog is Animal {
+class Dog() is Animal {
     speak -> Int { 2 }
 }
 
-class Cat is Animal {
+class Cat() is Animal {
     speak -> Int { 3 }
 }
 
@@ -1910,8 +1948,8 @@ let uncertified: TestOf<Box<Int>> = Box<Int>
         &mut budget,
     )
     .unwrap();
-    assert_eq!(image.compatibility.executable_schema, 23);
-    assert_eq!(image.compatibility.portable_bytecode_abi, 13);
+    assert_console_image(&image);
+    assert!(image.requires_executable_schema_v23());
     assert!(image.prototypes.iter().flat_map(|proto| &proto.code).any(|op| matches!(
         op,
         telos_compiler_artifact::executable::instruction::PortableInstructionV1::ReifyTypeForm { .. }
@@ -2135,7 +2173,7 @@ fn portable_static_definition_descriptor_values_execute_without_source() {
     use telos_compiler_artifact::semantic::operational::OperationalOpV1 as Op;
     fn contains_value(op: &Op) -> bool {
         match op {
-            Op::TypeValue { .. } => true,
+            Op::TypeValue { .. } | Op::ReifyKindedResult { .. } => true,
             Op::Block { statements, result, .. } => statements.iter().any(contains_value) || result.as_deref().is_some_and(contains_value),
             Op::WriteLocal { value, .. } | Op::Membership { subject: value, .. } => contains_value(value),
             Op::StaticApplication { arguments, .. } => arguments.iter().any(contains_value),
@@ -3113,7 +3151,7 @@ class Kernel {
     Self.formEq(_ left: Type, _ right: Type) -> Bool { left == right }
     Self.formHash(_ value: Type) -> Int { value.hash }
 }
-class Ordinary {
+class Ordinary() {
     isSubtype(of other: Int) -> Bool { other == 7 }
 }
 export Animal
@@ -3213,7 +3251,6 @@ print(Ordinary().isSubtype(of: 8))
 fn portable_runtime_type_form_identity_executes_without_source() {
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::{PortableInstructionV1, PortableRuntimeTypeOperationV1};
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V26, PORTABLE_BYTECODE_ABI_V16};
 
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
@@ -3258,8 +3295,8 @@ print(absorbed.hash == animal.hash)
         &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
     )
     .unwrap();
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V26);
-    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V16);
+    assert_console_image(&image);
+    assert!(image.requires_executable_schema_v26());
     for operation in [PortableRuntimeTypeOperationV1::Equal, PortableRuntimeTypeOperationV1::Hash] {
         assert!(
             image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(
@@ -3271,7 +3308,7 @@ print(absorbed.hash == animal.hash)
     }
 
     std::fs::remove_dir_all(package_dir.join("src")).unwrap();
-    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load source-denied V26 TypeForm identity package");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load source-denied TypeForm identity package");
     let mut vm = universe.new_vm().unwrap();
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -3284,7 +3321,6 @@ print(absorbed.hash == animal.hash)
 fn portable_runtime_type_intersection_executes_without_source() {
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V27, PORTABLE_BYTECODE_ABI_V17};
 
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
@@ -3352,8 +3388,8 @@ print(witness.admits(miss))
         &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
     )
     .unwrap();
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V27);
-    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V17);
+    assert_console_image(&image);
+    assert!(image.requires_executable_schema_v27());
     assert!(
         image
             .prototypes
@@ -3371,6 +3407,63 @@ print(witness.admits(miss))
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).unwrap();
     assert_eq!(captured.bytes(), b"true\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n");
+}
+
+#[test]
+fn variant_features_reject_legacy_schemas_without_console_intrinsics() {
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28, PORTABLE_BYTECODE_ABI_V17};
+
+    let limits = ValidationLimits::default();
+    let caps = ExecutableImageLimitsV1::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    // Console instructions require V49, which would reject both images before
+    // the validator reached the feature-specific compatibility checks.
+    for (name, source, legacy, expected) in [
+        (
+            "familygate",
+            r#"
+data Choice<T> {
+    Some(_ value: T)
+    None
+}
+let none = &Choice<Int>::None
+"#,
+            EXECUTABLE_SCHEMA_V27,
+            "specialized associated family targets require executable schema 28",
+        ),
+        (
+            "evidencegate",
+            r#"
+trait Marker { marked -> Int }
+data Marked(_ value: Int)
+impl Marker for Marked { marked -> Int = self.value }
+data Packed {
+    Pack<X>(_ value: X) -> Packed where X |= Marker
+}
+fn exact() -> Packed { Packed::Pack(Marked(6)) }
+let first = exact()
+"#,
+            EXECUTABLE_SCHEMA_V28,
+            "variant constructor evidence requires executable schema 29",
+        ),
+    ] {
+        let root = package(scratch.path(), name, &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+        let artifact = build_full_package_telosc(&root, &universe, &[], &limits).unwrap();
+        let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
+        let mut image = ExecutableImageV1::decode(
+            container.require_section(SectionKind::Executable).unwrap(),
+            &limits,
+            &caps,
+            &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
+        )
+        .unwrap();
+        image.compatibility.executable_schema = legacy;
+        image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V17;
+        let error = image.validate_structure(&caps).unwrap_err();
+        assert!(error.to_string().contains(expected), "{name}: {error}");
+    }
 }
 
 #[test]
@@ -3427,11 +3520,9 @@ print(run())
     );
     let artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("publish imported variant family capture without provider source");
-    // Ensure a legacy executable schema cannot carry the new tagged targets,
-    // and references cannot be redirected to another variant construction.
+    // References cannot be redirected to another variant construction.
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::semantic::PortableFamilyTargetV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28};
     let caps = ExecutableImageLimitsV1::default();
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
     let image = ExecutableImageV1::decode(
@@ -3441,11 +3532,8 @@ print(run())
         &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
     )
     .unwrap();
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V28);
+    assert_console_image(&image);
     assert!(image.requires_executable_schema_v28());
-    let mut legacy = image.clone();
-    legacy.compatibility.executable_schema = EXECUTABLE_SCHEMA_V27;
-    assert!(legacy.validate_structure(&caps).unwrap_err().to_string().contains("schema 28"));
     let mut broken = image.clone();
     let entry = broken
         .semantic_pools
@@ -3519,7 +3607,6 @@ print(alias === getter)
 fn variant_constructor_evidence_survives_source_denied_load() {
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V28, EXECUTABLE_SCHEMA_V29};
 
     let limits = ValidationLimits::default();
     let caps = ExecutableImageLimitsV1::default();
@@ -3564,7 +3651,7 @@ print(immediateMatch())
         &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
     )
     .unwrap();
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V29);
+    assert_console_image(&image);
     assert!(image.requires_executable_schema_v29());
     let constructor_sites = image
         .prototypes
@@ -3598,10 +3685,6 @@ print(immediateMatch())
         .expect("case-construction recipe");
     wrong_owner.semantic_pools[pool].call_environments[recipe].callable.side = telos_type_meta::identity::StableDispatchSide::Instance;
     assert!(wrong_owner.validate_structure(&caps).unwrap_err().to_string().contains("wrong owner"));
-
-    let mut older = image;
-    older.compatibility.executable_schema = EXECUTABLE_SCHEMA_V28;
-    assert!(older.validate_structure(&caps).unwrap_err().to_string().contains("schema 29"));
 
     std::fs::remove_dir_all(provider.join("src")).unwrap();
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("load constrained construction without source");
@@ -3643,17 +3726,36 @@ print(greater(Comparison::Greater(Price(3), Price(1))))
             ),
         ],
     );
-    let result = build_full_package_telosc(&provider, &universe, &[], &limits);
-    let error = match result {
-        Ok(_) => panic!("package must not silently export an unauthenticated case witness read"),
-        Err(error) => error,
-    };
-    assert!(
-        error
-            .to_string()
-            .contains("portable case-trait site and operand provenance validation is not yet enabled"),
-        "{error}"
-    );
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("export authenticated case ordering");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
+    let caps = ExecutableImageLimitsV1::default();
+    let mut image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &caps,
+        &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
+    )
+    .unwrap();
+    let prototype = image
+        .prototypes
+        .iter_mut()
+        .find(|p| p.code.iter().any(|op| matches!(op, PortableInstructionV1::InvokeCaseTraitRequirement { .. })))
+        .expect("ordering must use case evidence instead of a caller slot");
+    assert_eq!(prototype.case_trait_sites.len(), 1);
+    prototype.case_trait_sites.clear();
+    let error = image.validate_structure(&caps).expect_err("unauthenticated case witness read must be rejected");
+    assert!(error.to_string().contains("case-trait site rows must exactly cover"), "{error}");
+
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load authenticated ordering");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied case ordering");
+    assert_eq!(captured.bytes(), b"true\n");
 }
 
 #[test]
