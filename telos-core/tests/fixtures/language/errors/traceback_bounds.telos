@@ -1,0 +1,17 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.error import TracebackIndexError
+
+let fail: () -> Int = || { throw Error("capture") }
+let trace = fail.attemptRaised().unwrapErr.traceback
+let mut caught = false
+try {
+  trace.at(trace.size)
+} on TracebackIndexError failure {
+  caught = failure.index == trace.size and failure.size == trace.size
+}
+
+/// @expect true
+caught
