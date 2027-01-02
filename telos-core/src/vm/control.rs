@@ -59,7 +59,7 @@ impl Transfer {
     pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
         match self {
             Transfer::Returned(val) | Transfer::NonLocalReturn { value: val, .. } => {
-                if let Some(obj) = val.as_obj() {
+                if let Some(obj) = val.gc_obj_ref() {
                     push(obj);
                 }
             }
@@ -177,10 +177,10 @@ impl ControlPhase {
     pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
         match self {
             ControlPhase::OnBody { class, handler, .. } => {
-                if let Some(obj) = class.as_obj() {
+                if let Some(obj) = class.gc_obj_ref() {
                     push(obj);
                 }
-                if let Some(obj) = handler.as_obj() {
+                if let Some(obj) = handler.gc_obj_ref() {
                     push(obj);
                 }
             }
@@ -191,20 +191,20 @@ impl ControlPhase {
                 original_err,
                 ..
             } => {
-                if let Some(obj) = class.as_obj() {
+                if let Some(obj) = class.gc_obj_ref() {
                     push(obj);
                 }
-                if let Some(obj) = handler.as_obj() {
+                if let Some(obj) = handler.gc_obj_ref() {
                     push(obj);
                 }
-                if let Some(obj) = error.as_obj() {
+                if let Some(obj) = error.gc_obj_ref() {
                     push(obj);
                 }
                 original_err.trace_raise(push);
             }
             ControlPhase::OnHandler { original_error } => original_error.trace_raise(push),
             ControlPhase::EnsureBody { cleanup } => {
-                if let Some(obj) = cleanup.as_obj() {
+                if let Some(obj) = cleanup.gc_obj_ref() {
                     push(obj);
                 }
             }
@@ -212,39 +212,39 @@ impl ControlPhase {
                 saved_transfer.trace_roots(push);
             }
             ControlPhase::WhileCondition { condition, body } | ControlPhase::WhileBody { condition, body } => {
-                if let Some(obj) = condition.as_obj() {
+                if let Some(obj) = condition.gc_obj_ref() {
                     push(obj);
                 }
-                if let Some(obj) = body.as_obj() {
+                if let Some(obj) = body.gc_obj_ref() {
                     push(obj);
                 }
             }
             ControlPhase::BoolBranch { branch, .. } | ControlPhase::OptionBranch { branch } => {
-                if let Some(obj) = branch.as_obj() {
+                if let Some(obj) = branch.gc_obj_ref() {
                     push(obj);
                 }
             }
             ControlPhase::OrderingReverse { .. } | ControlPhase::BilateralProbe { .. } => {}
             ControlPhase::InterceptionHandler { call, .. } | ControlPhase::InterceptionProceed { call, .. } => {
-                if let Some(obj) = call.target.as_obj() {
+                if let Some(obj) = call.target.gc_obj_ref() {
                     push(obj);
                 }
                 for argument in call.arguments.iter() {
-                    if let Some(obj) = argument.as_obj() {
+                    if let Some(obj) = argument.gc_obj_ref() {
                         push(obj);
                     }
                 }
             }
             ControlPhase::AttributeLayoutSlotInit { slot, receiver } => {
-                if let Some(obj) = slot.as_obj() {
+                if let Some(obj) = slot.gc_obj_ref() {
                     push(obj);
                 }
-                if let Some(obj) = receiver.as_obj() {
+                if let Some(obj) = receiver.gc_obj_ref() {
                     push(obj);
                 }
             }
             ControlPhase::AttributeHiddenSlotInit { receiver, .. } => {
-                if let Some(obj) = receiver.as_obj() {
+                if let Some(obj) = receiver.gc_obj_ref() {
                     push(obj);
                 }
             }
@@ -1522,6 +1522,93 @@ mod tests {
         assert_eq!(vm.heap.string(payload.as_obj().unwrap()).as_str(), "owned by saved transfer");
     }
 
+    #[test]
+    fn control_and_occurrence_roots_preserve_some_and_existential_values_across_gc() {
+        use crate::heap::{ExistentialCarrierObject, Object};
+        use crate::typing::conformance_environment::RuntimeExistentialEvidenceId;
+
+        let mut vm = VM::new_kernel();
+
+        let mk_existential = |vm: &mut VM, label: &str| -> (Value, ObjRef, ObjRef) {
+            let inner = vm.heap.alloc_string(label.to_string());
+            let carrier = vm.heap.alloc(Object::Existential(Box::new(ExistentialCarrierObject {
+                underlying: Value::obj(inner),
+                evidence: RuntimeExistentialEvidenceId::EMPTY,
+            })));
+            (Value::existential(carrier), carrier, inner)
+        };
+
+        let ret_some_inner = vm.heap.alloc_string("returned-some".into());
+        let ret_some = Value::obj(ret_some_inner).wrap_some().expect("wrap Some(obj)");
+
+        let (nlr_exist, nlr_carrier, nlr_inner) = mk_existential(&mut vm, "nlr-existential");
+        let (match_exist, match_carrier, match_inner) = mk_existential(&mut vm, "match-existential");
+        let (orig_exist, orig_carrier, orig_inner) = mk_existential(&mut vm, "orig-existential");
+        let (occ_exist, occ_carrier, occ_inner) = mk_existential(&mut vm, "occ-existential");
+
+        let captured_occ = vm.capture_guest_raise(VM::raise_structured(occ_exist, "occ".into()).into(), occ_exist, 0);
+
+        push_control(
+            &mut vm,
+            ControlPhase::EnsureCleanup {
+                saved_transfer: Box::new(Transfer::Returned(ret_some)),
+            },
+        );
+        push_control(
+            &mut vm,
+            ControlPhase::EnsureCleanup {
+                saved_transfer: Box::new(Transfer::NonLocalReturn {
+                    target: FrameToken::new(0, 0),
+                    value: nlr_exist,
+                }),
+            },
+        );
+        push_control(
+            &mut vm,
+            ControlPhase::OnMatch {
+                class: Value::nil(),
+                handler: Value::nil(),
+                with_occurrence: true,
+                error: match_exist,
+                original_err: VM::raise_structured(orig_exist, "orig".into()).into(),
+            },
+        );
+        push_control(
+            &mut vm,
+            ControlPhase::EnsureCleanup {
+                saved_transfer: Box::new(Transfer::Raise(captured_occ)),
+            },
+        );
+
+        vm.force_gc();
+
+        for (name, handle) in [
+            ("ret_some_inner", ret_some_inner),
+            ("nlr_carrier", nlr_carrier),
+            ("nlr_inner", nlr_inner),
+            ("match_carrier", match_carrier),
+            ("match_inner", match_inner),
+            ("orig_carrier", orig_carrier),
+            ("orig_inner", orig_inner),
+            ("occ_carrier", occ_carrier),
+            ("occ_inner", occ_inner),
+        ] {
+            assert!(vm.heap.try_get(handle).is_some(), "GC prematurely swept live root {name}");
+        }
+
+        vm.control_stack.clear();
+        vm.force_gc();
+        for (name, handle) in [
+            ("ret_some_inner", ret_some_inner),
+            ("nlr_carrier", nlr_carrier),
+            ("match_carrier", match_carrier),
+            ("orig_carrier", orig_carrier),
+            ("occ_carrier", occ_carrier),
+        ] {
+            assert!(vm.heap.try_get(handle).is_none(), "GC failed to reclaim dropped root {name}");
+        }
+    }
+
     // Enter through EnsureBody so the collection runs while the real
     // cleanup activation is live and its control owns the pending transfer.
     fn cleanup_across_private_transfer(decline: bool, raises: bool) {
@@ -2010,5 +2097,37 @@ mod tests {
         #[cfg(feature = "runtime-counters")]
         assert_eq!(vm.runtime_counters.frame.exception_unwinds, 1);
         assert!(vm.pending_candidate_probe.is_none());
+    }
+
+    #[test]
+    fn uncaught_root_fiber_raise_propagates_error_even_with_queued_work() {
+        use crate::bytecode::Bytecode;
+        use crate::heap::{FiberObject, FiberStatus};
+
+        let mut vm = VM::new_native();
+        let module = vm.create_module("root_raise", "root_raise");
+        let bg_closure = closure_with_code(&mut vm, module, "bg", vec![Bytecode::Nil, Bytecode::Return]);
+        let bg_fiber = vm.heap.alloc(Object::Fiber(Box::new(FiberObject::new_entry(bg_closure))));
+        vm.heap.fiber_mut(bg_fiber).status = FiberStatus::Queued;
+        vm.ready_queue.push_back(bg_fiber);
+
+        let root_closure = closure_with_code(&mut vm, module, "main", vec![Bytecode::RaiseNonIterableStarOperand]);
+        let root_frame = vm.new_call_frame(root_closure, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(root_frame);
+
+        let err = vm
+            .run_until(0)
+            .expect_err("uncaught root-fiber raise must return Err even when scheduled work is queued");
+        assert!(!err.is_fatal(), "expected ordinary guest error, got fatal: {err:?}");
+        assert_eq!(
+            vm.heap.fiber(bg_fiber).status,
+            FiberStatus::Queued,
+            "queued background fiber must not run after an uncaught root-fiber raise"
+        );
+        assert_eq!(
+            vm.report_unhandled_scheduler_failures().expect("flush"),
+            0,
+            "uncaught root-fiber raise must not be recorded as a detached scheduler failure"
+        );
     }
 }

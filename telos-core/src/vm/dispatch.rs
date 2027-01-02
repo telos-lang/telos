@@ -2214,17 +2214,21 @@ impl VM {
 
                         let consumer = self.heap.fiber_mut(failed).consumer.take();
                         let had_completion_owner = self.heap.fiber(failed).completion_observer.is_some();
+                        let is_root = self.heap.fiber(failed).is_root;
 
                         self.heap.fiber_mut(failed).frames.clear();
                         self.heap.fiber_mut(failed).stack.clear();
                         self.heap.fiber_mut(failed).open_upvalues.clear();
 
-                        if consumer.is_none() && !had_completion_owner {
+                        if !is_root && consumer.is_none() && !had_completion_owner {
                             self.record_unhandled_scheduler_failure(failed, error_value);
                         }
                         self.enqueue_completion_observer(failed)?;
 
                         let Some(consumer) = consumer else {
+                            if is_root {
+                                return Err(e.into());
+                            }
                             if let Some(driver) = self.scheduler_drivers.pop() {
                                 self.switch_to_fiber_and_deliver(driver, Value::nil());
                                 break;
@@ -2232,9 +2236,6 @@ impl VM {
                             if let Some(next) = self.wait_for_queued_work()? {
                                 self.resume_queued_fiber(next)?;
                                 break;
-                            }
-                            if self.heap.fiber(failed).is_root {
-                                return Err(e.into());
                             }
                             if let Some(leaf) = self.find_root_blocking_parked_leaf() {
                                 self.restore_quiescent_wait(leaf);

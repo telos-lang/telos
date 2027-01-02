@@ -334,7 +334,7 @@ impl PhError {
     pub(crate) fn trace_raise(&self, push: &mut impl FnMut(crate::heap::ObjRef)) {
         if let Some(occurrence) = self.occurrence() {
             occurrence.trace_roots(push);
-        } else if let Some(obj) = self.raised_value().and_then(|value| value.as_obj()) {
+        } else if let Some(obj) = self.raised_value().and_then(|value| value.gc_obj_ref()) {
             push(obj);
         }
     }
@@ -658,7 +658,7 @@ impl DiagnosticOccurrence {
     }
 
     pub(crate) fn trace_roots(&self, push: &mut impl FnMut(crate::heap::ObjRef)) {
-        if let Some(obj) = self.site.error.as_obj() {
+        if let Some(obj) = self.site.error.gc_obj_ref() {
             push(obj);
         }
         if let Some(previous) = self.displaced {
