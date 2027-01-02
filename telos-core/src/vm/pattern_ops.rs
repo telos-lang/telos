@@ -480,8 +480,20 @@ impl VM {
             };
             let new_len = tail.len();
             let result_val = match kind {
-                0 => Value::obj(self.heap.alloc_list(tail)),
-                1 => Value::obj(self.heap.alloc_array(tail)),
+                0 => {
+                    let val = Value::obj(self.heap.alloc_list(tail));
+                    if let Some(source_type) = self.heap.retained_runtime_type(id) {
+                        self.retain_value_runtime_type(val, source_type);
+                    }
+                    val
+                }
+                1 => {
+                    let val = Value::obj(self.heap.alloc_array(tail));
+                    if let Some(source_type) = self.heap.retained_runtime_type(id) {
+                        self.retain_value_runtime_type(val, source_type);
+                    }
+                    val
+                }
                 _ => {
                     let val = Value::obj(self.heap.alloc_vector(tail));
                     self.rederive_vector_slice_runtime_type(id, val, new_len);

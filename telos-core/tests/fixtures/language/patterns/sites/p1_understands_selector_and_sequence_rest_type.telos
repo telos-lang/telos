@@ -1,0 +1,48 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+
+from universe.selector import Selector
+
+// 1. Runtime `understands` accepts exact Selector values (not just Symbol / SelectorPattern).
+let toStr = Selector.parse("toString").unwrap
+let missing = Selector.parse("nonexistentMethodForAudit").unwrap
+/// @expect true
+1 understands toStr
+/// @expect false
+1 understands missing
+
+// 2. Sequence `*rest` slices preserve retained runtime type metadata on List and Array.
+let listVal: List<Int> = [1, 2, 3].toList
+let arrayVal: Array<Int> = [10, 20, 30]
+let listAny: Any = listVal
+let arrayAny: Any = arrayVal
+let listRestIsTyped = match listAny {
+  [_, *rest] => rest is List<Int>
+  _ => false
+}
+let arrayRestIsTyped = match arrayAny {
+  [_, *rest] => rest is Array<Int>
+  _ => false
+}
+/// @expect true
+listRestIsTyped
+/// @expect true
+arrayRestIsTyped
+
+// 3. BigInt Map pattern keys (> i64::MAX) do not truncate to 0.
+let bigKey = 999999999999999999999999999999
+let bigMap = Map<Int, String>().setting("zero", for: 0).setting("huge", for: bigKey)
+let matchedBig = match bigMap {
+  Map { 999999999999999999999999999999: v, ... } => v
+  _ => "miss"
+}
+let onlyZeroMap = Map<Int, String>().setting("zero", for: 0)
+let missedBig = match onlyZeroMap {
+  Map { 999999999999999999999999999999: v, ... } => v
+  _ => "miss"
+}
+/// @expect "huge"
+matchedBig
+/// @expect "miss"
+missedBig

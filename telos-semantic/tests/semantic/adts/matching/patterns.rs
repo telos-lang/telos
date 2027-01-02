@@ -1011,3 +1011,48 @@ fn manyArms(_ n: Int) -> Int {{
         start.elapsed()
     );
 }
+
+#[test]
+fn if_let_and_while_let_activate_gadt_branch_proofs() {
+    let case = analyze_adt(
+        r#"
+data Expr<T> {
+  IntLit(_ value: Int) -> Expr<Int>
+  BoolLit(_ flag: Bool) -> Expr<Bool>
+}
+
+fn evalIfLet<T>(_ expr: Expr<T>, _ fallback: T) -> T {
+  if let Expr::IntLit(n) = expr {
+    return n + 1
+  }
+  fallback
+}
+
+fn evalWhileLet<T>(_ expr: Expr<T>, _ fallback: T) -> T {
+  while let Expr::IntLit(n) = expr {
+    return n + 1
+  }
+  fallback
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+}
+
+#[test]
+fn irrefutable_if_let_without_else_returning_does_not_require_trailing_return() {
+    let case = analyze_adt(
+        r#"
+fn alwaysReturns(_ x: Int) -> Int {
+  if let n = x {
+    return n + 1
+  }
+}
+"#,
+    );
+    let errors: Vec<_> = case
+        .diagnostics()
+        .filter(|d| d.severity == telos_semantic::diagnostic::DiagnosticSeverity::Error)
+        .collect();
+    assert!(errors.is_empty(), "expected no errors for irrefutable returning if-let, got: {errors:#?}");
+}

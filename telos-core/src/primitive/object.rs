@@ -324,10 +324,13 @@ pub fn object_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
         }
         return Ok(Value::bool(false));
     }
-    let selector = rhs.symbol_value().ok_or_else(|| RuntimeError::Type {
-        expected: "Symbol",
-        found: rhs.type_name(),
-    })?;
+    let selector = rhs
+        .symbol_value()
+        .or_else(|| vm.selector_value_symbol(rhs))
+        .ok_or_else(|| RuntimeError::Type {
+            expected: "Symbol",
+            found: rhs.type_name(),
+        })?;
     let capture = vm.capture_dispatch_world();
     if capture.world().lookup_method(&vm.heap, receiver_class, selector).is_some() {
         return Ok(Value::bool(true));

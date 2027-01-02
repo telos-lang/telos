@@ -1655,6 +1655,10 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
     let (subject, refinement_block) = coverage_subject_for_expression(ctx, &val_typed);
     let mut negative_refinement: Option<TypeId> = None;
     let mut branch_proof_env = crate::match_semantics::BranchProofEnvironment::default();
+    let mut pattern_is_irrefutable = false;
+    let saved_local_constraints = ctx.active_local_constraints.clone();
+    let saved_selector_refinements = ctx.active_selector_refinements.clone();
+    let saved_expected_return = ctx.expected_return.clone();
     let then_result = super::control::analyze_branch_with_prelude(ctx, &if_let.then_branch, branch_expected, |ctx| {
         let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
         if let Some(reason) = refinement_block.clone() {
@@ -1686,6 +1690,7 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
             engine.commit_arm(coverage_pat);
             let exhaustiveness = engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
             if matches!(exhaustiveness, crate::match_semantics::ExhaustivenessResult::Proven) {
+                pattern_is_irrefutable = true;
                 ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
                     ctx.current_module.clone(),
                     crate::diagnostic::DiagnosticCode::PatternIrrefutableIfLet,
@@ -1703,6 +1708,18 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
                 if let Ok(mut proof) = pattern_common_proof(ctx, &pattern_res) {
                     if let Some(ref r) = super::selector_interception::resolve_selector_arm_refinement(ctx, &subject, &pattern_res) {
                         super::selector_interception::merge_selector_refinement_into_proof(r, &mut proof);
+                    }
+                    if !proof.local_equalities.is_empty() {
+                        ctx.active_local_constraints.extend(proof.local_equalities.iter().cloned());
+                    }
+                    if !proof.selector_refinements.is_empty() {
+                        ctx.active_selector_refinements.extend(proof.selector_refinements.iter().cloned());
+                    }
+                    if (!proof.bindings.is_empty() || !proof.equalities.is_empty())
+                        && let Some(ref mut ret_contract) = ctx.expected_return
+                        && !ret_contract.is_dynamic
+                    {
+                        ret_contract.ty = crate::checker::gadt_proof::apply_branch_proof(ctx.store, &proof, ret_contract.ty);
                     }
                     branch_proof_env = proof;
                 }
@@ -1723,6 +1740,9 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
             negative_refinement,
         });
     });
+    ctx.active_local_constraints = saved_local_constraints;
+    ctx.active_selector_refinements = saved_selector_refinements;
+    ctx.expected_return = saved_expected_return;
 
     ctx.flow = before.clone();
     if let (Some(binding), Some(neg_ty)) = (stable_scrutinee, negative_refinement) {
@@ -1730,6 +1750,12 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
     }
     let else_result = if let Some(else_branch) = &if_let.else_branch {
         super::control::analyze_branch(ctx, else_branch, expected)
+    } else if pattern_is_irrefutable {
+        super::control::ExecutableRegionResult {
+            value: None,
+            flow: FlowState::unreachable(),
+            causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
+        }
     } else {
         super::control::ExecutableRegionResult {
             value: Some(TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Syntax, if_let.range)),
@@ -1743,6 +1769,7 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
         result.knowledge = TypeKnowledge::established(ctx.store.unit(), EvidenceOrigin::Flow);
         result.local_type = None;
         result.joined_static_kind = None;
+        result.fresh_exact_case = false;
     }
     result
 }
@@ -1782,6 +1809,9 @@ fn synthesize_while_let_expr(ctx: &mut CheckingContext<'_>, while_let: &telos_as
         let (subject, refinement_block) = coverage_subject_for_expression(step_ctx, &val_typed);
 
         step_ctx.push_loop_frame();
+        let saved_local_constraints = step_ctx.active_local_constraints.clone();
+        let saved_selector_refinements = step_ctx.active_selector_refinements.clone();
+        let saved_expected_return = step_ctx.expected_return.clone();
         let body_res = super::control::analyze_branch_with_prelude(step_ctx, &while_let.body, &ExpectedType::None, |ctx| {
             let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
             if let Some(reason) = refinement_block {
@@ -1817,24 +1847,38 @@ fn synthesize_while_let_expr(ctx: &mut CheckingContext<'_>, while_let: &telos_as
             }
             let mut branch_proof_env = crate::match_semantics::BranchProofEnvironment::default();
             let mut negative_refinement: Option<TypeId> = None;
-            if is_real_pass && usefulness != crate::match_semantics::PatternUsefulness::Impossible {
-                engine.commit_arm(coverage_pat);
-                let exhaustiveness =
-                    engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
-                if matches!(exhaustiveness, crate::match_semantics::ExhaustivenessResult::Proven) {
-                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
-                        ctx.current_module.clone(),
-                        crate::diagnostic::DiagnosticCode::PatternIrrefutableIfLet,
-                        "irrefutable `while let` pattern always matches; consider using `loop` or `while true`",
-                        while_let.pattern.range(),
-                    ));
-                }
-                if stable_scrutinee.is_some() {
-                    negative_refinement = crate::checker::pattern::pattern_negative_refinement_type(ctx, &subject, &pattern_res);
+            if usefulness != crate::match_semantics::PatternUsefulness::Impossible {
+                if is_real_pass {
+                    engine.commit_arm(coverage_pat);
+                    let exhaustiveness =
+                        engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table);
+                    if matches!(exhaustiveness, crate::match_semantics::ExhaustivenessResult::Proven) {
+                        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::warning_in(
+                            ctx.current_module.clone(),
+                            crate::diagnostic::DiagnosticCode::PatternIrrefutableIfLet,
+                            "irrefutable `while let` pattern always matches; consider using `loop` or `while true`",
+                            while_let.pattern.range(),
+                        ));
+                    }
+                    if stable_scrutinee.is_some() {
+                        negative_refinement = crate::checker::pattern::pattern_negative_refinement_type(ctx, &subject, &pattern_res);
+                    }
                 }
                 if let Ok(mut proof) = pattern_common_proof(ctx, &pattern_res) {
                     if let Some(ref r) = super::selector_interception::resolve_selector_arm_refinement(ctx, &subject, &pattern_res) {
                         super::selector_interception::merge_selector_refinement_into_proof(r, &mut proof);
+                    }
+                    if !proof.local_equalities.is_empty() {
+                        ctx.active_local_constraints.extend(proof.local_equalities.iter().cloned());
+                    }
+                    if !proof.selector_refinements.is_empty() {
+                        ctx.active_selector_refinements.extend(proof.selector_refinements.iter().cloned());
+                    }
+                    if (!proof.bindings.is_empty() || !proof.equalities.is_empty())
+                        && let Some(ref mut ret_contract) = ctx.expected_return
+                        && !ret_contract.is_dynamic
+                    {
+                        ret_contract.ty = crate::checker::gadt_proof::apply_branch_proof(ctx.store, &proof, ret_contract.ty);
                     }
                     branch_proof_env = proof;
                 }
@@ -1856,6 +1900,9 @@ fn synthesize_while_let_expr(ctx: &mut CheckingContext<'_>, while_let: &telos_as
                 });
             }
         });
+        step_ctx.active_local_constraints = saved_local_constraints;
+        step_ctx.active_selector_refinements = saved_selector_refinements;
+        step_ctx.expected_return = saved_expected_return;
         let body_flow = step_ctx.flow.clone();
         let loop_frame = step_ctx.pop_loop_frame();
         let normal_backedge = if body_res.completes_normally() { Some(body_flow) } else { None };

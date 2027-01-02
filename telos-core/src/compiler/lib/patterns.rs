@@ -905,8 +905,14 @@ impl<'vm> Compiler<'vm> {
             MapPatternKey::Bool(b) => Value::bool(*b),
             MapPatternKey::String(string) => self.vm.alloc_string_value(string.clone()),
             MapPatternKey::Int { digits, radix, negative } => {
-                let v = i64::from_str_radix(digits, *radix).unwrap_or_default();
-                Value::int(if *negative { -v } else { v })
+                let mut big = num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix).unwrap_or_default();
+                if *negative {
+                    big = -big;
+                }
+                match i64::try_from(&big) {
+                    Ok(v) => Value::int(v),
+                    Err(_) => Value::obj(self.vm.heap.alloc(crate::heap::Object::LargeInt(big))),
+                }
             }
         }
     }
