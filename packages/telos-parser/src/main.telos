@@ -1,11 +1,11 @@
 from universe.reflect import TypeDescriptor
-from universe.callable import Family
-from universe.traits import Eq
-from universe.selector import Selector
+from universe.io.console import print(_) as writeLine
 
-let printFamily: Family<_> = &print
-let selector = Selector.parse(#print(_))
-print(printFamily.spec.pattern.matches(selector.unwrap))
+class Printer() {
+  print(_ text: String) -> Unit = writeLine(text)
+}
 
+let printer = Printer()
+let printFamily = &printer.print(_)
+print(printFamily.spec.pattern.matches(#print(_)))
 print(TypeDescriptor(of: printFamily).head.name)
-//print(TypeDescriptor(of: printFamily).arguments[0].name)

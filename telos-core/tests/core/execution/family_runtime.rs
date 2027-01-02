@@ -45,6 +45,20 @@ fn run_inline_module(source: &str) -> (VM, telos_core::heap::ObjRef) {
 }
 
 #[test]
+fn exact_family_spec_preserves_selector_arity() {
+    let (mut vm, module) = run_inline_module(
+        r#"
+let family = &1.bitAt(_)
+let pattern = family.spec.pattern
+let matched = pattern.matches(#bitAt(_))
+let extra = pattern.matches(#bitAt(_, _))
+"#,
+    );
+    assert_eq!(module_binding(&mut vm, module, "matched"), Value::bool(true));
+    assert_eq!(module_binding(&mut vm, module, "extra"), Value::bool(false));
+}
+
+#[test]
 fn make_family_uses_explicit_exact_discriminator() {
     let source = "let f = &1.bitAt(_)\n";
     let (mut vm, program, closure) = compile_inline(source).expect("exact family compiles");

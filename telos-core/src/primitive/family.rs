@@ -47,17 +47,7 @@ fn associated_family<'a>(vm: &'a VM, receiver: &Value) -> Option<&'a crate::heap
 fn selector_pattern_from_exact_symbol(vm: &mut VM, symbol: crate::interner::Symbol) -> Result<Value, RuntimeError> {
     let text = vm.resolve_symbol(symbol).to_string();
     let selector = Selector::try_decode_exact(&text).map_err(|_| RuntimeError::Internal(format!("selector `{text}` is not an exact selector")))?;
-    let pattern = SelectorPattern::new(
-        match selector.base {
-            SelectorBase::Named(name) => telos_common::selector::SelectorBasePattern::Named(name),
-            SelectorBase::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
-        },
-        SelectorKindPattern::Exact(selector.kind),
-        selector.slots.to_vec(),
-        Vec::new(),
-        false,
-    )
-    .map_err(|error| RuntimeError::Internal(format!("invalid exact selector pattern `{text}`: {error}")))?;
+    let pattern = SelectorPattern::exact(&selector);
     let compiled = SelectorPatternObject::compile(pattern, &mut vm.interner);
     Ok(Value::obj(vm.heap.alloc(Object::SelectorPattern(Box::new(compiled)))))
 }
@@ -219,17 +209,7 @@ pub fn associated_family_spec(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
     let pattern = if let [entry] = entries.as_ref()
         && let Some(selector) = associated_entry_selector(vm, entry)
     {
-        SelectorPattern::new(
-            match selector.base {
-                SelectorBase::Named(name) => telos_common::selector::SelectorBasePattern::Named(name),
-                SelectorBase::Subscript => telos_common::selector::SelectorBasePattern::Subscript,
-            },
-            SelectorKindPattern::Exact(selector.kind),
-            selector.slots.to_vec(),
-            Vec::new(),
-            false,
-        )
-        .map_err(|error| RuntimeError::Internal(format!("invalid associated family selector pattern: {error}")))?
+        SelectorPattern::exact(&selector)
     } else if let Some(first) = entries.first().and_then(|entry| associated_entry_selector(vm, entry)) {
         let (base, kind) = match first.base {
             SelectorBase::Named(name) => (telos_common::selector::SelectorBasePattern::Named(name), SelectorKindPattern::AnyNamed),
