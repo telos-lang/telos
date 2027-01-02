@@ -1358,14 +1358,6 @@ impl<'vm> Compiler<'vm> {
         }
         Ok(())
     }
-
-    /// Emits one compiler-authorized internal getter send. VM authorization
-    /// covers only this dispatch and is removed before the callee executes.
-    pub(super) fn emit_compiler_internal_getter_send(&mut self, name: &str, range: SourceRange) -> Result<(), CompilerError> {
-        let selector_sym = self.vm.interner.intern(name);
-        let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-        self.emit_invoke(0, selector_idx, range, InvocationAuthority::CompilerInternal)
-    }
 }
 
 #[cfg(test)]

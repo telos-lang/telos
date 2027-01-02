@@ -828,64 +828,6 @@ impl<'vm> Compiler<'vm> {
         self.claim_pattern_temp("$pattern_lookup", range)
     }
 
-    fn emit_record_rest_temp(&mut self, value_slot: u16, matched_labels: &[String], range: SourceRange) -> Result<u16, CompilerError> {
-        self.emit(Bytecode::NewRecordLiteralBuilder, range);
-        let builder_slot = self.claim_pattern_temp("$pattern_record_builder", range)?;
-
-        self.begin_scope();
-        let zero = self.add_constant(Value::int(0), range)?;
-        self.emit(Bytecode::Constant(zero), range);
-        let counter = self.claim_pattern_temp("$pattern_record_index", range)?;
-        let loop_start = self.chunk_len();
-
-        self.emit(Bytecode::GetLocal(counter), range);
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit_compiler_internal_getter_send("rawSize", range)?;
-        self.emit_operator_send("<", 1, range)?;
-        let done = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-
-        let mut skip_jumps = Vec::new();
-        for label in matched_labels {
-            let sym = self.vm.interner.intern(label);
-            let sym_idx = self.add_constant(Value::symbol(sym), range)?;
-            self.emit(Bytecode::GetLocal(value_slot), range);
-            self.emit(Bytecode::GetLocal(counter), range);
-            self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
-            self.emit(Bytecode::Constant(sym_idx), range);
-            self.emit_operator_send("!=", 1, range)?;
-            let skip_jump = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-            skip_jumps.push(skip_jump);
-        }
-
-        self.emit(Bytecode::GetLocal(builder_slot), range);
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit(Bytecode::GetLocal(counter), range);
-        self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit(Bytecode::GetLocal(counter), range);
-        self.emit_compiler_internal_operator_send("rawValueAt", 1, range)?;
-        self.emit(Bytecode::RecordLiteralAppend, range);
-
-        let append_end = self.chunk_len();
-        for skip_jump in skip_jumps {
-            self.patch_forward_jump_to(skip_jump, append_end);
-        }
-
-        self.emit(Bytecode::GetLocal(counter), range);
-        let one = self.add_constant(Value::int(1), range)?;
-        self.emit(Bytecode::Constant(one), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit(Bytecode::SetLocal(counter), range);
-        self.emit(Bytecode::Pop, range);
-        self.emit_backward_loop(loop_start, range);
-
-        self.patch_forward_jump_to(done, self.chunk_len());
-        self.end_scope(range);
-
-        self.emit(Bytecode::GetLocal(builder_slot), range);
-        self.emit(Bytecode::FinishRecordLiteral, range);
-        self.claim_pattern_temp("$pattern_record_rest", range)
-    }
 
     fn field_key_value(&mut self, key: &telos_semantic::field_key::FieldKey) -> Value {
         match key {
@@ -1367,16 +1309,6 @@ impl<'vm> Compiler<'vm> {
         }
     }
 
-    /// Emits `GetLocal(value_slot).at(index)`, leaving the element's value on
-    /// top of the operand stack — the shared positional read every pattern
-    /// element compiles through (ADR-0020's `at(_)`, ADR-0046 §1).
-    fn emit_list_element_read(&mut self, value_slot: u16, index: usize, range: SourceRange) -> Result<(), CompilerError> {
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        let idx_const = self.add_constant(Value::int(index as i64), range)?;
-        self.emit(Bytecode::Constant(idx_const), range);
-        self.emit_operator_send("at", 1, range)?;
-        Ok(())
-    }
 
     fn emit_element_read(&mut self, value_slot: u16, index: usize, range: SourceRange) -> Result<(), CompilerError> {
         self.emit(Bytecode::GetLocal(value_slot), range);
@@ -1388,25 +1320,6 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-    fn emit_required_labeled_tuple_value(&mut self, tuple_slot: u16, label: &str, range: SourceRange) -> Result<u16, CompilerError> {
-        let label_symbol = self.vm.interner.intern(label);
-        let label_const = self.add_constant(Value::symbol(label_symbol), range)?;
-        let value_slot = self.reserve_pack_scratch("$destructure_tuple_label_value", range)?;
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit(Bytecode::TryGetTupleLabel(label_const), range);
-        let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-        let skip_raise = self.emit_forward_jump(Bytecode::Jump, range);
-        let missing_label = self.chunk_len();
-        self.patch_forward_jump_to(not_found, missing_label);
-        self.emit(Bytecode::Pop, range);
-        self.emit_pattern_mismatch_raise(format!("destructuring pattern missing Tuple label `{label}`"), range)?;
-        let skip_read = self.emit_forward_jump(Bytecode::Jump, range);
-        self.patch_forward_jump_to(skip_raise, self.chunk_len());
-        self.emit(Bytecode::SetLocal(value_slot), range);
-        self.emit(Bytecode::Pop, range);
-        self.patch_forward_jump_to(skip_read, self.chunk_len());
-        Ok(value_slot)
-    }
 
     fn emit_required_lookup_value(&mut self, value_slot: u16, key: Value, range: SourceRange, message: String) -> Result<u16, CompilerError> {
         let option = self.emit_lookup_temp(value_slot, key, range)?;
@@ -1457,78 +1370,6 @@ impl<'vm> Compiler<'vm> {
         // code — kept only so the chunk's static stack shape stays balanced.
         self.emit(Bytecode::Pop, range);
         Ok(())
-    }
-
-    /// Builds the `*rest` tail of a [`Pattern::List`] as a fresh `List`
-    /// holding every element of `value_slot` from index `fixed_count`
-    /// onward, then binds `rest_pattern` against it (ADR-0046 §1).
-    ///
-    /// Realized as an inlined `while` copy loop — `List`/`Tuple` expose no
-    /// slice/tail selector, so this reuses only the existing `List()`/
-    /// `append(_)`/`size`/`at(_)` sends, mirroring [`super::loops`]'s own
-    /// `compile_for` hand-rolled loop skeleton. The loop counter is a synthetic local
-    /// scoped away once the copy finishes (it never needs to outlive this
-    /// call); the built `List` itself is claimed as a scratch local that
-    /// survives to be bound below.
-    ///
-    /// # Errors
-    ///
-    /// Propagates any error from binding `rest_pattern`.
-    fn compile_list_rest_and_bind(
-        &mut self,
-        value_slot: u16,
-        fixed_count: usize,
-        rest_pattern: &Pattern,
-        mutable: bool,
-        as_global: bool,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
-        // `$rest = List()`
-        let list_sym = self.vm.interner.intern("List");
-        self.emit_global_reference(list_sym, range)?;
-        self.emit_operator_send("call", 0, range)?;
-        let rest_sym = self.fresh_scratch_symbol("$destructure_rest");
-        self.add_local(rest_sym, true)?;
-        let rest_slot = (self.functions.last().unwrap().num_locals - 1) as u16;
-        self.emit(Bytecode::SetLocal(rest_slot), range);
-
-        // `$i = fixed_count` — scoped to this copy loop only.
-        self.begin_scope();
-        let count_idx = self.add_constant(Value::int(fixed_count as i64), range)?;
-        self.emit(Bytecode::Constant(count_idx), range);
-        let i_sym = self.fresh_scratch_symbol("$destructure_i");
-        self.add_local(i_sym, true)?;
-        let i_slot = (self.functions.last().unwrap().num_locals - 1) as u16;
-        self.emit(Bytecode::SetLocal(i_slot), range);
-
-        // `while ($i < value.size) { $rest.append(value.at($i)); $i = $i + 1 }`
-        let loop_start = self.chunk_len();
-        self.emit(Bytecode::GetLocal(i_slot), range);
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit_getter_send("size", range)?;
-        self.emit_operator_send("<", 1, range)?;
-        let exit_on_false = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-
-        self.emit(Bytecode::GetLocal(rest_slot), range);
-        self.emit(Bytecode::GetLocal(value_slot), range);
-        self.emit(Bytecode::GetLocal(i_slot), range);
-        self.emit_operator_send("at", 1, range)?;
-        self.emit_operator_send("append", 1, range)?;
-        self.emit(Bytecode::Pop, range);
-
-        self.emit(Bytecode::GetLocal(i_slot), range);
-        let one_idx = self.add_constant(Value::int(1), range)?;
-        self.emit(Bytecode::Constant(one_idx), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit(Bytecode::SetLocal(i_slot), range);
-        self.emit(Bytecode::Pop, range);
-        self.emit_backward_loop(loop_start, range);
-
-        let exit_label = self.chunk_len();
-        self.patch_forward_jump_to(exit_on_false, exit_label);
-        self.end_scope(range);
-
-        self.compile_pattern_bind_from_slot(rest_pattern, rest_slot, mutable, as_global)
     }
 }
 
