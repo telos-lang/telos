@@ -9,7 +9,7 @@ use telos_core::{
 };
 
 fn fail(_: &mut VM, _: &Value, _: &[Value]) -> VmDriveResult<Value> {
-    Err(RuntimeError::Internal("audit outer/inner failure".into()).into())
+    Err(RuntimeError::PatternMismatch.into())
 }
 
 fn ok(_: &mut VM, _: &Value, _: &[Value]) -> VmDriveResult<Value> {
@@ -46,7 +46,7 @@ fn outer_catch_then_ok(vm: &mut VM, r: &Value, _: &[Value]) -> VmDriveResult<Val
 fn outer_error_after_success(vm: &mut VM, r: &Value, _: &[Value]) -> VmDriveResult<Value> {
     let s = vm.get_or_intern("auditOk()");
     vm.send_dynamic(*r, s, &[])?;
-    Err(RuntimeError::Internal("outer legacy failure".into()).into())
+    Err(RuntimeError::PatternMismatch.into())
 }
 
 fn outer_error_after_failure(vm: &mut VM, r: &Value, _: &[Value]) -> VmDriveResult<Value> {
@@ -58,7 +58,7 @@ fn outer_error_after_failure(vm: &mut VM, r: &Value, _: &[Value]) -> VmDriveResu
 fn shape_error_after_success(vm: &mut VM, receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let s = vm.get_or_intern("auditOk()");
     vm.send_dynamic(receiver, s, &[])?;
-    Err(RuntimeError::Internal("outer shape failure".into()).into())
+    Err(RuntimeError::PatternMismatch.into())
 }
 
 fn shape_error_after_failure(vm: &mut VM, receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
@@ -91,7 +91,7 @@ fn native_lifecycle_nested_dispatch_and_error_propagation() {
                 p,
                 class,
             ))));
-            vm.heap.class_mut(class).add_method(s, m);
+            vm.install_method_binding(class, s, m).expect("publish audit primitive");
         }
         let s = vm.get_or_intern(name);
         let result = vm.send_dynamic(Value::int(1), s, &[]);
@@ -119,7 +119,7 @@ fn native_error_provenance_follows_escaping_producer() {
             f,
             class,
         ))));
-        vm.heap.class_mut(class).add_method(selector, method);
+        vm.install_method_binding(class, selector, method).expect("publish audit primitive");
     }
     let receiver = Value::int(1);
     let selector = vm.get_or_intern("auditOuterSuccessFail()");
@@ -153,7 +153,7 @@ fn native_error_provenance_follows_escaping_producer() {
             f,
             class,
         ))));
-        vm.heap.class_mut(class).add_method(selector, method);
+        vm.install_method_binding(class, selector, method).expect("publish audit primitive");
     }
     for (name, f) in [
         (
@@ -167,7 +167,7 @@ fn native_error_provenance_follows_escaping_producer() {
         let method = vm
             .heap
             .alloc(Object::Method(Box::new(MethodObject::new_shape_primitive(selector, signature, f, class))));
-        vm.heap.class_mut(class).add_method(selector, method);
+        vm.install_method_binding(class, selector, method).expect("publish audit primitive");
     }
     let selector = vm.get_or_intern("auditShapeSuccessFail()");
     let error = vm.send_dynamic(receiver, selector, &[]).expect_err("shape outer failure");

@@ -12,7 +12,7 @@ fn eval_source(src: &str, var_name: &str) -> Result<(telos_core::vm::VM, Value),
     Ok((vm, value))
 }
 
-fn eval_project_source(src: &str, var_name: &str) -> Result<(telos_core::vm::VM, Value), String> {
+fn compile_project_source(src: &str) -> Result<(tempfile::TempDir, telos_core::modules::compile::CompiledProgram), String> {
     use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -24,6 +24,11 @@ fn eval_project_source(src: &str, var_name: &str) -> Result<(telos_core::vm::VM,
     std::fs::write(root.join("src/.telos"), "expose .main\n").map_err(|e| e.to_string())?;
     std::fs::write(root.join("src/main.telos"), src).map_err(|e| e.to_string())?;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).map_err(|e| e.to_string())?;
+    Ok((scratch, program))
+}
+
+fn eval_project_source(src: &str, var_name: &str) -> Result<(telos_core::vm::VM, Value), String> {
+    let (_scratch, program) = compile_project_source(src)?;
     let mut vm = telos_core::vm::VM::new();
     vm.run_compiled(&program).map_err(|e| e.to_string())?;
     let entry = program.initialization_order.last().ok_or("entry module absent")?;
@@ -61,10 +66,10 @@ let result = 2 + Meters(7)
 fn explicit_send_selected_body_refusal_raises_unsupported_member() {
     let error = eval_source(
         r#"
-class Left {
+class Left() {
   +(_ other: Right) -> Int { unsupported() }
 }
-class Right {
+class Right() {
   +(from other: Left) -> Int { 42 }
 }
 let result = Left().+(Right())
@@ -82,11 +87,11 @@ fn typed_route_admission_miss_declines_to_reflected_candidate() {
         r#"
 class First {}
 class Second {}
-class Left {
+class Left() {
   +(_ other: First) -> Int { 10 }
   +(_ other: Second) -> Int { 20 }
 }
-class Right { +(from other: Left) -> Int { 42 } }
+class Right() { +(from other: Left) -> Int { 42 } }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Left() + Opaque.pass(Right())
 "#,
@@ -131,11 +136,11 @@ fn typed_route_admission_miss_on_explicit_send_does_not_reflect() {
         r#"
 class First {}
 class Second {}
-class Left {
+class Left() {
   +(_ other: First) -> Int { 10 }
   +(_ other: Second) -> Int { 20 }
 }
-class Right { +(from other: Left) -> Int { 42 } }
+class Right() { +(from other: Left) -> Int { 42 } }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Left().+(Opaque.pass(Right()))
 "#,
@@ -152,11 +157,11 @@ fn selected_typed_arm_decline_does_not_retry_a_less_specific_arm() {
         r#"
 base class General {}
 base class Specific is General {}
-class Left {
+class Left() {
   +(_ other: General) -> Int { 7 }
   +(_ other: Specific) -> Int { unsupported() }
 }
-class Right is Specific { +(from other: Left) -> Int { 42 } }
+class Right() is Specific { +(from other: Left) -> Int { 42 } }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Left() + Opaque.pass(Right())
 "#,
@@ -170,9 +175,9 @@ let result = Left() + Opaque.pass(Right())
 fn typed_route_matches_mixed_positional_and_labeled_slots() {
     let (_, result) = eval_project_source(
         r#"
-class A {}
-class B {}
-class Receiver {
+class A() {}
+class B() {}
+class Receiver() {
   f(_ number: Int, to value: A) -> Int { 1 }
   f(_ number: Int, to value: B) -> Int { 2 }
 }
@@ -202,8 +207,8 @@ fn typed_route_miss_survives_unrelated_handler_and_cleanup_at_root() {
 fn check_typed_route_miss(handler: &str) {
     let definitions = r#"
 from universe.diagnostic.type_error import TypeError
-class A {}
-class B {}
+class A() {}
+class B() {}
 class Wrong() {}
 class Receiver() {
   f(_ value: A) -> Int { 1 }
@@ -246,10 +251,10 @@ fn typed_route_checks_shared_narrow_slot_at_dynamic_boundary() {
     let error = eval_source(
         r#"
 class Shared {}
-class Wrong {}
-class A {}
-class B {}
-class Receiver {
+class Wrong() {}
+class A() {}
+class B() {}
+class Receiver() {
   f(_ first: Shared, _ second: A) -> Int { 1 }
   f(_ first: Shared, _ second: B) -> Int { 2 }
 }
@@ -307,11 +312,11 @@ fn ordinary_helper_cannot_decline_its_callers_candidate() {
     let (vm, result) = eval_project_source(
         r#"
 from universe.feature.unsupported import Unsupported
-class Left {
+class Left() {
   +(_ other: Right) -> Int { self.validate(); 1 }
   validate() -> Unit { unsupported() }
 }
-class Right { +(from other: Left) -> Int { 42 } }
+class Right() { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(Unsupported) |e| { e }
 "#,
         "result",
@@ -324,14 +329,14 @@ let result = || { Left() + Right() }.on(Unsupported) |e| { e }
 fn nested_lexical_closure_declines_its_member_candidate() {
     let (_, result) = eval_source(
         r#"
-class Left {
+class Left() {
   +(_ other: Right) -> Int {
     let refuse = || { unsupported() }
     refuse()
     1
   }
 }
-class Right { +(from other: Left) -> Int { 42 } }
+class Right() { +(from other: Left) -> Int { 42 } }
 let result = Left() + Right()
 "#,
         "result",
@@ -345,14 +350,14 @@ fn escaped_closure_does_not_decline_a_later_candidate() {
     let (vm, result) = eval_project_source(
         r#"
 from universe.feature.unsupported import Unsupported
-class Left { +(_ other: Right) -> Dynamic { || { unsupported() } } }
-class Right { +(from other: Left) -> Dynamic { 42 } }
+class Left() { +(_ other: Right) -> Dynamic { || { unsupported() } } }
+class Right() { +(from other: Left) -> Dynamic { 42 } }
 class Later {
   _saved: Dynamic
   init Self(_ saved: Dynamic) { _saved = saved }
   +(_ other: LaterRight) -> Int { _saved(); 1 }
 }
-class LaterRight { +(from other: Later) -> Int { 42 } }
+class LaterRight() { +(from other: Later) -> Int { 42 } }
 let saved = Left() + Right()
 let result = || { Later(saved) + LaterRight() }.on(Unsupported) |e| { e }
 "#,
@@ -367,13 +372,13 @@ fn cross_fiber_closure_cannot_decline_its_live_parent_candidate() {
     let (vm, result) = eval_project_source(
         r#"
 from universe.feature.unsupported import Unsupported
-class Left {
+class Left() {
   +(_ other: Right) -> Dynamic {
     let child = Fiber(|| { || { unsupported() }.on(Unsupported) |e| { e } })
     child.call()
   }
 }
-class Right { +(from other: Left) -> Int { 42 } }
+class Right() { +(from other: Left) -> Int { 42 } }
 let result = Left() + Right()
 "#,
         "result",
@@ -387,13 +392,13 @@ fn cleanup_error_supersedes_decline_without_fallback() {
     let (_, result) = eval_source(
         r#"
 class CleanupError is Error { init Self(_ msg) { super(msg) } }
-class Left {
+class Left() {
   +(_ other: Right) -> Int {
     || { unsupported() }.ensure || { throw CleanupError("cleanup") }
     1
   }
 }
-class Right { +(from other: Left) -> Int { 42 } }
+class Right() { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(CleanupError) |_| { 71 }
 "#,
         "result",
@@ -407,8 +412,8 @@ fn ordinary_candidate_error_propagates_without_fallback() {
     let (_, result) = eval_source(
         r#"
 class CandidateError is Error { init Self(_ msg) { super(msg) } }
-class Left { +(_ other: Right) -> Int { throw CandidateError("candidate") } }
-class Right { +(from other: Left) -> Int { 42 } }
+class Left() { +(_ other: Right) -> Int { throw CandidateError("candidate") } }
+class Right() { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(CandidateError) |_| { 71 }
 "#,
         "result",
@@ -422,8 +427,8 @@ fn unimplemented_candidate_raises_structured_error_without_fallback() {
     let (vm, result) = eval_project_source(
         r#"
 from universe.diagnostic.unimplemented import Unimplemented
-class Left { +(_ other: Right) -> Int { unimplemented() } }
-class Right { +(from other: Left) -> Int { 42 } }
+class Left() { +(_ other: Right) -> Int { unimplemented() } }
+class Right() { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(Unimplemented) |e| { e }
 "#,
         "result",
@@ -461,7 +466,7 @@ class Left {
     1
   }
 }
-class Right { +(from other: Left) -> Int { other.mark(4); 42 } }
+class Right() { +(from other: Left) -> Int { other.mark(4); 42 } }
 let watch = Watch()
 System.schedule(|| { watch.mark(1) })
 || { Left(watch) + Right() }.on(Error) |_| { watch.mark(3); 71 }
@@ -488,23 +493,23 @@ System.schedule(|| { watch.mark(1) })
 
 #[test]
 fn fatal_in_reentrant_native_key_callback_reaches_host_unchanged() {
-    use std::sync::Arc;
     use telos_core::error::VmDriveError;
-    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 
     let source = r#"
-class Watch {
-  mut _events: Int
-  init Self() { _events = 0 }
+from universe.traits import Eq, Hash
+class Watch() {
+  mut _events: Int = 0
   mark(_ digit: Int) -> Unit { _events = _events * 10 + digit }
 }
-class Key { hash -> Int { unreachable() } }
+class Key() { hash -> Int { unreachable() } }
+impl Eq for Key {}
+impl Hash for Key {}
 let watch = Watch()
-let map = Map<Dynamic, Dynamic>()
+let map = Map<Key, Int>()
 System.schedule(|| { watch.mark(1) })
 || { || { map.setting(1, for: Key()) }.ensure || { watch.mark(2) } }.on(Error) |_| { watch.mark(3) }
 "#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile nested fatal probe");
+    let (_scratch, program) = compile_project_source(source).expect("compile nested fatal probe");
     let entry_id = program.initialization_order.last().unwrap().clone();
     let mut vm = telos_core::vm::VM::new();
     let VmDriveError::Fatal(fault) = vm.run_compiled(&program).expect_err("nested native callback must propagate fatal") else {

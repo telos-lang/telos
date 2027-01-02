@@ -881,17 +881,20 @@ fn floor_census_matches_installed_bindings() {
     // (floor-census §1.2).
     let bindings: Vec<(ClassId, bool, &str)> = vec![
         // §2.0 Any
+        (c.any_class, false, "send(_,***)"),
+        (c.any_class, false, "send(message)"),
         (c.any_class, false, "class"),
         (c.any_class, false, "toString"),
         (c.any_class, false, "==(_)"),
         (c.any_class, false, "!=(_)"),
-        (c.any_class, false, "perform(_,***)"),
         (c.any_class, false, "respondsTo(_)"),
         (c.any_class, false, "doesNotUnderstand(_)"),
         (c.any_class, false, "methodFor(_)"),
         (c.any_class, false, "matches(_)"),
         (c.any_class, false, "understands(_)"),
         // §2.1 Object
+        (c.object_class, false, "attachDataComponentAttribute(_,_)"),
+        (c.object_class, false, "attachStorageMemberAttribute(_,_)"),
         (c.object_class, false, "name"),
         (c.object_class, false, "hash"),               // NEW (ADR-0023)
         (c.object_class, false, "invariantEnter()"),   // NEW_INVARIANT_GUARD (ADR-0052)
@@ -900,8 +903,12 @@ fn floor_census_matches_installed_bindings() {
         (c.object_class, false, "rawAttributes"),      // NEW_ATTR_ROOT (M-ATTR-ROOT)
         (c.object_class, false, "freezeAttributes()"), // NEW_ATTR_ROOT (M-ATTR-ROOT)
         // §2.2 Behavior
+        (c.behavior_class, false, "acquire(_)"),
+        (c.behavior_class, false, "acquire(_,for)"),
+        (c.behavior_class, false, "declarationMetadata"),
+        (c.behavior_class, false, "effectiveMethods"),
+        (c.behavior_class, false, "frozenFamily(_)"),
         (c.behavior_class, false, "superclass"),
-        (c.behavior_class, false, "superclass=(_)"),
         (c.behavior_class, false, "name"),    // NEW (ADR-0023)
         (c.behavior_class, false, "methods"), // NEW (ADR-0023)
         (c.behavior_class, false, ">>(_)"),   // selector-pattern reflection
@@ -917,16 +924,8 @@ fn floor_census_matches_installed_bindings() {
         (c.behavior_class, false, "equivalentTo(_)"),
         (c.behavior_class, false, "subtypeOf(_)"),
         // §2.3 Class
-        (c.class_class, false, "+(_)"),
         (c.class_class, false, "allocate()"),
         // §2.4 Number
-        (c.number_class, false, "+(_)"),
-        (c.number_class, false, "-(_)"),
-        (c.number_class, false, "*(_)"),
-        (c.number_class, false, "/(_)"),
-        (c.number_class, false, "%(_)"),
-        (c.number_class, false, "~/(_)"),
-        (c.number_class, false, "**(_)"),
         (c.number_class, false, "<=>(_)"),
         (c.number_class, false, "<(_)"),
         (c.number_class, false, "<=(_)"),
@@ -936,8 +935,6 @@ fn floor_census_matches_installed_bindings() {
         (c.number_class, false, "-"),        // unary minus (negation)
         (c.number_class, false, "hash"),     // NEW (ADR-0023)
         (c.number_class, false, "toString"), // NEW_VALUE_TOSTRING (U-CORE-4)
-        (c.number_class, true, "call()"),
-        (c.number_class, true, "call(_)"),
         // §2.5 String
         (c.string_class, false, "+(_)"),
         (c.string_class, false, "hash"), // NEW (ADR-0023)
@@ -989,14 +986,22 @@ fn floor_census_matches_installed_bindings() {
         (c.selector_pattern_class, false, "hash"),
         // §2.8 Absence
         (c.some_class, true, "call(_)"),
+        (c.option_class, false, "isNone"),
+        (c.option_class, false, "isSome"),
         (c.option_class, false, "match(some,none)"),
         // §2.9 Method
+        (c.method_class, false, "attributes()"),
+        (c.method_class, false, "declarationRoute"),
+        (c.method_class, false, "descriptor"),
+        (c.method_class, false, "isConst"),
+        (c.method_class, false, "isFinal"),
+        (c.method_class, false, "kind"),
+        (c.method_class, false, "signature"),
         (c.method_class, true, "call(_)"),
         (c.method_class, false, "arity"),
         (c.method_class, false, "name"),
         (c.method_class, false, "invokeOn(_,***)"),    // callable rest gateway
         (c.method_class, false, "bind(_)"),            // NEW (ADR-0028)
-        (c.method_class, false, "selector"),           // NEW (ADR-0028)
         (c.method_class, false, "holder"),             // NEW (ADR-0028)
         (c.method_class, false, "isNative"),           // Spec 03.5 provenance
         (c.method_class, false, "isIntrinsic"),        // Spec 03.5 provenance
@@ -1008,7 +1013,8 @@ fn floor_census_matches_installed_bindings() {
         (c.method_family_class, false, "methodFor(_)"),
         (c.method_family_class, false, "bind(_)"),
         // §2.10 Family
-        (c.family_class, false, "receiver"),
+        (c.family_class, false, "restrict()"),
+        (c.family_class, false, "spec"),
         (c.family_class, false, "selector"),
         (c.family_class, false, "pattern"),
         (c.family_class, false, "isExact"),
@@ -1019,9 +1025,9 @@ fn floor_census_matches_installed_bindings() {
         (c.family_class, false, "get(_)"),
         (c.family_class, false, "set(_,_)"),
         // §2.10 Function
+        (c.function_class, false, "call(with)"),
         (c.function_class, false, "arity"),
         (c.function_class, false, "name"),
-        (c.function_class, false, "callWith(_)"),
         (c.function_class, false, "call(***)"),
         // §2.10 Closure
         (c.closure_class, false, "arity"),
@@ -1031,6 +1037,16 @@ fn floor_census_matches_installed_bindings() {
         (c.closure_class, false, "on(_,_)"),
         (c.closure_class, false, "ensure(_)"),
         // §2.11 System
+        (c.system_class, true, "args"),
+        (c.system_class, true, "argsBytes"),
+        (c.system_class, true, "cancelTimer(_)"),
+        (c.system_class, true, "deliverEvent()"),
+        (c.system_class, true, "env(_)"),
+        (c.system_class, true, "exit(_)"),
+        (c.system_class, true, "externalInterests()"),
+        (c.system_class, true, "observationId(_)"),
+        (c.system_class, true, "serviceEvents(_)"),
+        (c.system_class, true, "withoutSuspension(_)"),
         (c.system_class, true, "call()"),
         // Native ready-queue scheduler seam (U-SCHED) — NEW_SCHED
         (c.system_class, true, "schedule(_)"),
@@ -1039,6 +1055,8 @@ fn floor_census_matches_installed_bindings() {
         // `SystemClock` class (primitive/time.rs); it has no primordial slot, so
         // this audit cannot see it. It is audited in native/contracts.rs.
         // §2.12 Module (U15, ADR-0045) — NEW_IMPORTS
+        (c.module_class, false, "attributeRegistrations()"),
+        (c.module_class, false, "bindRegisteredUnary(_,_)"),
         (c.module_class, true, "call()"),
         (c.module_class, false, "doesNotUnderstand(_)"),
         (c.module_class, false, "name"),
@@ -1093,6 +1111,19 @@ fn floor_census_matches_installed_bindings() {
         // §2.14 Message: retired. `Message<A, R>` is a source-owned `data`
         // declaration (typed-dispatch.md), so it has no kernel class row.
         // §2.15 Error (U-CORE-6, ADR-0037) — NEW_ERROR
+        (c.error_class, true, "caughtOccurrence"),
+        (c.error_class, true, "occurrenceDisabled(_)"),
+        (c.error_class, true, "occurrenceDisplaced(_)"),
+        (c.error_class, true, "occurrenceDisplacedCut(_)"),
+        (c.error_class, true, "occurrenceFile(_,_)"),
+        (c.error_class, true, "occurrenceFrame(_,_)"),
+        (c.error_class, true, "occurrenceHelp(_)"),
+        (c.error_class, true, "occurrenceLabel(_,_,_)"),
+        (c.error_class, true, "occurrenceSize(_)"),
+        (c.error_class, true, "occurrenceTruncated(_)"),
+        (c.error_class, true, "occurrenceValue(_)"),
+        (c.error_class, true, "rethrowOccurrence(_,_)"),
+        (c.error_class, true, "sameOccurrence(_,_)"),
         (c.error_class, false, "message"),
         (c.error_class, false, "raise()"),
         // Persistent Map/Set and their native cursors (COLL006 persistent family).
@@ -1167,15 +1198,16 @@ fn floor_census_matches_installed_bindings() {
         (c.ordered_set_class, false, "rawMove(_,_)"),
         (c.ordered_set_class, false, "rawRemoveAt(_)"),
         (c.ordered_set_class, false, "rawClear"),
-        // Tuple (U-COLLTYPES Phase 2, ADR-0039) — NEW_TUPLE
-        (c.tuple_class, true, "rawFromList(_)"),
-        (c.tuple_class, false, "rawSize"),
-        (c.tuple_class, false, "rawAt(_)"),
-        (c.tuple_class, false, "rawPositionalSize"),
-        (c.tuple_class, false, "rawLabelAt(_)"),
-        (c.tuple_class, false, "rawPositionals"),
-        (c.tuple_class, false, "rawLabeled"),
-        (c.tuple_class, false, "rawSlice(_,_)"),
+        // Tuple
+        (c.tuple_class, true, "fromList(_)"),
+        (c.tuple_class, false, "at(_)"),
+        (c.tuple_class, false, "get(_)"),
+        (c.tuple_class, false, "labelAt(_)"),
+        (c.tuple_class, false, "labeled"),
+        (c.tuple_class, false, "labeledSize"),
+        (c.tuple_class, false, "positionalSize"),
+        (c.tuple_class, false, "positionals"),
+        (c.tuple_class, false, "size"),
         // Record (Spec A product foundations) — NEW_RECORD
         (c.record_class, false, "rawSize"),
         (c.record_class, false, "rawLabelAt(_)"),
@@ -1195,11 +1227,15 @@ fn floor_census_matches_installed_bindings() {
         // Fiber (ADR-0030) — NEW_FIBER. Installed since the fiber work landed;
         // audited only from 2026-07-15 (DEFERRED CB-5). `universe/primitives.rs`
         // L362-374, `primitive/fiber.rs`.
+        (c.fiber_class, true, "relinquish()"),
+        (c.fiber_class, true, "suspendExecution()"),
+        (c.fiber_class, false, "call(with)"),
+        (c.fiber_class, false, "driveExecution(_,_)"),
+        (c.fiber_class, false, "failureOccurrence"),
+        (c.fiber_class, false, "try(with)"),
         (c.fiber_class, true, "call(_)"),
         (c.fiber_class, false, "call()"),
-        (c.fiber_class, false, "call(_)"),
         (c.fiber_class, false, "try()"),
-        (c.fiber_class, false, "try(_)"),
         (c.fiber_class, true, "yield()"),
         (c.fiber_class, true, "yield(_)"),
         (c.fiber_class, true, "current"),
@@ -1298,12 +1334,9 @@ fn floor_census_matches_installed_bindings() {
         describe(extra),
     );
 
-    assert_eq!(
-        expected.len(),
-        310,
-        "the explicit partial audit must enumerate 310 bindings after the P6 additions, the unratified amendment and the String byte surface"
-    );
-    assert_eq!(live.len(), 312, "the audited live bindings must total 312");
+    const AUDITED_BINDINGS: usize = 333;
+    assert_eq!(expected.len(), AUDITED_BINDINGS, "explicit native binding count");
+    assert_eq!(live.len(), AUDITED_BINDINGS, "installed native binding count");
 }
 
 #[test]
