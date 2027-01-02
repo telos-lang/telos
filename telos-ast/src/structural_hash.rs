@@ -169,6 +169,9 @@ impl StructuralHash for Statement {
             Self::Continue { range: _ } => {
                 11u16.hash_structure(state);
             }
+            Self::Semicolon { range: _ } => {
+                14u16.hash_structure(state);
+            }
             Self::Throw { expr, range: _ } => {
                 12u16.hash_structure(state);
                 expr.hash_structure(state);

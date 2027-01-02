@@ -1,0 +1,36 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+
+fn recordIfSome(_ opt: Option<Int>) -> Unit {
+  if let Some(x) = opt {
+    x + 1
+  }
+}
+
+fn discardExprWithSemi() -> Unit {
+  1 + 2;
+}
+
+fn returnWithSemi() -> Int {
+  return 7;
+}
+
+fn closureWithSemi(_ items: List<Int>) -> Int {
+  let mut count = 0
+  items.each |n| {
+    count += n
+    n * 2;
+  }
+  count
+}
+
+let s: Option<Int> = Some(10)
+let n: Option<Int> = None
+let someUnit: Unit = if let Some(x) = s { x * 2 }
+let noneUnit: Unit = if let Some(x) = n { x * 2 }
+let directUnit: Unit = recordIfSome(Some(1))
+let semiUnit: Unit = discardExprWithSemi()
+
+/// @expect true
+someUnit == () and noneUnit == () and directUnit == () and semiUnit == () and returnWithSemi() == 7 and closureWithSemi([1, 2, 3]) == 6

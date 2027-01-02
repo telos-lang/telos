@@ -1497,6 +1497,7 @@ impl<'vm> Compiler<'vm> {
             Statement::Continue { range } => {
                 self.compile_continue(range)?;
             }
+            Statement::Semicolon { .. } => {}
             Statement::Throw { expr, range } => {
                 // The semantic call site carries the same selection, witness and
                 // invocation authority as an explicit send.

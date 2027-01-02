@@ -923,6 +923,7 @@ fn collect_statement_targets(
         | Statement::TypeDefinition(_)
         | Statement::Break { .. }
         | Statement::Continue { .. }
+        | Statement::Semicolon { .. }
         | Statement::Throw { .. }
         | Statement::Export(_) => {
             out.push(CandidateTarget {

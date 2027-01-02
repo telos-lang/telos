@@ -1644,11 +1644,18 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
     };
     let before = ctx.flow.clone();
 
+    let no_branch_result_expectation = ExpectedType::None;
+    let branch_expected = if if_let.else_branch.is_some() {
+        expected
+    } else {
+        &no_branch_result_expectation
+    };
+
     ctx.flow = before.clone();
     let (subject, refinement_block) = coverage_subject_for_expression(ctx, &val_typed);
     let mut negative_refinement: Option<TypeId> = None;
     let mut branch_proof_env = crate::match_semantics::BranchProofEnvironment::default();
-    let then_result = super::control::analyze_branch_with_prelude(ctx, &if_let.then_branch, expected, |ctx| {
+    let then_result = super::control::analyze_branch_with_prelude(ctx, &if_let.then_branch, branch_expected, |ctx| {
         let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
         if let Some(reason) = refinement_block.clone() {
             engine.retain_blocked(reason);
@@ -1731,7 +1738,13 @@ fn synthesize_if_let_expr(ctx: &mut CheckingContext<'_>, if_let: &telos_ast::ast
         }
     };
 
-    super::control::join_branch_results(ctx, val_typed.causal_invalidity, &then_result, &else_result, expected, if_let.range)
+    let mut result = super::control::join_branch_results(ctx, val_typed.causal_invalidity, &then_result, &else_result, expected, if_let.range);
+    if if_let.else_branch.is_none() {
+        result.knowledge = TypeKnowledge::established(ctx.store.unit(), EvidenceOrigin::Flow);
+        result.local_type = None;
+        result.joined_static_kind = None;
+    }
+    result
 }
 
 #[inline(never)]

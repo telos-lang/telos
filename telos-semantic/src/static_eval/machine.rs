@@ -1066,6 +1066,7 @@ enum Work<'a> {
     TryMatchArm(&'a MatchExpr, ExpressionId, StaticValueRef, usize),
     AfterMatchGuard(&'a MatchExpr, ExpressionId, StaticValueRef, usize, Vec<(usize, Option<StaticValueRef>)>),
     FinishMatchArm(Vec<(usize, Option<StaticValueRef>)>),
+    DiscardToUnit,
     AfterForSource(StatementContainer<'a>, usize, &'a ForStatement),
     ForNext(StatementContainer<'a>, usize, &'a ForStatement, StaticIterationCursor),
     AfterForBody(
@@ -4656,6 +4657,9 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     Some(Statement::Break { .. }) => pending_control = Some(EvalControl::Break),
                     Some(Statement::Continue { .. }) => pending_control = Some(EvalControl::Continue),
+                    Some(Statement::Semicolon { .. }) => {
+                        work.push(Work::StatementNext(container, index + 1, Some(self.values.intern_unit())));
+                    }
                     Some(Statement::For(for_stmt)) => {
                         let lane = for_stmt.lanes.first().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                         let source_expr_id = self.expression_id(lane.iter.range())?;
@@ -4811,6 +4815,9 @@ impl<'a> StaticEvaluator<'a> {
                                 }
                             }
                             self.active_branch_proofs.push(&site_res.proof);
+                            if if_let.else_branch.is_none() {
+                                work.push(Work::DiscardToUnit);
+                            }
                             work.push(Work::FinishMatchArm(saved_locals));
                             work.push(Work::Evaluate(&if_let.then_branch));
                         }
@@ -5080,6 +5087,16 @@ impl<'a> StaticEvaluator<'a> {
                         self.locals[slot] = prev;
                     }
                     self.active_branch_proofs.pop();
+                }
+                Work::DiscardToUnit => {
+                    if let Some(residual) = self.completed_residual_result.take() {
+                        return Err(Stop::Symbolic(residual));
+                    }
+                    if self.completed_kinded_result.take().is_some() {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    stack.push(self.values.intern_unit());
                 }
                 Work::AfterForSource(container, statement_index, for_stmt) => {
                     let lane = for_stmt.lanes.first().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;

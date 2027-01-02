@@ -10833,6 +10833,7 @@ impl<'source> Parser<'source> {
     /// newline, or a nested `class` declaration.
     fn parse_block_statements(&mut self) -> ParserResult<Vec<Statement>> {
         let mut stmts = Vec::new();
+        let mut last_trailing_semi: Option<SourceRange> = None;
         loop {
             self.skip_newlines();
             if self.is_module_function_start() {
@@ -10908,11 +10909,15 @@ impl<'source> Parser<'source> {
                     loop {
                         stmts.push(self.parse_small_statement()?);
                         if matches!(self.peek(), Token::Semicolon) {
+                            let semi_start = self.cur_start();
                             self.bump();
+                            let semi_range = (semi_start..self.prev_end).into();
                             if matches!(self.peek(), Token::Newline | Token::RBrace | Token::Eof) {
+                                last_trailing_semi = Some(semi_range);
                                 break;
                             }
                         } else {
+                            last_trailing_semi = None;
                             break;
                         }
                     }
@@ -10925,6 +10930,11 @@ impl<'source> Parser<'source> {
                     }
                 }
             }
+        }
+        if let Some(range) = last_trailing_semi
+            && matches!(stmts.last(), Some(Statement::Expr { .. }))
+        {
+            stmts.push(Statement::Semicolon { range });
         }
         Ok(stmts)
     }
@@ -11802,7 +11812,10 @@ impl<'source> Parser<'source> {
             }
 
             if trailing_target == TrailingTarget::MemberSend {
-                if self.trailing_closures_enabled && matches!(self.peek(), Token::LBrace) {
+                if self.trailing_closures_enabled
+                    && matches!(self.peek(), Token::LBrace)
+                    && !(matches!(expr, Expr::TypeForm(_)) && self.starts_record_construction())
+                {
                     let end_before = self.cur_start();
                     let closure = self.parse_brace_block()?;
                     expr = self.attach_trailing_arguments(
@@ -11877,7 +11890,7 @@ impl<'source> Parser<'source> {
                         },
                         range,
                     }));
-                    trailing_target = TrailingTarget::None;
+                    trailing_target = TrailingTarget::MemberSend;
                     continue;
                 }
             }
@@ -13080,6 +13093,18 @@ impl<'source> Parser<'source> {
                 call.args.extend(args);
                 call.range.end = end;
                 Ok(Expr::UnqualifiedCall(call))
+            }
+            Expr::TypeForm(_) => {
+                let range = (expr.range().start..end).into();
+                Ok(Expr::MethodCall(Box::new(MethodCallExpr {
+                    object: expr,
+                    method: "call".to_string(),
+                    method_range: None,
+                    args,
+                    type_arguments: None,
+                    invocation_authority: Default::default(),
+                    range,
+                })))
             }
             _ => Err(SyntaxError {
                 kind: SyntaxErrorKind::Message("internal parser error: trailing closure target is not a member send".to_string()),
@@ -16400,6 +16425,40 @@ mod tests {
         assert_eq!(call.args.len(), 2);
         assert!(matches!(&call.args[1], PackItem::Positional { expr: Expr::Block(_), .. }));
 
+        // Generic type applications also accept trailing closures, desugaring to `.call(...)`.
+        let Statement::Expr { expr, .. } = only_statement("Generator<Int, ()> |out| { out.yieldAll([1, 2, 3]) }") else {
+            panic!("expected expression statement");
+        };
+        let Expr::MethodCall(call) = expr else {
+            panic!("expected call expression");
+        };
+        assert!(matches!(call.object, Expr::TypeForm(_)));
+        assert_eq!(call.method, "call");
+        assert_eq!(call.args.len(), 1);
+        assert!(matches!(&call.args[0], PackItem::Positional { expr: Expr::Block(_), .. }));
+
+        let Statement::Expr { expr, .. } = only_statement("Generator<Int, ()> |out| out.yieldAll([1, 2, 3])") else {
+            panic!("expected expression statement");
+        };
+        let Expr::MethodCall(call) = expr else {
+            panic!("expected call expression");
+        };
+        assert!(matches!(call.object, Expr::TypeForm(_)));
+        assert_eq!(call.method, "call");
+        assert_eq!(call.args.len(), 1);
+        assert!(matches!(&call.args[0], PackItem::Positional { expr: Expr::Block(_), .. }));
+
+        // Generic record/map constructions retain precedence over bare `{ ... }` trailing closures.
+        let Statement::Expr { expr, .. } = only_statement("Box<Int> { value: 1 }") else {
+            panic!("expected expression statement");
+        };
+        assert!(matches!(expr, Expr::RecordConstruction(_)));
+
+        let Statement::Expr { expr, .. } = only_statement("Map<String, Int> {}") else {
+            panic!("expected expression statement");
+        };
+        assert!(matches!(expr, Expr::MapLiteral(_)));
+
         // Control-flow headers still disable trailing closures so `{ ... }` starts the branch body.
         let parsed = parse("if ready(x) { 1 }", 0);
         assert!(parsed.errors.is_empty(), "unexpected parse errors: {:?}", parsed.errors);
@@ -16915,5 +16974,45 @@ native data NativeEnum {
         for invalid in ["z", "#.2", "#e", "010x!", "a b"] {
             assert!(!is_valid_interpolation_format_spec(invalid), "expected invalid spec: {invalid:?}");
         }
+    }
+
+    #[test]
+    fn trailing_semicolon_emits_unit_tail_only_after_expr() {
+        let parsed = parse("fn f() -> Unit { 1 + 2; }", 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let Statement::Function(func) = &parsed.program.statements[0] else {
+            panic!("expected function");
+        };
+        let MemberBody::Block(stmts) = func.behavior.body() else {
+            panic!("expected block body");
+        };
+        assert_eq!(stmts.len(), 2);
+        assert!(matches!(stmts[0], Statement::Expr { .. }));
+        assert!(matches!(stmts[1], Statement::Semicolon { .. }));
+
+        // `{ return 1; }` keeps its return without a trailing Semicolon marker.
+        let parsed = parse("fn g() -> Int { return 1; }", 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let Statement::Function(func) = &parsed.program.statements[0] else {
+            panic!("expected function");
+        };
+        let MemberBody::Block(stmts) = func.behavior.body() else {
+            panic!("expected block body");
+        };
+        assert_eq!(stmts.len(), 1);
+        assert!(matches!(stmts[0], Statement::Return(_)));
+
+        // `;` before a newline followed by another statement is just a separator.
+        let parsed = parse("fn h() -> Int {\n  1;\n  2\n}", 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let Statement::Function(func) = &parsed.program.statements[0] else {
+            panic!("expected function");
+        };
+        let MemberBody::Block(stmts) = func.behavior.body() else {
+            panic!("expected block body");
+        };
+        assert_eq!(stmts.len(), 2);
+        assert!(matches!(stmts[0], Statement::Expr { .. }));
+        assert!(matches!(stmts[1], Statement::Expr { .. }));
     }
 }

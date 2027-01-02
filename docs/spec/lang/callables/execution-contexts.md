@@ -207,6 +207,8 @@ The exact rules for expression results belong to the specifications that own tho
 At the callable boundary:
 
 - a body that completes normally produces its semantic final value;
+- a block or callable body whose final expression statement is terminated by a trailing `;` discards that expression's value and completes with `Unit` (unless the expression diverges with `Never`); a `;` after `return`, `break`, `continue`, or `throw`, or before another statement, preserves its existing meaning;
+- a tail `let` or `const` statement completes with `Unit`;
 - an empty callable body produces `Unit`;
 - an explicit bare `return` produces `Unit`;
 - a raised error or another abnormal control transfer does not produce a normal return value.

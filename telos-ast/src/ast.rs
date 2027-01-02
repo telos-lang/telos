@@ -77,6 +77,9 @@ pub enum Statement {
         /// The source span of the whole `throw` statement.
         range: SourceRange,
     },
+    /// A trailing `;` terminating a block's final expression, discarding its
+    /// value and completing the block with `Unit`.
+    Semicolon { range: SourceRange },
     /// Local export declaration in the module body: `export Name, Other as Alias`.
     Export(ExportDecl),
 }
@@ -95,7 +98,11 @@ impl Statement {
             Self::Function(function) => function.range(),
             Self::Let(binding) => binding.range,
             Self::Return(statement) => statement.range,
-            Self::Expr { range, .. } | Self::Break { range } | Self::Continue { range } | Self::Throw { range, .. } => *range,
+            Self::Expr { range, .. }
+            | Self::Break { range }
+            | Self::Continue { range }
+            | Self::Throw { range, .. }
+            | Self::Semicolon { range } => *range,
             Self::For(statement) => statement.range,
             Self::Export(export) => export.range,
         }

@@ -291,21 +291,23 @@ impl<'vm> Compiler<'vm> {
         let len = body.len();
         let mut leaves_value = false;
         let mut tail_binding = false;
+        let mut tail_semicolon = false;
         for (i, statement) in body.into_iter().enumerate() {
             let is_last = i == len - 1;
             let tail_let = is_last && matches!(&statement, Statement::Let(_));
             if is_last {
                 tail_binding = tail_let;
+                tail_semicolon = matches!(&statement, Statement::Semicolon { .. });
                 leaves_value = matches!(&statement, Statement::Expr { .. } | Statement::Return(_));
             }
             let emit_pop = !(is_last && leaves_value);
             self.compile_statement_with_pop_control(statement, emit_pop)?;
-            if tail_let {
+            if tail_let || tail_semicolon {
                 let unit_idx = self.add_constant(crate::value::Value::unit(), range)?;
                 self.emit(Bytecode::Constant(unit_idx), range);
             }
         }
-        if !leaves_value && !tail_binding {
+        if !leaves_value && !tail_binding && !tail_semicolon {
             self.emit(Bytecode::Nil, range);
         }
         self.end_scope_releasing_locals(range);

@@ -890,7 +890,7 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
             }
             Statement::Throw { expr, .. } => collect_decl_names_in_expr(expr, out),
             Statement::Expr { expr, .. } => collect_decl_names_in_expr(expr, out),
-            Statement::Break { .. } | Statement::Continue { .. } | Statement::Export(_) => {}
+            Statement::Break { .. } | Statement::Continue { .. } | Statement::Semicolon { .. } | Statement::Export(_) => {}
         }
     }
 }

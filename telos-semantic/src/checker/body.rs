@@ -33,7 +33,7 @@ fn stmt_range(stmt: &Statement) -> SourceRange {
         Statement::Expr { range, .. } => *range,
         Statement::For(f) => f.range,
         Statement::Break { range } => *range,
-        Statement::Continue { range } => *range,
+        Statement::Continue { range } | Statement::Semicolon { range } => *range,
         Statement::Throw { range, .. } => *range,
         Statement::Export(e) => e.range,
         Statement::Impl(i) => i.range,

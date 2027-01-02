@@ -1672,3 +1672,40 @@ const other = isolationPolicy.inProcess
     };
     assert_eq!(lookup("selected"), lookup("direct"), "same canonical static value");
 }
+
+#[test]
+fn static_if_let_without_else_and_trailing_semicolon_reduce_to_unit() {
+    let fixture = Fixture::new(
+        r#"
+const ifLetMatchedUnit: Unit = if let (1, n) = (1, 88) { n * 2 }
+const ifLetMissedUnit: Unit = if let (2, n) = (1, 88) { n * 2 }
+const ifLetWithElseValue: Int = if let (1, n) = (1, 88) { n * 2 } else { 0 }
+const trailingSemiUnit: Unit = { 1 + 2; }
+const fn semiFn() -> Unit {
+  1 + 2;
+}
+const semiFnResult: Unit = semiFn()
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let assert_unit = |name: &str| {
+        let product = fixture
+            .analysis
+            .snapshot
+            .static_constant(&StaticConstantId::new(fixture.module.clone(), name))
+            .unwrap_or_else(|| panic!("missing constant `{name}`"));
+        let StaticEvalOutcome::Reduced(value) = product.outcome else {
+            panic!("`const {name}` did not reduce: {:?}", product.outcome);
+        };
+        assert!(
+            matches!(fixture.analysis.snapshot.static_values.get(value), Ok(StaticValueData::Unit)),
+            "`const {name}` expected Unit, got {:?}",
+            fixture.analysis.snapshot.static_values.get(value)
+        );
+    };
+    assert_unit("ifLetMatchedUnit");
+    assert_unit("ifLetMissedUnit");
+    assert_unit("trailingSemiUnit");
+    assert_unit("semiFnResult");
+    assert_eq!(reduced(&fixture, "ifLetWithElseValue"), "176");
+}

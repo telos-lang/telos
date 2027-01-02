@@ -9215,6 +9215,7 @@ fn collect_anonymous_product_statements<S: AstSiteSink>(statements: &[telos_ast:
             | Statement::Function(_)
             | Statement::Break { .. }
             | Statement::Continue { .. }
+            | Statement::Semicolon { .. }
             | Statement::Export(_) => {}
         }
     }

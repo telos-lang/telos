@@ -595,6 +595,7 @@ impl OccurrenceBuilder<'_> {
             }
             Statement::Break { .. }
             | Statement::Continue { .. }
+            | Statement::Semicolon { .. }
             | Statement::TypeAlias(_)
             | Statement::TypeDefinition(_)
             | Statement::Data(_)

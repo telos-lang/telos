@@ -344,6 +344,13 @@ enum StaticValueSink<'a> {
 }
 
 impl StaticValueSink<'_> {
+    fn intern_unit(&mut self) -> crate::static_value::StaticValueRef {
+        match self {
+            Self::Mut(store) => store.intern_unit(),
+            Self::Cow(arc) => Arc::make_mut(arc).intern_unit(),
+        }
+    }
+
     fn intern_bool(&mut self, value: bool) -> crate::static_value::StaticValueRef {
         match self {
             Self::Mut(store) => store.intern_bool(value),
@@ -655,6 +662,7 @@ impl<'a> Lowerer<'a> {
             }
             Statement::Break { .. } => Ok(OperationalNode::Break),
             Statement::Continue { .. } => Ok(OperationalNode::Continue),
+            Statement::Semicolon { .. } => Ok(OperationalNode::Constant(self.values.intern_unit())),
             Statement::Throw { .. } => Ok(OperationalNode::Raise),
             Statement::For(for_statement) => Err((for_statement.range, StaticBlockReason::Construct("a `for` loop"))),
             other => Err((statement_range(other), StaticBlockReason::Construct("a nested declaration"))),
@@ -1813,7 +1821,11 @@ fn is_type_reference(expr: &Expr) -> bool {
 
 fn statement_range(statement: &Statement) -> SourceRange {
     match statement {
-        Statement::Expr { range, .. } | Statement::Break { range } | Statement::Continue { range } | Statement::Throw { range, .. } => *range,
+        Statement::Expr { range, .. }
+        | Statement::Break { range }
+        | Statement::Continue { range }
+        | Statement::Semicolon { range }
+        | Statement::Throw { range, .. } => *range,
         Statement::Let(binding) => binding.range,
         Statement::Return(statement) => statement.range,
         Statement::For(statement) => statement.range,

@@ -865,7 +865,11 @@ fn statement_span(stmt: &Statement) -> SourceRange {
         Statement::Let(l) => l.range,
         Statement::Return(r) => r.range,
         Statement::For(f) => f.range,
-        Statement::Expr { range, .. } | Statement::Throw { range, .. } | Statement::Break { range } | Statement::Continue { range } => *range,
+        Statement::Expr { range, .. }
+        | Statement::Throw { range, .. }
+        | Statement::Break { range }
+        | Statement::Continue { range }
+        | Statement::Semicolon { range } => *range,
         Statement::Export(e) => e.range,
     }
 }

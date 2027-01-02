@@ -2930,7 +2930,7 @@ fn statement_range(stmt: &Statement) -> SourceRange {
         Statement::Return(r) => r.range,
         Statement::Expr { range, .. } => *range,
         Statement::For(f) => f.range,
-        Statement::Break { range } | Statement::Continue { range } => *range,
+        Statement::Break { range } | Statement::Continue { range } | Statement::Semicolon { range } => *range,
         Statement::Throw { range, .. } => *range,
         Statement::Export(e) => e.range,
         Statement::TypeAlias(t) | Statement::TypeDefinition(t) => t.range,

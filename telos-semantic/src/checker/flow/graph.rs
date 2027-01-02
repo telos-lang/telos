@@ -661,6 +661,7 @@ impl<'a, 'ast> CfgBuilder<'a, 'ast> {
                     }
                     incoming = Vec::new();
                 }
+                Statement::Semicolon { .. } => {}
                 Statement::For(for_stmt) => {
                     let header_node = self.graph.add_source_node(FlowNodeKind::LoopHeader, for_stmt.range);
                     self.record_transfer(
@@ -1131,7 +1132,7 @@ fn stmt_range(stmt: &Statement) -> SourceRange {
         Statement::Expr { range, .. } => *range,
         Statement::For(f) => f.range,
         Statement::Break { range } => *range,
-        Statement::Continue { range } => *range,
+        Statement::Continue { range } | Statement::Semicolon { range } => *range,
         Statement::Throw { range, .. } => *range,
         Statement::Export(e) => e.range,
         Statement::Impl(i) => i.range,

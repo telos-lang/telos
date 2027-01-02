@@ -68,9 +68,24 @@ users.any where: |user| {
 }
 ```
 
+Generic type applications (such as `Generator<Int, ()>`) also accept trailing
+Closures — both braced and single-expression bodies — desugaring to the same
+`.call(...)` invocation as parenthesized calls:
+
+```telos
+Generator<Int, ()> |out| { out.yieldAll([1, 2, 3]) }
+Generator<Int, ()> |out| out.yieldAll([1, 2, 3])
+```
+
+When a generic type application is immediately followed by `{`, record and map
+construction forms (`Box<Int> { value: 1 }`, `Map<String, Int> {}`) take
+precedence over a bare zero-argument trailing Closure. Bare non-generic
+identifiers remain ordinary expressions, so `flags | READ | WRITE` is still
+bitwise OR.
+
 ### Multiple labeled trailing Closures
 
-A member send may be followed by several labeled trailing Closure arguments.
+A member send or generic type application may be followed by several labeled trailing Closure arguments.
 Each subsequent labeled Closure appears on its own line, optionally separated by
 a comma, and the entire sequence is parsed as a single call:
 
@@ -148,12 +163,12 @@ users.iter
 
 #### Trailing Closure precedence and bitwise OR
 
-Following a member send that accepts trailing arguments, a token sequence
-beginning with `|` that forms a valid closure parameter list is parsed with
-closure precedence.
+Following a member send or generic type application that accepts trailing
+arguments, a token sequence beginning with `|` that forms a valid closure
+parameter list is parsed with closure precedence.
 
 In an ambiguous expression where bitwise OR is intended immediately after such a
-member send, the member expression must be parenthesized:
+target, the expression must be parenthesized:
 
 ```telos
 (obj.flags) | READ | WRITE    // bitwise OR: (obj.flags | READ) | WRITE
@@ -382,6 +397,8 @@ return
 returns `Unit`.
 
 An empty Closure body also produces `Unit`.
+
+A trailing `;` after a Closure block's final expression statement discards that expression's value and completes with `Unit` (unless it diverges with `Never`), following the same normal body completion rule as other blocks (`EXEC-RETURN-LOCAL` / [execution-contexts.md](execution-contexts.md)).
 
 ## Closure boundaries and control flow
 

@@ -542,7 +542,7 @@ impl TypeReferenceTargetCollector<'_> {
                 }
                 self.expr(&for_stmt.body, bound);
             }
-            Statement::Break { .. } | Statement::Continue { .. } | Statement::Export(_) => {}
+            Statement::Break { .. } | Statement::Continue { .. } | Statement::Semicolon { .. } | Statement::Export(_) => {}
         }
     }
 
@@ -1689,7 +1689,7 @@ impl SourceScopeBuilder<'_> {
                 Statement::For(for_statement) => self.visit_for(scope, for_statement),
                 Statement::Throw { expr, .. } => self.visit_expr(scope, expr),
                 Statement::Impl(impl_def) => self.visit_impl(scope, statement_index, impl_def),
-                Statement::Export(_) | Statement::Break { .. } | Statement::Continue { .. } => {}
+                Statement::Export(_) | Statement::Break { .. } | Statement::Continue { .. } | Statement::Semicolon { .. } => {}
             }
         }
     }
@@ -3135,7 +3135,7 @@ pub(crate) fn statement_range(statement: &Statement) -> SourceRange {
         Statement::Return(return_statement) => return_statement.range,
         Statement::Expr { range, .. } => *range,
         Statement::For(for_statement) => for_statement.range,
-        Statement::Break { range } | Statement::Continue { range } => *range,
+        Statement::Break { range } | Statement::Continue { range } | Statement::Semicolon { range } => *range,
         Statement::Throw { range, .. } => *range,
         Statement::Export(export_decl) => export_decl.range,
         Statement::TypeDefinition(type_alias) => type_alias.range,

@@ -285,6 +285,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             ctx.record_continue_and_terminate();
             StatementControl::Continue
         }
+        Statement::Semicolon { .. } => StatementControl::FallsThrough,
         Statement::Class(class_def) => {
             super::declaration::check_class(ctx, class_def);
             StatementControl::FallsThrough

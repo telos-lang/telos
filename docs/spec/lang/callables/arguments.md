@@ -991,8 +991,9 @@ control transfer from the setter propagates instead.
 
 - **ARG-EVALUATION-ORDER.** An explicit receiver is evaluated first and every
   operand expression exactly once in source order before activation.
-- **ARG-ASSIGNMENT-UNIT.** Successful named/subscript assignment syntax
-  evaluates to `Unit`.
+- **ARG-ASSIGNMENT-UNIT.** Successful simple (`=`), compound (`+=`, `-=`, etc.),
+  named-property (`obj.p = v`), and subscript (`obj[k] = v`) assignment syntax
+  evaluates to `Unit` regardless of any underlying setter's return contract.
 - **ARG-ASSEMBLED-EQUIVALENCE.** A call shape assembled through `*`, `**`
   or `***` follows the same selector, access, route, activation and miss
   semantics as an equivalent statically written shape after shape construction

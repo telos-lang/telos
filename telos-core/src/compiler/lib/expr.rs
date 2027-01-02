@@ -5087,7 +5087,9 @@ impl<'vm> Compiler<'vm> {
         self.compile_expr(node.then_branch)?;
         self.end_scope(range);
         if node.else_branch.is_none() {
-            self.emit(Bytecode::WrapSome, range);
+            self.emit(Bytecode::Pop, range);
+            let unit_idx = self.add_constant(crate::value::Value::unit(), range)?;
+            self.emit(Bytecode::Constant(unit_idx), range);
         }
         self.emit_release_scratch_range(frame.scope_start, pattern_scratch_count, range);
         self.emit_release_scratch_range(value_slot, 1, range);
@@ -5102,7 +5104,8 @@ impl<'vm> Compiler<'vm> {
         if let Some(else_branch) = node.else_branch {
             self.compile_expr(else_branch)?;
         } else {
-            self.emit(Bytecode::Nil, range);
+            let unit_idx = self.add_constant(crate::value::Value::unit(), range)?;
+            self.emit(Bytecode::Constant(unit_idx), range);
         }
         let end = self.chunk_len();
         self.patch_forward_jump_to(success_end, end);

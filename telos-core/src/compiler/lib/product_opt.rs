@@ -717,6 +717,7 @@ impl<'a> ProductPlanner<'a> {
             }
             Statement::Break { .. }
             | Statement::Continue { .. }
+            | Statement::Semicolon { .. }
             | Statement::TypeAlias(_)
             | Statement::TypeDefinition(_)
             | Statement::Protocol(_)

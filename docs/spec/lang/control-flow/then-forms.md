@@ -28,8 +28,11 @@ the same conditional and needs no separate production.
   ends after `E2`.
 - **THEN-IF-BRANCH.** Each branch is an ordinary expression. `else if` is an
   `if` expression as the `else` branch. `else` may start the next line.
+  Without `else`, both `if` and `if let` discard any `then`-branch value and
+  evaluate to `Unit`.
 - **THEN-LOOP-BODY.** The body of `while`, `while let`, and `for` is any
-  expression. Its value is discarded.
+  expression. Its value is discarded; `while` and `while let` evaluate to
+  `Unit`.
 - **THEN-BRACE-BLOCK.** A `{` in expression position is a lexical block,
   except when it is `{}` or a labelled record literal (`{ k: v }`,
   `{ **r, k: v }`, `{ "s": v }`, `{ [k]: v }`, `{ label, ... }`). Those stay

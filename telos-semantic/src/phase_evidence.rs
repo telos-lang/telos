@@ -1018,7 +1018,7 @@ fn collect_attribute_block_roots(statements: &[Statement], roots: &mut Vec<Strin
                 *complete = false;
             }
             Statement::Function(_) => *complete = false,
-            Statement::Break { .. } | Statement::Continue { .. } => {}
+            Statement::Break { .. } | Statement::Continue { .. } | Statement::Semicolon { .. } => {}
             _ => *complete = false,
         }
     }
@@ -1078,7 +1078,8 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                         traps.push(*range);
                     }
                 }
-                Statement::Class(_)
+                Statement::Semicolon { .. }
+                | Statement::Class(_)
                 | Statement::Data(_)
                 | Statement::Trait(_)
                 | Statement::Protocol(_)
@@ -2672,5 +2673,41 @@ mod native_prelude_tests {
         assert_eq!(requirements[0].read_target, requirements[1].read_target);
         assert_ne!(requirements[0].provenance.product, requirements[1].provenance.product);
         assert_ne!(requirements[0].provenance.timing, requirements[1].provenance.timing);
+    }
+
+    #[test]
+    fn trailing_semicolon_inside_loop_closure_is_not_a_loop_control_trap() {
+        let source = r#"
+fn f(_ items: List<Int>) -> Unit {
+  for item in items {
+    let g = || {
+      item + 1;
+    }
+    let _ = g
+  }
+}
+"#;
+        let parsed = telos_ast::parse(source, 0);
+        assert!(parsed.errors.is_empty(), "source should parse cleanly: {:?}", parsed.errors);
+        let traps = collect_materialized_loop_control_trap_ranges(&parsed.program.statements);
+        assert!(traps.is_empty(), "trailing semicolon must not record a loop-control trap, got: {traps:?}");
+
+        let with_break = r#"
+fn g(_ items: List<Int>) -> Unit {
+  for item in items {
+    let h = || {
+      break
+    }
+    let _ = h
+  }
+}
+"#;
+        let parsed_break = telos_ast::parse(with_break, 0);
+        assert!(parsed_break.errors.is_empty());
+        assert_eq!(
+            collect_materialized_loop_control_trap_ranges(&parsed_break.program.statements).len(),
+            1,
+            "break inside a loop closure must still record a loop-control trap"
+        );
     }
 }

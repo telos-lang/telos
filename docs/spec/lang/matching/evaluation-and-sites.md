@@ -83,7 +83,7 @@ All sites share the recursive `Pattern` language from [syntax-and-grammar.md](sy
 |---|---|---|---|---|
 | `match e { P [if g] => B }` | Full recursive patterns | Yes (arm-level) | Discard staging; try next arm | Required (`Proven(R_final == Never)`) |
 | `e matches P` / `e not matches P` | Full recursive patterns, **binding-free** | No | Yield `false` (`true` for `not matches`) | Not required (warns always-true/false) |
-| `if let P [: T] = e` | Full recursive patterns | No | Execute `else` branch (or yield `Unit` / `Option` per `if` rules) | Not required (warns irrefutable/impossible) |
+| `if let P [: T] = e` | Full recursive patterns | No | Execute `else` branch (or discard `then` branch and yield `Unit`) | Not required (warns irrefutable/impossible) |
 | `while let P [: T] = e` | Full recursive patterns | No | Exit loop | Not required (warns irrefutable/impossible) |
 | `for P in iter` | Full recursive patterns | No | Raise runtime pattern-mismatch error | Not required |
 | `let P [: T] = e` | Strictly irrefutable on typed subjects (checked shape check on explicit `Dynamic`) | No | Compile error on typed subject; runtime mismatch error on `Dynamic` boundary | Single-pattern totality required on typed subjects |
@@ -129,7 +129,7 @@ if let P [: T] = expr {
 1. Evaluate `expr` once; if `: T` is present, check `expr` against `T` (establishing the pattern's subject domain).
 2. Attempt `P` against the resulting value.
 3. On `Match`: commit bindings into `thenBranch`, activate `P`'s positive refinements and branch proofs (plus stable-scrutinee refinement if `expr` is a refinable binding). Bindings do not leak into `elseBranch` or after the join.
-4. On `NoMatch`: discard staged bindings and execute `elseBranch` (if present). When `expr` is a refinable local binding, `elseBranch` receives the sound negative refinement `CurrentType(expr) \ space(P)` (e.g., `if let Some(x) = opt { ... } else { ... }` refines `opt` to exact `Option::None` in `else`).
+4. On `NoMatch`: discard staged bindings and execute `elseBranch` (if present). When `expr` is a refinable local binding, `elseBranch` receives the sound negative refinement `CurrentType(expr) \ space(P)` (e.g., `if let Some(x) = opt { ... } else { ... }` refines `opt` to exact `Option::None` in `else`). Without `else`, `if let` discards any `thenBranch` value and evaluates to `Unit`, matching `if` without `else`.
 5. Static warnings: emit `pattern.irrefutable-if-let` when `Proven(Subject \ space(P) == Never)` and `match.unreachable-arm` when `Proven(space(P) & Subject == Never)`.
 
 ### 4.3 `while let`
