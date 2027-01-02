@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("patterns.warnings")
+//! @expect.diagnostic(phase: semantic, severity: warning) "match.unreachable-arm"
+
+fn overlong(_ values: Vector<Int, 2>) -> Int {
+  match values {
+    [a, b, c, *rest] => a + b + c
+    _ => 0
+  }
+}

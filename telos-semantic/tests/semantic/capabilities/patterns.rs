@@ -180,7 +180,7 @@ fn matches_type_test_or_type_name_prefers_type_union_parens_over_binding_not_all
         r#"
 class Probe {
   Self.run(_ value: Any) -> Bool {
-    value matches is Int | String
+    value matches n is Int | String
   }
 }
 "#,

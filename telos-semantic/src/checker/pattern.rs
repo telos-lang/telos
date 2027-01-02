@@ -51,12 +51,40 @@ fn emit_matches_binding_not_allowed(ctx: &mut CheckingContext<'_>, message: impl
     ));
 }
 
+fn type_union_diagnostic(ctx: &CheckingContext<'_>, name: &str, name_range: SourceRange) -> crate::diagnostic::SemanticDiagnostic {
+    crate::diagnostic::SemanticDiagnostic::error_in(
+        ctx.current_module.clone(),
+        crate::diagnostic::DiagnosticCode::PatternTypeUnionParens,
+        format!("ambiguous type test followed by `| {name}`; use `is (... | {name})` for a union target or `is ... | is {name}` for an or-pattern"),
+        name_range,
+    )
+}
+
 /// Resolves a pattern in a binding-free `matches` / `not matches` predicate (`MATCH-I19`).
 /// Contextual nullary variants and binding-free wildcards/rests are permitted; any binding
 /// or shorthand pun emits `matches.binding-not-allowed`.
-pub(crate) fn resolve_match_test_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern, subject: &CoverageSubject) -> PatternResolution {
+pub(crate) fn resolve_match_test_pattern(
+    ctx: &mut CheckingContext<'_>,
+    pattern: &Pattern,
+    subject: &CoverageSubject,
+) -> Result<PatternResolution, crate::diagnostic::SemanticDiagnostic> {
+    // Check the whole disjunction before rejecting a binding in its first type test.
+    // A wildcard recovery here would also manufacture an always-true predicate.
+    if let Pattern::Or { alternatives, .. } = pattern {
+        let mut saw_type_test = false;
+        for alternative in alternatives {
+            if saw_type_test
+                && let Pattern::Name { name, range } = alternative
+                && ctx.resolve_type_name(name).is_some()
+                && try_resolve_contextual_singleton(ctx, name, *range, subject).is_none()
+            {
+                return Err(type_union_diagnostic(ctx, name, *range));
+            }
+            saw_type_test |= matches!(alternative, Pattern::TypeTest { .. });
+        }
+    }
     let mut bindings = Vec::new();
-    resolve_pattern_with_mode(ctx, pattern, subject, &mut bindings, BindingMode::ForbidBindings)
+    Ok(resolve_pattern_with_mode(ctx, pattern, subject, &mut bindings, BindingMode::ForbidBindings))
 }
 
 /// Resolves an AST pattern against one canonical + query-local subject.
@@ -395,14 +423,7 @@ fn resolve_pattern_with_mode(
                     && try_resolve_contextual_singleton(ctx, name, *name_range, subject).is_none()
                     && ctx.resolve_type_name(name).is_some()
                 {
-                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        crate::diagnostic::DiagnosticCode::PatternTypeUnionParens,
-                        format!(
-                            "ambiguous type test followed by `| {name}`; use `is (... | {name})` for a union target or `is ... | is {name}` for an or-pattern"
-                        ),
-                        *name_range,
-                    ));
+                    ctx.emit_diagnostic(type_union_diagnostic(ctx, name, *name_range));
                     saw_type_union_parens = true;
                     PatternResolution::Wildcard
                 } else {

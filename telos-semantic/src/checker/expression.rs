@@ -12328,7 +12328,19 @@ fn synthesize_match_test_expr(ctx: &mut CheckingContext<'_>, test: &telos_ast::a
     let subject_typed = analyze_expression(ctx, &test.subject, &ExpectedType::None);
     let subject_expr_id = ctx.expression_id_for_static_range(test.subject.range());
     let (subject, refinement_block) = coverage_subject_for_expression(ctx, &subject_typed);
-    let pattern_res = crate::checker::pattern::resolve_match_test_pattern(ctx, &test.pattern, &subject);
+    let mut result = TypedExpression::established(bool_ty, EvidenceOrigin::Flow, test.range);
+    result.proof_dependencies.extend(&subject_typed.proof_dependencies);
+    result.causal_invalidity = subject_typed.causal_invalidity;
+    crate::checker::composition::propagate_required_dependencies(&mut result, std::slice::from_ref(&subject_typed));
+    let pattern_res = match crate::checker::pattern::resolve_match_test_pattern(ctx, &test.pattern, &subject) {
+        Ok(pattern) => pattern,
+        Err(diagnostic) => {
+            if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+                result.causal_invalidity = result.causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
+            }
+            return result;
+        }
+    };
     let is_dynamic_subject = matches!(subject_typed.knowledge, TypeKnowledge::Dynamic(_));
 
     let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
@@ -12444,10 +12456,6 @@ fn synthesize_match_test_expr(ctx: &mut CheckingContext<'_>, test: &telos_ast::a
         },
     );
 
-    let mut result = TypedExpression::established(bool_ty, EvidenceOrigin::Flow, test.range);
-    result.proof_dependencies.extend(&subject_typed.proof_dependencies);
-    result.causal_invalidity = subject_typed.causal_invalidity;
-    crate::checker::composition::propagate_required_dependencies(&mut result, &[subject_typed]);
     result
 }
 

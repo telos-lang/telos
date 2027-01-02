@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("patterns.negative")
+//! @expect.diagnostic(phase: semantic) "pattern.type-union-parens"
+
+fn bad(_ x: Any) -> Bool {
+  x matches n is Int | String
+}
