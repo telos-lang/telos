@@ -1,0 +1,69 @@
+@!test
+@!phase.run
+@!group("patterns.sites")
+
+// 1. Top-level and local anonymous `let` Tuple destructuring with all three rest forms.
+let (topFirst, *topRest) = (1, 2, 3)
+let (topR0, topR1) = topRest
+
+fn splitAllLanes(_ t: (Int, Int, Int, k: Int, m: Int)) -> Int {
+  let (a, *pos, k: kv, **lab) = t
+  let (p0, p1) = pos
+  let (m: mv) = lab
+  a + p0 + p1 + kv + mv
+}
+
+fn splitCompleteRest(_ t: (Int, tag: String)) -> String {
+  let (***all) = t
+  let (n, tag: label) = all
+  "\(label):\(n)"
+}
+
+// 2. Sequence destructuring works on Array and fixed-extent Vector<T, N> (zero user dispatch).
+fn headAndTailArray(_ xs: Array<Int>) -> (Int, Array<Int>) {
+  let [h, *t] = xs
+  (h, t)
+}
+
+fn headAndTailVector(_ v: Vector<Int, 3>) -> (Int, Vector<Int, 2>) {
+  let [h, *t] = v
+  (h, t)
+}
+
+// 3. Dynamic checked-boundary Tuple rest destructuring.
+fn splitDynamic(_ d: Dynamic) -> Int {
+  let (first, *rest) = d
+  let (r0, r1) = rest
+  let a: Int = first
+  let b: Int = r0
+  let c: Int = r1
+  a + b + c
+}
+
+/// @expect 6
+topFirst + topR0 + topR1
+
+/// @expect 15
+splitAllLanes((1, 2, 3, k: 4, m: 5))
+
+/// @expect "ok:10"
+splitCompleteRest((10, tag: "ok"))
+
+/// @expect true
+{
+  let (ah, at) = headAndTailArray([10, 20, 30])
+  ah == 10 and at.size == 2 and at.at(0) == 20 and at.at(1) == 30
+}
+
+/// @expect true
+{
+  let v: Vector<Int, 3> = [7, 8, 9]
+  let (vh, vt) = headAndTailVector(v)
+  vh == 7 and vt.size == 2 and vt.at(0) == Some(8) and vt.at(1) == Some(9)
+}
+
+/// @expect 60
+{
+  let d: Dynamic = (10, 20, 30)
+  splitDynamic(d)
+}

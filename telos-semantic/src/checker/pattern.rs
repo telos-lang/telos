@@ -84,11 +84,28 @@ pub(crate) fn resolve_declaration_product(
 ) -> Option<(PatternResolution, Vec<PatternBindingResolution>)> {
     let uses_unified_site = match pattern {
         Pattern::QualifiedProduct { .. } | Pattern::Or { .. } => true,
-        Pattern::Tuple { .. } | Pattern::Record { .. } => knowledge
-            .ty()
-            .and_then(|ty| ctx.store.nominal_origin_declaration(ty).cloned())
-            .and_then(|owner| ctx.data_info(&owner))
-            .is_some_and(|info| info.static_data.is_none()),
+        Pattern::Tuple { .. } => knowledge.ty().is_some_and(|ty| {
+            matches!(ctx.store.get(ty), crate::types::store::TypeData::Tuple(_))
+                || ctx
+                    .store
+                    .nominal_origin_declaration(ty)
+                    .and_then(|owner| ctx.data_info(&owner))
+                    .is_some_and(|info| info.static_data.is_none())
+        }),
+        Pattern::Record { .. } => knowledge.ty().is_some_and(|ty| {
+            matches!(ctx.store.get(ty), crate::types::store::TypeData::Record(_))
+                || ctx
+                    .store
+                    .nominal_origin_declaration(ty)
+                    .and_then(|owner| ctx.data_info(&owner))
+                    .is_some_and(|info| info.static_data.is_none())
+        }),
+        Pattern::List { .. } => knowledge.ty().is_some_and(|ty| {
+            // Fixed-extent `Vector<T, ConstInt(n)>` can be statically proven irrefutable via CoverageEngine.
+            ctx.store
+                .applied_nominal_static_parts(ty)
+                .is_some_and(|(owner, args)| owner == ctx.core_ids.vector && args.get(1).copied().is_some_and(|a| ctx.store.int_argument_value(a).is_some()))
+        }),
         Pattern::Variant(pattern) if pattern.owner.is_none() => ctx
             .resolve_type_name(&pattern.base)
             .and_then(|owner| ctx.data_info(&owner))

@@ -1097,45 +1097,164 @@ impl<'vm> Compiler<'vm> {
                 }
                 Ok(())
             }
-            Pattern::Tuple { positionals, labeled, .. } => {
+            Pattern::Tuple {
+                positionals,
+                positional_rest,
+                labeled,
+                labeled_rest,
+                complete_rest,
+                ..
+            } => {
                 let range = pattern.range();
-                let total = positionals.len() + labeled.len();
-                self.emit_required_class_check(value_slot, "Tuple", range)?;
-                let message = format!("destructuring pattern expected a {total}-element Tuple");
-                self.emit_pattern_arity_check(value_slot, total, false, message, range)?;
+                let pos_open = positional_rest.is_some() || complete_rest.is_some();
+                let lab_open = labeled_rest.is_some() || complete_rest.is_some();
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                self.emit(
+                    Bytecode::MatchTupleShape {
+                        min_pos: positionals.len() as u16,
+                        pos_open,
+                        min_lab: labeled.len() as u16,
+                        lab_open,
+                    },
+                    range,
+                );
+                let shape_failed = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+                let shape_ok = self.emit_forward_jump(Bytecode::Jump, range);
+                self.patch_forward_jump_to(shape_failed, self.chunk_len());
+                self.emit_pattern_mismatch_raise(
+                    format!(
+                        "destructuring pattern expected a Tuple with {} positional and {} labeled slot(s)",
+                        positionals.len(),
+                        labeled.len()
+                    ),
+                    range,
+                )?;
+                self.patch_forward_jump_to(shape_ok, self.chunk_len());
                 for (positional_index, child_pattern) in positionals.iter().enumerate() {
                     self.emit(Bytecode::GetLocal(value_slot), child_pattern.range());
-                    let idx_const = self.add_constant(Value::int(positional_index as i64), child_pattern.range())?;
-                    self.emit(Bytecode::Constant(idx_const), child_pattern.range());
-                    self.emit(Bytecode::ReflectTupleLookup, child_pattern.range());
+                    self.emit(
+                        Bytecode::GetTupleSlot {
+                            labeled: false,
+                            index: positional_index as u32,
+                        },
+                        child_pattern.range(),
+                    );
                     self.compile_pattern_bind_top_of_stack(child_pattern, mutable, as_global)?;
                     if !as_global {
                         self.emit(Bytecode::Pop, child_pattern.range());
                     }
                 }
-                for entry in labeled {
-                    let child = self.emit_required_labeled_tuple_value(value_slot, &entry.label, entry.range)?;
-                    self.compile_pattern_bind_from_slot(&entry.pattern, child, mutable, as_global)?;
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern: rest_pat, .. }) = positional_rest {
+                    self.emit(Bytecode::GetLocal(value_slot), rest_pat.range());
+                    self.emit(
+                        Bytecode::SliceTupleRest {
+                            pos_skip: positionals.len() as u16,
+                            lab_skip: 0,
+                            mode: 0,
+                        },
+                        rest_pat.range(),
+                    );
+                    self.compile_pattern_bind_top_of_stack(rest_pat, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, rest_pat.range());
+                    }
+                }
+                for (labeled_index, entry) in labeled.iter().enumerate() {
+                    let label_sym = self.vm.interner.intern(&entry.label);
+                    let label_const = self.add_constant(Value::symbol(label_sym), entry.range)?;
+                    self.emit(Bytecode::GetLocal(value_slot), entry.range);
+                    self.emit(
+                        Bytecode::CheckTupleLabelAt {
+                            index: labeled_index as u16,
+                            label: label_const,
+                        },
+                        entry.range,
+                    );
+                    let label_failed = self.emit_forward_jump(Bytecode::JumpIfFalse, entry.range);
+                    let label_ok = self.emit_forward_jump(Bytecode::Jump, entry.range);
+                    self.patch_forward_jump_to(label_failed, self.chunk_len());
+                    self.emit_pattern_mismatch_raise(format!("destructuring pattern missing Tuple label `{}`", entry.label), entry.range)?;
+                    self.patch_forward_jump_to(label_ok, self.chunk_len());
+                    self.emit(Bytecode::GetLocal(value_slot), entry.range);
+                    self.emit(
+                        Bytecode::GetTupleSlot {
+                            labeled: true,
+                            index: labeled_index as u32,
+                        },
+                        entry.range,
+                    );
+                    self.compile_pattern_bind_top_of_stack(&entry.pattern, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, entry.range);
+                    }
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern: rest_pat, .. }) = labeled_rest {
+                    self.emit(Bytecode::GetLocal(value_slot), rest_pat.range());
+                    self.emit(
+                        Bytecode::SliceTupleRest {
+                            pos_skip: 0,
+                            lab_skip: labeled.len() as u16,
+                            mode: 1,
+                        },
+                        rest_pat.range(),
+                    );
+                    self.compile_pattern_bind_top_of_stack(rest_pat, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, rest_pat.range());
+                    }
+                }
+                if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern: rest_pat, .. }) = complete_rest {
+                    self.emit(Bytecode::GetLocal(value_slot), rest_pat.range());
+                    self.emit(
+                        Bytecode::SliceTupleRest {
+                            pos_skip: positionals.len() as u16,
+                            lab_skip: labeled.len() as u16,
+                            mode: 2,
+                        },
+                        rest_pat.range(),
+                    );
+                    self.compile_pattern_bind_top_of_stack(rest_pat, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, rest_pat.range());
+                    }
                 }
                 Ok(())
             }
             Pattern::List { elements, rest, range } => {
-                self.emit_required_class_check(value_slot, "List", *range)?;
+                self.emit(Bytecode::GetLocal(value_slot), *range);
+                self.emit(
+                    Bytecode::MatchSequenceShape {
+                        min_len: elements.len() as u16,
+                        open: rest.is_some(),
+                        owner_mask: 0b111,
+                    },
+                    *range,
+                );
+                let shape_failed = self.emit_forward_jump(Bytecode::JumpIfFalse, *range);
+                let shape_ok = self.emit_forward_jump(Bytecode::Jump, *range);
+                self.patch_forward_jump_to(shape_failed, self.chunk_len());
                 let message = if rest.is_some() {
-                    format!("destructuring pattern expected a List of at least {} element(s)", elements.len())
+                    format!("destructuring pattern expected a sequence of at least {} element(s)", elements.len())
                 } else {
-                    format!("destructuring pattern expected a {}-element List", elements.len())
+                    format!("destructuring pattern expected a {}-element sequence", elements.len())
                 };
-                self.emit_pattern_arity_check(value_slot, elements.len(), rest.is_some(), message, *range)?;
+                self.emit_pattern_mismatch_raise(message, *range)?;
+                self.patch_forward_jump_to(shape_ok, self.chunk_len());
                 for (index, elem) in elements.iter().enumerate() {
-                    self.emit_list_element_read(value_slot, index, elem.range())?;
+                    self.emit(Bytecode::GetLocal(value_slot), elem.range());
+                    self.emit(Bytecode::GetSequenceElement(index as u16), elem.range());
                     self.compile_pattern_bind_top_of_stack(elem, mutable, as_global)?;
                     if !as_global {
                         self.emit(Bytecode::Pop, elem.range());
                     }
                 }
                 if let Some(telos_ast::ast::SequencePatternRest::Capture { pattern: rest_pattern, .. }) = rest {
-                    self.compile_list_rest_and_bind(value_slot, elements.len(), rest_pattern, mutable, as_global, *range)?;
+                    self.emit(Bytecode::GetLocal(value_slot), rest_pattern.range());
+                    self.emit(Bytecode::SliceSequenceRest(elements.len() as u16), rest_pattern.range());
+                    self.compile_pattern_bind_top_of_stack(rest_pattern, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, rest_pattern.range());
+                    }
                 }
                 Ok(())
             }
@@ -1186,17 +1305,53 @@ impl<'vm> Compiler<'vm> {
                 Ok(())
             }
             Pattern::Record { entries, rest, range } => {
-                self.emit_required_class_check(value_slot, "Record", *range)?;
+                self.emit(Bytecode::GetLocal(value_slot), *range);
+                self.emit(
+                    Bytecode::MatchRecordShape {
+                        min_fields: entries.len() as u16,
+                        open: rest.is_some(),
+                    },
+                    *range,
+                );
+                let shape_failed = self.emit_forward_jump(Bytecode::JumpIfFalse, *range);
+                let shape_ok = self.emit_forward_jump(Bytecode::Jump, *range);
+                self.patch_forward_jump_to(shape_failed, self.chunk_len());
+                self.emit_pattern_mismatch_raise(
+                    format!("destructuring pattern expected a Record with {} field(s)", entries.len()),
+                    *range,
+                )?;
+                self.patch_forward_jump_to(shape_ok, self.chunk_len());
                 for entry in entries {
                     let label = entry.label().unwrap_or("");
                     let key_sym = Value::symbol(self.vm.interner.intern(label));
-                    let child = self.emit_required_lookup_value(value_slot, key_sym, entry.range, format!("destructuring record missing field `{}`", label))?;
-                    self.compile_pattern_bind_from_slot(&entry.pattern, child, mutable, as_global)?;
+                    let key_const = self.add_constant(key_sym, entry.range)?;
+                    self.emit(Bytecode::GetLocal(value_slot), entry.range);
+                    self.emit(Bytecode::Constant(key_const), entry.range);
+                    self.emit(Bytecode::TryGetRecordField, entry.range);
+                    let missing = self.emit_forward_jump(Bytecode::JumpIfFalse, entry.range);
+                    let found = self.emit_forward_jump(Bytecode::Jump, entry.range);
+                    self.patch_forward_jump_to(missing, self.chunk_len());
+                    self.emit(Bytecode::Pop, entry.range);
+                    self.emit_pattern_mismatch_raise(format!("destructuring record missing field `{label}`"), entry.range)?;
+                    self.patch_forward_jump_to(found, self.chunk_len());
+                    self.compile_pattern_bind_top_of_stack(&entry.pattern, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, entry.range);
+                    }
                 }
                 if let Some(telos_ast::ast::RecordPatternRest::Capture { pattern: rest_pattern, .. }) = rest {
-                    let matched: Vec<String> = entries.iter().filter_map(|e| e.label().map(|s| s.to_string())).collect();
-                    let rest_slot = self.emit_record_rest_temp(value_slot, &matched, rest_pattern.range())?;
-                    self.compile_pattern_bind_from_slot(rest_pattern, rest_slot, mutable, as_global)?;
+                    self.emit(Bytecode::GetLocal(value_slot), rest_pattern.range());
+                    for entry in entries {
+                        let label = entry.label().unwrap_or("");
+                        let key_sym = Value::symbol(self.vm.interner.intern(label));
+                        let key_const = self.add_constant(key_sym, entry.range)?;
+                        self.emit(Bytecode::Constant(key_const), entry.range);
+                    }
+                    self.emit(Bytecode::SliceRecordRest(entries.len() as u16), rest_pattern.range());
+                    self.compile_pattern_bind_top_of_stack(rest_pattern, mutable, as_global)?;
+                    if !as_global {
+                        self.emit(Bytecode::Pop, rest_pattern.range());
+                    }
                 }
                 Ok(())
             }

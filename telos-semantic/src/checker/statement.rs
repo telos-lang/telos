@@ -805,7 +805,14 @@ fn bind_declaration_pattern(
             }
             return inserted.then_some(binding_id);
         }
-        Pattern::Tuple { positionals, labeled, .. } => {
+        Pattern::Tuple {
+            positionals,
+            positional_rest,
+            labeled,
+            labeled_rest,
+            complete_rest,
+            ..
+        } => {
             let total = positionals.len() + labeled.len();
             for (index, element) in positionals.iter().enumerate() {
                 let component_index = match &fact.knowledge {
@@ -847,6 +854,21 @@ fn bind_declaration_pattern(
                     }),
                 );
             }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern: rest_pat, .. }) = positional_rest {
+                let _ = bind_declaration_pattern(
+                    ctx,
+                    rest_pat,
+                    ValueSemanticFact::new(fact.knowledge.clone()),
+                    None,
+                    causal_invalidity,
+                    mutable,
+                    phase,
+                    initialization,
+                    range,
+                    explanation,
+                    None,
+                );
+            }
             for entry in labeled {
                 let component_index = match &fact.knowledge {
                     TypeKnowledge::Known(evidence) => crate::checker::pattern::tuple_labeled_component_index(ctx.store, evidence.ty(), &entry.label),
@@ -885,6 +907,36 @@ fn bind_declaration_pattern(
                         LocalType::Tuple(elements) => component_index.and_then(|index| elements.get(index).map(|element| element.ty.clone())),
                         _ => None,
                     }),
+                );
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern: rest_pat, .. }) = labeled_rest {
+                let _ = bind_declaration_pattern(
+                    ctx,
+                    rest_pat,
+                    ValueSemanticFact::new(fact.knowledge.clone()),
+                    None,
+                    causal_invalidity,
+                    mutable,
+                    phase,
+                    initialization,
+                    range,
+                    explanation,
+                    None,
+                );
+            }
+            if let Some(telos_ast::ast::TuplePatternRest::Capture { pattern: rest_pat, .. }) = complete_rest {
+                let _ = bind_declaration_pattern(
+                    ctx,
+                    rest_pat,
+                    ValueSemanticFact::new(fact.knowledge.clone()),
+                    None,
+                    causal_invalidity,
+                    mutable,
+                    phase,
+                    initialization,
+                    range,
+                    explanation,
+                    None,
                 );
             }
         }
@@ -1021,11 +1073,19 @@ fn local_list_element(local_type: &LocalType) -> Option<LocalType> {
 
 fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern) {
     match pattern {
-        Pattern::Char { range, .. } | Pattern::TypeTest { range, .. } => {
+        Pattern::Char { range, .. } => {
             ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
                 "character literal patterns are refutable and cannot be used in declaration destructuring",
+                *range,
+            ));
+        }
+        Pattern::TypeTest { range, .. } => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
+                "type-test patterns are refutable and cannot be used in declaration destructuring",
                 *range,
             ));
         }
