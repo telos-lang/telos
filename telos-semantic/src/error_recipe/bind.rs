@@ -139,13 +139,47 @@ impl Context<'_> {
             .ok_or_else(|| self.error(range, format!("no visible component named '{name}' on this recipe owner")))
     }
 
+    fn trait_implies(&self, root: &DeclarationId, required: &DeclarationId) -> bool {
+        let mut visited = BTreeSet::new();
+        let mut queue = vec![root];
+        while let Some(current) = queue.pop() {
+            if current == required {
+                return true;
+            }
+            if !visited.insert(current) {
+                continue;
+            }
+            if let Some(surface) = self.snapshot.trait_surfaces.get(current) {
+                for super_ref in surface.transitive_supertraits.iter() {
+                    queue.push(&super_ref.declaration);
+                }
+                if let Some(sig) = &surface.generic_signature {
+                    for constraint in sig.constraints.iter() {
+                        if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
+                            let is_self = match subject {
+                                TypeTerm::SelfType(_) => true,
+                                TypeTerm::Canonical(ty) => matches!(self.snapshot.store.get(*ty), TypeData::SelfType(_)),
+                                TypeTerm::Infer(_) => false,
+                            };
+                            if is_self {
+                                queue.push(&trait_ref.declaration);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     fn bound(&self, ty: TypeId, required: &DeclarationId, range: SourceRange) -> Checked<()> {
         if matches!(self.snapshot.store.get(ty), TypeData::Parameter(_))
             && !self.generics.is_some_and(|sig| {
                 sig.constraints.iter().any(|c| {
-                    matches!(c,
-                GenericConstraint::Conforms{subject:TypeTerm::Canonical(t),trait_ref} if *t==ty && (&trait_ref.declaration==required ||
-                    (required==&formatter("Display") && trait_ref==&registered_error_trait())))
+                    matches!(c, GenericConstraint::Conforms { subject: TypeTerm::Canonical(t), trait_ref }
+                        if *t == ty
+                            && (self.trait_implies(&trait_ref.declaration, required)
+                                || (required == &formatter("Display") && trait_ref == &registered_error_trait())))
                 })
             })
         {
@@ -268,7 +302,17 @@ impl Context<'_> {
         let code = match expr {
             Expr::String { value, .. } => Some(value.as_str()),
             Expr::Var { value, .. } => {
-                let id = StaticConstantId::new(self.owner.module.clone(), value.as_str());
+                let id = self
+                    .snapshot
+                    .module_static_bindings
+                    .get(&self.owner.module)
+                    .and_then(|bindings| {
+                        bindings
+                            .visible_symbol_bindings()
+                            .find(|(name, _)| *name == value.as_str())
+                            .map(|(_, symbol)| StaticConstantId(symbol.clone()))
+                    })
+                    .unwrap_or_else(|| StaticConstantId::new(self.owner.module.clone(), value.as_str()));
                 self.snapshot
                     .static_constants
                     .get(&id)

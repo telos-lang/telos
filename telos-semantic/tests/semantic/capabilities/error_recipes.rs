@@ -222,3 +222,32 @@ data Second()
             .any(|(_, c)| c.source_module == module && c.trait_ref.declaration.name.as_ref() == "Error")
     );
 }
+
+#[test]
+fn error_recipe_accepts_imported_code_constants_and_transitive_supertrait_bounds() {
+    use crate::semantic::support::analyze_universe_client_modules;
+
+    let codes = r#"
+export const REMOTE_CODE: String = "E_REMOTE"
+"#;
+    let main = r#"
+from universe.diagnostic.attributes import error
+from universe.diagnostic.protocol import Error
+from .codes import REMOTE_CODE as ALIASED_CODE
+
+trait DomainError where Self |= Error {}
+trait RetryableDomainError |= DomainError {}
+
+@error("domain failure: \(detail)", code: ALIASED_CODE, cause: #inner)
+export data WrappedDomain<D, E>(detail: D, inner: E) where D |= RetryableDomainError, E |= DomainError
+"#;
+    let (analysis, module) = analyze_universe_client_modules(&[("codes.telos", codes), ("main.telos", main)], "main.telos");
+    let s = &analysis.snapshot;
+    let diagnostics = s.diagnostics.get(&module);
+    assert!(diagnostics.is_none_or(|d| d.is_empty()), "{diagnostics:#?}");
+    let id = DeclarationId::new(module.clone(), "WrappedDomain".into());
+    let recipe = &s.error_recipes[&id];
+    assert_eq!(recipe.sites.len(), 1);
+    assert_eq!(recipe.sites[0].code.as_ref().map(|(c, _)| c.as_str()), Some("E_REMOTE"));
+    assert!(recipe.sites[0].cause.is_some());
+}
