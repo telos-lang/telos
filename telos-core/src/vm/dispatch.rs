@@ -9,6 +9,7 @@ use crate::heap::Upvalue;
 use crate::heap::{ObjRef, Object, is_strict_subclass};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, InvocationLayout, MethodKind, SignatureKind, decode_selector, encode_selector};
+use crate::typing::RuntimeConformanceEntry;
 use crate::value::Value;
 use crate::value::{FALSE, TRUE};
 use crate::vm::control::{ControlStepOutcome, Transfer};
@@ -52,7 +53,20 @@ struct ConditionalInvocation {
 /// is created only by bytecode Invoke/InvokeSpecialized; it is not a send
 /// contract, and cannot be transported through replacement or replay.
 // Also consumed by checked pack activation after its exact lane and physical membership checks.
-struct ScalarRestArgumentTypes(Box<[Option<crate::typing::RuntimeTypeRef>]>);
+pub(super) struct ScalarRestArgumentTypes(Box<[Option<crate::typing::RuntimeTypeRef>]>);
+
+/// Evidence one invocation site contributes to its rest captures.
+///
+/// The argument window itself still has the incoming call shape. Captures are
+/// materialized only after generic solving and checked entry, both of which
+/// compare that window with the exact incoming selector.
+#[derive(Clone, Copy, Default)]
+pub(super) struct RestCaptureEvidence<'a> {
+    /// Authenticated Tuple whose lanes supplied the window's suffix.
+    pub(super) complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+    /// Checked types of the original scalar operands.
+    pub(super) scalar_types: Option<&'a ScalarRestArgumentTypes>,
+}
 
 impl VM {
     fn scalar_rest_argument_types(
@@ -246,16 +260,28 @@ impl VM {
 
         let source_range = callable.chunk.span_at(ip);
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
+        let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
+        let rest_base = self.heap.method(fallback_method_ref).signature.rest.is_some().then(|| {
+            let base = crate::method::decode_selector(self.resolve_symbol(selector_sym)).0;
+            self.interner.intern(&base)
+        });
         let override_binding = declaring_class_id.and_then(|declaring_class| {
+            let class = receiver.class(self);
             dispatch_world
                 .world()
-                .lookup_method_with_definer(&self.heap, receiver.class(self), selector_sym)
+                .lookup_method_with_definer(&self.heap, class, selector_sym)
+                .or_else(|| {
+                    dispatch_world
+                        .world()
+                        .lookup_rest_method_with_definer(&self.heap, class, rest_base?)
+                        .filter(|(binding, _)| layout.validate_for_signature(&self.heap.method(binding.head()).signature).is_ok())
+                })
                 .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, declaring_class))
                 .map(|(binding, _)| binding)
         });
 
         let (method_to_call, type_environment, conformance_environment) = if let Some(binding) = override_binding {
-            let method = match self.resolve_world_binding_method(&binding, arity, self.current_caller_authority())? {
+            let method = match self.resolve_world_binding_method_with_layout(&binding, arity, self.current_caller_authority(), Some(&layout))? {
                 super::send::WorldBindingResolution::Selected(method) => method,
                 super::send::WorldBindingResolution::Consumed => return Ok(()),
             };
@@ -276,7 +302,6 @@ impl VM {
 
         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
         let frames_before = self.frames.len();
-        let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
         self.call_method_with_selector_as_and_environments(
             &receiver,
             method_to_call,
@@ -557,47 +582,51 @@ impl VM {
         complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
         scalar_types: Option<&ScalarRestArgumentTypes>,
     ) -> VmDriveResult<()> {
-        let layout = self.heap.method(method).signature.rest.clone().expect("rest lookup only returns rest methods");
-        if self.heap.method(method).attribute_chain.is_some() {
-            let arity = self.stack.len() - receiver_idx - 1;
-            return self.call_method_with_selector_as_and_environments_at_site(
-                receiver,
-                method,
-                arity,
-                caller_selector,
-                None,
-                source_range,
-                caller_authority,
-                type_environment,
-                conformance_environment,
-                send_site,
-            );
+        let arity = self.stack.len() - receiver_idx - 1;
+        // The source Tuple is no longer on the stack, and admission may allocate
+        // before the capture consumes it.
+        let depth = self.temp_root_depth();
+        if let Some(source) = complete_tuple_source {
+            self.push_temp_root(source.value);
         }
-        let method_closure = match self.heap.method(method).kind {
-            crate::method::MethodKind::Closure(c) => Some(c),
-            _ => None,
-        };
-        self.reshape_rest_method_arguments_with_authority(
-            receiver_idx,
-            positional_count,
-            labels,
-            &layout,
-            method_closure,
-            complete_tuple_source,
-            scalar_types,
-        )?;
-        let local_arity = self.stack.len() - receiver_idx - 1;
-        self.call_method_with_selector_as_and_environments_at_site(
+        let result = self.call_rest_method_with_capture_evidence(
             receiver,
             method,
-            local_arity,
+            arity,
             caller_selector,
-            None,
+            InvocationLayout::ordinary(positional_count, labels.to_vec().into_boxed_slice()),
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
             send_site,
+            RestCaptureEvidence {
+                complete_tuple_source,
+                scalar_types,
+            },
+        );
+        self.truncate_temp_roots(depth);
+        result
+    }
+
+    /// Replaces an admitted incoming window with the declaration-local slots of
+    /// `closure`. This must be the last step before its frame is entered.
+    pub(super) fn capture_rest_arguments(
+        &mut self,
+        receiver_idx: usize,
+        incoming: &InvocationLayout,
+        rest: &crate::method::RestLayout,
+        closure: crate::heap::ObjRef,
+        evidence: RestCaptureEvidence<'_>,
+    ) -> VmDriveResult<()> {
+        self.reshape_rest_method_arguments_with_authority(
+            receiver_idx,
+            incoming.structural_positionals(),
+            incoming.labels(),
+            rest,
+            Some(closure),
+            evidence.complete_tuple_source,
+            evidence.scalar_types,
         )
     }
 
@@ -1981,11 +2010,14 @@ impl VM {
     }
 
     fn mark_fiber_done(&mut self, fiber: ObjRef, value: Value) {
+        self.heap.fiber_mut(fiber).entry = None;
         self.heap.fiber_mut(fiber).status = crate::heap::FiberStatus::Done;
         self.heap.fiber_mut(fiber).result = value;
+        self.heap.fiber_mut(fiber).occurrence = None;
     }
 
     fn mark_fiber_failed(&mut self, fiber: ObjRef, error: Value) {
+        self.heap.fiber_mut(fiber).entry = None;
         self.heap.fiber_mut(fiber).status = crate::heap::FiberStatus::Failed;
         self.heap.fiber_mut(fiber).result = error;
     }
@@ -2020,19 +2052,11 @@ impl VM {
         if self.exit_status().is_some() {
             return Ok(self.unit_value());
         }
-        // The fiber-floor capture (ADR-0030 §6, D7/DEC-FIB-A) only applies at
-        // `base_frames == 0` — the top-level call. A fiber switch is only
-        // ever legal at `native_reentry_depth == 0` (the restricted-yield
-        // guard, `fiber.rs`), and every `native_reentry_depth == 0` call site
-        // passes `base_frames == 0` (this is `run` calling `run_until(0)`, or
-        // this very wrapper recursing after a switch). A nested re-entrant
-        // call (`block_call`/`send_dynamic`/`invoke_method_object`) always
-        // passes `base_frames == self.frames.len() >= 1` at that point (there
-        // is always at least the frame dispatching the send), so it can never
-        // hit this branch — its `run_until_inner` result passes straight
-        // through unchanged, exactly as before U-FIBER (existing
-        // non-local-return goldens, C-FIB-7).
-        if base_frames != 0 {
+        // Only a top-level drive owns the fiber floor. A nested callback
+        // propagates its outcome to the native caller that entered it.
+        // An event callback may run after the last guest frame has
+        // returned. It still belongs to the active native delivery.
+        if base_frames != 0 || self.native_reentry_depth != 0 {
             return self.run_until_nested(base_frames);
         }
         let mut draining_root = false;
@@ -2051,24 +2075,10 @@ impl VM {
                             self.heap.fiber_mut(finished).result = value;
                             draining_root = true;
                         }
-                        if let Some(next) = self.pop_next_queued() {
+                        if let Some(next) = self.wait_for_queued_work()? {
                             crate::primitive::fiber::store_live_into(self, finished);
                             self.resume_queued_fiber(next)?;
                             continue;
-                        }
-                        self.drain_and_deliver_reactor_completions()?;
-                        if let Some(next) = self.pop_next_queued() {
-                            crate::primitive::fiber::store_live_into(self, finished);
-                            self.resume_queued_fiber(next)?;
-                            continue;
-                        }
-                        if self.reactor.has_pending_progress() {
-                            crate::primitive::fiber::store_live_into(self, finished);
-                            self.reactor_idle_wait()?;
-                            if let Some(next) = self.pop_next_queued() {
-                                self.resume_queued_fiber(next)?;
-                                continue;
-                            }
                         }
                         self.report_unhandled_scheduler_failures()?;
                         return Ok(self.heap.fiber(finished).result);
@@ -2111,49 +2121,21 @@ impl VM {
                         continue;
                     }
 
-                    // No consumer: detached scheduled work finished.
-                    self.drain_and_deliver_reactor_completions()?;
-                    if let Some(next) = self.pop_next_queued() {
-                        self.resume_queued_fiber(next)?;
-                        continue;
-                    }
-
+                    // An explicit driver owns exactly one turn. The host
+                    // fallback selects a successor only outside that drive.
                     if let Some(driver) = self.scheduler_drivers.pop() {
                         self.switch_to_fiber_and_deliver(driver, Value::nil());
                         continue;
                     }
-
-                    if self.reactor.has_pending_progress() {
-                        self.reactor_idle_wait()?;
-                        if let Some(next) = self.pop_next_queued() {
-                            self.resume_queued_fiber(next)?;
-                            continue;
-                        }
-                        if let Some(driver) = self.scheduler_drivers.pop() {
-                            self.switch_to_fiber_and_deliver(driver, Value::nil());
-                            continue;
-                        }
+                    if let Some(next) = self.wait_for_queued_work()? {
+                        self.resume_queued_fiber(next)?;
+                        continue;
                     }
 
-                    if let Some(parked_leaf) = self.find_root_blocking_parked_leaf() {
-                        self.heap.fiber_mut(parked_leaf).park_generation += 1;
-                        self.heap.fiber_mut(parked_leaf).status = crate::heap::FiberStatus::Running;
-                        crate::primitive::fiber::load_live_from(self, parked_leaf);
-                        let msg = "await: the future is still pending and the scheduler is empty; nothing can settle it".to_string();
-                        let class = self.universe.classes.error_class;
-                        let field_count = self.heap.class(class).field_count;
-                        let mut inst = crate::heap::InstanceObject::new(class, field_count);
-                        inst.slots[0] = self.alloc_string_value(msg.clone());
-                        let error = Value::obj(self.heap.alloc(Object::Instance(inst)));
-                        return Err(RuntimeError::Raise {
-                            error,
-                            rendered: msg,
-                            traceback: None,
-                            help: None,
-                        }
-                        .into());
+                    if let Some(leaf) = self.find_root_blocking_parked_leaf() {
+                        self.restore_quiescent_wait(leaf);
+                        continue;
                     }
-
                     self.report_unhandled_scheduler_failures()?;
                     return Ok(self.heap.fiber(self.root_fiber).result);
                 }
@@ -2201,11 +2183,18 @@ impl VM {
                         }
                     }
 
-                    let error_value = self.capture_error_value(&e);
+                    let mut error_value = self.capture_error_value(&e);
+                    // A terminal observer may read the result long after the
+                    // producer stack has gone. A direct root fault still has
+                    // live frames and keeps its original host error variant.
+                    if !self.heap.fiber(self.current).is_root {
+                        e = self.capture_guest_raise(e, error_value, 0);
+                    }
                     self.close_upvalues_from(0);
                     let mut failed = self.current;
                     loop {
                         self.mark_fiber_failed(failed, error_value);
+                        self.heap.fiber_mut(failed).occurrence = e.occurrence().cloned();
 
                         if self.trace_fibers {
                             let failed_seq = self.heap.fiber(failed).seq;
@@ -2236,46 +2225,20 @@ impl VM {
                         self.enqueue_completion_observer(failed)?;
 
                         let Some(consumer) = consumer else {
-                            self.drain_and_deliver_reactor_completions()?;
-                            if let Some(next) = self.pop_next_queued() {
-                                self.resume_queued_fiber(next)?;
-                                break;
-                            }
                             if let Some(driver) = self.scheduler_drivers.pop() {
                                 self.switch_to_fiber_and_deliver(driver, Value::nil());
                                 break;
                             }
-                            if self.reactor.has_pending_progress() {
-                                self.reactor_idle_wait()?;
-                                if let Some(next) = self.pop_next_queued() {
-                                    self.resume_queued_fiber(next)?;
-                                    break;
-                                }
-                                if let Some(driver) = self.scheduler_drivers.pop() {
-                                    self.switch_to_fiber_and_deliver(driver, Value::nil());
-                                    break;
-                                }
+                            if let Some(next) = self.wait_for_queued_work()? {
+                                self.resume_queued_fiber(next)?;
+                                break;
                             }
                             if self.heap.fiber(failed).is_root {
                                 return Err(e.into());
                             }
-                            if let Some(parked_leaf) = self.find_root_blocking_parked_leaf() {
-                                self.heap.fiber_mut(parked_leaf).park_generation += 1;
-                                self.heap.fiber_mut(parked_leaf).status = crate::heap::FiberStatus::Running;
-                                crate::primitive::fiber::load_live_from(self, parked_leaf);
-                                let msg = "await: the future is still pending and the scheduler is empty; nothing can settle it".to_string();
-                                let class = self.universe.classes.error_class;
-                                let field_count = self.heap.class(class).field_count;
-                                let mut inst = crate::heap::InstanceObject::new(class, field_count);
-                                inst.slots[0] = self.alloc_string_value(msg.clone());
-                                let error = Value::obj(self.heap.alloc(Object::Instance(inst)));
-                                return Err(RuntimeError::Raise {
-                                    error,
-                                    rendered: msg,
-                                    traceback: None,
-                                    help: None,
-                                }
-                                .into());
+                            if let Some(leaf) = self.find_root_blocking_parked_leaf() {
+                                self.restore_quiescent_wait(leaf);
+                                break;
                             }
                             self.report_unhandled_scheduler_failures()?;
                             return Ok(self.heap.fiber(self.root_fiber).result);
@@ -2284,18 +2247,21 @@ impl VM {
                         let resumer = consumer.fiber;
                         let mode = consumer.mode;
 
-                        // Capture the live producer once. Subsequent hops
-                        // already carry the parked resumer's records below.
-                        e = self.capture_guest_raise(e, error_value, 0);
-                        if let PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) = &mut e {
+                        // The failed fiber retains its own view. A protected
+                        // return has no propagating exception on the caller.
+                        if mode == crate::heap::FiberConsumerMode::Call
+                            && let PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) = &mut e
+                        {
+                            let tb = std::sync::Arc::make_mut(tb);
                             let failed_fiber = self.heap.fiber(failed);
-                            tb.push(crate::error::FrameRecord::FiberBoundary {
+                            tb.append(crate::error::FrameRecord::FiberBoundary {
                                 seq: failed_fiber.seq,
                                 spawn_file: failed_fiber.spawn_file,
                                 spawn_line: failed_fiber.spawn_line,
                             });
-                            let resumer_frames = self.capture_parked_frames(resumer);
-                            tb.extend(resumer_frames);
+                            let remaining = tb.limit.saturating_sub(tb.len());
+                            tb.truncated |= self.heap.fiber(resumer).frames.len() > remaining;
+                            std::sync::Arc::make_mut(&mut tb.frames).extend(self.parked_frame_suffix(resumer, remaining));
                         }
 
                         match mode {
@@ -2310,7 +2276,8 @@ impl VM {
                                         ControlStepOutcome::Continued => break,
                                         ControlStepOutcome::Completed(_) => break,
                                         ControlStepOutcome::Propagate(Transfer::Raise(e2)) => {
-                                            e = e2;
+                                            error_value = self.capture_error_value(&e2);
+                                            e = self.capture_guest_raise(e2, error_value, 0);
                                             failed = resumer;
                                             continue;
                                         }
@@ -2411,8 +2378,7 @@ impl VM {
 
         crate::vm_counter!(self, frame.fiber_switches);
         self.current = target;
-        crate::primitive::fiber::load_live_from(self, target);
-        let slot = self.heap.fiber(target).resume_slot;
+        let slot = crate::primitive::fiber::load_live_from(self, target);
         self.stack.truncate(slot);
         self.stack.push(value);
         self.heap.fiber_mut(target).status = crate::heap::FiberStatus::Running;
@@ -2434,8 +2400,7 @@ impl VM {
         }
         crate::vm_counter!(self, frame.fiber_switches);
         self.current = target;
-        crate::primitive::fiber::load_live_from(self, target);
-        let slot = self.heap.fiber(target).resume_slot;
+        let slot = crate::primitive::fiber::load_live_from(self, target);
         self.stack.truncate(slot);
         self.heap.fiber_mut(target).status = crate::heap::FiberStatus::Running;
     }
@@ -2615,7 +2580,8 @@ impl VM {
             if (*slot as usize) < slots.len() {
                 slots[*slot as usize] = Some(
                     crate::typing::RuntimeConformanceSlot::from_binding(&binding, type_environment, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
-                        .with_selection(target.clone(), selector.clone()),
+                        .with_selection(target.clone(), selector.clone())
+                        .into(),
                 );
             }
         }
@@ -2631,7 +2597,8 @@ impl VM {
                                 type_environment,
                                 crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                             )
-                            .with_selection(target.clone(), requirement.selector.clone()),
+                            .with_selection(target.clone(), requirement.selector.clone())
+                            .into(),
                         );
                     }
                 }
@@ -2639,7 +2606,7 @@ impl VM {
         }
         let environment = self
             .runtime_conformance_environments
-            .intern(crate::typing::RuntimeConformanceEnvironment::new(slots));
+            .intern(crate::typing::RuntimeConformanceEnvironment::from_entries(slots));
         let binding = self.trait_binding_for_selection_in_world(receiver, &spec.selection, &spec.requirement.selector, capture)?;
         if let Some(recipe) = &spec.call_environment_recipe {
             self.validate_specialized_call(recipe, binding.head())?;
@@ -2647,7 +2614,7 @@ impl VM {
         Ok((environment, binding, type_environment))
     }
 
-    fn invoke_trait_selected(&mut self, callable: &Callable, selection_index: u16, arity: u8) -> VmDriveResult<()> {
+    fn invoke_trait_selected(&mut self, callable: &Callable, ip: usize, selection_index: u16, arity: u8) -> VmDriveResult<()> {
         let spec = callable.chunk.executable_semantics.trait_invocation(selection_index).clone();
         let receiver_idx = self
             .stack
@@ -2655,11 +2622,14 @@ impl VM {
             .checked_sub(arity as usize + 1)
             .ok_or(RuntimeError::Internal("trait invocation stack underflow".into()))?;
         let receiver = self.stack[receiver_idx];
-        let source_range = callable.chunk.span_at(self.frames.last().map(|frame| frame.ip.saturating_sub(1)).unwrap_or(0));
+        let source_range = callable.chunk.span_at(ip);
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
         let (conformance_environment, binding, type_environment) = self.materialize_trait_environment_in_world(receiver, &spec, &dispatch_world)?;
-        let selector = self.interner.intern(&spec.requirement.selector.encode());
+        let call_selector = spec.call_selector.as_ref().unwrap_or(&spec.requirement.selector);
+        let selector = self.interner.intern(&call_selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
+        layout.validate_for_signature(&self.heap.method(binding.head()).signature)?;
+        let send_site = callable.chunk.dispatch_send_site_at(ip);
         self.call_world_binding_with_selector_as_and_environments_at_site(
             &receiver,
             &binding,
@@ -2670,7 +2640,7 @@ impl VM {
             self.current_caller_authority(),
             type_environment,
             conformance_environment,
-            None,
+            send_site,
             Some(&spec),
         )
     }
@@ -2767,6 +2737,10 @@ impl VM {
                     slots.push(None);
                     continue;
                 };
+                let RuntimeConformanceEntry::Method(slot) = slot else {
+                    slots.push(Some(slot.clone()));
+                    continue;
+                };
                 let selection = slot
                     .selection
                     .as_ref()
@@ -2787,10 +2761,11 @@ impl VM {
                 let nested = refresh(vm, slot.conformance_environment, capture, memo, depth + 1)?;
                 slots.push(Some(
                     RuntimeConformanceSlot::from_binding(&binding, slot.type_environment, nested)
-                        .with_selection(selection.target.clone(), selection.selector.clone()),
+                        .with_selection(selection.target.clone(), selection.selector.clone())
+                        .into(),
                 ));
             }
-            let updated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots));
+            let updated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::from_entries(slots));
             memo.insert(id, updated);
             Ok(updated)
         }
@@ -2821,18 +2796,19 @@ impl VM {
             .unwrap_or_else(|| slot_entry.world_binding())
     }
 
-    fn invoke_trait_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> VmDriveResult<()> {
+    fn invoke_trait_requirement(&mut self, callable: &Callable, ip: usize, spec_index: u16, arity: u8) -> VmDriveResult<()> {
         let conformance_environment = self
             .frames
             .last()
             .map(|frame| frame.conformance_environment)
             .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
-        self.invoke_trait_requirement_with_evidence(callable, spec_index, arity, conformance_environment)
+        self.invoke_trait_requirement_with_evidence(callable, ip, spec_index, arity, conformance_environment)
     }
 
     fn invoke_trait_requirement_with_evidence(
         &mut self,
         callable: &Callable,
+        ip: usize,
         spec_index: u16,
         arity: u8,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
@@ -2840,14 +2816,31 @@ impl VM {
         let spec = callable.chunk.executable_semantics.trait_requirement_invocation(spec_index).clone();
         let slot_entry = self
             .runtime_conformance_environments
-            .slot(conformance_environment, spec.requirement_slot)
+            .entry(conformance_environment, spec.requirement_slot)
             .ok_or_else(|| RuntimeError::Internal(format!("no active conformance target for requirement {:?}", spec.requirement)))?;
+        let slot_entry = match slot_entry {
+            RuntimeConformanceEntry::Method(slot) => slot,
+            RuntimeConformanceEntry::Packed(view) => {
+                if view.requirement != spec.requirement {
+                    return Err(RuntimeError::Internal("packed witness requirement mismatch".into()).into());
+                }
+                return self.invoke_packed_requirement(
+                    callable,
+                    ip,
+                    &view,
+                    spec.call_selector.as_ref(),
+                    arity,
+                    spec.call_environment_recipe.as_deref(),
+                    conformance_environment,
+                );
+            }
+        };
         let receiver_idx = self
             .stack
             .len()
             .checked_sub(arity as usize + 1)
             .ok_or(RuntimeError::Internal("trait requirement stack underflow".into()))?;
-        let source_range = callable.chunk.span_at(self.frames.last().map(|frame| frame.ip.saturating_sub(1)).unwrap_or(0));
+        let source_range = callable.chunk.span_at(ip);
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
         let binding = if spec.requirement.side == telos_semantic::identity::DispatchSide::Class {
             slot_entry.world_binding()
@@ -2864,8 +2857,11 @@ impl VM {
         } else {
             self.stack[receiver_idx]
         };
-        let selector = self.interner.intern(&spec.requirement.selector.encode());
+        let call_selector = spec.call_selector.as_ref().unwrap_or(&spec.requirement.selector);
+        let selector = self.interner.intern(&call_selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
+        layout.validate_for_signature(&self.heap.method(binding.head()).signature)?;
+        let send_site = callable.chunk.dispatch_send_site_at(ip);
         let (type_environment, method_conf_env) = if let Some(recipe) = spec.call_environment_recipe.as_deref() {
             self.compose_trait_requirement_environments_in_world(&slot_entry, binding.head(), recipe, conformance_environment, &dispatch_world)?
         } else {
@@ -2876,7 +2872,7 @@ impl VM {
             // relative and must never leak into a different witness receiver.
             (slot_entry.type_environment, slot_entry.conformance_environment)
         };
-        self.call_world_binding_with_selector_as_and_environments(
+        self.call_world_binding_with_selector_as_and_environments_at_site(
             &receiver,
             &binding,
             arity as usize,
@@ -2886,6 +2882,8 @@ impl VM {
             self.current_caller_authority(),
             type_environment,
             method_conf_env,
+            send_site,
+            None,
         )
     }
 
@@ -3036,7 +3034,7 @@ impl VM {
 
         let method_conf_env = self
             .runtime_conformance_environments
-            .intern(crate::typing::RuntimeConformanceEnvironment::new(combined_slots));
+            .intern(crate::typing::RuntimeConformanceEnvironment::from_entries(combined_slots));
         Ok((type_environment, method_conf_env))
     }
 
@@ -4163,11 +4161,11 @@ impl VM {
         crate::vm_counter!(self, send.conformance_env_materialize);
         let mut slots = Vec::with_capacity(recipe.conformance_slots.len());
         for slot_recipe in recipe.conformance_slots.iter() {
-            slots.push(self.materialize_single_conformance_slot_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)?);
+            slots.push(self.materialize_conformance_entry_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)?);
         }
         Ok(self
             .runtime_conformance_environments
-            .intern(crate::typing::RuntimeConformanceEnvironment::new(slots)))
+            .intern(crate::typing::RuntimeConformanceEnvironment::from_entries(slots)))
     }
 
     pub(crate) fn materialize_single_conformance_slot_in_world(
@@ -4175,17 +4173,15 @@ impl VM {
         slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
         caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
         capture: &super::send::DispatchWorldCapture,
-    ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
+    ) -> PhResult<Option<RuntimeConformanceEntry>> {
         let caller_type_environment = self
             .frames
             .last()
             .map(|frame| frame.type_environment)
             .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
-        self.materialize_single_conformance_slot_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)
+        self.materialize_conformance_entry_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)
     }
 
-    /// Reifies a checked witness recipe in the environment of its semantic
-    /// caller, which may differ from the frame currently atop the VM stack.
     pub(crate) fn materialize_single_conformance_slot_against(
         &mut self,
         slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
@@ -4193,6 +4189,20 @@ impl VM {
         caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
         capture: &super::send::DispatchWorldCapture,
     ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
+        self.materialize_conformance_entry_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)?
+            .map(RuntimeConformanceEntry::into_method)
+            .transpose()
+    }
+
+    /// Reifies a checked witness recipe in the environment of its semantic
+    /// caller, which may differ from the frame currently atop the VM stack.
+    pub(crate) fn materialize_conformance_entry_against(
+        &mut self,
+        slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
+        caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<Option<RuntimeConformanceEntry>> {
         use crate::typing::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeConformanceSlotRecipe};
 
         let (callable, selector, type_bindings, nested_slots) = match slot_recipe {
@@ -4201,8 +4211,9 @@ impl VM {
                 selector,
                 nested_slots,
             } => (callable, selector, &[][..], nested_slots),
+            RuntimeConformanceSlotRecipe::Packed(view) => return Ok(Some(RuntimeConformanceEntry::Packed(Arc::clone(view)))),
             RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                return Ok(self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot));
+                return Ok(self.runtime_conformance_environments.entry(caller_conformance_env_id, *caller_slot));
             }
             RuntimeConformanceSlotRecipe::DerivedConditional {
                 callable,
@@ -4225,14 +4236,14 @@ impl VM {
             for (slot, recipe) in nested_slots.iter() {
                 // Each checked prerequisite is expressed in the original
                 // caller's bindings, with its own independent witness layout.
-                slots[*slot as usize] =
-                    self.materialize_single_conformance_slot_against(recipe, caller_type_environment, caller_conformance_env_id, capture)?;
+                slots[*slot as usize] = self.materialize_conformance_entry_against(recipe, caller_type_environment, caller_conformance_env_id, capture)?;
             }
-            self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
+            self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::from_entries(slots))
         };
         Ok(Some(
             RuntimeConformanceSlot::from_binding(&binding, type_environment, conformance_environment)
-                .with_selection(crate::chunk::ExecutableTraitSelectionTarget::Callable(callable.clone()), selector.clone()),
+                .with_selection(crate::chunk::ExecutableTraitSelectionTarget::Callable(callable.clone()), selector.clone())
+                .into(),
         ))
     }
 
@@ -4267,7 +4278,10 @@ impl VM {
             let mut slots = Vec::with_capacity(view_recipe.slots.len());
             for slot_recipe in view_recipe.slots.iter() {
                 let slot = match slot_recipe {
-                    Some(recipe) => self.materialize_single_conformance_slot_in_world(recipe, caller_conformance_env_id, &dispatch_world)?,
+                    Some(recipe) => self
+                        .materialize_single_conformance_slot_in_world(recipe, caller_conformance_env_id, &dispatch_world)?
+                        .map(RuntimeConformanceEntry::into_method)
+                        .transpose()?,
                     None => None,
                 };
                 slots.push(slot);
@@ -4294,23 +4308,41 @@ impl VM {
     ///
     /// The proof is about the concrete receiver, so a method that merely shares
     /// a requirement's selector is never consulted, let alone invoked.
-    fn pack_existential_checked(&mut self, callable: &Callable, spec_idx: u16) -> VmDriveResult<()> {
-        let spec = callable.chunk.executable_semantics.checked_existential_pack(spec_idx).clone();
-        // The operand stays on the stack, and so rooted, until it is replaced.
-        let value = *self.stack.last().ok_or_else(|| RuntimeError::Internal("checked existential pack stack underflow".into()))?;
+    /// The caller roots the operand until the witness-bearing view is installed.
+    /// A missing conformance is distinct from an unavailable proof.
+    pub(crate) fn try_pack_runtime_existential(&mut self, value: Value, target: &telos_semantic::traits::TraitRef) -> PhResult<Option<Value>> {
         // A value packed elsewhere keeps the witness it was packed with.
         if let Some(evidence) = self
             .existential_carrier(value)
             .map(|carrier| carrier.evidence)
             .and_then(|id| self.runtime_existential_evidence.get(id))
-            && evidence.view_for(&spec.target_trait_ref).is_some()
+            && evidence.view_for(target).is_some()
         {
-            return Ok(());
+            return Ok(Some(value));
         }
         let underlying = self.unwrap_existential(value);
-        let evidence = crate::typing::runtime_conformance::prove_runtime_existential_evidence(self, underlying, &spec.target_trait_ref, "checked pack")?;
-        let Some(evidence) = evidence else {
-            // Instances of the transitional Error class have no trait witness.
+        let evidence = crate::typing::runtime_conformance::prove_runtime_existential_evidence(self, underlying, target, "checked pack")?;
+        let Some(evidence) = evidence else { return Ok(None) };
+        let evidence = self.runtime_existential_evidence.intern(evidence);
+        let carrier = self
+            .heap
+            .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
+                underlying,
+                evidence,
+            })));
+        Ok(Some(Value::existential(carrier)))
+    }
+
+    fn pack_existential_checked(&mut self, callable: &Callable, spec_idx: u16) -> VmDriveResult<()> {
+        let spec = callable.chunk.executable_semantics.checked_existential_pack(spec_idx).clone();
+        // The operand stays on the stack, and so rooted, until it is replaced.
+        let value = *self
+            .stack
+            .last()
+            .ok_or_else(|| RuntimeError::Internal("checked existential pack stack underflow".into()))?;
+        let Some(packed) = self.try_pack_runtime_existential(value, &spec.target_trait_ref)? else {
+            let underlying = self.unwrap_existential(value);
+            // Legacy subclasses without an explicit conformance have no witness.
             // They raise through the class primitive that static throws select.
             if crate::primitive::error::raises_through_transitional_class(self, underlying, &spec.target_trait_ref) {
                 crate::primitive::error::error_raise(self, &underlying, &[])?;
@@ -4326,16 +4358,34 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal("checked existential target has no runtime type".into()))?;
             return Err(self.boundary_type_error(underlying, expected)?.into());
         };
-        let evidence = self.runtime_existential_evidence.intern(evidence);
-        let carrier = self
-            .heap
-            .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject { underlying, evidence })));
-        *self.stack.last_mut().expect("checked pack operand is still on the stack") = Value::existential(carrier);
+        *self.stack.last_mut().expect("checked pack operand is still on the stack") = packed;
         Ok(())
     }
 
-    fn invoke_existential_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> VmDriveResult<()> {
-        let spec = callable.chunk.executable_semantics.existential_requirement_invocation(spec_index).clone();
+    fn invoke_existential_requirement(&mut self, callable: &Callable, ip: usize, spec_index: u16, arity: u8) -> VmDriveResult<()> {
+        let spec = callable.chunk.executable_semantics.existential_requirement_invocation(spec_index);
+        self.invoke_packed_requirement(
+            callable,
+            ip,
+            spec,
+            spec.call_selector.as_ref(),
+            arity,
+            None,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn invoke_packed_requirement(
+        &mut self,
+        callable: &Callable,
+        ip: usize,
+        spec: &crate::modules::semantic_lowering::ExistentialRequirementInvocationSpec,
+        call_selector_override: Option<&telos_common::selector::Selector>,
+        arity: u8,
+        method_recipe: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
+        caller_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
         let receiver_idx = self
             .stack
             .len()
@@ -4366,7 +4416,7 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal(format!("no active conformance target for existential requirement {:?}", spec.requirement)))?
         };
 
-        let source_range = callable.chunk.span_at(self.frames.last().map(|frame| frame.ip.saturating_sub(1)).unwrap_or(0));
+        let source_range = callable.chunk.span_at(ip);
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
         let binding = if spec.requirement.side == telos_semantic::identity::DispatchSide::Class {
             slot_entry.world_binding()
@@ -4385,17 +4435,23 @@ impl VM {
             underlying
         };
 
-        let selector = self.interner.intern(&spec.requirement.selector.encode());
+        let call_selector = call_selector_override.or(spec.call_selector.as_ref()).unwrap_or(&spec.requirement.selector);
+        let selector = self.interner.intern(&call_selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
+        layout.validate_for_signature(&self.heap.method(binding.head()).signature)?;
+        let send_site = callable.chunk.dispatch_send_site_at(ip);
         // Existential evidence already materializes the selected witness's
         // invocation environments. An empty witness environment is intentional;
         // inheriting the enclosing frame would leak caller-relative Self into
         // an activation whose receiver is the existential's underlying value.
-        let type_environment = slot_entry.type_environment;
-        let method_conf_env = slot_entry.conformance_environment;
+        let (type_environment, method_conf_env) = if let Some(recipe) = method_recipe {
+            self.compose_trait_requirement_environments_in_world(&slot_entry, binding.head(), recipe, caller_environment, &dispatch_world)?
+        } else {
+            (slot_entry.type_environment, slot_entry.conformance_environment)
+        };
 
         let frame_count_before = self.frames.len();
-        self.call_world_binding_with_selector_as_and_environments(
+        self.call_world_binding_with_selector_as_and_environments_at_site(
             &receiver,
             &binding,
             arity as usize,
@@ -4405,6 +4461,8 @@ impl VM {
             self.current_caller_authority(),
             type_environment,
             method_conf_env,
+            send_site,
+            None,
         )?;
 
         if spec.erases_self_result {
@@ -4659,16 +4717,7 @@ impl VM {
                     // its `home` stays the member invocation, not the block's
                     // own activation. The member itself mints the context from
                     // its live frame.
-                    let intrinsic_context = needs_intrinsic_context.then(|| {
-                        self.heap
-                            .closure(closure_id)
-                            .intrinsic_context
-                            .unwrap_or_else(|| crate::heap::IntrinsicContext {
-                                receiver: self.stack[stack_offset],
-                                selector: self.heap.closure(closure_id).callable.name_sym,
-                                home: self.current_frame_token(),
-                            })
-                    });
+                    let intrinsic_context = needs_intrinsic_context.then(|| self.intrinsic_member_context(closure_id, stack_offset));
 
                     let mut upvalues = Vec::with_capacity(descriptors.len());
                     for desc in &descriptors {
@@ -5800,10 +5849,10 @@ impl VM {
                     self.invoke_at(callable, ip, arity, selector_idx, Some(&recipe))?;
                 }
                 Bytecode::InvokeTraitSelected { selection, arity } => {
-                    self.invoke_trait_selected(callable, selection, arity)?;
+                    self.invoke_trait_selected(callable, ip, selection, arity)?;
                 }
                 Bytecode::InvokeTraitRequirement { slot, arity } => {
-                    self.invoke_trait_requirement(callable, slot, arity)?;
+                    self.invoke_trait_requirement(callable, ip, slot, arity)?;
                 }
                 Bytecode::InvokeCaseTraitRequirement { slot, case_local, variant } => {
                     let semantics = &callable.chunk.executable_semantics;
@@ -5825,7 +5874,7 @@ impl VM {
                         return Err(RuntimeError::Internal("case witness variant does not match the checked arm".into()).into());
                     }
                     let evidence = case.conformance_environment;
-                    self.invoke_trait_requirement_with_evidence(callable, slot, 1, evidence)?;
+                    self.invoke_trait_requirement_with_evidence(callable, ip, slot, 1, evidence)?;
                 }
                 Bytecode::PackExistential(spec) => {
                     self.pack_existential(callable, spec)?;
@@ -5834,7 +5883,7 @@ impl VM {
                     self.pack_existential_checked(callable, spec)?;
                 }
                 Bytecode::InvokeExistentialRequirement { spec, arity } => {
-                    self.invoke_existential_requirement(callable, spec, arity)?;
+                    self.invoke_existential_requirement(callable, ip, spec, arity)?;
                 }
                 Bytecode::InvokeConditional { arity, invocation } => {
                     let descriptor = *callable

@@ -1,0 +1,71 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+
+from universe.concurrency import (
+  Channel, ChannelSelector, Executor, Future, FutureView,
+  ReceiveResult, WaitKind, WaitProgress
+)
+
+// A timeout view exposes both a dependency back into the cycle and a timer.
+// The channel adds an alternative whose producer is unknown.
+let driver = Executor.fifo()
+let lane = Channel<Int>(capacity: 0)
+let mut back: Option<FutureView<Int>> = None
+let first = driver.spawn(|turn| {
+  let choice = ChannelSelector<Int>()
+  choice.onObservation(back.unwrap.timeout(Duration.seconds(30))) |outcome| { outcome.unwrap }
+  choice.onReceive(lane.receiver) |result| {
+    match result {
+      ReceiveResult::Received(value) => value
+      _ => -1
+    }
+  }
+  choice.select()
+})
+let second = driver.spawn(|turn| { first.await })
+back = Some(second)
+driver.runUntilIdle()
+let parked = driver.inspect
+/// @expect true
+parked.progress === WaitProgress::External
+/// @expect 1
+parked.interests.size
+/// @expect true
+parked.interests.peek.unwrap.kind === WaitKind::Timer
+/// @expect 1
+parked.cycles.size
+let cycle = parked.cycles.peek.unwrap
+/// @expect 2
+cycle.jobs.size
+/// @expect true
+cycle.external and cycle.unknown and not cycle.runnable
+
+// The losing timeout is still armed until the second job completes. Its
+// registration no longer belongs to any parked wait after this handoff.
+lane.sender.trySend(23)
+let committed = driver.inspect
+/// @expect true
+committed.interests.isEmpty and committed.nextDelay.isNone
+/// @expect true
+committed.cycles.isEmpty and committed.progress === WaitProgress::Runnable
+/// @expect 23
+driver.runUntil(second)
+/// @expect true
+driver.inspect.waits.isEmpty
+/// @expect 1
+parked.interests.size
+
+// A writable Future passes through the same observation path.
+let input = Future<Int>()
+let ready = ChannelSelector<Int>()
+ready.onReady(input.timeout(Duration.seconds(30))) |outcome| { outcome.unwrap }
+let result = driver.spawn(|turn| { ready.select() })
+driver.runUntilIdle()
+/// @expect 1
+driver.inspect.interests.size
+input.settleValue(31)
+/// @expect true
+driver.inspect.interests.isEmpty
+/// @expect 31
+driver.runUntil(result)

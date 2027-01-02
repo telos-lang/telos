@@ -929,6 +929,9 @@ pub struct TraitInvocationSpec {
     /// Method-local type arguments and checked conformance obligations for this
     /// call edge. Kept separate from the selected impl's owner environment.
     pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
+    /// Exact call-site selector when invoking a rest requirement with a shape
+    /// distinct from `selection.requirement.selector`.
+    pub call_selector: Option<telos_common::selector::Selector>,
 }
 
 /// Compiler-projected late generic roles for canonical typed-interception
@@ -1277,16 +1280,22 @@ pub struct TraitRequirementInvocationSpec {
     pub requirement: telos_semantic::traits::TraitRequirementId,
     pub requirement_slot: u16,
     pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
+    /// Exact call-site selector when invoking a rest requirement with a shape
+    /// distinct from `requirement.selector`.
+    pub call_selector: Option<telos_common::selector::Selector>,
 }
 
 /// Trait requirement invocation through an existential receiver (`any Tr`).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ExistentialRequirementInvocationSpec {
     pub trait_ref: telos_semantic::traits::TraitRef,
     pub requirement: telos_semantic::traits::TraitRequirementId,
     pub view_hint: u16,
     pub slot: u16,
     pub erases_self_result: bool,
+    /// Exact call-site selector when invoking a rest requirement with a shape
+    /// distinct from `requirement.selector`.
+    pub call_selector: Option<telos_common::selector::Selector>,
 }
 
 /// Runtime discriminator for union-member selection during existential pack.
@@ -1826,7 +1835,7 @@ fn attribute_storage_physical_type(
     checked_attribute_physical_type(&binding, initialize_result, snapshot.store())
 }
 
-fn attribute_protocol_type_bindings(
+fn conformance_type_bindings(
     proof: &telos_semantic::generic_evidence::GenericConformanceEvidence,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
@@ -1849,13 +1858,13 @@ fn attribute_protocol_type_bindings(
     for (parameter, ty) in pairs {
         let root = runtime_type_roots.get(&ty).copied().ok_or_else(|| {
             ProjectionError::GenericEvidenceLayout(format!(
-                "attribute protocol proof type {} has no runtime metadata root",
+                "conformance proof type {} has no runtime metadata root",
                 snapshot.store.format_type(ty)
             ))
         })?;
         let stable_parameter = exporter
             .export_type_parameter(parameter)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("attribute witness parameter export failed: {error}")))?;
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("conformance parameter export failed: {error}")))?;
         let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(snapshot.store(), ty) {
             RuntimeTypeRecipe::Template(root)
         } else {
@@ -1926,7 +1935,7 @@ fn project_attribute_protocol_slot(
             }
         }
     };
-    let type_bindings = attribute_protocol_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
+    let type_bindings = conformance_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
     if !allows_templates && type_bindings.values().any(|(_, recipe)| matches!(recipe, RuntimeTypeRecipe::Template(_))) {
         return Err(ProjectionError::GenericEvidenceLayout(format!(
             "closed storage attribute protocol witness {trait_name} requires an ambient runtime type environment"
@@ -2218,6 +2227,9 @@ pub struct ModuleLoweringSemantics {
     /// Canonical callable signatures used to materialize compiler-only
     /// constructor projections without rebuilding signature authority.
     pub callable_signatures: Arc<telos_semantic::signature::CallableSignatureTable>,
+    /// Canonical trait surfaces used to match rest call selectors against trait
+    /// requirements during code generation.
+    pub trait_surfaces: Arc<telos_semantic::traits::TraitSurfaceTable>,
     /// Canonical constructor/initializer identities shared by semantic checking and code generation.
     pub constructor_initializations: Arc<telos_semantic::signature::ConstructorInitializationTable>,
     /// Canonical stored-property relationships grouped by their declaring class.
@@ -2287,6 +2299,9 @@ pub struct ModuleLoweringSemantics {
     /// Checked calls whose constructor belongs to the canonical intrinsic Pack.
     pub pack_constructions: BTreeSet<SourceRange>,
     pub call_environment_recipes: BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    /// Call shapes admitted by the rest callable selected at a recipe's site.
+    /// The recipe itself names only the callable's declared minimum selector.
+    pub call_environment_rest_domains: BTreeMap<CallEnvironmentSite, telos_common::selector::SelectorDomain>,
     /// Conditional selected-call recipes keyed by source edge and exact
     /// callable identity; one bound family source may capture several entries.
     pub conditional_call_environment_recipes: BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
@@ -2494,6 +2509,8 @@ pub(crate) fn canonical_proxy_handler_coordinate(
 /// Compiler-certified creation evidence attached to a generated-proxy send.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProxyCreationSpec {
+    /// Final method exposed by the source capability, delivered through interception.
+    pub final_route: Option<CallableId>,
     /// Encoded selectors that receive stubs, sorted and unique, when the
     /// creating send already has a ground structural row. `None` for a
     /// nominal surface and for a structural surface that remains symbolic in
@@ -2694,6 +2711,7 @@ fn project_proxy_creation(
         return Ok(None);
     }
     Ok(Some(Arc::new(ProxyCreationSpec {
+        final_route: snapshot.proxy_final_route(specialization),
         selectors,
         handler,
         transform,
@@ -3008,6 +3026,7 @@ impl ModuleLoweringSemantics {
             static_constants: BTreeMap::new(),
             attribute_configurations: BTreeMap::new(),
             callable_signatures: Arc::new(telos_semantic::signature::CallableSignatureTable::default()),
+            trait_surfaces: Arc::new(telos_semantic::traits::TraitSurfaceTable::default()),
             constructor_initializations: Arc::new(telos_semantic::signature::ConstructorInitializationTable::default()),
             stored_properties: BTreeMap::new(),
             attribute_plans: Arc::default(),
@@ -3033,6 +3052,7 @@ impl ModuleLoweringSemantics {
             contextual_realizations: BTreeMap::new(),
             pack_constructions: BTreeSet::new(),
             call_environment_recipes: BTreeMap::new(),
+            call_environment_rest_domains: BTreeMap::new(),
             conditional_call_environment_recipes: BTreeMap::new(),
             enums: Box::new([]),
             data_decls: Box::new([]),
@@ -3671,6 +3691,7 @@ pub(crate) fn project_case_trait_invocations(
                     requirement: selection.requirement.clone(),
                     requirement_slot: selection.slot,
                     call_environment_recipe: None,
+                    call_selector: None,
                 },
             };
             if projected.insert(expression.range, spec).is_some() {
@@ -4005,6 +4026,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
 
     let mut constructor_super_initializers = BTreeMap::new();
     let mut primary_header_calls = BTreeMap::new();
+    let mut call_environment_rest_domains = BTreeMap::new();
     for (_, analysis) in module_analyses {
         if let Some(resolution) = analysis.constructor_super_initializer.as_ref() {
             if constructor_super_initializers
@@ -4015,6 +4037,15 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             }
         }
         for expression in analysis.expressions.values() {
+            if let Some(domain) = expression
+                .call_specialization
+                .as_ref()
+                .and_then(|specialization| snapshot.callable_signatures.get(&specialization.callable))
+                .map(telos_semantic::signature::CallableSemanticSignature::selector_domain)
+                .filter(|domain| domain.positional_rest() || domain.labeled_rest())
+            {
+                call_environment_rest_domains.insert(CallEnvironmentSite::for_expression(expression), domain);
+            }
             if let Some(callable) = &expression.callable
                 && snapshot
                     .constructor_initializations
@@ -4791,6 +4822,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                             requirement: requirement.clone(),
                             requirement_slot,
                             call_environment_recipe,
+                            call_selector: None,
                         },
                     );
                 }
@@ -4811,6 +4843,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                             requirement: selection.requirement.clone(),
                             requirement_slot,
                             call_environment_recipe,
+                            call_selector: None,
                         },
                     );
                 }
@@ -5002,7 +5035,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             use telos_semantic::checker::existential_coercion::ExistentialCoercionKind;
             match coercion.kind {
                 ExistentialCoercionKind::Pack => {
-                    let spec = project_existential_pack(coercion, callable_id, &generic_evidence, snapshot)?;
+                    let spec = project_existential_pack(coercion, callable_id, &generic_evidence, snapshot, projects, runtime_data_type_roots)?;
                     existential_packs.insert(*range, spec);
                 }
                 ExistentialCoercionKind::Checked => {
@@ -5252,6 +5285,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         static_constants,
         attribute_configurations,
         callable_signatures: snapshot.callable_signatures.clone(),
+        trait_surfaces: snapshot.trait_surfaces.clone(),
         constructor_initializations: snapshot.constructor_initializations.clone(),
         stored_properties,
         attribute_plans,
@@ -5277,6 +5311,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         contextual_realizations,
         pack_constructions,
         call_environment_recipes: runtime_call_environment_recipes.clone(),
+        call_environment_rest_domains,
         conditional_call_environment_recipes: conditional_call_environment_recipes.clone(),
         enums: enums.into_boxed_slice(),
         data_decls: data_decls.into_boxed_slice(),
@@ -6868,13 +6903,56 @@ pub(super) fn collect_type_test_runtime_roots(
     out
 }
 
-/// Types a runtime-checked existential pack reports when it rejects a value.
-pub(super) fn collect_checked_existential_roots(analysis: &telos_semantic::checker::CallableAnalysis) -> impl Iterator<Item = (SourceRange, TypeId)> + '_ {
-    analysis
-        .existential_coercions
-        .iter()
-        .filter(|(_, coercion)| coercion.kind == telos_semantic::checker::existential_coercion::ExistentialCoercionKind::Checked)
-        .map(|(range, coercion)| (*range, coercion.target_type))
+/// Checked rejection targets and selected implementation bindings used by existential packs.
+pub(super) fn collect_checked_existential_roots<'a>(
+    analysis: &'a telos_semantic::checker::CallableAnalysis,
+    snapshot: &'a SemanticSnapshot,
+    callable: &'a CallableId,
+) -> impl Iterator<Item = (SourceRange, TypeId)> + 'a {
+    use telos_semantic::checker::existential_coercion::ExistentialCoercionKind;
+    analysis.existential_coercions.iter().flat_map(move |(range, coercion)| {
+        let mut roots = BTreeSet::new();
+        match coercion.kind {
+            ExistentialCoercionKind::Checked => {
+                roots.insert(coercion.target_type);
+            }
+            ExistentialCoercionKind::Pack => {
+                if let TypeData::Existential { trait_ref, .. } = snapshot.store.get(coercion.target_type)
+                    && let Some(views) = existential_view_trait_refs(trait_ref, snapshot)
+                {
+                    let subjects: &[TypeId] = match snapshot.store.get(coercion.subject_type) {
+                        TypeData::Union(members) => members,
+                        _ => std::slice::from_ref(&coercion.subject_type),
+                    };
+                    for &subject in subjects {
+                        for view in &views {
+                            let Some(exact) = snapshot.conformance_evidence_for(subject, view) else {
+                                continue;
+                            };
+                            // Use the same proof census for metadata dependencies and
+                            // executable roots. Open subjects forward their caller slots.
+                            let caller = super::compile::callable_generic_evidence(snapshot, callable).ok();
+                            let Some(proof) = snapshot.checked_implementation_evidence(&exact, caller.as_ref()) else {
+                                continue;
+                            };
+                            visit_attribute_conformance_bindings(&proof, &mut |_, ty| {
+                                roots.insert(ty);
+                            });
+                            if let Some(prerequisites) = &exact.trait_header_conformance_proofs {
+                                for prerequisite in prerequisites.values() {
+                                    visit_attribute_conformance_bindings(prerequisite, &mut |_, ty| {
+                                        roots.insert(ty);
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            ExistentialCoercionKind::Upcast => {}
+        }
+        roots.into_iter().map(move |ty| (*range, ty))
+    })
 }
 
 /// Collect applied product and type-test targets recursively, including nested observations.
@@ -7468,12 +7546,116 @@ fn project_surface_type_term(
     }
 }
 
+fn packed_self_constraint(constraint: &telos_semantic::types::parameter::GenericConstraint, snapshot: &SemanticSnapshot) -> bool {
+    use telos_semantic::types::parameter::{GenericConstraint, TypeTerm};
+    match constraint {
+        GenericConstraint::Conforms {
+            subject: TypeTerm::SelfType(_),
+            ..
+        } => true,
+        GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(ty),
+            ..
+        } => matches!(snapshot.store.get(*ty), TypeData::SelfType(_)),
+        _ => false,
+    }
+}
+
+/// Keep one-hop Self prerequisites behind the selected trait's own
+/// requirements. These are private coordinates of that witness, never
+/// extra public views on the existential.
+pub(crate) fn packed_header_plan(
+    snapshot: &SemanticSnapshot,
+    store: &mut telos_semantic::types::store::TypeStore,
+    subject: TypeId,
+    view: &telos_semantic::traits::TraitRef,
+    caller: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    evidence: Option<telos_semantic::generic_evidence::GenericConformanceEvidence>,
+) -> Result<Option<telos_semantic::generic_evidence::HeaderWitnessEntryPlan>, ProjectionError> {
+    use telos_semantic::generic_evidence::{GenericConformanceKey, GenericEvidenceEnvironment};
+    use telos_semantic::types::parameter::{GenericConstraint, TypeParameterOwner, TypeTerm};
+    let Some(signature) = snapshot.trait_surfaces.get(&view.declaration).and_then(|s| s.generic_signature.as_ref()) else {
+        return Ok(None);
+    };
+    if !signature.constraints.iter().any(|constraint| packed_self_constraint(constraint, snapshot)) {
+        return Ok(None);
+    }
+    let subject = TypeTerm::Canonical(subject);
+    let key = GenericConformanceKey::new(subject.clone(), view.clone());
+    let layout = GenericEvidenceEnvironment::try_from_constraints(
+        &[GenericConstraint::Conforms {
+            subject,
+            trait_ref: view.clone(),
+        }],
+        TypeParameterOwner::Declaration(view.declaration.clone()),
+        &snapshot.trait_surfaces,
+    )
+    .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("packed header layout: {error:?}")))?;
+    let sources = evidence.map(|proof| (key, proof)).into_iter().collect();
+    layout
+        .plan_header_witness_entry_with_source_evidence(
+            caller,
+            &Default::default(),
+            &sources,
+            snapshot,
+            store,
+            &mut super::compile::package_semantic_query_budget(),
+            &telos_semantic::types::outcome::CancellationToken::new(),
+        )
+        .map(Some)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("packed header witness: {error:?}")))
+}
+
+pub(crate) fn packed_header_requirement(
+    snapshot: &SemanticSnapshot,
+    view: &telos_semantic::traits::TraitRef,
+    constraint_index: usize,
+    requirement: &telos_semantic::traits::TraitRequirementId,
+) -> Result<ExistentialRequirementInvocationSpec, ProjectionError> {
+    use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
+    use telos_semantic::types::parameter::GenericConstraint;
+    let missing = || ProjectionError::MissingTraitRequirementSlot(requirement.clone());
+    let surface = snapshot.trait_surfaces.get(&view.declaration).ok_or_else(missing)?;
+    let signature = surface.generic_signature.as_ref().ok_or_else(missing)?;
+    let Some(GenericConstraint::Conforms { trait_ref, .. }) = signature.constraints.get(constraint_index).filter(|c| packed_self_constraint(c, snapshot))
+    else {
+        return Err(missing());
+    };
+    let mut spec = packed_requirement(snapshot, trait_ref, requirement)?;
+    let layout = GenericEvidenceEnvironment::try_for_trait_default(surface, &snapshot.store, &snapshot.trait_surfaces)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("packed view layout: {error:?}")))?;
+    let headers = layout
+        .plan_header_witness_layout(
+            &mut snapshot.store.as_ref().clone(),
+            &snapshot.trait_surfaces,
+            &mut super::compile::package_semantic_query_budget(),
+            &telos_semantic::types::outcome::CancellationToken::new(),
+        )
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("packed view suffix: {error:?}")))?;
+    let ordinal = headers
+        .slots()
+        .iter()
+        .position(|(coordinate, _)| {
+            coordinate.header.source.trait_ref.declaration == view.declaration
+                && coordinate.header.constraint_index == constraint_index
+                && coordinate.requirement == *requirement
+        })
+        .ok_or_else(missing)?;
+    spec.trait_ref = view.clone();
+    spec.view_hint = 0;
+    let index = surface.requirement_layout.ordered_requirements().len() + ordinal;
+    spec.slot = u16::try_from(index).map_err(|_| ProjectionError::SlotOverflow(index))?;
+    Ok(spec)
+}
+
 fn project_existential_evidence_for_subject(
     subj_ty: TypeId,
     all_views: &[telos_semantic::traits::TraitRef],
     caller_callable: &CallableId,
     caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
     snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<ExistentialEvidenceRecipe, ProjectionError> {
     let mut views = Vec::with_capacity(all_views.len());
     for view_trait_ref in all_views {
@@ -7484,64 +7666,92 @@ fn project_existential_evidence_for_subject(
         let max_slot = view_surface.requirement_layout.ordered_requirements().len();
         let mut slots: Vec<Option<crate::typing::RuntimeConformanceSlotRecipe>> = vec![None; max_slot];
 
-        if let Some(evidence) = snapshot.conformance_evidence_for(subj_ty, view_trait_ref) {
-            for (req_id, selection) in evidence.requirements.iter() {
-                let callable = match selection {
-                    telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
-                    | telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }
-                    | telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable.clone(),
-                    telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, .. } => candidate.callable.clone(),
-                    telos_semantic::impls::RequirementSelectionTemplate::DataComponent { .. } => continue,
-                };
-                let selector = req_id.selector.clone();
-                let nested_slots = match selection {
-                    telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
-                        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-                        let callee_generic_evidence_len =
-                            u16::try_from(evidence_prefix_with_header_suffix(&layout, snapshot)?).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?;
-                        let self_term = telos_semantic::types::parameter::TypeTerm::SelfType(telos_semantic::types::parameter::SelfTypeTerm {
-                            owner: view_trait_ref.declaration.clone(),
-                            side: telos_semantic::identity::DispatchSide::Instance,
-                            role: telos_semantic::types::parameter::SelfRole::InstanceType,
-                        });
-                        let self_conformance = telos_semantic::generic_evidence::GenericConformanceKey::new(self_term, view_trait_ref.clone());
-
-                        let mut default_nested = Vec::new();
-                        for (nested_req_id, nested_sel) in evidence.requirements.iter() {
-                            let nested_callable = match nested_sel {
-                                telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
-                                | telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }
-                                | telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable.clone(),
-                                telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, .. } => candidate.callable.clone(),
-                                telos_semantic::impls::RequirementSelectionTemplate::DataComponent { .. } => continue,
-                            };
-                            let nested_recipe = crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                callable: nested_callable,
-                                selector: nested_req_id.selector.clone(),
-                                nested_slots: Box::new([]),
-                            };
-                            if let Some(raw_slot) = view_surface.requirement_slot(nested_req_id) {
-                                default_nested.push((callee_generic_evidence_len + raw_slot as u16, nested_recipe.clone()));
-                            }
-                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(self_conformance.clone(), nested_req_id.clone());
-                            if let Some(layout_slot) = layout.slot_for(&slot_key) {
-                                default_nested.push((layout_slot, nested_recipe));
-                            }
-                        }
-                        default_nested.into_boxed_slice()
+        let exact = snapshot.conformance_evidence_for(subj_ty, view_trait_ref);
+        if view_surface.generic_signature.as_ref().is_some_and(|sig| !sig.constraints.is_empty())
+            && let Some(plan) = packed_header_plan(
+                snapshot,
+                &mut snapshot.store.as_ref().clone(),
+                // A case keeps its exact payload, while an implementation
+                // on its enclosing sum owns the checked header contract.
+                exact.as_ref().map_or(subj_ty, |proof| proof.exact_target),
+                view_trait_ref,
+                caller_evidence,
+                exact.clone().map(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact),
+            )?
+        {
+            use telos_semantic::generic_evidence::{GenericConformanceEvidence, GenericEvidenceSlotKey, HeaderWitnessEntrySource};
+            for entry in plan.entries() {
+                let prerequisite = match &entry.source {
+                    HeaderWitnessEntrySource::Forwarded { caller_slot, .. } => {
+                        slots.push(Some(crate::typing::RuntimeConformanceSlotRecipe::Forwarded(*caller_slot)));
+                        continue;
                     }
-                    _ => Box::new([]),
+                    HeaderWitnessEntrySource::Exact(proof) => GenericConformanceEvidence::Exact(proof.prerequisite.clone()),
+                    HeaderWitnessEntrySource::Evidenced(proof) => proof.prerequisite.clone(),
+                    HeaderWitnessEntrySource::Packed { .. } => return Err(ProjectionError::GenericEvidenceLayout("cannot nest a packed witness".into())),
                 };
-                if let Some(slot_idx) = view_surface.requirement_slot(req_id) {
-                    let idx = slot_idx as usize;
-                    if idx < slots.len() {
-                        slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                            callable,
-                            selector,
-                            nested_slots,
-                        });
-                    }
+                let key = GenericEvidenceSlotKey::new(prerequisite.key(), entry.coordinate.requirement.clone());
+                let bindings = conformance_type_bindings(&prerequisite, snapshot, projects, runtime_type_roots)?;
+                let recipe =
+                    super::compile::project_checked_conformance_slot(snapshot, caller_callable, caller_evidence, &prerequisite, &key, &|parameter, ty| {
+                        bindings.get(&(parameter, ty)).cloned()
+                    })
+                    .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("packed prerequisite: {error}")))?;
+                slots.push(Some(recipe));
+            }
+        }
+        if let Some(evidence) = exact {
+            use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
+            use telos_semantic::impls::RequirementSelectionTemplate;
+            let implementation = snapshot.checked_implementation_evidence(&evidence, Some(caller_evidence)).ok_or_else(|| {
+                ProjectionError::GenericEvidenceLayout(format!("packed implementation has no checked premises for {:?}", evidence.source_head))
+            })?;
+            let bindings = conformance_type_bindings(&implementation, snapshot, projects, runtime_type_roots)?;
+            // Project each selected method once. A default can call any sibling
+            // implementation, including one with its own conditional environment.
+            let mut selected = BTreeMap::new();
+            for (requirement, selection) in evidence.requirements.iter() {
+                if matches!(selection, RequirementSelectionTemplate::DataComponent { .. }) {
+                    continue;
                 }
+                let key = GenericEvidenceSlotKey::new(implementation.key(), requirement.clone());
+                let recipe =
+                    super::compile::project_checked_conformance_slot(snapshot, caller_callable, caller_evidence, &implementation, &key, &|parameter, ty| {
+                        bindings.get(&(parameter, ty)).cloned()
+                    })
+                    .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("packed method: {error}")))?;
+                selected.insert(requirement.clone(), recipe);
+            }
+            for (req_id, recipe) in &selected {
+                let Some(slot_idx) = view_surface.requirement_slot(req_id) else {
+                    return Err(ProjectionError::MissingTraitRequirementSlot(req_id.clone()));
+                };
+                let mut recipe = recipe.clone();
+                if let Some(RequirementSelectionTemplate::TraitDefault { callable }) = evidence.requirements.get(req_id)
+                    && let crate::typing::RuntimeConformanceSlotRecipe::Selection { nested_slots, .. } = &mut recipe
+                {
+                    let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+                    let prefix = evidence_prefix_with_header_suffix(&layout, snapshot)?;
+                    let self_term = telos_semantic::types::parameter::TypeTerm::SelfType(telos_semantic::types::parameter::SelfTypeTerm {
+                        owner: view_trait_ref.declaration.clone(),
+                        side: telos_semantic::identity::DispatchSide::Instance,
+                        role: telos_semantic::types::parameter::SelfRole::InstanceType,
+                    });
+                    let self_conformance = telos_semantic::generic_evidence::GenericConformanceKey::new(self_term, view_trait_ref.clone());
+                    let mut nested = Vec::new();
+                    for (sibling, binding) in &selected {
+                        if let Some(raw) = view_surface.requirement_slot(sibling) {
+                            let i = prefix + raw as usize;
+                            nested.push((u16::try_from(i).map_err(|_| ProjectionError::SlotOverflow(i))?, binding.clone()));
+                        }
+                        let key = GenericEvidenceSlotKey::new(self_conformance.clone(), sibling.clone());
+                        if let Some(slot) = layout.slot_for(&key) {
+                            nested.push((slot, binding.clone()));
+                        }
+                    }
+                    *nested_slots = nested.into_boxed_slice();
+                }
+                slots[slot_idx as usize] = Some(recipe);
             }
         } else {
             for (req_id, _) in view_surface.members.iter() {
@@ -7639,6 +7849,8 @@ fn project_existential_pack(
     caller_callable: &CallableId,
     caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
     snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<ExistentialPackSpec, ProjectionError> {
     let target_trait_ref = match snapshot.store.get(coercion.target_type) {
         TypeData::Existential { trait_ref, .. } => trait_ref.clone(),
@@ -7667,7 +7879,8 @@ fn project_existential_pack(
                     Some(decl) => RuntimeDiscriminator::Class(telos_semantic::metadata::stable_identity::to_stable_declaration(&decl)),
                     None => RuntimeDiscriminator::Any,
                 };
-                let evidence = project_existential_evidence_for_subject(member_ty, &all_views, caller_callable, caller_evidence, snapshot)?;
+                let evidence =
+                    project_existential_evidence_for_subject(member_ty, &all_views, caller_callable, caller_evidence, snapshot, projects, runtime_type_roots)?;
                 alternatives.push((discriminator, evidence));
             }
             ExistentialPackRecipe::Union {
@@ -7675,7 +7888,15 @@ fn project_existential_pack(
             }
         }
         _ => {
-            let evidence = project_existential_evidence_for_subject(coercion.subject_type, &all_views, caller_callable, caller_evidence, snapshot)?;
+            let evidence = project_existential_evidence_for_subject(
+                coercion.subject_type,
+                &all_views,
+                caller_callable,
+                caller_evidence,
+                snapshot,
+                projects,
+                runtime_type_roots,
+            )?;
             ExistentialPackRecipe::Exact(evidence)
         }
     };
@@ -8215,6 +8436,7 @@ fn reifiable_type_form_root(store: &TypeStore, expression: &telos_semantic::chec
         TypeData::Any
         | TypeData::Never
         | TypeData::Applied { .. }
+        | TypeData::Existential { .. }
         | TypeData::ExactCase { .. }
         | TypeData::Tuple(_)
         | TypeData::Record(_)
@@ -8375,6 +8597,7 @@ fn project_for_iteration_requirement(
                 requirement: coordinate.requirement.clone(),
                 requirement_slot: project_header_witness_slot(coordinate, generic_evidence, snapshot)?,
                 call_environment_recipe: None,
+                call_selector: None,
             }))
         }
         telos_semantic::checker::ForIterationRequirementResolution::AbstractRequirement { requirement, .. } => {
@@ -8391,6 +8614,7 @@ fn project_for_iteration_requirement(
                 requirement: requirement.clone(),
                 requirement_slot,
                 call_environment_recipe: None,
+                call_selector: None,
             }))
         }
         telos_semantic::checker::ForIterationRequirementResolution::Evidence {
@@ -8411,6 +8635,7 @@ fn project_for_iteration_requirement(
                     requirement: requirement.clone(),
                     requirement_slot,
                     call_environment_recipe: None,
+                    call_selector: None,
                 }))
             }
             telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact) => {
@@ -8458,6 +8683,7 @@ fn project_for_iteration_requirement(
                     antecedent_slots,
                     type_bindings: Box::new([]),
                     call_environment_recipe: None,
+                    call_selector: None,
                 }))
             }
             telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) => {
@@ -8518,6 +8744,7 @@ fn project_for_iteration_requirement(
                     antecedent_slots,
                     type_bindings: Box::new([]),
                     call_environment_recipe: None,
+                    call_selector: None,
                 }))
             }
             telos_semantic::generic_evidence::GenericConformanceEvidence::CompilerDerived(_) => {
@@ -11289,6 +11516,7 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
                 requirement: selection.requirement.clone(),
                 requirement_slot,
                 call_environment_recipe: None,
+                call_selector: None,
             }))
         }
         telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. } => {
@@ -11297,6 +11525,7 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
                 requirement: coordinate.requirement.clone(),
                 requirement_slot,
                 call_environment_recipe: None,
+                call_selector: None,
             }))
         }
         telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
@@ -11312,10 +11541,34 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
                 requirement: requirement.clone(),
                 requirement_slot,
                 call_environment_recipe: None,
+                call_selector: None,
             }))
         }
         _ => Ok(None),
     }
+}
+
+/// A generic self-conformance points at the same trait view and slot as
+/// direct existential dispatch. A missing surface cannot use a fallback.
+pub(crate) fn packed_requirement(
+    snapshot: &SemanticSnapshot,
+    trait_ref: &telos_semantic::traits::TraitRef,
+    requirement: &telos_semantic::traits::TraitRequirementId,
+) -> Result<ExistentialRequirementInvocationSpec, ProjectionError> {
+    let member = snapshot
+        .trait_surfaces
+        .get(&trait_ref.declaration)
+        .and_then(|surface| surface.get(requirement))
+        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
+    project_existential_requirement_invocation_spec(
+        &telos_semantic::trait_dispatch::ExistentialDispatchSelection {
+            trait_ref: trait_ref.clone(),
+            requirement: requirement.clone(),
+            signature: member.signature.clone(),
+        },
+        &BTreeMap::new(),
+        snapshot,
+    )
 }
 
 /// Projects an `ExistentialDispatchSelection` into its canonical
@@ -11365,6 +11618,7 @@ pub(crate) fn project_existential_requirement_invocation_spec(
         view_hint,
         slot,
         erases_self_result,
+        call_selector: None,
     })
 }
 
@@ -12359,6 +12613,21 @@ pub(crate) fn project_trait_invocation_requirement_layout(
     Ok((requirement_slot, req_slots))
 }
 
+/// Implementation premises and the trait default's declared header are
+/// different layouts. For a conditional source the default's own concrete
+/// Self proof is materialized by the checked method-entry planner.
+fn selected_antecedents(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    snapshot: &SemanticSnapshot,
+) -> Result<Box<[ProjectedAntecedentSlot]>, ProjectionError> {
+    if matches!(selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
+        && matches!(selection.evidence, telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(_))
+    {
+        return Ok(Box::new([]));
+    }
+    project_antecedent_slots(&selection.evidence, snapshot)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn project_evidenced_trait_invocation_spec(
     selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
@@ -12384,7 +12653,7 @@ fn project_evidenced_trait_invocation_spec(
     let (antecedent_slots, call_environment_recipe) = if call_environment_recipe.is_some() {
         (Box::new([]) as Box<[_]>, call_environment_recipe)
     } else {
-        let projected = project_antecedent_slots(&selection.evidence, snapshot)?;
+        let projected = selected_antecedents(selection, snapshot)?;
         if projected.iter().any(ProjectedAntecedentSlot::requires_call_environment_recipe) {
             // Antecedents proven by the caller's own generic bounds or carrying
             // nested recursive antecedent slots use the call-environment recipe.
@@ -12401,6 +12670,7 @@ fn project_evidenced_trait_invocation_spec(
         antecedent_slots,
         type_bindings: Box::new([]),
         call_environment_recipe,
+        call_selector: None,
     })
 }
 
@@ -12426,7 +12696,7 @@ fn project_trait_invocation_spec(
         .filter(|(req, _)| req.owner == selection.requirement.owner)
         .map(|(req, slot)| (req, callee_generic_evidence_len + slot))
         .collect();
-    let antecedent_slots = require_concrete_antecedent_slots(project_antecedent_slots(&selection.evidence, snapshot)?)?;
+    let antecedent_slots = require_concrete_antecedent_slots(selected_antecedents(selection, snapshot)?)?;
     Ok(TraitInvocationSpec {
         selection: selection.clone(),
         requirement_slot,
@@ -12434,6 +12704,7 @@ fn project_trait_invocation_spec(
         antecedent_slots,
         type_bindings: Box::new([]),
         call_environment_recipe: None,
+        call_selector: None,
     })
 }
 
@@ -12497,6 +12768,7 @@ fn project_contextual_realization(
                         requirement: selection.requirement.clone(),
                         requirement_slot,
                         call_environment_recipe: None,
+                        call_selector: None,
                     }),
                 ))
             }

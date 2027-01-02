@@ -1,0 +1,75 @@
+@!test
+@!phase.run
+@!group("concurrency.traversal")
+
+import universe.concurrency as concurrent
+import universe.iteration as iteration
+from universe.concurrency import Future, Task
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.error import Raised
+
+let gate = Future<Int>()
+let mut cleaned = 0
+let mut requested = 0
+let inputs = iteration.generate<Int>(|| { requested += 1; requested })
+let early = concurrent.mapUnordered(inputs, limit: 3,
+  transform: |n, stop| {
+    let mut value = n
+    try {
+      if n != 3 { value = stop.await(gate) }
+    } ensure {
+      Task.yield()
+      cleaned += 1
+    }
+    value
+  },
+  consume: |results| { results.take(1).toList })
+/// @expect "[3]"
+early.toString
+/// @expect true
+cleaned == 3 and requested == 3 and not gate.isReady
+
+let workerFault = Error("worker")
+let mut workerSite: Option<Raised> = None
+let mut drained = false
+let failed = Raised.capture(|| {
+  concurrent.mapConcurrent([1, 2], limit: 2,
+    transform: |n, stop| {
+      if n == 1 {
+        try { return stop.await(gate) } ensure { drained = true }
+      }
+      try { throw workerFault } catch error, site {
+        workerSite = Some(site)
+        site.rethrow()
+      }
+      0
+    },
+    consume: |results| { results.toList })
+}).unwrapErr
+/// @expect true
+drained and failed.error === workerFault and failed.sameOccurrence(workerSite.unwrap)
+
+let consumerFault = Error("consumer")
+let mut stopped = false
+let aborted = Raised.capture(|| {
+  concurrent.mapUnordered([1, 2], limit: 2,
+    transform: |n, stop| {
+      if n == 1 {
+        try { return stop.await(gate) } ensure { stopped = true }
+      }
+      n
+    },
+    consume: |results| {
+      results.next
+      throw consumerFault
+      ()
+    })
+}).unwrapErr
+/// @expect true
+stopped and aborted.error === consumerFault
+
+let escaped = concurrent.mapConcurrent([1], limit: 1,
+  transform: |n, token| { n },
+  consume: |items| { items })
+/// @expect true
+Raised.capture(|| { escaped.next }).isErr

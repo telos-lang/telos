@@ -74,6 +74,16 @@ impl TypedExpression {
         self.causal_invalidity = self.causal_invalidity.join(CausalInvalidity::One(cause));
     }
 
+    /// Discharging a deferred child may add the first error after the
+    /// enclosing expression has already accumulated its argument causes.
+    pub(super) fn fail_publication(&mut self, failure: AnalysisStatus) {
+        if let AnalysisStatus::Invalid(cause) = failure {
+            self.invalidate(cause);
+        } else {
+            self.status = failure;
+        }
+    }
+
     pub(crate) fn debug_assert_coherent(&self) {
         if let AnalysisStatus::Invalid(cause) = self.status {
             debug_assert!(

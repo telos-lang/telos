@@ -14,7 +14,7 @@ Planned · P2 · [T8](../../../plans/universe/errors/implementation.md#t8-postfi
 
 ## Dependencies
 
-Requires [Diagnose discarded outcomes](universe.errors.discard.md) · [Transport recipe evidence](universe.errors.recipe-artifacts.md).
+Requires [Diagnose discarded outcomes](../../closed/universe.errors.discard.md) · [Transport recipe evidence](../../closed/universe.errors.recipe-artifacts.md).
 
 ## Scope
 

@@ -588,7 +588,7 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
             && ctx.owning_cause_for_current_expression().is_none()
         {
             if let Err(status) = ctx.accept_sequence_owner(owner) {
-                result.status = status;
+                result.fail_publication(status);
             }
         } else {
             ctx.reject_sequence_owner(owner);

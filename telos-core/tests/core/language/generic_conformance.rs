@@ -43,7 +43,7 @@ class Discharger {
   }
 }
 
-const u = User()
+let u = User()
 let res1 = Discharger.display(u)
 let res2 = Discharger.display_labeled(u)
 "#;
@@ -170,8 +170,8 @@ class Combiner {
   }
 }
 
-const a = ItemA()
-const b = ItemB()
+let a = ItemA()
+let b = ItemB()
 let res = Combiner.combine(a, b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("multiple bounds execution");
@@ -446,11 +446,66 @@ class Checker {
   }
 }
 
-let s = Status::Active
+let s: Status::Active = Status::Active
 let res = Checker.check(s)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("exact enum case generic execution");
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "active_status");
+}
+
+#[test]
+fn deferred_enum_case_witness_executes_with_and_without_a_literal() {
+    let source = r#"
+trait Tagged { tag -> Int }
+data Status { Ready Waiting }
+impl Tagged for Status::Ready { tag -> Int { 3 } }
+
+let mut trace = 0
+class Consumer {
+  Self.record<T, U>(_ marker: T) -> List<U> where T |= Tagged {
+    trace = trace * 10 + marker.tag
+    List<U>()
+  }
+  Self.choose<T, U>(_ values: Vector<Int, 1>, _ marker: T) -> List<U> where T |= Tagged {
+    trace = trace * 10 + marker.tag
+    List<U>()
+  }
+  Self.use<U>(_ values: List<U>, _ fallback: U) -> U {
+    values.append(fallback)
+    values.at(0)
+  }
+}
+
+let marker: Status::Ready = Status::Ready
+let a = Consumer.use(Consumer.choose(<Int, 1>[1], marker), 42)
+System.gc
+let b = Consumer.use(Consumer.record(marker), "second")
+"#;
+    let (vm, module) = vm_support::run_inline(source).expect("deferred call receives both the case witness and the parent result type");
+    assert_eq!(named(&vm, module, "trace").unwrap().to_string(&vm), "33");
+    assert_eq!(named(&vm, module, "a").unwrap().to_string(&vm), "42");
+    assert_eq!(named(&vm, module, "b").unwrap().to_string(&vm), "second");
+}
+
+#[test]
+fn root_and_case_witnesses_execute_for_distinct_traits_on_an_applied_sum() {
+    let source = r#"
+trait Whole { whole -> Int }
+trait Partial { part -> Int }
+data Packet<T> {
+  Value(_ item: T)
+  Empty
+}
+impl<T> Whole for Packet<T> { whole -> Int { 20 } }
+impl Partial for Packet<Int>::Value(_) { part -> Int { 22 } }
+fn combine<T>(_ packet: T) -> Int where T |= Whole, T |= Partial {
+  packet.whole + packet.part
+}
+let value: Packet<Int>::Value(_) = Packet<Int>::Value(5)
+let total = combine(value)
+"#;
+    let (vm, module) = vm_support::run_inline(source).expect("root and exact case witnesses execute on the same receiver");
+    assert_eq!(named(&vm, module, "total").unwrap().to_string(&vm), "42");
 }
 
 #[test]
@@ -477,7 +532,7 @@ class Discharger {
   }
 }
 
-const u = User()
+let u = User()
 let res1 = Discharger.display(u)
 let res2 = Discharger.display(u)
 let res3 = Discharger.display(u)
@@ -539,7 +594,7 @@ impl Printable for User {
 
 class Forwarder {
 
-  Self.show<T>(_ item: T, *rest) -> String
+  Self.show<T>(_ item: T, *rest: Int) -> String
     where T |= Printable
   {
     item.print
@@ -551,4 +606,32 @@ let result = Forwarder.show(User(), 1, 2)
 
     let (vm, module) = vm_support::run_inline(source).expect("specialized rest call must forward evidence");
     assert_eq!(named(&vm, module, "result").expect("result").to_string(&vm), "rest-user");
+}
+
+#[test]
+fn a_conditional_inherent_body_uses_its_own_bound_on_a_field() {
+    let (vm, module) = vm_support::run_inline(
+        r#"
+trait Named { name() -> String }
+class User { init Self() {} }
+impl Named for User { name() -> String { "user" } }
+impl Named for Int { name() -> String { "int" } }
+fn label<X>(_ value: X) -> String where X |= Named { value.name() }
+class Pair<A, B> {
+  _a: A
+  _b: B
+  init Self(_ a: A, _ b: B) {
+    _a = a
+    _b = b
+  }
+}
+impl<X, Y> Pair<Y, X> where X |= Named, Y |= Named {
+  both() -> String { _a.name() + label(_b) }
+}
+let value = Pair(User(), 1).both()
+"#,
+    )
+    .expect("conditional inherent body executes");
+    let symbol = vm.interner.find("value").expect("value symbol");
+    assert_eq!(vm.heap.module(module).get(symbol).expect("value").to_string(&vm), "userint");
 }

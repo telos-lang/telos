@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("concurrency.communication")
+
+from universe.concurrency import Sender, SendResult
+
+fn submit(_ sender: Sender<Int>) -> SendResult<Int> {
+  /// @expect.diagnostic(phase: semantic) "type.call.argument_mismatch"
+  sender.send("wrong")
+}

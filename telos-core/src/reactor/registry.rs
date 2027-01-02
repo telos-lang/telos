@@ -5,12 +5,22 @@
 //! and accurate GC root tracking while registrations are active.
 
 use crate::heap::ObjRef;
+use std::collections::{HashMap, hash_map::Entry};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+// A poller carries both fields through a pointer-sized OS token. Retire a
+// slot before another issuance would alias a prior generation on this host.
+pub(super) const TOKEN_FIELD_BITS: u32 = usize::BITS / 2;
+pub(super) const MAX_GENERATION: u32 = ((1usize << TOKEN_FIELD_BITS) - 1) as u32;
+static NEXT_REGISTRY: AtomicU64 = AtomicU64::new(1);
 
 /// A generation-tagged token representing an active or completed reactor registration.
 ///
 /// Distinct from Fiber park generations and scheduler admission identities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ReactorToken {
+    /// Issuing registry. A slot/generation pair is only unique within it.
+    pub(super) owner: u64,
     /// Slot index in the registry.
     pub slot: u32,
     /// Generation of the slot at allocation time.
@@ -42,6 +52,8 @@ pub enum RegistrationState {
 /// An entry in the reactor registration table.
 #[derive(Clone, Debug)]
 pub struct ReactorRegistration {
+    /// Stable diagnostic identity, independent of slot reuse and poll tokens.
+    pub(super) observation_id: i64,
     pub generation: u32,
     pub state: RegistrationState,
     pub target: ObjRef,
@@ -49,13 +61,29 @@ pub struct ReactorRegistration {
 }
 
 /// Generational table of reactor registrations.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ReactorRegistry {
+    owner: u64,
+    last_observation_id: i64,
     entries: Vec<Option<ReactorRegistration>>,
-    generations: Vec<u32>,
     free_slots: Vec<u32>,
     active_count: usize,
     active_by_source: [usize; 3],
+    // A sleep creates a fresh Future, so the common case needs no separate
+    // allocation per timer. Ambiguous targets require explicit token revocation.
+    timer_targets: HashMap<ObjRef, TimerTarget>,
+}
+
+#[derive(Debug)]
+enum TimerTarget {
+    One(ReactorToken),
+    Shared(Vec<ReactorToken>),
+}
+
+impl Default for ReactorRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ReactorRegistry {
@@ -71,11 +99,15 @@ impl ReactorRegistry {
     /// Creates a new empty registry.
     pub fn new() -> Self {
         Self {
+            owner: NEXT_REGISTRY
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+                .expect("reactor registry identity space exhausted"),
+            last_observation_id: 0,
             entries: Vec::new(),
-            generations: Vec::new(),
             free_slots: Vec::new(),
             active_count: 0,
             active_by_source: [0; 3],
+            timer_targets: HashMap::new(),
         }
     }
 
@@ -84,33 +116,39 @@ impl ReactorRegistry {
     /// The target will be rooted by GC until this registration is completed,
     /// cancelled, or the registry is shut down.
     pub fn allocate(&mut self, target: ObjRef, source: ReactorSource) -> ReactorToken {
-        if let Some(slot) = self.free_slots.pop() {
-            let slot_idx = slot as usize;
-            self.generations[slot_idx] = self.generations[slot_idx].wrapping_add(1);
-            let generation = self.generations[slot_idx];
-            self.entries[slot_idx] = Some(ReactorRegistration {
-                generation,
-                state: RegistrationState::Active,
-                target,
-                source,
-            });
-            self.active_count += 1;
-            self.active_by_source[Self::source_index(source)] += 1;
-            ReactorToken { slot, generation }
+        self.last_observation_id = self.last_observation_id.checked_add(1).expect("reactor observation identity space exhausted");
+        let (slot, generation) = if let Some(slot) = self.free_slots.pop() {
+            let generation = self.generation(slot).expect("recycled reactor slot");
+            (slot, generation.checked_add(1).expect("retired reactor slot recycled"))
         } else {
-            let slot = self.entries.len() as u32;
-            let generation = 1;
-            self.generations.push(generation);
-            self.entries.push(Some(ReactorRegistration {
-                generation,
-                state: RegistrationState::Active,
-                target,
-                source,
-            }));
-            self.active_count += 1;
-            self.active_by_source[Self::source_index(source)] += 1;
-            ReactorToken { slot, generation }
+            let slot = u32::try_from(self.entries.len()).expect("reactor slot space exhausted");
+            self.entries.push(None);
+            (slot, 1)
+        };
+        let token = ReactorToken {
+            owner: self.owner,
+            slot,
+            generation,
+        };
+        self.entries[slot as usize] = Some(ReactorRegistration {
+            observation_id: self.last_observation_id,
+            generation,
+            state: RegistrationState::Active,
+            target,
+            source,
+        });
+        self.active_count += 1;
+        self.active_by_source[Self::source_index(source)] += 1;
+        if source == ReactorSource::Timer {
+            self.timer_targets
+                .entry(target)
+                .and_modify(|entry| match entry {
+                    TimerTarget::One(first) => *entry = TimerTarget::Shared(vec![*first, token]),
+                    TimerTarget::Shared(tokens) => tokens.push(token),
+                })
+                .or_insert(TimerTarget::One(token));
         }
+        token
     }
 
     /// Attempts to complete a registration by its token.
@@ -123,65 +161,75 @@ impl ReactorRegistry {
     ///
     /// Stale, invalid, or already-completed tokens return `None` (settle-once).
     pub fn complete(&mut self, token: ReactorToken) -> Option<ObjRef> {
-        let slot_idx = token.slot as usize;
-        if slot_idx >= self.entries.len() {
-            return None;
-        }
-        let entry = self.entries[slot_idx].as_mut()?;
-        if entry.generation != token.generation || entry.state != RegistrationState::Active {
-            return None;
-        }
+        self.complete_with_id(token).map(|(target, _)| target)
+    }
 
-        entry.state = RegistrationState::Completed;
-        let target = entry.target;
-        let source = entry.source;
-        self.active_count = self.active_count.saturating_sub(1);
-        let source_index = Self::source_index(source);
-        self.active_by_source[source_index] = self.active_by_source[source_index].saturating_sub(1);
-        self.free_slots.push(token.slot);
-        Some(target)
+    pub(super) fn complete_with_id(&mut self, token: ReactorToken) -> Option<(ObjRef, i64)> {
+        self.retire(token, RegistrationState::Completed)
     }
 
     /// Cancels / invalidates a live registration.
     ///
     /// If active and matching, transitions to `Cancelled` and frees the slot.
     pub fn cancel(&mut self, token: ReactorToken) -> bool {
-        let slot_idx = token.slot as usize;
-        if slot_idx >= self.entries.len() {
-            return false;
-        }
-        let Some(entry) = self.entries[slot_idx].as_mut() else {
-            return false;
-        };
-        if entry.generation != token.generation || entry.state != RegistrationState::Active {
-            return false;
-        }
+        self.retire(token, RegistrationState::Cancelled).is_some()
+    }
 
-        entry.state = RegistrationState::Cancelled;
+    fn retire(&mut self, token: ReactorToken, state: RegistrationState) -> Option<(ObjRef, i64)> {
+        if token.owner != self.owner {
+            return None;
+        }
+        let entry = self.entries.get_mut(token.slot as usize)?.as_mut()?;
+        if entry.generation != token.generation || entry.state != RegistrationState::Active {
+            return None;
+        }
+        entry.state = state;
+        let target = entry.target;
         let source = entry.source;
-        self.active_count = self.active_count.saturating_sub(1);
-        let source_index = Self::source_index(source);
-        self.active_by_source[source_index] = self.active_by_source[source_index].saturating_sub(1);
-        self.free_slots.push(token.slot);
-        true
+        self.active_count -= 1;
+        self.active_by_source[Self::source_index(source)] -= 1;
+        if token.generation < MAX_GENERATION {
+            self.free_slots.push(token.slot);
+        }
+        if source == ReactorSource::Timer
+            && let Entry::Occupied(mut indexed) = self.timer_targets.entry(target)
+        {
+            match indexed.get_mut() {
+                TimerTarget::Shared(tokens) => {
+                    tokens.retain(|&other| other != token);
+                    if tokens.len() == 1 {
+                        let remaining = tokens[0];
+                        indexed.insert(TimerTarget::One(remaining));
+                    }
+                }
+                TimerTarget::One(_) => {
+                    indexed.remove();
+                }
+            }
+        }
+        Some((target, entry.observation_id))
+    }
+
+    pub(super) fn timer_for(&self, target: ObjRef) -> Option<ReactorToken> {
+        match self.timer_targets.get(&target)? {
+            TimerTarget::One(token) => Some(*token),
+            TimerTarget::Shared(_) => None,
+        }
     }
 
     /// Checks if a token is currently active.
     pub fn is_active(&self, token: ReactorToken) -> bool {
-        let slot_idx = token.slot as usize;
-        if slot_idx >= self.entries.len() {
-            return false;
-        }
-        match &self.entries[slot_idx] {
-            Some(entry) => entry.generation == token.generation && entry.state == RegistrationState::Active,
-            None => false,
-        }
+        self.active_source(token).is_some()
+    }
+
+    pub(super) fn active_source(&self, token: ReactorToken) -> Option<ReactorSource> {
+        let entry = self.get(token.slot)?;
+        (token.owner == self.owner && entry.generation == token.generation && entry.state == RegistrationState::Active).then_some(entry.source)
     }
 
     /// Returns the current generation of `slot`, if the slot exists.
     pub fn generation(&self, slot: u32) -> Option<u32> {
-        let slot_idx = slot as usize;
-        self.generations.get(slot_idx).copied()
+        self.get(slot).map(|entry| entry.generation)
     }
 
     /// Returns the entry at `slot`, if present.
@@ -203,11 +251,18 @@ impl ReactorRegistry {
     /// Returns whether at least one live registration of `source` remains.
     #[inline]
     pub fn has_active_source(&self, source: ReactorSource) -> bool {
-        self.active_by_source[Self::source_index(source)] > 0
+        self.count_source(source) > 0
+    }
+
+    pub(super) fn count_source(&self, source: ReactorSource) -> usize {
+        self.active_by_source[Self::source_index(source)]
     }
 
     /// Traces all completion targets for active registrations as GC roots.
     pub fn trace_roots(&self, tracer: &mut dyn FnMut(ObjRef)) {
+        if !self.has_active() {
+            return;
+        }
         for entry in self.entries.iter().flatten() {
             if entry.state == RegistrationState::Active {
                 tracer(entry.target);
@@ -221,31 +276,57 @@ impl ReactorRegistry {
             if let Some(e) = entry {
                 if e.state == RegistrationState::Active {
                     e.state = RegistrationState::Cancelled;
-                    self.free_slots.push(slot as u32);
+                    if e.generation < MAX_GENERATION {
+                        self.free_slots.push(slot as u32);
+                    }
                 }
             }
         }
         self.active_count = 0;
         self.active_by_source = [0; 3];
+        self.timer_targets.clear();
+    }
+
+    pub(super) fn active_registrations(&self) -> impl Iterator<Item = (ReactorToken, &ReactorRegistration)> {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter_map(move |(slot, entry)| {
+                let registration = entry.as_ref()?;
+                let token = ReactorToken {
+                    owner: self.owner,
+                    slot: slot as u32,
+                    generation: registration.generation,
+                };
+                (registration.state == RegistrationState::Active).then_some((token, registration))
+            })
+            .take(self.active_count)
     }
 
     /// Returns diagnostic information for any unclosed/active registrations.
     pub fn active_entries(&self) -> Vec<(ReactorToken, ReactorSource, ObjRef)> {
-        let mut list = Vec::new();
-        for (slot, entry) in self.entries.iter().enumerate() {
-            if let Some(e) = entry {
-                if e.state == RegistrationState::Active {
-                    list.push((
-                        ReactorToken {
-                            slot: slot as u32,
-                            generation: e.generation,
-                        },
-                        e.source,
-                        e.target,
-                    ));
-                }
-            }
-        }
-        list
+        self.active_registrations().map(|(token, entry)| (token, entry.source, entry.target)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhausted_slot_cannot_be_reissued() {
+        let mut registry = ReactorRegistry::new();
+        let target = ObjRef::from_opaque_u64(1);
+        let first = registry.allocate(target, ReactorSource::Worker);
+        let last = ReactorToken {
+            generation: MAX_GENERATION,
+            ..first
+        };
+        registry.entries[first.slot as usize].as_mut().unwrap().generation = last.generation;
+        assert!(registry.cancel(last));
+        let next = registry.allocate(target, ReactorSource::Worker);
+        assert_ne!(next.slot, first.slot);
+        assert!(!registry.cancel(first));
+        assert!(registry.is_active(next));
     }
 }

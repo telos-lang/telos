@@ -1,0 +1,63 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import (
+  CancellationToken, Executor, Future, ServiceSupervisor, TaskScope, WaitKind
+)
+
+// An observer using a child token already waits when that child's parent
+// subscription ends. The scope's timer remains live but can no longer wake
+// the observer. Retaining the token must not retain the timer route.
+let driver = Executor.fifo()
+let mut escaped: Option<CancellationToken> = None
+let finishChild = Future<Unit>()
+let finishOwner = Future<Unit>()
+let release = Future<Int>()
+let scope = TaskScope.submit(|owner| {
+  let child = owner.spawnCancellable(|token| {
+    escaped = Some(token)
+    finishChild.await
+  })
+  child.await
+  finishOwner.await
+}, on: driver, timeout: Duration.seconds(30))
+driver.runUntilIdle()
+let observer = driver.spawn(|turn| { escaped.unwrap.await(release) })
+driver.runUntilIdle()
+let linked = driver.inspect
+/// @expect 1
+linked.interests.size
+finishChild.settleValue(())
+driver.runOne()
+/// @expect true
+driver.inspect.interests.isEmpty
+/// @expect false
+scope.isReady
+/// @expect false
+observer.isReady
+release.settleValue(6)
+finishOwner.settleValue(())
+driver.runUntil(scope)
+/// @expect 6
+driver.runUntil(observer)
+/// @expect 1
+linked.interests.size
+
+let services = ServiceSupervisor(on: driver)
+let input = Future<Unit>()
+let closing = driver.spawn(|turn| {
+  services.spawn(|| { input.await })
+  services.close().isEmpty
+})
+driver.runOne()
+let draining = driver.inspect
+/// @expect true
+draining.waits.peek.unwrap.kind === WaitKind::Supervisor
+/// @expect true
+draining.dependencies.peek.unwrap.producer.isSome
+input.settleValue(())
+/// @expect true
+driver.runUntil(closing)
+/// @expect true
+driver.close()

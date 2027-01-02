@@ -186,6 +186,11 @@ impl OccurrenceIndex {
         }
         if let Some(context) = context {
             let module = visitor.scopes.module.clone();
+            if let Some(fields) = context.recipe_targets.get(&module) {
+                for (range, target) in fields {
+                    visitor.record_targeted(*range, OccurrenceKind::Field, OccurrenceRole::Reference, None, Some(target.clone()));
+                }
+            }
             for ((_owner, range), requirement) in context.associated_projection_targets.iter().filter(|((owner, _), _)| owner == &module) {
                 visitor.record_targeted(
                     *range,

@@ -323,6 +323,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(observer);
             }
             trace_value(fiber.result, push);
+            if let Some(occurrence) = &fiber.occurrence {
+                occurrence.trace_roots(push);
+            }
             if let Some(entry) = fiber.entry {
                 push(entry);
             }
@@ -574,6 +577,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             }
         }
         Object::StorageCell(object) => object.trace_handles(push),
+        Object::Raised(occurrence) => occurrence.trace_roots(push),
         Object::Interception(object) => {
             push(object.class);
             let call = match &object.payload {

@@ -1,0 +1,64 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Next, Port, Reply, Step
+
+data Question {
+  Name(_ reply: Reply<String>)
+  Age(_ reply: Reply<Int>)
+}
+
+let entry = Next<Question, String>.create(|port| {
+  let name: String = port.ask(|reply| Question::Name(reply))
+  let age: Int = port.ask(|reply| Question::Age(reply))
+  name + age.toString
+})
+
+let first = entry.resume().unwrap
+let mut old: Option<Reply<String>> = None
+let mut middle: Option<Next<Question, String>> = None
+match first {
+  Step::Suspended(Question::Name(reply), next) => {
+    old = Some(reply)
+    middle = Some(next)
+  }
+  _ => throw Error("missing first request")
+}
+/// @expect true
+middle.unwrap.resume().isErr
+/// @expect true
+old.unwrap.tryReply("Ada")
+
+System.gc
+let second = middle.unwrap.resume().unwrap
+/// @expect false
+old.unwrap.tryReply("Eve")
+let answer = match second {
+  Step::Suspended(Question::Age(reply), next) => {
+    reply.tryReply(37)
+    next.resume().unwrap
+  }
+  _ => throw Error("missing second request")
+}
+/// @expect "Ada37"
+match answer { Step::Returned(value) => value; _ => "missing result" }
+
+let unit = Next<Int, Unit>.create(|port| { port.emit(7) })
+let stopped = unit.resume().unwrap
+/// @expect 7
+match stopped { Step::Suspended(value, _) => value; _ => 0 }
+
+let cause = Error("request construction failed")
+let mut stale: Option<Reply<Int>> = None
+let bad = Next<Question, Int>.create(|port| {
+  port.ask<Int>(|reply| {
+    stale = Some(reply)
+    throw cause
+  })
+})
+let failure = bad.resume().unwrap
+/// @expect true
+match failure { Step::Failed(error) => error === cause; _ => false }
+/// @expect false
+stale.unwrap.tryReply(9)

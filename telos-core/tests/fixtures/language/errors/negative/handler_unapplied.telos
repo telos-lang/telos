@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic) "type-test.invalid-target-kind"
+
+try { 1 } on List problem { 0 }

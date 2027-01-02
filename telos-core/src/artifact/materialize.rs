@@ -976,14 +976,21 @@ impl<'a> ExecutableMaterializer<'a> {
                         .as_ref()
                         .map(|recipe| super::semantic_materialize::materialize_runtime_type_recipe(self.vm, semantic_pool, &row.constants, recipe))
                         .transpose()?;
+                    use telos_compiler_artifact::executable::semantic::PortableProxyDeliveryV1;
                     let spec = Arc::new(crate::chunk::ExecutableProxyCreationSpec {
+                        final_route: match &portable_spec.delivery {
+                            PortableProxyDeliveryV1::FinalRoute { callable } => {
+                                Some(telos_semantic::metadata::stable_identity::from_stable_callable(callable).map_err(internal)?)
+                            }
+                            _ => None,
+                        },
                         selectors: portable_spec
                             .selectors
                             .as_ref()
                             .map(|selectors| selectors.iter().map(|s| s.clone().into_boxed_str()).collect()),
                         handler,
                         transform,
-                        argument_map_identity: portable_spec.argument_map_identity,
+                        argument_map_identity: matches!(portable_spec.delivery, PortableProxyDeliveryV1::IdentityArgumentMap),
                     });
                     materialized_specs[spec_index] = Some(Arc::clone(&spec));
                     spec

@@ -1,0 +1,52 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+from universe.iteration import Iter, Iterate
+import universe.iteration as iteration
+
+// The blanket Iterate witness must see the concrete cursor, including the
+// already consumed prefix. No default operation may restart its input.
+let values = [1, 2, 3, 4, 5, 6].iter
+/// @expect 1
+values.next.unwrap
+/// @expect 3
+values.find(where: |n| { n == 3 }).unwrap
+/// @expect 5
+values.nth(1).unwrap
+/// @expect 1
+values.count
+/// @expect true
+values.lastOption.isNone
+
+let mut starts = 0
+let source = iteration.iterable || {
+  starts += 1
+  [1, 2, 3].iter
+}
+/// @expect 6
+source.fold(initial: 0, using: |total, n| { total + n })
+/// @expect 1
+starts
+/// @expect 6
+source.iter.reduce(using: |a, b| { a + b }).unwrap
+/// @expect "1-2-3"
+source.iter.join("-")
+/// @expect true
+source.iter.contains(2) and source.iter.any(where: |n| { n == 2 })
+/// @expect true
+source.iter.all(where: |n| { n > 0 }) and source.iter.none(where: |n| { n > 3 })
+/// @expect 2
+source.iter.count(where: |n| { n != 2 })
+/// @expect 1
+source.iter.index(where: |n| { n == 2 }).unwrap
+
+let mut seen = 0
+source.iter.each(indexed: |index, n| { seen += index + n; () })
+/// @expect 9
+seen
+let (index, value) = source.iter.indexed.next.unwrap
+/// @expect true
+index == 0 and value == 1
+/// @expect 11
+starts

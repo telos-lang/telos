@@ -44,14 +44,11 @@ trait Iterate
   /// @param f — Callback invoked with each item.
   /// @returns — `Unit` after iteration completes.
   each(_ f: (Self::Item) -> Unit) -> Unit {
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
+    let it = self.iter
+    while let Option::Some(val) = it.next {
       f.call(val)
-      step = it.next
     }
-    return ()
+    ()
   }
 
   /// Calls `f` with each zero-based index and corresponding item.
@@ -59,16 +56,13 @@ trait Iterate
   /// @param f — Callback invoked with `(index, item)`.
   /// @returns — `Unit` after iteration completes.
   each(indexed f: (Int, Self::Item) -> Unit) -> Unit {
-    let mut it = self.iter
-    let mut step = it.next
+    let it = self.iter
     let mut index = 0
-    while step.isSome {
-      let mut val = step.unwrap
+    while let Option::Some(val) = it.next {
       f.call(index, val)
-      index = index + 1
-      step = it.next
+      index += 1
     }
-    return ()
+    ()
   }
 
   /// Tests whether any item equals `x`.
@@ -76,14 +70,11 @@ trait Iterate
   /// @param x — Value to search for.
   /// @returns — `true` when an equal item is present; otherwise `false`.
   contains(_ x: Self::Item) -> Bool {
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if val == x { return true }
-      step = it.next
+    let it = self.iter
+    while let Option::Some(val) = it.next {
+      if val == x then return true
     }
-    return false
+    false
   }
 
   /// Tests whether any item equals `x`.
@@ -99,14 +90,12 @@ trait Iterate
   ///
   /// @returns — The total number of items yielded.
   count -> Int {
-    let mut it = self.iter
+    let it = self.iter
     let mut n = 0
-    let mut step = it.next
-    while step.isSome {
-      n = n + 1
-      step = it.next
+    while let Option::Some(_) = it.next {
+      n += 1
     }
-    return n
+    n
   }
 
   /// Counts items for which `f` returns `true`.
@@ -114,15 +103,12 @@ trait Iterate
   /// @param f — Predicate tested for each item.
   /// @returns — The number of matching items.
   count(where f: (Self::Item) -> Bool) -> Int {
-    let mut it = self.iter
+    let it = self.iter
     let mut n = 0
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if f.call(val) { n = n + 1 }
-      step = it.next
+    while let Option::Some(val) = it.next {
+      if f.call(val) then n += 1
     }
-    return n
+    n
   }
 
   /// Returns the first item for which `f` returns `true`.
@@ -130,14 +116,11 @@ trait Iterate
   /// @param f — Predicate tested in iteration order.
   /// @returns — The first matching item, or `None` when no item matches.
   find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if f.call(val) { return Some(val) }
-      step = it.next
+    let it = self.iter
+    while let Option::Some(val) = it.next {
+      if f.call(val) then return Some(val)
     }
-    return None
+    None
   }
 
   /// Returns the zero-based position of the first item matching `f`.
@@ -146,16 +129,13 @@ trait Iterate
   /// @returns — The first matching zero-based index, or `None` when no item
   ///   matches.
   index(where f: (Self::Item) -> Bool) -> Option<Int> {
-    let mut it = self.iter
+    let it = self.iter
     let mut index = 0
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if f.call(val) { return Some(index) }
-      index = index + 1
-      step = it.next
+    while let Option::Some(val) = it.next {
+      if f.call(val) then return Some(index)
+      index += 1
     }
-    return None
+    None
   }
 
   /// Tests whether at least one item satisfies `f`.
@@ -163,14 +143,11 @@ trait Iterate
   /// @param f — Predicate tested in iteration order.
   /// @returns — `true` when any item matches; `false` for an empty iterable.
   any(where f: (Self::Item) -> Bool) -> Bool {
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if f.call(val) { return true }
-      step = it.next
+    let it = self.iter
+    while let Option::Some(val) = it.next {
+      if f.call(val) then return true
     }
-    return false
+    false
   }
 
   /// Tests whether every item satisfies `f`.
@@ -178,14 +155,11 @@ trait Iterate
   /// @param f — Predicate tested in iteration order.
   /// @returns — `true` when all items match, including for an empty iterable.
   all(where f: (Self::Item) -> Bool) -> Bool {
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if not f.call(val) { return false }
-      step = it.next
+    let it = self.iter
+    while let Option::Some(val) = it.next {
+      if not f.call(val) then return false
     }
-    return true
+    true
   }
 
   /// Tests whether no item satisfies `f`.
@@ -193,14 +167,11 @@ trait Iterate
   /// @param f — Predicate tested in iteration order.
   /// @returns — `true` when no item matches, including for an empty iterable.
   none(where f: (Self::Item) -> Bool) -> Bool {
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      if f.call(val) { return false }
-      step = it.next
+    let it = self.iter
+    while let Option::Some(val) = it.next {
+      if f.call(val) then return false
     }
-    return true
+    true
   }
 
   /// Returns the item at zero-based iterator position `n`.
@@ -213,30 +184,32 @@ trait Iterate
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError("nth: n must be a non-negative integer")
     }
-    let mut it = self.iter
+    let it = self.iter
     let mut rem = n
     while rem > 0 {
-      let mut step = it.next
-      if step.isNone { return None }
-      rem = rem - 1
+      match it.next {
+        Option::None => return None
+        Option::Some(_) => { rem -= 1 }
+      }
     }
-    return it.next
+    it.next
   }
 
   /// Returns the last item, or `None` when the iterable is empty.
   ///
   /// @returns — The final item when present, or `None` if empty.
   lastOption -> Option<Self::Item> {
-    let mut it = self.iter
-    let mut step = it.next
-    if step.isNone { return None }
-    let mut lastVal = step.unwrap
-    step = it.next
-    while step.isSome {
-      lastVal = step.unwrap
-      step = it.next
+    let it = self.iter
+    match it.next {
+      Option::None => None
+      Option::Some(first) => {
+        let mut lastVal = first
+        while let Option::Some(val) = it.next {
+          lastVal = val
+        }
+        Some(lastVal)
+      }
     }
-    return Some(lastVal)
   }
 
   /// Folds items from left to right into an accumulator.
@@ -246,15 +219,12 @@ trait Iterate
   /// @param f — Callback combining the accumulator and each item.
   /// @returns — The final accumulator after all items have been processed.
   fold<R>(initial initial: R, using f: (R, Self::Item) -> R) -> R {
-    let mut it = self.iter
+    let it = self.iter
     let mut acc = initial
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
+    while let Option::Some(val) = it.next {
       acc = f.call(acc, val)
-      step = it.next
     }
-    return acc
+    acc
   }
 
   /// Reduces items from left to right without a separate initial value.
@@ -262,17 +232,17 @@ trait Iterate
   /// @param f — Callback combining the accumulated value and next item.
   /// @returns — The reduced value, or `None` when the iterable is empty.
   reduce(using f: (Self::Item, Self::Item) -> Self::Item) -> Option<Self::Item> {
-    let mut it = self.iter
-    let mut firstStep = it.next
-    if firstStep.isNone { return None }
-    let mut acc = firstStep.unwrap
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      acc = f.call(acc, val)
-      step = it.next
+    let it = self.iter
+    match it.next {
+      Option::None => None
+      Option::Some(first) => {
+        let mut acc = first
+        while let Option::Some(val) = it.next {
+          acc = f.call(acc, val)
+        }
+        Some(acc)
+      }
     }
-    return Some(acc)
   }
 
   /// Concatenates each item's string representation without a separator.
@@ -286,21 +256,19 @@ trait Iterate
   /// @param sep — Separator inserted between adjacent items.
   /// @returns — The joined string, or `""` for an empty iterable.
   join(_ sep: String) -> String {
-    let mut it = self.iter
-    let mut step = it.next
-    if step.isNone { return "" }
-    let mut sb = StringBuilder()
-    let mut first = true
-    while step.isSome {
-      let val = step.unwrap
-      if not first {
-        sb.append(sep)
+    let it = self.iter
+    match it.next {
+      Option::None => ""
+      Option::Some(first) => {
+        let sb = StringBuilder()
+        sb.append(first.toString)
+        while let Option::Some(val) = it.next {
+          sb.append(sep)
+          sb.append(val.toString)
+        }
+        sb.toString
       }
-      first = false
-      sb.append(val.toString)
-      step = it.next
     }
-    return sb.toString
   }
 
   /// Groups items by the key returned from `block`.
@@ -340,20 +308,14 @@ trait Iterate
   toMap<K, V> -> Result<Map<K, V>, DuplicateKeyError>
     where Self::Item == (key: K, value: V), K |= Hash
   {
-    let mut result = MutMap<K, V>()
-
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut entry = step.unwrap
-      let mut key = entry.key
-      if result.containsKey(key) {
-        return Result::Error(DuplicateKeyError(key))
-      }
+    let result = MutMap<K, V>()
+    let it = self.iter
+    while let Option::Some(entry) = it.next {
+      let key = entry.key
+      if result.containsKey(key) then return Result::Error(DuplicateKeyError(key))
       result.insert(entry.value, for: key)
-      step = it.next
     }
-    return Result::Ok(result.freeze)
+    Result::Ok(result.freeze)
   }
 
   /// Collects key-value entries into a map, merging values for repeated keys.
@@ -366,25 +328,21 @@ trait Iterate
   toMap<K, V>(merging block: (V, V) -> V) -> Map<K, V>
     where Self::Item == (key: K, value: V), K |= Hash
   {
-    let mut it = self.iter
-    let mut result = MutMap<K, V>()
-    let mut step = it.next
-    while step.isSome {
-      let mut entry = step.unwrap
-      let mut key = entry.key
-      let mut val = entry.value
-      result.get(key).match(
-        some: |existingVal| {
-          let mut merged = block.call(existingVal, val)
-          result.insert(merged, for: key)
-        },
-        none: || {
+    let result = MutMap<K, V>()
+    let it = self.iter
+    while let Option::Some(entry) = it.next {
+      let key = entry.key
+      let val = entry.value
+      match result.get(key) {
+        Option::Some(existingVal) => {
+          result.insert(block.call(existingVal, val), for: key)
+        }
+        Option::None => {
           result.insert(val, for: key)
-        },
-      )
-      step = it.next
+        }
+      }
     }
-    return result.freeze
+    result.freeze
   }
 
   /// Collects all items into a list in iteration order.
@@ -407,15 +365,11 @@ class IterSupport {
   Self.collect<I>(_ source: I) -> List<<I as Iterate>::Item>
     where I |= Iterate
   {
-    let mut it = source.iter
-    let mut result = List<<I as Iterate>::Item>()
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
+    let result = List<<I as Iterate>::Item>()
+    for val in source {
       result.append(val)
-      step = it.next
     }
-    return result
+    result
   }
 
   /// Collects every distinct element of `source` into a set.
@@ -426,15 +380,11 @@ class IterSupport {
   Self.toSet<I>(_ source: I) -> Set<<I as Iterate>::Item>
     where I |= Iterate, <I as Iterate>::Item |= Hash
   {
-    let mut result = MutSet<<I as Iterate>::Item>()
-    let mut it = source.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
+    let result = MutSet<<I as Iterate>::Item>()
+    for val in source {
       result.insert(val)
-      step = it.next
     }
-    return result.freeze
+    result.freeze
   }
 
   /// Groups elements of `source` by the key produced by `block`.
@@ -447,27 +397,20 @@ class IterSupport {
   Self.group<I, K>(_ source: I, by block: (<I as Iterate>::Item) -> K) -> Map<K, List<<I as Iterate>::Item>>
     where I |= Iterate, K |= Hash
   {
-    let mut it = source.iter
-    let mut result = MutMap<K, List<<I as Iterate>::Item>>()
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      let mut key = block.call(val)
-      result.get(key).match(
-        some: |list| {
-          list.append(val)
-          val
-        },
-        none: || {
-          let mut new_list = List<<I as Iterate>::Item>()
-          result.insert(new_list, for: key)
-          new_list.append(val)
-          val
-        },
-      )
-      step = it.next
+    let result = MutMap<K, List<<I as Iterate>::Item>>()
+    for val in source {
+      let key = block.call(val)
+      match result.get(key) {
+        Option::Some(list) => list.append(val)
+        Option::None => {
+          let newList = List<<I as Iterate>::Item>()
+          newList.append(val)
+          result.insert(newList, for: key)
+          ()
+        }
+      }
     }
-    return result.freeze
+    result.freeze
   }
 
   /// Splits elements of `source` into matching and non-matching lists.
@@ -479,11 +422,10 @@ class IterSupport {
   Self.partition<I>(_ source: I, where predicate: (<I as Iterate>::Item) -> Bool) -> (List<<I as Iterate>::Item>, List<<I as Iterate>::Item>)
     where I |= Iterate
   {
-    let mut accepted = List<<I as Iterate>::Item>()
-    let mut rejected = List<<I as Iterate>::Item>()
+    let accepted = List<<I as Iterate>::Item>()
+    let rejected = List<<I as Iterate>::Item>()
 
-    let mut it = source.iter
-    while let Option::Some(val) = it.next {
+    for val in source {
       if predicate.call(val) {
         accepted.append(val)
       } else {
@@ -491,7 +433,7 @@ class IterSupport {
       }
     }
 
-    return (accepted, rejected)
+    (accepted, rejected)
   }
 }
 

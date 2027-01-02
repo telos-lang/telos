@@ -1,0 +1,286 @@
+//! Explicit ownership of services that outlive a caller's local scope.
+//!
+//! Keep a supervisor with the component responsible for service shutdown.
+//! A service failure is reported independently of its siblings. Joining
+//! the task and claiming the supervisor report are separate operations.
+//!
+//! For long-lived services, request cancellation before closing and give
+//! each service a way to observe it. Close waits for accepted work, so
+//! calling it from one of those services would wait on itself.
+//!
+//! ```telos
+//! from universe.concurrency import ServiceSupervisor
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn joinService() -> Unit {
+//!   let owner = ServiceSupervisor()
+//!   let service = owner.spawn(|| { 42 })
+//!   let reports = owner.close()
+//!   if reports.isEmpty { print(service.await) }
+//! }
+//!
+//! @test
+//! fn claimFailureOnce() -> Unit {
+//!   let owner = ServiceSupervisor()
+//!   let service = owner.spawn<Int>(|| { throw Error("Service failed") })
+//!   service.join()
+//!   if owner.takeFailure().isNone { throw Error("Missing failure") }
+//!   if not owner.close().isEmpty { throw Error("Reported twice") }
+//!   if owner.failureCount != 1 { throw Error("History lost") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.collection.mutable_map import MutMap
+from universe.diagnostic.error import Raised
+from .cancellation import CancellationReason, CancellationSource, CancellationToken
+from .executor import Executor
+from .fiber import Fiber
+from .future import Future
+from .observation import WaitKind, WaitPlan
+from .task import Task, TaskId, TaskScopeId
+
+/// A retained failure report for one service. Claiming the report leaves
+/// the supervisor's history intact.
+export data ServiceFailure internal(
+  /// Identity of the failed service, including its supervisor.
+  task: TaskId,
+
+  /// Error that escaped the service or its cleanup.
+  cause: AnyError,
+
+  /// Captured occurrence associated with the failure, when available.
+  raised: Option<Raised>
+)
+
+/// Owns independent services until explicitly closed. Failures are recorded
+/// in completion order while siblings continue. Starting a replacement
+/// requires a new admission with a fresh identity.
+///
+/// Request group cancellation when services need a stop signal. Call
+/// `close()` to join accepted work and claim outstanding failure reports.
+export class ServiceSupervisor {
+  /// Common owner identity for all admitted service tasks.
+  _id: TaskScopeId
+
+  /// Group request source linked to each service's token.
+  _cancel: CancellationSource
+
+  /// Completion signal for closed admission and zero remaining services.
+  _drained: Future<Unit>
+
+  /// Entered service fibers by admission number, used to refuse self-join.
+  _running: MutMap<Int, Fiber>
+
+  /// Complete failure history retained in service completion order.
+  _failures: List<ServiceFailure>
+
+  /// Caller-owned executor, released once the closed supervisor drains.
+  mut _driver: Option<Executor>
+
+  /// Admission number reserved for the next service.
+  mut _next: Int
+
+  /// Accepted services still awaiting terminal reports.
+  mut _active: Int
+
+  /// Index of the next unclaimed failure in the retained history.
+  mut _reported: Int
+
+  /// Whether this supervisor still permits admissions, subject to the
+  /// executor.
+  mut _open: Bool
+
+  /// Creates a supervisor that schedules services through the system driver.
+  ///
+  /// @returns An open supervisor with no services or failure history.
+  Self() -> ServiceSupervisor = ServiceSupervisor(None)
+
+  /// Creates a supervisor on a caller-owned executor. Closing the supervisor
+  /// leaves the executor and unrelated work under their existing owner.
+  ///
+  /// @param driver Executor that will run the admitted services.
+  /// @returns A supervisor that submits each service to `driver`.
+  Self(on driver: Executor) -> ServiceSupervisor = ServiceSupervisor(Some(driver))
+
+  /// Creates a fresh service group with independent cancellation and report
+  /// history.
+  ///
+  /// @param driver Optional executor shared by this group's services.
+  private init Self(_ driver: Option<Executor>) {
+    _id = TaskScopeId()
+    _cancel = CancellationSource()
+    _drained = Future<Unit>()
+    if driver matches Some(_) {
+      _drained.describeWait(WaitPlan(WaitKind::Supervisor))
+    }
+    _running = MutMap<Int, Fiber>()
+    _failures = List<ServiceFailure>()
+    _driver = driver
+    _next = 0
+    _active = 0
+    _reported = 0
+    _open = true
+  }
+
+  /// Identity shared by this supervisor's service IDs.
+  id -> TaskScopeId = _id
+
+  /// Whether the supervisor and any supplied executor accept new services.
+  isOpen -> Bool = _open and (_driver.isNone or _driver.unwrap.acceptsSubmissions)
+
+  /// Number of admitted services that have yet to finish, including waiting
+  /// services and those running cleanup.
+  activeCount -> Int = _active
+
+  /// Total failures recorded, including reports claimed by `takeFailure` or
+  /// `close`.
+  failureCount -> Int = _failures.size
+
+  /// Reads failure history without claiming the report.
+  ///
+  /// @param index Zero-based position in completion order.
+  /// @returns The retained report at this position, even if previously claimed.
+  /// @raises IndexError If the index is outside the failure history.
+  failureAt(_ index: Int) -> ServiceFailure = _failures.at(index)
+
+  /// Claims the next unreported failure in completion order. Joining an
+  /// individual service does not advance this cursor.
+  ///
+  /// @returns The next report, or `None` if all recorded failures were claimed.
+  takeFailure() -> Option<ServiceFailure> {
+    if _reported == _failures.size { return None }
+    let failure = _failures.at(_reported)
+    _reported = _reported + 1
+    Some(failure)
+  }
+
+  /// Admits an independent service. Its token is checked before entry. Use
+  /// `spawnCancellable` to observe shutdown during execution.
+  ///
+  /// @typeparam T Successful service result.
+  /// @param body Service to run under this supervisor.
+  /// @returns A handle to the admitted service.
+  /// @raises Error If the supervisor or executor refuses admission.
+  spawn<T>(_ body: () -> T) -> Task<T> {
+    spawnCancellable(|token| { body.call() })
+  }
+
+  /// Admits a service with a token linked to group cancellation. The
+  /// supervisor retains the service through waits and cleanup even if the
+  /// caller drops the task handle.
+  ///
+  /// @typeparam T Successful service result.
+  /// @param body Service that can check its token or use cancellable waits.
+  /// @returns A handle to the admitted service.
+  /// @raises Error If the supervisor or executor refuses admission.
+  spawnCancellable<T>(_ body: (CancellationToken) -> T) -> Task<T> {
+    if not _open { throw Error("Service supervisor is closed") }
+    let id = TaskId(_id, _next)
+    let task = Task<T>(id, _cancel.token)
+    _next = _next + 1
+    _active = _active + 1
+    let plan = _drained.waitPlan
+    let target = if plan.isSome { task.waitTarget } else { 0 }
+    if plan.isSome { plan.unwrap.addId(target) }
+    try {
+      task.start(|token| {
+        _running.insert(Fiber.current, for: id.sequence)
+        body.call(token)
+      }, _driver, |failure| {
+        if plan.isSome { plan.unwrap.removeId(target) }
+        finished(id, failure, task.raised)
+      })
+    } catch error {
+      if plan.isSome { plan.unwrap.removeId(target) }
+      _active = _active - 1
+      _next = _next - 1
+      Raised.current.unwrap.rethrow()
+    }
+    task
+  }
+
+  /// Records a terminal failure if present, releases the running fiber and
+  /// checks for the end of a drain.
+  ///
+  /// @param task Identity of the terminating service.
+  /// @param failure Escaping error, absent on success or acknowledged cancellation.
+  /// @param captured Occurrence associated with the service failure, if available.
+  private finished(_ task: TaskId, _ failure: Option<AnyError>, _ captured: Option<Raised>) -> Unit {
+    if failure.isSome {
+      _failures.rawPush(ServiceFailure(task: task, cause: failure.unwrap, raised: captured))
+    }
+    _running.remove(task.sequence)
+    _active = _active - 1
+    checkDrained()
+  }
+
+  /// Releases the executor reference and signals joiners once admission is
+  /// closed and all accepted services have finished.
+  private checkDrained() -> Unit {
+    if not _open and _active == 0 {
+      _driver = None
+      _drained.settleValue(())
+    }
+    ()
+  }
+
+  /// Requests cancellation of one service without closing admission or
+  /// signalling its siblings.
+  ///
+  /// @typeparam T Successful result of the targeted service.
+  /// @param child Service handle issued by this supervisor.
+  /// @param reason Reason to publish to that service.
+  /// @returns `false` for a foreign, finished or already requested service. Otherwise
+  ///   `true`.
+  requestCancellation<T>(_ child: Task<T>, reason: CancellationReason) -> Bool {
+    if not (child.id.scope === _id) { return false }
+    child.requestCancellation(reason)
+  }
+
+  /// Stops admission and asks all current services to stop cooperatively.
+  /// Call `close()` to wait for termination.
+  ///
+  /// @param reason First group reason to send to linked services.
+  /// @returns `true` if this request was accepted before the supervisor drained.
+  requestCancellation(_ reason: CancellationReason) -> Bool {
+    if _drained.isReady { return false }
+    _open = false
+    let accepted = _cancel.requestCancellation(reason)
+    checkDrained()
+    accepted
+  }
+
+  /// Stops admission and joins every accepted service without requesting
+  /// cancellation. Each outstanding report can be claimed only once. On the
+  /// root, a supplied executor is driven until the services finish.
+  ///
+  /// @returns Unclaimed reports in completion order, empty after a completed close.
+  /// @raises Error If a service tries to close its own supervisor or progress stops.
+  close() -> List<ServiceFailure> {
+    let current = Fiber.current
+    let mut i = 0
+    while i < _running.size {
+      if _running.rawEntryAt(i).value === current {
+        throw Error("A service cannot join its own supervisor")
+      }
+      i = i + 1
+    }
+    _open = false
+    checkDrained()
+    // The root drives explicitly. A closing job suspends on its own turn,
+    // avoiding reentry into a driver already selecting this job.
+    if current.isRoot and _driver.isSome {
+      _driver.unwrap.runUntil(_drained.observe)
+    } else {
+      _drained.await
+    }
+    let reports = List<ServiceFailure>()
+    while _reported < _failures.size {
+      reports.rawPush(_failures.at(_reported))
+      _reported = _reported + 1
+    }
+    reports
+  }
+}

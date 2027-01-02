@@ -1,0 +1,101 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, CancellationSource, Future, TaskOutcome, TaskScope, TaskState
+
+let mut order = 0
+let withdrawn = TaskScope.bounded(1, pending: 3, run: |scope| {
+  scope.spawn(|| { order = 1; () })
+  scope.spawn(|| { order = order * 10 + 2; () })
+  let middle = scope.spawn(|| { order = 999; () })
+  scope.spawn(|| { order = order * 10 + 3; () })
+  let before = scope.snapshot
+  if not scope.requestCancellation(middle, reason: CancellationReason::Explicit) {
+    throw Error("pending cancellation failed")
+  }
+  if before.pending != 3 or scope.pendingCount != 2 { throw Error("stale pending count") }
+  if not middle.isDone { throw Error("pending child did not terminate") }
+  if scope.requestCancellation(middle, reason: CancellationReason::ScopeClosed) {
+    throw Error("cancelled a terminal child")
+  }
+  scope.spawn(|| { order = order * 10 + 4; () })
+  middle
+})
+/// @expect 1234
+order
+/// @expect true
+withdrawn.snapshot.state === TaskState::Finished
+/// @expect true
+withdrawn.snapshot.cancellation.unwrap === CancellationReason::Explicit
+
+let release = Future<Int>()
+let mut cancelledJoin = false
+let survivor = TaskScope.run |scope| {
+  let producer = scope.spawn(|| { release.await })
+  let observer = scope.spawnCancellable |token| {
+    try { producer.join(token) } catch error { cancelledJoin = true }
+    ()
+  }
+  scope.spawn(|| {
+    scope.requestCancellation(observer, reason: CancellationReason::Explicit)
+    release.settleValue(61)
+    ()
+  })
+  producer
+}
+/// @expect true
+cancelledJoin
+/// @expect 61
+survivor.await
+/// @expect true
+survivor.snapshot.cancellation.isNone
+
+let parent = CancellationSource()
+let mut entered = false
+let mut propagated = false
+let mut childStopped = false
+try {
+  TaskScope.run(|scope| {
+    let pending = Future<Int>()
+    scope.spawnCancellable |token| {
+      entered = true
+      try { token.await(pending) } ensure { childStopped = true }
+      ()
+    }
+    scope.spawn(|| { parent.requestCancellation(CancellationReason::Explicit) })
+    ()
+  }, cancellation: parent.token)
+} catch error {
+  try { parent.token.checkpoint() } catch original { propagated = error === original }
+}
+/// @expect true
+entered
+/// @expect true
+propagated
+/// @expect true
+childStopped
+
+let badCleanup = Error("cleanup failed")
+let mut cleanupRecorded = false
+let mut retired: Option<TaskScope> = None
+try {
+  TaskScope.run |scope| {
+    retired = Some(scope)
+    let never = Future<Int>()
+    let child = scope.spawnCancellable |token| {
+      try { token.await(never) } ensure { throw badCleanup }
+      ()
+    }
+    scope.spawn(|| { scope.requestCancellation(child, reason: CancellationReason::Explicit) })
+    ()
+  }
+} catch error {
+  cleanupRecorded = error === badCleanup
+}
+/// @expect true
+cleanupRecorded
+/// @expect 1
+retired.unwrap.failureCount
+/// @expect true
+retired.unwrap.failureAt(0) === badCleanup

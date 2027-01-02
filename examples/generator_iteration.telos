@@ -1,0 +1,55 @@
+//! Run with `telos dev run examples/generator_iteration.telos`.
+//! Each digit travels to the collector while progress goes to the driver.
+
+from universe.concurrency import Generator, CoroutineStop, YieldPort
+from universe.iteration import Iter, Iterate
+
+class Collector() {
+  collect(_ a: Int, _ b: Int, _ c: Int) -> Int = a * 100 + b * 10 + c
+}
+
+let calculation = Generator<Int, Int>(|progress| {
+  let digits = [1, 2, 3].iter.inspect |digit| { progress.yield(digit * 10) }
+  Collector().collect(*digits)
+})
+
+let events = calculation.withItems |items| { items.toList }
+print(events.toString)
+match calculation.terminal.unwrap {
+  CoroutineStop::Returned(result) => print(result)
+  _ => throw Error("Missing calculation result")
+}
+
+// A recursive walk retains its own position across each yield. The consumer
+// stops after three leaves and the scope unwinds the suspended traversal.
+data Tree {
+  Leaf(_ value: Int)
+  Branch(_ children: List<Tree>)
+}
+
+fn visit(_ node: Tree, _ out: YieldPort<Int, Unit>) -> Unit {
+  match node {
+    Tree::Leaf(n) => out.yield(n)
+    Tree::Branch(children) => {
+      for child in children { visit(child, out) }
+      ()
+    }
+  }
+}
+
+let children: List<Tree> = [Tree::Leaf(2), Tree::Leaf(3)]
+let roots: List<Tree> = [Tree::Leaf(1), Tree::Branch(children), Tree::Leaf(4)]
+let walk = Generator<Int, Unit>(|out| { visit(Tree::Branch(roots), out) })
+let squares = walk.withItems |items| {
+  items.map(|n| { n * n }).take(3).toList
+}
+print(squares.toString)
+
+// An inner scope owns each delegated producer until its last item or close.
+let pages = Generator<Int, Unit>(|out| {
+  for start in [10, 20] {
+    let page = Generator<Int, Unit>(|part| { part.yieldAll([start, start + 1]) })
+    page.withItems |items| { out.yieldAll(items) }
+  }
+})
+print(pages.withItems(|items| { items.toList }).toString)

@@ -7,6 +7,56 @@ use telos_semantic::identity::DeclarationId;
 use telos_semantic::session::SemanticWorkspaceSession;
 
 #[test]
+fn resumed_contract_projection_does_not_revive_a_removed_initializer() {
+    use telos_common::selector::SelectorSlot::Positional;
+    use telos_semantic::identity::{CallableId, DispatchSide};
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(1743),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("resumed").unwrap()]),
+    );
+    let owner = DeclarationId::new(module.clone(), "Admission".into());
+    let old = CallableId::new(owner.clone(), Selector::method("call", [Positional]).unwrap(), DispatchSide::Class);
+    let new = CallableId::new(owner, Selector::method("call", [Positional, Positional]).unwrap(), DispatchSide::Class);
+    let key = QueryKey::CallableDeclarationContract(old.clone());
+    let mut prior = SemanticWorkspaceSession::new();
+    let first = prior
+        .update(single_module_input(module.clone(), "class Admission { init Self(_ ticket: Int) {} }", 1))
+        .unwrap();
+    assert!(!first.snapshot.has_errors(), "{:?}", first.snapshot.diagnostics);
+
+    // Resume just the prior contract and its exact observations. Unlike an
+    // in-memory edit, this has no old source shard to report the removal.
+    let mut resumed = SemanticWorkspaceSession::new();
+    *resumed.store_mut() = prior.store().fork_from_baseline();
+    let db = prior.db();
+    let state = db.query_state(&key).unwrap();
+    let input = state.input_fingerprint().unwrap();
+    let revision = resumed.db().revision();
+    resumed
+        .db_mut()
+        .publish_trusted_product_ready(
+            key.clone(),
+            revision,
+            input,
+            state.product_fingerprint().unwrap(),
+            db.product(&key).unwrap().as_ref().clone(),
+            db.index().dependencies_of(&key).unwrap().iter().cloned(),
+        )
+        .unwrap();
+    let current = resumed
+        .update(single_module_input(module, "class Admission { init Self(_ job: Int, _ ticket: Int) {} }", 2))
+        .unwrap();
+    assert!(!current.snapshot.has_errors(), "{:?}", current.snapshot.diagnostics);
+    assert!(resumed.db().is_reusable(&key, input), "the old contract's dependencies still match");
+    assert!(!resumed.db().is_current(&key));
+    assert!(current.snapshot.callable_signatures.get(&old).is_none());
+    assert!(current.snapshot.callable_declaration_contracts.get(&old).is_none());
+    assert!(current.snapshot.callable_signatures.get(&new).is_some());
+    assert!(current.snapshot.callable_declaration_contracts.get(&new).is_some());
+}
+
+#[test]
 fn unchanged_module_semantic_structure_shard_is_retained() {
     let first = ModuleId::resolved(
         ResolvedProjectId::from_raw(103),
@@ -1018,7 +1068,7 @@ fn generic_getter_return_and_constraint_edit_matches_cold_analysis() {
 base class Number {}
 class Allowed is Number {}
 class Probe {
-  Self.value<T> -> T where T <: Number { 0 }
+  Self.value<T> -> T where T <: Number { throw Error("signature only") }
 
   Self.run() -> Unit {
     let result: Allowed = Probe.value
@@ -1029,7 +1079,7 @@ class Probe {
 base class Number {}
 class Allowed is Number {}
 class Probe {
-  Self.value<T> -> T where T <: Object { 0 }
+  Self.value<T> -> T where T <: Object { throw Error("signature only") }
 
   Self.run() -> Unit {
     let result: Object = Probe.value

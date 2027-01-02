@@ -410,6 +410,61 @@ fn runtime_type_form_operand(vm: &mut VM, value: Value, operation: &str) -> Resu
     .ok_or_else(|| RuntimeError::Message(format!("{operation} operand has no closed denotation")))
 }
 
+/// Materialize the checked type-form operand before entering protected code.
+/// Only VM descriptors are executable here. Reflection contexts require their
+/// own admission and must never supply a context-local overlay to the VM.
+pub(crate) fn handler_target(vm: &mut VM, carrier: Value) -> Result<Option<RuntimeTypeRef>, RuntimeError> {
+    let Some(object) = carrier.as_obj() else {
+        return Err(RuntimeError::Type {
+            expected: "handler type",
+            found: carrier.type_name(),
+        });
+    };
+    if vm.heap.as_class(object).is_some() {
+        return Ok(None);
+    }
+    if !matches!(vm.heap.try_get(object), Some(Object::Typing(t)) if matches!(t.payload, TypingPayload::RuntimeDescriptor { .. })) {
+        return Err(RuntimeError::Type {
+            expected: "handler type",
+            found: carrier.type_name(),
+        });
+    }
+    let target = runtime_type_form_operand(vm, carrier, "on")?;
+    let supported = match target {
+        RuntimeTypeRef::Base { pool, node } => vm
+            .typing_registry
+            .get_pool(pool)
+            .and_then(|pool| pool.bundle.types.get(node.0 as usize))
+            .is_some_and(|entry| {
+                matches!(
+                    entry.form,
+                    TypeNode::Applied { .. } | TypeNode::ExactCase { .. } | TypeNode::Existential { .. } | TypeNode::Nominal { .. }
+                )
+            }),
+        RuntimeTypeRef::Overlay(id) => matches!(
+            vm.runtime_typing_context.overlay.type_node(id),
+            Some(RuntimeOverlayTypeNode::Applied { .. } | RuntimeOverlayTypeNode::ExactCase { .. } | RuntimeOverlayTypeNode::Nominal { .. })
+        ),
+    };
+    if !supported {
+        return Err(RuntimeError::Message("on requires a nominal type, exact case or dispatchable group".into()));
+    }
+    Ok(Some(target))
+}
+
+pub(crate) fn handler_matches(vm: &mut VM, carrier: Value, target: Option<RuntimeTypeRef>, value: Value, viewer: Option<ObjRef>) -> Result<bool, RuntimeError> {
+    if let Some(target) = target {
+        let viewer = viewer.map(|module| vm.heap.module(module).id.clone());
+        return decided_membership(reflected_value_membership_with_viewer(vm, value, target, viewer.as_ref()));
+    }
+    let class = carrier
+        .as_obj()
+        .filter(|id| vm.heap.as_class(*id).is_some())
+        .ok_or_else(|| RuntimeError::Internal("lost handler class".into()))?;
+    // The transitional root is also the hygienic catch-all for structured raises.
+    Ok(class == vm.universe.classes.error_class || value_in_class_ancestry(vm, value, class))
+}
+
 /// Compare compiler-certified type-form values by semantic denotation, never by
 /// descriptor object identity. Subtyping remains restricted to proper types;
 /// equality is kind-aware and therefore also covers closed higher-kinded forms.

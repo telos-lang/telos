@@ -1,0 +1,240 @@
+//! Scheduling operations for the current executor turn.
+//!
+//! A Turn belongs to the running job. Keep it inside the body that
+//! received it. Use yield to offer the scheduler a choice immediately,
+//! or checkpoint once per unit of work to spend the configured budget.
+//! A yield may select the same job again if no peer is ready.
+//!
+//! Wrap a potentially blocking operation in waiting to give inspection
+//! tools a short label. The label describes the wait without exposing
+//! the value being awaited.
+//!
+//! ```telos
+//! from universe.concurrency import Executor, Scheduler
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn countWithCheckpoints() -> Unit {
+//!   let driver = Executor.fifo()
+//!   let result = driver.spawn(|turn| {
+//!     let mut count = 0
+//!     while count < 100 {
+//!       count = count + 1
+//!       turn.checkpoint()
+//!     }
+//!     count
+//!   })
+//!   print(driver.runUntil(result))
+//! }
+//!
+//! @test
+//! fn checkpointAtBudget() -> Unit {
+//!   let driver = Executor(Scheduler.fifo(), budget: 1)
+//!   let result = driver.spawn(|turn| { turn.checkpoint(); 7 })
+//!   driver.runOne()
+//!   if result.isReady { throw Error("Missed checkpoint") }
+//!   if driver.runUntil(result) != 7 { throw Error("Lost continuation") }
+//! }
+//! ```
+
+from universe.diagnostic.argument import ArgumentError
+from universe.system import System
+from .execution import Execution, ExecutionStop, Continuation, ResumeError
+from .fiber import Fiber
+from .observation import WaitKind, WaitPlan, WaitSurvey
+
+/// A job's cooperative scheduling interface. Only the fiber running the job
+/// can use it. Explicit yields, exhausted checkpoint budgets and waits
+/// return control to the executor.
+export class Turn {
+  // A nested driver saves and restores this binding at each transfer. The
+  // fiber identity check keeps manual children outside their parent's turn.
+
+  /// Dynamically bound turn for the current drive, restored after nested
+  /// transfers.
+  mut Self._active: Option<Turn>
+
+  /// Active turn only when its owner is the calling fiber. A manually entered
+  /// child cannot borrow its parent's turn.
+  internal Self.current -> Option<Turn> {
+    let active: Option<Turn> = _active
+    if active.isSome and active.unwrap.ownsCurrent { return active }
+    None
+  }
+
+  /// Binds the turn for one continuation drive and restores the previous
+  /// binding on every exit.
+  ///
+  /// @param turn Scheduling context for the job being entered.
+  /// @param right Continuation to resume once.
+  /// @returns The execution stop or a refusal to enter.
+  internal Self.drive(_ turn: Turn, _ right: Continuation) -> Result<ExecutionStop, ResumeError> {
+    let previous = _active
+    _active = Some(turn)
+    try { return right.resume() } ensure { _active = previous }
+  }
+
+  /// Whether this turn is bound to the fiber executing the check.
+  private ownsCurrent -> Bool = _owner.isSome and _owner.unwrap === Fiber.current
+
+  /// Job fiber that may request transfers, retained across waits.
+  mut _owner: Option<Fiber>
+
+  /// Pending registration callback handed to the executor on a blocking
+  /// suspension.
+  mut _install: Option<(() -> Unit) -> Unit>
+
+  /// Checkpoints left before the next cooperative yield.
+  mut _remaining: Int
+
+  /// Checkpoint allowance restored after a suspension.
+  _budget: Int
+
+  /// Identity of the job's result for mapping dependencies back to its
+  /// producer.
+  _output: Int
+
+  /// Associated task result identity, or zero for a job without a task.
+  _task: Int
+
+  /// Current executor wait number, or `-1` outside a registered park.
+  mut _number: Int = -1
+
+  /// Identity of the source responsible for the current wait.
+  mut _target: Int = 0
+
+  /// Optional live description of the operation blocking this job.
+  mut _plan: Option<WaitPlan> = None
+
+  /// Innermost user description visible while this operation is waiting.
+  mut _label: Option<String> = None
+
+  /// Creates a fresh scheduling context before the job fiber enters.
+  ///
+  /// @param budget Positive checkpoint allowance for each turn.
+  /// @param output Identity of the job's result future.
+  /// @param task Optional task result identity encoded as zero when absent.
+  internal init Self(_ budget: Int, _ output: Int, _ task: Int) {
+    _owner = None
+    _install = None
+    _budget = budget
+    _remaining = budget
+    _output = output
+    _task = task
+  }
+
+  /// Binds scheduling authority to the job's current fiber.
+  internal enter() -> Unit { _owner = Some(Fiber.current) }
+
+  /// Revokes the fiber's right to use this turn after the body exits.
+  internal leave() -> Unit { _owner = None }
+
+  /// Registers the job's result, optional task and fiber identities as
+  /// produced by this job for the current inspection.
+  ///
+  /// @param survey Inspection collecting producer relationships.
+  /// @param job Executor-local job identifier.
+  internal bind(_ survey: WaitSurvey, _ job: Int) -> Unit {
+    survey.bind(_output, job, WaitKind::Job)
+    if _task > 0 { survey.bind(_task, job, WaitKind::Task) }
+    if _owner.isSome { survey.bind(System.observationId(_owner.unwrap), job, WaitKind::Job) }
+    ()
+  }
+
+  /// Records the number assigned before the executor installs a wake
+  /// callback.
+  ///
+  /// @param number Executor-local identity of this wait.
+  internal parked(_ number: Int) -> Unit { _number = number }
+
+  /// Current park identifier, or `-1` when there is no active park.
+  internal waitNumber -> Int = _number
+
+  /// Adds the current park and its optional operation label to an inspection.
+  ///
+  /// @param survey Inspection sampling live waits.
+  /// @param job Identifier of the job holding this turn.
+  internal describe(_ survey: WaitSurvey, _ job: Int) -> Unit {
+    survey.parked(_number, job, _target, _plan, _label)
+  }
+
+  /// Validates that the running body controls this turn.
+  ///
+  /// @raises Error If the turn is inactive or belongs to another fiber.
+  private checkOwner() -> Unit {
+    if _owner.isNone or not (_owner.unwrap === Fiber.current) {
+      throw Error("Only the running body may use its turn")
+    }
+    ()
+  }
+
+  /// Suspends the running job and offers the executor another scheduling
+  /// decision. The policy may choose this job again.
+  ///
+  /// @raises Error If called outside the owning job.
+  yield() -> Unit {
+    checkOwner()
+    Execution.suspend()
+  }
+
+  /// Charges one unit of the cooperative budget. Exhaustion yields control
+  /// and the next turn begins with a fresh allowance.
+  ///
+  /// @raises Error If called outside the owning job.
+  checkpoint() -> Unit {
+    checkOwner()
+    _remaining = _remaining - 1
+    if _remaining == 0 { yield() }
+    ()
+  }
+
+  /// Labels waits inside an operation for inspection. Nested calls restore
+  /// the previous label on return or failure.
+  ///
+  /// @typeparam T Operation result type.
+  /// @param reason Description of 1 to 128 characters.
+  /// @param operation Work whose waits should carry this label.
+  /// @returns The operation's result.
+  /// @raises ArgumentError If the label is empty or longer than 128 characters.
+  /// @raises Error If called outside the owning job.
+  waiting<T>(_ reason: String, _ operation: () -> T) -> T {
+    checkOwner()
+    if reason.size == 0 or reason.size > 128 {
+      throw ArgumentError("Wait descriptions require 1 to 128 characters")
+    }
+    let previous = _label
+    _label = Some(reason)
+    try { return operation.call() } ensure { _label = previous }
+  }
+
+  /// Suspends with a pending wake registration. The executor installs it
+  /// after recording the park so even an immediate wake can be handled. Wait
+  /// metadata is cleared when the suspension ends.
+  ///
+  /// @param source Target whose identity will appear in the inspection.
+  /// @param plan Optional detailed dependencies of the wait.
+  /// @param register Action that attaches the executor's wake callback to the source.
+  internal waitFor(_ source: Dynamic, _ plan: Option<WaitPlan>, _ register: (() -> Unit) -> Unit) -> Unit {
+    checkOwner()
+    _target = System.observationId(source)
+    _plan = plan
+    _install = Some(register)
+    try { Execution.suspend() } ensure {
+      _install = None
+      _plan = None
+      _number = -1
+    }
+    ()
+  }
+
+  /// Resets the budget and transfers the pending registration to the driver
+  /// once per suspension.
+  ///
+  /// @returns A wake installer for a park, or `None` for a cooperative yield.
+  internal takeRegistration() -> Option<(() -> Unit) -> Unit> {
+    _remaining = _budget
+    let registration = _install
+    _install = None
+    registration
+  }
+}

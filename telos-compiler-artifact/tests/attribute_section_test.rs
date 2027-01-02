@@ -83,6 +83,7 @@ fn sample_attribute_section() -> AttributeArtifactSectionV1 {
         consumer_callable: None,
     };
     AttributeArtifactSectionV1 {
+        error_recipes: Vec::new(),
         semantic_modules: vec![PortableModuleAttributeSemanticV1 {
             module,
             publications: vec![PortableDeclarationAttributePublicationV1 {
@@ -186,7 +187,7 @@ fn attribute_section_round_trips_deterministically_and_enforces_envelope() {
     add_required_base_sections(&mut bad_schema_builder);
     bad_schema_builder.add_section(
         SectionKind::Attributes,
-        ATTRIBUTE_SECTION_SCHEMA_V1 + 2,
+        telos_compiler_artifact::attribute::ATTRIBUTE_SECTION_SCHEMA_V3 + 1,
         SectionFlags::REQUIRED,
         encoded_a.clone(),
     );

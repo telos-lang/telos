@@ -92,6 +92,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         runtime_intrinsic_wrapper_certificates: Vec::new(),
         console_intrinsics: Vec::new(),
         checked_existential_packs: Vec::new(),
+        trait_call_selectors: Vec::new(),
         provenance: None,
     }
 }
@@ -1563,6 +1564,7 @@ fn attributes_schema_one_preserves_pre_acquisition_pool_wire_layout() {
     use telos_compiler_artifact::attribute::{AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1};
     use telos_compiler_artifact::executable::semantic::PortableAcquiredFamilyV1;
     let mut section = AttributeArtifactSectionV1 {
+        error_recipes: Vec::new(),
         semantic_modules: vec![],
         executable: Some(PortableExecutableAttributeSectionV1 {
             semantic_pool: empty_semantic_pool(),
@@ -2012,6 +2014,7 @@ fn schema_36_declared_rest_domain_nested_surface_round_trip_and_layout_gate() {
     });
     assert!(image.requires_executable_schema_v36());
     let attribute = telos_compiler_artifact::attribute::AttributeArtifactSectionV1 {
+        error_recipes: Vec::new(),
         semantic_modules: vec![],
         executable: Some(telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1 {
             semantic_pool: image.semantic_pools[0].clone(),
@@ -2314,6 +2317,7 @@ fn tuple_attributes_schema_2_admits_only_checked_open_recipes() {
         labeled_remainder: R::Unconstrained,
     });
     let mut section = AttributeArtifactSectionV1 {
+        error_recipes: Vec::new(),
         semantic_modules: vec![],
         executable: Some(PortableExecutableAttributeSectionV1 {
             semantic_pool: pool,
@@ -2907,5 +2911,59 @@ fn v51_checked_existential_pack_roundtrip_and_hostile_controls() {
             _ => unreachable!(),
         }
         assert!(hostile.encode().is_err(), "invalid checked existential pack {mutation}");
+    }
+}
+
+#[test]
+fn v53_trait_call_selectors_roundtrip_and_hostile_controls() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableTraitCallSelectorV1, PortableTraitCallTargetV1, PortableTraitRequirementInvocationV1, PortableTraitRequirementV1,
+    };
+    let decode = |bytes: &[u8]| {
+        let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+        ExecutableImageV1::decode(bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget)
+    };
+    let plain = image();
+    assert!(!plain.requires_executable_schema_v53());
+
+    let mut img = plain;
+    img.compatibility = ExecutableCompatibilityV1::current_v53(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let pool = &mut img.semantic_pools[0];
+    pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
+        requirement: PortableTraitRequirementV1 {
+            owner: StableDeclarationRef {
+                module: module_ref(),
+                path: Box::new(["Sink".into()]),
+            },
+            selector: "put()".into(),
+            side: StableDispatchSide::Instance,
+        },
+        requirement_slot: 0,
+        call_environment: None,
+    });
+    pool.trait_call_selectors.push(PortableTraitCallSelectorV1 {
+        target: PortableTraitCallTargetV1::TraitRequirementInvocation { index: 0 },
+        call_selector: "put(_,_)".into(),
+    });
+    assert!(img.requires_executable_schema_v53());
+    assert_eq!(decode(&img.encode().unwrap()).unwrap(), img);
+
+    for mutation in 0..4 {
+        let mut hostile = img.clone();
+        match mutation {
+            0 => hostile.compatibility = ExecutableCompatibilityV1::current_v52(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+            1 => {
+                hostile.semantic_pools[0].trait_call_selectors[0].target = PortableTraitCallTargetV1::TraitRequirementInvocation { index: 9 };
+            }
+            2 => {
+                let dup = hostile.semantic_pools[0].trait_call_selectors[0].clone();
+                hostile.semantic_pools[0].trait_call_selectors.push(dup);
+            }
+            3 => {
+                hostile.semantic_pools[0].trait_call_selectors[0].call_selector = "not a valid selector(((".into();
+            }
+            _ => unreachable!(),
+        }
+        assert!(hostile.encode().is_err(), "invalid V53 trait call selector mutation {mutation}");
     }
 }

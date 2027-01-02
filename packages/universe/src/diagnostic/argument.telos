@@ -3,6 +3,8 @@
 //! Provides specialized error types raised when function arguments, collection keys,
 //! sequence indices, or range slices violate operational bounds.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 /// Raised when an invalid argument value is passed to a callable.
 base class ArgumentError is Error {}
 
@@ -40,3 +42,21 @@ class InvalidIntervalError is ArgumentError {}
 class RangeOverlapError is ArgumentError {}
 
 export ArgumentError, KeyError, IndexError, SliceError, DuplicateKeyError, BijectionConflictError, InvalidIntervalError, RangeOverlapError
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for ArgumentError {}
+impl ErrorProtocol for ArgumentError {}
+impl Display for KeyError {}
+impl ErrorProtocol for KeyError {}
+impl Display for IndexError {}
+impl ErrorProtocol for IndexError {}
+impl Display for SliceError {}
+impl ErrorProtocol for SliceError {}
+impl Display for DuplicateKeyError {}
+impl ErrorProtocol for DuplicateKeyError {}
+impl Display for BijectionConflictError {}
+impl ErrorProtocol for BijectionConflictError {}
+impl Display for InvalidIntervalError {}
+impl ErrorProtocol for InvalidIntervalError {}
+impl Display for RangeOverlapError {}
+impl ErrorProtocol for RangeOverlapError {}

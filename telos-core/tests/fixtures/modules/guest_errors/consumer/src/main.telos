@@ -1,8 +1,14 @@
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 from universe.collection.bytes import Bytes
+from universe.concurrency import CompletionSource
 from universe.selector import Selector, SelectorBase, SelectorKind, SelectorSlot, SelectorSyntaxError, SelectorFormationError
 from universe.diagnostic.protocol import Error, AnyError, MessageError, UnwrapError
-from error_provider import LegacyFailure, Operations
-from error_provider.plugin import PluginFailure, asError(_)
+from error_provider import LegacyFailure, Operations, ImportedJob
+from universe.diagnostic.error import Raised, RaiseOrigin
+from error_provider.plugin import PluginFailure, PluginReport, PluginIssue, asError(_), packIssue(_)
+from universe.text.builder import StringBuilder
+from universe.text.format import Display
 from universe.attribute import Attribute
 from universe.diagnostic.type_error import TypeError, TypeCheckSite
 
@@ -72,6 +78,64 @@ try {
 }
 
 fn witnessThrow(_ failure: AnyError) -> Never { throw failure }
+fn startOf(_ origin: RaiseOrigin) -> Int {
+  match origin {
+    RaiseOrigin::Source(moduleName: _, file: _, start: offset, end: _, line: _, column: _) => offset
+    _ => -1
+  }
+}
+class DeliveryGate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for DeliveryGate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+
+fn opaqueProxy(_ value: Dynamic) -> Dynamic { value }
+fn checkMediated(_ problem: TypeError) -> Unit {
+  let gate = DeliveryGate()
+  let mediated = Proxy(of: problem, via: gate)
+  let viaSend: () -> Int = || { mediated.raise() }
+  let viaThrow: () -> Int = || { throw mediated }
+  let sent = viaSend.attemptRaised().unwrapErr
+  if gate.calls != 1 or not (sent.error === problem) { unreachable() }
+  System.gc
+  let thrown = viaThrow.attemptRaised().unwrapErr
+  if gate.calls != 2 or not (thrown.error === problem) { unreachable() }
+  if sent.sameOccurrence(thrown) or sent.witnessed.isNone or thrown.witnessed.isNone { unreachable() }
+  if startOf(sent.origin) < 0 or startOf(thrown.origin) < 0 or startOf(sent.origin) == startOf(thrown.origin) { unreachable() }
+  if describe(sent.error) != "read(_) slot 0" or describe(thrown.error) != "read(_) slot 0" { unreachable() }
+  let hidden = opaqueProxy(mediated)
+  if opaqueProxy(mediated) is AnyError { unreachable() }
+  try { throwDynamic(hidden) } on TypeError rejected {
+    if gate.calls != 2 { unreachable() }
+  }
+}
+
+fn checkRouteMiss(_ original: TypeError) -> Unit {
+  let packed: AnyError = original
+  let viaThrow = || { witnessThrow(packed) }
+  let viaSend = || { witnessRaise(packed) }
+  let a = viaThrow.attemptRaised().unwrapErr
+  let b = viaSend.attemptRaised().unwrapErr
+  System.gc
+  if not (a.error === original) or not (b.error === original) { unreachable() }
+  if a.witnessed.isNone or b.witnessed.isNone or a.sameOccurrence(b) { unreachable() }
+  if startOf(a.origin) < 0 or startOf(b.origin) < 0 or startOf(a.origin) == startOf(b.origin) { unreachable() }
+  if describe(a.error) != "read(_) slot 0" or describe(b.error) != "read(_) slot 0" { unreachable() }
+  checkMediated(original)
+}
+try { Operations.read() } catch original {
+  if original is TypeError { checkRouteMiss(original) } else { unreachable() }
+}
 try {
   witnessThrow(MessageError("throw"))
 } on MessageError failure {
@@ -100,6 +164,37 @@ print(Selector.parse("f(_)").unwrap.toString)
 
 let plugin = PluginFailure(nativeCode: 71)
 let packed = asError(plugin)
+// Display is an obligation on Error's Self, not an inherited selector.
+// Compare the two independently selected witnesses of the same object.
+fn checkPresentation(_ failure: AnyError, _ display: any Display, _ expected: String) -> Unit {
+  if Raised.current.isSome { unreachable() }
+  if not (display === failure) { unreachable() }
+  let text = StringBuilder()
+  display.format(text)
+  if failure.message != expected or failure.message != text.toString { unreachable() }
+  if Raised.current.isSome { unreachable() }
+}
+fn issueCode(_ failure: AnyError) -> Int {
+  try { throw failure } on PluginIssue issue, occurrence {
+    System.gc
+    if not (occurrence.error === failure) or occurrence.witnessed.isNone { unreachable() }
+    issue.nativeCode
+  }
+}
+let report = PluginReport<Ordinary>(nativeCode: 72, payload: Ordinary())
+let packedReport = packIssue(report)
+let legacy = LegacyFailure("legacy")
+checkPresentation(packed, plugin, "plugin")
+checkPresentation(packedReport, report, "report")
+checkPresentation(packIssue(legacy), legacy, "legacy")
+if not (plugin === packed) or not (report === packedReport) { unreachable() }
+if issueCode(packed) != 71 or issueCode(packedReport) != 72 { unreachable() }
+let source = CompletionSource<Int>()
+if not source.tryReject(report) or source.tryReject(legacy) { unreachable() }
+let outcome: Option<Result<Int, AnyError>> = source.future.outcome
+if not (outcome.unwrap.unwrapErr === report) or source.future.raised.isSome { unreachable() }
+let observed = Raised.capture<Int>(|| { source.future.await }).unwrapErr
+if not (observed.error === report) or source.future.raised.isSome { unreachable() }
 print(packed.message)
 print(packed.message)
 print(packed.cause.isNone)
@@ -118,6 +213,8 @@ let absent: Option<Int> = Option::None
 try {
   raw.expect("reading")
 } on UnwrapError failure {
+  let rendered = "\(failure:?)"
+  if rendered.contains("secret") or not rendered.contains("<opaque>") { unreachable() }
   print(failure.message)
   match failure {
     UnwrapError::ErrResult(error: value, note: note) => {
@@ -170,3 +267,39 @@ match UnwrapError::ErrResult(error: plugin, note: Option::None).cause {
   Option::Some(cause) => print("cause \(cause.message)")
   Option::None => print("cause lost")
 }
+
+let imported = (&ImportedJob#result()).bind(ImportedJob())
+let value: Result<Int, AnyError> = imported.attempt()
+let captured: Result<Int, Raised> = imported.attemptRaised()
+if value.unwrap != 23 or captured.unwrap != 23 { unreachable() }
+// The success path has no failure carrier. A failure must open the
+// witness with the original receiver on each independent propagation.
+if value.get() != 23 { unreachable() }
+let failing: () -> Int = || { throw plugin }
+let attempted: Result<Int, AnyError> = failing.attempt()
+let propagate: () -> Int = || { attempted.get() }
+let first = propagate.attemptRaised().unwrapErr
+System.gc
+try {
+  attempted.get()
+  unreachable()
+} on PluginFailure recovered, fresh {
+  if not (recovered === plugin) or not (first.error === recovered) { unreachable() }
+  if fresh.sameOccurrence(first) or fresh.witnessed.isNone or first.witnessed.isNone { unreachable() }
+}
+try {
+  MessageError("origin").raise()
+} on MessageError failure, occurrence {
+  System.gc
+  if not (occurrence.error === failure) or not occurrence.sameOccurrence(Raised.current.unwrap) { unreachable() }
+}
+
+// Compare these operations with their decoded products after source denial.
+fn sendDomain(_ failure: MessageError) -> Never { failure.raise() }
+fn throwDomain(_ failure: MessageError) -> Never { throw failure }
+fn recoverDomain(_ outcome: Result<Int, String>) -> Int {
+  try { outcome.unwrap } on UnwrapError::ErrResult(error: _, note: _) exact, event {
+    if exact === event.error { 1 } else { 0 }
+  }
+}
+if recoverDomain(raw) != 1 { unreachable() }

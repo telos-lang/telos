@@ -1,0 +1,47 @@
+//! Run with `telos dev run examples/concurrent_iteration.telos`.
+//! Cap both active work and completed results awaiting their turn.
+
+import universe.concurrency as concurrent
+from universe.concurrency import Channel, Future, Task, TaskScope
+from universe.iteration import Iter, Iterate
+
+let invoices = TaskScope.run |scope| {
+  let lines = Channel<Int>(capacity: 2)
+  scope.spawnCancellable |stop| {
+    try {
+      for cents in [210, 350, 440, 500] {
+        lines.sender.send(cents, cancelling: stop)
+      }
+    } ensure {
+      lines.close()
+      ()
+    }
+    ()
+  }
+  concurrent.mapConcurrent(lines.receiver.items(cancelling: scope.token), limit: 2,
+    transform: |cents, stop| {
+      Task.yield()
+      stop.checkpoint()
+      cents * 2
+    },
+    consume: |items| { items.toList })
+}
+print(invoices.toString)
+
+// A later input can finish first. The gate makes the order deterministic.
+let gate = Future<Int>()
+let completed = concurrent.mapUnordered([1, 2], limit: 2,
+  transform: |n, stop| {
+    if n == 1 { stop.await(gate) } else { gate.settleValue(1) }
+    n
+  },
+  consume: |items| { items.toList })
+print(completed.toString)
+
+let mut total = 0
+concurrent.forEachConcurrent(invoices, limit: 2, action: |cents, stop| {
+  stop.checkpoint()
+  total += cents
+  ()
+})
+print(total)

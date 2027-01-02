@@ -1,147 +1,126 @@
 # Writing a Telos Decision Record
 
-Write for the maintainer who has a plausible reason to undo the decision.
-What example would change their mind? What evidence would change yours?
-Preserve enough of both arguments for someone to judge a new case years later.
+A decision record should let a maintainer predict the outcome of an unfamiliar program and explain why Telos chose that outcome. It should also tell them what evidence would justify changing the rule.
 
-Use the [template](./TEMPLATE.md) for the shape of the record and
-[TDR-0001](./0001-classes-are-closed-by-default.md) for the level of detail.
+Start with the [template](./TEMPLATE.md). Read [TDR-0001](./0001-classes-are-closed-by-default.md) for a language rule with a module boundary or [TDR-0005](./0005-interpolation-fusion-and-lint-foundation.md) for a rule that crosses the parser, checker, compiler and VM.
 
-## Choosing the question
+## Choose the question
 
-Record choices that affect the language people write, constrain several
-subsystems, or would be costly to reverse. A useful test is whether two
-implementations could pass today's examples and still disagree on something
-important. Write down the case that separates them.
+Write a TDR when two plausible choices would affect what people can write, change an observable result or commit multiple components to the same design. Find the smallest program on which those choices disagree. If they both print the same text, look at evaluation order, identities, diagnostics, allocations or the state left after failure. Explain why the difference matters.
 
-Keep one independently reversible choice per file. For example, forbidding
-class reopening and requiring permission to subclass both sound like
-"classes are closed." Either rule can change while the other survives. A
-record about subclassing needs to explain the distinction. It need not
-decide reopening again.
+Give each independently reversible choice its own record. When several operations must preserve the same guarantee, give each operation a named subsection. For example, spelling a call `print(x)`, passing `&print` and binding a local named `print` all depend on how the caller identifies a function. The choice of stream belongs to a different record.
 
-Start with a current program, interface, artifact or failure. Read the
-[specification owner](../spec/README.md), trace the relevant implementation
-and check what the nearest tests actually assert. Consult history for reasons
-the current code cannot reveal. A familiar implementation can still be a bug.
+Start with the [specification index](../spec/README.md), the current source and the nearest tests. History can explain how a decision arose. Code can show where it takes effect. Neither the presence of an implementation nor the existence of a draft establishes adoption.
 
-## Identifying the decision
+## Frontmatter
 
-Use the template headings in order. Replace the title and table cells, remove
-the quoted prompts, and add descriptive subheadings where readers will need
-to cite an individual ruling. A short answer can occupy one paragraph.
+Use YAML frontmatter between two lines containing `---`. The registry uses a small subset of YAML so that its standalone check works with the Python standard library. Write one key per line, followed by a colon and a space. Use bare tokens for IDs and enumerated values. Use double-quoted JSON strings for dates and prose, and inline JSON arrays of strings for lists. Omit unknown optional fields. Keep each key unique.
 
-| Field | How to fill it |
+```yaml
+---
+id: TDR-0001
+title: "Classes are closed by default"
+status: accepted
+basis: existing-rule
+decided: "2026-11-13"
+recorded: "2026-12-31"
+updated: "2027-01-01"
+summary: "A class admits direct subclasses only when declared base. A sealed base class admits them only in its own module."
+topics: ["classes", "inheritance", "module boundaries"]
+authority: ["../spec/lang/objects/class-model.md#17-subclassability-is-opt-in", "../spec/lang/objects/source-declarations.md#1-declaration-modifiers"]
+related: []
+origin: "archived TDR-0110"
+evidence_revision: "d4be6cac8d14bdfd7665a40ec6ba1b7fe2c4d765"
+---
+```
+
+| Field | Meaning |
 | --- | --- |
-| Status | Use `Draft` while the question is open. Numbered records start as `Accepted`. Later states are `Superseded` and `Retired`. |
-| Basis | Use `Existing rule` to explain an established choice in the current system. Use `New decision` for an approved change, including an amendment. |
-| Recorded | Give the date the numbered record enters this series, in `YYYY-MM-DD` form. Put any earlier decision date and its source in History. |
-| Authority | Link the specific governing sections. If no specification owns the choice, identify the responsible project decision and its source. Flag any pending adoption in the specification. |
+| `id` | Permanent `TDR-NNNN` identifier. Use `draft` until registration. |
+| `title` | The decision in sentence case. Match the title in the H1 and [registry](./README.md#decisions) exactly. |
+| `status` | Use `draft` while unresolved. Registered values are `accepted`, `superseded` and `retired`. Capitalize the first letter in the index. |
+| `basis` | `existing-rule` documents a previously established choice. `new-decision` records a newly approved choice. Identify the source of approval in History. |
+| `decided` | Optional date of adoption. For a historical choice, state precisely which part was settled on that date. Omit it when no source establishes the date. |
+| `recorded` | Date the record first entered this series. Keep it when revising the record. |
+| `updated` | Date of the latest substantive change to this record. Use `YYYY-MM-DD` for all dates. |
+| `summary` | A self-contained answer that makes sense in a search result without the surrounding document. Include the deciding condition. |
+| `topics` | A short list of subject names that a reader would search for. |
+| `authority` | One or more relative paths to governing sections or explicit project decisions. Link them again in the prose. If adoption is pending, keep the draft unnumbered. |
+| `related` | Current TDR IDs whose rules interact with this one. Explain each relationship in the text. Use `[]` if there are none. |
+| `origin` | Optional historical attribution. Keep archived identifiers out of current relationships and link the original source in History. |
+| `evidence_revision` | Git revision inspected for the implementation claims. Prefer the full commit ID. Record the inspection date and relevant working-tree differences under Evidence and limits. |
+| `amends`, `supersedes`, `superseded_by` | Optional lists of current IDs. A superseded record needs at least one successor in `superseded_by`. Explain the scope and dates in both histories. |
 
-For an existing rule, explain which evidence establishes that the behavior is
-intentional. For a new decision, cite the approval and say how current behavior
-differs. If all you have is an observation, keep the question open. Neither
-the presence of code nor the act of writing a TDR confers approval.
+For an unnumbered draft, dates and evidence can remain open while the author investigates. Resolve every required field before assigning a number. Never infer an adoption date from a filename or invent an approver to fill a field.
 
-## Writing the argument
+## Writing the record
 
-### Decision and problem
+Use the nine second-level headings in the template, in order. Use descriptive third-level headings to give individual rules and examples stable link targets. Keep each prose paragraph on one source line and let the reader's editor wrap it. Use line breaks for paragraphs, lists, tables and code. Keep Telos indentation and significant whitespace intact.
 
-Give the answer first. Use the vocabulary of the owning specification and
-define any word with two plausible readings. Describe the situation that
-forced a choice. What could the author of a program see? Which assumption
-caused trouble? Write established behavior in the present tense and historical
-behavior in the past tense. Identify proposals and counterfactuals explicitly.
+### Decision and context
 
-### Rules and boundaries
+Lead with the answer. Give the default, the permitted exception and the boundary of that exception. Use the terms the owning specification defines. Introduce the example that forced the choice while the reader still has the answer in view.
 
-Use named subjects and concrete verbs. Replace "inheritance is checked" with
-"for a sealed parent, the checker compares the declaring modules of the child
-and its direct parent." Specify whose identity matters, when the check runs
-and what a failed check prevents. State whether a condition is necessary,
-sufficient or both. Identify independent rules that a reader might confuse.
+A precise statement identifies who does what. “The checker compares the declaring modules of a sealed parent and its direct child” explains how to decide a case. “Inheritance is restricted” leaves both the comparison and the scope open.
 
-### Worked cases
+### Rules
 
-Use the smallest example that isolates the choice. Identify the module,
-caller, version or runtime state if it changes the answer. Pair an allowed
-case with a rejected one, or show two different successful outcomes. For a
-rejection, say where it occurs, what the user sees and whether anything has
-already changed. Distinguish diagnostic codes from message text.
-A table works well when one input varies. Use a short trace when order matters.
+Distinguish the language guarantee from one implementation of it. Trace the deciding fact from its owner to the operation that consumes it. Include invalid input, the phase that rejects it and what has already happened by then. A short table works well for a finite set of cases. Use a numbered sequence when order is observable.
 
-### Reasons and alternatives
+When the model loses information, show the collision. A single `canSubclass` bit can distinguish `class Token` from `base class Token`. It cannot distinguish `base class Token` from `sealed base class Token`. A child declared outside the parent's module exposes exactly where the lost information matters.
 
-Explain how the constraint leads to the outcome. "Simpler" leaves the reader
-guessing which check, assumption or cost disappears. Show what the best
-alternative buys and where it fails under the same conditions. Call an
-option *rejected* only if a source records that judgment. Label a comparison
-you supply today as analysis.
+If several implementations satisfy the contract, name the observable guarantee and give two permissible implementations. If the rule itself remains unsettled, describe the competing readings and the case that separates them. Keep the record in draft until the owner resolves it.
+
+### Examples
+
+Write enough Telos to reproduce the decision. Prefer complete, independent programs in `telos` fences. Show imports, declarations and the call that makes the behavior visible. For a module boundary, label each file and use explicit imports. Identify excerpts, pseudocode and assumptions. Keep a rejected declaration separate from the program whose output you show.
+
+A useful set includes a successful case, a controlled change to that case and a boundary where an apparently reasonable interpretation gives the wrong answer. Show a runtime failure when the timing of effects matters. For an internal representation decision, pair a Telos program with a trace through the relevant compiler or artifact boundary.
+
+| Observable | What to record |
+| --- | --- |
+| A returned value | Give the value and its type when the distinction matters. A console side effect alone says nothing about the result of the expression. |
+| Output | Separate standard output and standard error. Use `text` fences for layout and quoted escapes when a trailing newline matters. State assumptions about terminal width and color. |
+| A diagnostic | Identify parser, checker or runtime, the source location, severity and stable code when available. Keep example message text separate. |
+| Partial effects | Trace the steps that happened before failure. Specify which writes, assignments or published facts remain observable. |
+| A performance claim | Identify what was counted and where. Equivalent program output cannot establish allocation counts. |
+
+Label examples as **expected** unless a completed run at the stated revision established the result. Link the closest fixture. Explain any difference between that fixture and the example, especially missing imports, a different build mode or a boundary the fixture never crosses.
+
+### Rationale and alternatives
+
+Apply the strongest competing design to the same example. Give the benefit it offers, the constraint it fails to meet and the cost Telos accepts in return. Call an alternative rejected only when a source records the rejection. Identify a comparison supplied by the current author as analysis. If the original reason is missing, say so.
 
 ### Consequences
 
-Follow a change through one real dependency. Would an existing program stop
-compiling, a cached answer become invalid, or a reader misinterpret old
-bytes? Identify who pays that cost. Give a condition under which a different
-choice would be worth it. Distinguish a reason to reconsider the rule from
-a defect in its implementation.
+Trace a change through a real client, artifact, editor feature or test. Explain who benefits, who pays and which existing assumptions would become false. Give a concrete trigger for reconsideration. Distinguish a reason to revisit the decision from a defect in the current implementation.
 
-## When the model cannot express the distinction
+### Evidence and limits
 
-State which question the available representation answers, then show what it
-loses. Imagine storing just one bit per class, `canSubclass`. It can tell us
-whether a class permits any children. It cannot distinguish a parent that
-admits children only in its module from one that admits them elsewhere.
-A child in another module exposes the lost information.
+Link a claim to the symbol, fixture or completed check that establishes it. For a cross-layer claim, identify the producer and the consumer where a wrong value would have an effect. Include a revision and date. Describe relevant local differences and separate source inspection from execution.
 
-| Situation | What to preserve |
-| --- | --- |
-| The decision deliberately leaves freedom | State the observable guarantee and give two permissible implementations. |
-| The rule is settled but a representation loses information | Show the two inputs it conflates, the wrong outcome and the boundary where the information disappears. |
-| The choice is still open | Give the competing readings, the case on which they differ and who can settle it. Keep the record in draft if this is its central question. |
-| The original reason is missing | Say what is known and where the evidence ends. A present-day justification can stand on its own if clearly attributed. |
+When implementation and specification disagree, preserve both accounts. State the visible effect, the scope of inspection and the smallest check that could resolve the uncertainty. For example, a runtime message can establish the text of a failure while leaving the catchable exception type unknown.
 
-## Evidence and history
+### History and references
 
-Keep claims close to their evidence. Use repository-relative Markdown links
-and name the section, symbol or fixture in the text. A path alone rarely
-explains which fact to look for. Anchor a source reading to a revision and
-identify any relevant uncommitted changes.
+Preserve the original problem, decision and rationale in the record even when they can be recovered from a link. Give the original date if known. Explain later changes without attributing them to the earlier decision. Distinguish citations such as [archived TDR-0001](../decisions-old/accepted/0001-record-architecture-decisions.md) and [TDR-0001](./0001-classes-are-closed-by-default.md) by series and title.
 
-- For a language rule, link its owner and explain the part of the contract
-  that decides the example. Put grammar and exhaustive definitions in the spec.
-- For implementation behavior, trace the fact to the consumer that could
-  violate it. Record any disagreement with the specification, its visible
-  effect and the limit of the investigation.
-- For verification, say what a fixture asserts. Claim a passing result only
-  with a completed check, its scope and revision. Link a durable result or
-  give the command and outcome. Keep run logs and implementation plans outside
-  the record.
-- For historical material, qualify the series and link the exact record.
-  Recover lost reasoning from a named revision when possible. Explain which
-  parts still hold and which have changed. Never infer a date, vote or reason
-  from the ordering of files.
+Use repository-relative Markdown links and stable section anchors. Name source symbols in the text so readers can still find them after line numbers move. Use References as a short reading list with a reason to follow each link. Put supporting links beside specific claims throughout the record.
 
 ## Changing a decision
 
-Correct links, wording and factual mistakes in place. Date substantial new
-implementation evidence so an older observation keeps its original scope.
-If a reader would now reach a different ruling on the same facts, write a new
-record.
+Correct errors and broken links in place. Update `updated` for substantive revisions. Date new evidence and preserve the scope of earlier observations. A different ruling on the same facts requires a new decision.
 
-| Change | What happens to the earlier record |
-| --- | --- |
-| Amends | Keep it `Accepted`. Link the new ruling beside the affected passage and name the part that survives. |
-| Supersedes | Mark it `Superseded` and link the replacement at the top. Preserve the original argument. |
-| Retires without replacement | Mark it `Retired`. Give the date, authority and reason the choice no longer applies. |
+| Change | Earlier record | Later record |
+| --- | --- | --- |
+| Amendment | Keep `accepted`. Link the amendment beside the affected rule and identify what survives. | Set `amends` and identify exactly which cases change. |
+| Replacement | Set `superseded`, fill `superseded_by` and link the successor at the top. | Set `supersedes` and explain the transition for existing clients. |
+| Retirement | Set `retired`. Give the date, authority and reason in History. Preserve its number and path. | No successor is required. |
 
-Link back from a successor's History and update the [index](./README.md) so
-readers can find the current answer. A reference to the archive conveys
-provenance only. Leave archived files alone.
+## Registration and review
 
-## Review before registration
-
-Read the record once with the links hidden. Can you predict the outcome of a
-case the author did not include, explain the cost of the other answer and tell
-which facts are uncertain? Then follow the links. Check that the cited text
-supports each claim and that the number, filename, title and index agree.
+1. Read the record without following links. Check whether a reader can predict a new case, identify the decisive constraint and tell what remains unverified.
+2. Follow the links. Compare each example with the owning rule and fixture. Verify that each stated result is either an expectation or supported by a completed check.
+3. Use the next consecutive ID in the [registry](./README.md#decisions), beginning with `TDR-0001`. Save the record directly here as `NNNN-short-title.md`. Keep drafts unnumbered. Include superseded and retired records when counting.
+4. Match the filename, YAML, H1 and table row. Use `# TDR-NNNN — Title` and one registry row with ID link, title, status and a question. Link any affected records in both directions.
+5. Run `python3 scripts/validate_release_gate.py --check-tdrs` from the repository root. The check verifies registration and structure. A reviewer still needs to judge the reasoning, follow external references and evaluate the evidence.

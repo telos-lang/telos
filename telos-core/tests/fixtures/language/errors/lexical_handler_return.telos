@@ -1,0 +1,121 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+let mut trace = ""
+let mut evaluations = 0
+fn answer() -> Int {
+  evaluations += 1
+  21
+}
+
+// A handler exits the enclosing function. Each cleanup runs exactly once.
+fn recover() -> Int {
+  try {
+    try { throw Error("boom") } catch e {
+      trace += "C"
+      return answer()
+    } ensure {
+      System.gc
+      trace += "I"
+    }
+    trace += "unreachable"
+  } ensure {
+    trace += "O"
+  }
+  0
+}
+/// @expect 21
+recover()
+/// @expect true
+trace == "CIO" and evaluations == 1
+
+class Recoverable is Error {
+  init Self() { super("typed") }
+}
+
+class Handler() {
+  choose(_ fail: Bool) -> Int {
+    try {
+      if fail { throw Recoverable() }
+      return 7
+    } on Recoverable e, occurrence {
+      if occurrence.error === e { return 42 }
+    } catch other { return 8 }
+    -1
+  }
+}
+/// @expect 42
+Handler().choose(true)
+/// @expect 7
+Handler().choose(false)
+
+// A nested real closure introduces its own return target.
+let local = || {
+  try { throw Error("outer") } catch error {
+    let inner = || { return 9 }
+    return inner() + 1
+  }
+  0
+}
+/// @expect 10
+local()
+/// @expect 10
+local()
+
+let mut reached = false
+fn stop() -> Unit {
+  try { throw Error("stop") } catch e { return }
+  reached = true
+}
+/// @expect true
+stop() === ()
+/// @expect false
+reached
+
+fn ordinaryStop() -> Unit { return }
+/// @expect true
+ordinaryStop() === ()
+
+// Normal handler fallthrough and an explicit .on call do not return.
+let ordinary = || {
+  try { throw Error("fallthrough") } catch e { 11 }
+  let body = || { throw Error("explicit") }
+  let result = body.on(Error, |e| { return 3 })
+  if result == 3 { return 12 }
+  0
+}
+/// @expect 12
+ordinary()
+
+// A raised cleanup supersedes a pending return, even through another catch.
+let replacement = Error("cleanup")
+let superseded = || {
+  try {
+    try { throw Error("body") } catch e { return 99 }
+    ensure { throw replacement }
+  } catch caught {
+    if caught === replacement { return 19 }
+  }
+  0
+}
+/// @expect 19
+superseded()
+
+// The handler suspends before the return, and cleanup suspends afterwards.
+let driver = Fiber(|| {
+  try { throw Error("pause") } catch e {
+    Fiber.yield(1)
+    return 23
+  } ensure {
+    System.gc
+    Fiber.yield(2)
+  }
+  0
+})
+/// @expect "1"
+String(driver())
+/// @expect "2"
+String(driver())
+/// @expect "23"
+String(driver())

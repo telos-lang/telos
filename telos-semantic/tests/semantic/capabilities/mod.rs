@@ -17,6 +17,7 @@ mod derived_conformance;
 mod diagnostics;
 mod dispatch;
 mod dynamic_boundaries;
+mod error_recipes;
 mod existential;
 mod explicit_method_type_arguments;
 mod fields;

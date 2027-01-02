@@ -1,0 +1,900 @@
+//! Typed point-to-point communication. Only the channel owner can close it.
+//!
+//! Give each producer a Sender and each consumer a Receiver. Sharing
+//! receivers divides the work. A successful send means a peer or the
+//! buffer accepted the value. Processing may still be outstanding.
+//!
+//! Use the try operations when the caller can do other work. Full and
+//! Empty are temporary. Closed ends sending immediately, while receivers
+//! can still drain the buffer. With capacity zero a probe succeeds only
+//! when a matching peer is already waiting.
+//!
+//! ```telos
+//! from universe.concurrency import Channel, ReceiveResult, TrySendResult, TryReceiveResult
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn drainQueue() -> Unit {
+//!   let jobs = Channel<Int>(capacity: 1)
+//!   jobs.sender.send(7)
+//!   jobs.close()
+//!   match jobs.receiver.receive() {
+//!     ReceiveResult::Received(job) => print(job)
+//!     ReceiveResult::Closed => throw Error("Lost buffered job")
+//!   }
+//! }
+//!
+//! @test
+//! fn refusedSendPreservesValue() -> Unit {
+//!   let jobs = Channel<Int>(capacity: 0)
+//!   match jobs.sender.trySend(7) {
+//!     TrySendResult::Full(job) => { if job != 7 { throw Error("Wrong job") } }
+//!     _ => throw Error("No receiver was waiting")
+//!   }
+//!   jobs.close()
+//!   match jobs.receiver.tryReceive() {
+//!     TryReceiveResult::Closed => ()
+//!     _ => throw Error("Expected a drained channel")
+//!   }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from .cancellation import CancellationToken
+from .completion_source import CompletionSource
+from .future import Future, FutureView
+from .observation import WaitKind, WaitPlan
+from .turn import Turn
+from universe.collection.queue import MutQueue
+from universe.iteration import PullIter, fromNext(_)
+from universe.diagnostic.argument import ArgumentError
+
+/// The outcome of a send or publication that could wait for acceptance.
+///
+/// @typeparam T Type of the offered value.
+export data SendResult<T> {
+  /// The destination accepted the value. Processing may still be pending.
+  Sent
+
+  /// The destination closed before accepting the offer.
+  ///
+  /// @param value Original value retained by the caller.
+  Closed(_ value: T)
+}
+
+/// The outcome of waiting for the next value or the end of a stream.
+///
+/// @typeparam T Type of the received value.
+export data ReceiveResult<T> {
+  /// One item was delivered to this reader.
+  ///
+  /// @param value Item taken by the receive operation.
+  Received(_ value: T)
+
+  /// This reader has reached the end of the stream.
+  Closed
+}
+
+/// The outcome of offering a value without waiting for capacity.
+///
+/// @typeparam T Type of the offered value.
+export data TrySendResult<T> {
+  /// The destination accepted the value immediately.
+  Sent
+
+  /// The destination is open but cannot accept the offer now.
+  ///
+  /// @param value Original value available for a later retry.
+  Full(_ value: T)
+
+  /// The destination has stopped accepting offers.
+  ///
+  /// @param value Original value that could not be sent.
+  Closed(_ value: T)
+}
+
+/// The outcome of probing for a value without waiting.
+///
+/// @typeparam T Type of the next available item.
+export data TryReceiveResult<T> {
+  /// The probe took an available item.
+  ///
+  /// @param value Item delivered to this receiver.
+  Received(_ value: T)
+
+  /// No item is available yet, but a later send can still succeed.
+  Empty
+
+  /// The channel is closed and all accepted items have been drained.
+  Closed
+}
+
+// A selection shares this identity across all its interests. Only the owner
+// awaits the private completion, so a wake never runs a user callback here.
+
+/// Coordinates one transfer or a group of alternative cases. All interests
+/// share the same decision so only one can commit.
+class ChannelWait {
+  /// Cleanup actions for pending queue entries, observers and cancellation.
+  _detach: List<() -> Unit>
+
+  /// Completion source allocated only when this decision needs to park.
+  mut _wake: Option<CompletionSource<Unit>>
+
+  /// Winning case position, with `-1` for undecided and `-2` for cancelled.
+  mut _winner: Int = -1
+
+  /// Creates an undecided wait with no registrations or parked consumer.
+  init Self() {
+    _detach = List<() -> Unit>()
+    _wake = Option::None
+  }
+
+  /// Whether an operation can still win this wait.
+  isOpen -> Bool = _winner == -1
+
+  /// Position of the chosen case, or the pending or cancellation sentinel.
+  winner -> Int = _winner
+
+  /// Adds cleanup to a live wait. Runs it immediately if a decision was
+  /// already made during registration.
+  ///
+  /// @param detach Action that withdraws this interest.
+  register(_ detach: () -> Unit) -> Unit {
+    if isOpen { _detach.rawPush(detach) } else { detach.call() }
+    ()
+  }
+
+  /// Removes every outstanding interest in reverse registration order.
+  withdraw() -> Unit {
+    while _detach.size > 0 {
+      let detach = _detach.popLast.unwrap
+      detach.call()
+    }
+  }
+
+  /// Commits the first winning case and withdraws competing interests before
+  /// signalling the parked consumer.
+  ///
+  /// @param position Case index within this scan.
+  choose(_ position: Int) -> Unit {
+    if isOpen {
+      _winner = position
+      withdraw()
+      if _wake.isSome { _wake.unwrap.tryResolve(()) }
+    }
+    ()
+  }
+
+  // A private rendezvous can implement a different public resource. Only
+  // the resource identity and operation cross the observation boundary.
+
+  /// Describes a single resource wait for an executor before parking.
+  ///
+  /// @param cancellation Optional token controlling this wait.
+  /// @param source Resource to show in the wait snapshot.
+  /// @param kind Overall kind of the blocking operation.
+  /// @param operation Direction of the transfer on this resource.
+  wait(_ cancellation: Option<CancellationToken>, _ source: Object, _ kind: WaitKind, _ operation: WaitKind) -> Unit {
+    let mut description: Option<WaitPlan> = None
+    if isOpen and Turn.current.isSome {
+      let plan = WaitPlan(kind)
+      plan.resource(source, kind: operation)
+      // An unowned endpoint stays a possible input beside a deadline.
+      plan.add(source)
+      description = Some(plan)
+    }
+    wait(cancellation, description)
+  }
+
+  /// Parks while the decision is open. A winning cancellation withdraws every
+  /// interest. Cleanup also withdraws outstanding interests on failure.
+  ///
+  /// @param cancellation Token allowed to withdraw the wait when unmasked.
+  /// @param description Dependencies to attach if a wake future is needed.
+  /// @raises Error If cancellation wins or the wait cannot make progress.
+  wait(_ cancellation: Option<CancellationToken>, _ description: Option<WaitPlan>) -> Unit {
+    if isOpen {
+      let wake = CompletionSource<Unit>()
+      _wake = Option::Some(wake)
+      if cancellation.isSome and not cancellation.unwrap.isMasked {
+        let token = cancellation.unwrap
+        if description.isSome { token.describeCancellation(description.unwrap) }
+        let interest = token.subscribeReady || {
+          if isOpen {
+            _winner = -2
+            withdraw()
+            wake.tryReject(token.condition.unwrap)
+          }
+          ()
+        }
+        register(|| { interest.detach(); () })
+      }
+      if description.isSome { wake.future.describeWait(description.unwrap) }
+      try { wake.future.await } ensure { withdraw() }
+    }
+    ()
+  }
+}
+
+// One intrusive FIFO per direction. Losing a selection unlinks each node
+// in constant time, including a sender in the middle of a long queue.
+
+/// One case linked into a channel queue. Its result is stored before the
+/// shared wait commits the case and withdraws the other entries.
+///
+/// @typeparam A Value carried by the offer, or `Unit` for a receiver.
+/// @typeparam R Completion result for the endpoint.
+class ChannelInterest<A, R> {
+  /// Decision shared with all alternative cases in the same round.
+  _wait: ChannelWait
+
+  /// Index into the round's results in scan order.
+  _position: Int
+
+  /// Offered payload, or `Unit` for a receive interest.
+  _value: A
+
+  /// Completion payload available once this case commits.
+  mut _result: Option<R>
+
+  /// Queue neighbor toward the oldest waiting case.
+  mut _prev: Option<ChannelInterest<A, R>>
+
+  /// Queue neighbor toward the newest waiting case.
+  mut _next: Option<ChannelInterest<A, R>>
+
+  /// Creates an unlinked interest without committing a transfer.
+  ///
+  /// @param wait Decision that owns the case.
+  /// @param position Result position in the current round.
+  /// @param value Payload held while the operation is pending.
+  init Self(_ wait: ChannelWait, _ position: Int, _ value: A) {
+    _wait = wait
+    _position = position
+    _value = value
+    _result = Option::None
+    _prev = Option::None
+    _next = Option::None
+  }
+
+  /// Decision used to exclude a match with another case from the same round.
+  wait -> ChannelWait = _wait
+
+  /// Payload available to a matching peer or a refused sender.
+  value -> A = _value
+
+  /// Committed endpoint result. Read only for the winning interest.
+  result -> R = _result.unwrap
+
+  /// Earlier queue neighbor, absent at the head.
+  prev -> Option<ChannelInterest<A, R>> = _prev
+
+  /// Later queue neighbor, absent at the tail.
+  next -> Option<ChannelInterest<A, R>> = _next
+
+  /// Replaces the link toward older entries.
+  ///
+  /// @param node Predecessor after insertion or removal.
+  setPrev(_ node: Option<ChannelInterest<A, R>>) -> Unit { _prev = node }
+
+  /// Replaces the link toward newer entries.
+  ///
+  /// @param node Successor after insertion or removal.
+  setNext(_ node: Option<ChannelInterest<A, R>>) -> Unit { _next = node }
+
+  /// Saves the endpoint result before publishing the winning position.
+  ///
+  /// @param result Completed transfer or closure to deliver to this case.
+  commit(_ result: R) -> Unit {
+    _result = Option::Some(result)
+    _wait.choose(_position)
+  }
+}
+
+/// A FIFO of pending endpoint interests. Each entry can unlink itself when
+/// a competing case wins or the waiter exits.
+///
+/// @typeparam A Payload held by each waiting case.
+/// @typeparam R Result committed to a matching endpoint.
+class ChannelQueue<A, R> {
+  /// Oldest linked interest, absent when empty.
+  mut _head: Option<ChannelInterest<A, R>>
+
+  /// Most recently linked interest, used for FIFO insertion.
+  mut _tail: Option<ChannelInterest<A, R>>
+
+  /// Creates an empty wait queue for one direction of a channel.
+  init Self() {
+    _head = Option::None
+    _tail = Option::None
+  }
+
+  /// Finds the oldest eligible peer without removing it.
+  ///
+  /// @param except Decision to exclude so a selection cannot match itself.
+  /// @returns The first eligible interest, or `None` if no peer qualifies.
+  first(_ except: Option<ChannelWait>) -> Option<ChannelInterest<A, R>> {
+    if except.isNone { return _head }
+    let mut cursor = _head
+    while cursor.isSome {
+      let node = cursor.unwrap
+      if not (node.wait === except.unwrap) { return cursor }
+      cursor = node.next
+    }
+    Option::None
+  }
+
+  /// Links a case at the tail and registers removal with its wait.
+  ///
+  /// @param node Unlinked interest to queue.
+  enqueue(_ node: ChannelInterest<A, R>) -> Unit {
+    node.setPrev(_tail)
+    if _tail.isSome { _tail.unwrap.setNext(Option::Some(node)) }
+    else { _head = Option::Some(node) }
+    _tail = Option::Some(node)
+    node.wait.register || { remove(node) }
+  }
+
+  /// Unlinks an interest and releases its neighbor references while
+  /// preserving the order of surviving cases.
+  ///
+  /// @param node Entry whose wait withdrew it.
+  private remove(_ node: ChannelInterest<A, R>) -> Unit {
+    if node.prev.isSome { node.prev.unwrap.setNext(node.next) }
+    else { _head = node.next }
+    if node.next.isSome { node.next.unwrap.setPrev(node.prev) }
+    else { _tail = node.prev }
+    node.setPrev(Option::None)
+    node.setNext(Option::None)
+  }
+}
+
+/// Transfers each accepted item to at most one receiver. A zero-capacity
+/// channel pairs peers directly. A positive capacity buffers items in FIFO
+/// order. Waiting peers are matched in order among eligible cases.
+///
+/// Share `sender` and `receiver` to delegate each direction while retaining
+/// control of closure.
+///
+/// @typeparam T Type of values transferred between peers.
+export class Channel<T> {
+  /// Maximum buffered item count. Zero requires direct handoff.
+  _capacity: Int
+  // Keep the oldest value in the channel. A single outstanding message
+  // never needs a deque edit. Allocate overflow only on the second item.
+
+  /// Oldest buffered value, absent when the buffer is empty.
+  mut _front: Option<T>
+
+  /// Remaining values in FIFO order, allocated only when needed.
+  mut _overflow: Option<MutQueue<T>>
+
+  /// Total buffered items across the front slot and overflow queue.
+  mut _size: Int = 0
+
+  /// Pending offers in registration order.
+  _senders: ChannelQueue<T, SendResult<T>>
+
+  /// Pending reads in registration order.
+  _receivers: ChannelQueue<Unit, ReceiveResult<T>>
+
+  /// Whether new sends must be refused, even if a slot is available.
+  mut _closed: Bool = false
+
+  /// Creates an open channel with no buffered items or waiting peers.
+  ///
+  /// @param capacity Maximum buffered items, or zero to require a rendezvous.
+  /// @raises ArgumentError If the capacity is negative.
+  init Self(capacity: Int) {
+    if capacity < 0 { throw ArgumentError("Channel capacity must be nonnegative") }
+    _capacity = capacity
+    _front = Option::None
+    _overflow = Option::None
+    _senders = ChannelQueue<T, SendResult<T>>()
+    _receivers = ChannelQueue<Unit, ReceiveResult<T>>()
+  }
+
+  /// A send-only endpoint sharing this channel's buffer and closure state.
+  sender -> Sender<T> = Sender<T>(self)
+
+  /// A receive-only endpoint competing with other readers for each item.
+  receiver -> Receiver<T> = Receiver<T>(self)
+
+  /// Maximum buffered item count, excluding blocked senders.
+  capacity -> Int = _capacity
+
+  /// Whether sends are permanently refused. Previously accepted items may
+  /// remain available to receivers.
+  isClosed -> Bool = _closed
+
+  /// Stops new sends, returns pending offers to their senders and wakes
+  /// waiting readers. Receivers may still drain accepted values.
+  ///
+  /// @returns `true` only for the first close.
+  close() -> Bool {
+    if _closed { return false }
+    _closed = true
+    while let Option::Some(send) = _senders.first(Option::None) {
+      send.commit(SendResult::Closed(send.value))
+    }
+    // A parked receiver implies an empty buffer.
+    while let Option::Some(receive) = _receivers.first(Option::None) {
+      receive.commit(ReceiveResult::Closed)
+    }
+    true
+  }
+
+  /// Appends to the available buffer, filling the front slot before
+  /// allocating overflow storage.
+  ///
+  /// @param value Accepted item to retain for a later read.
+  private enqueue(_ value: T) -> Unit {
+    if _size == 0 {
+      _front = Option::Some(value)
+    } else {
+      if _overflow.isNone { _overflow = Option::Some(MutQueue<T>()) }
+      _overflow.unwrap.enqueue(value)
+    }
+    _size = _size + 1
+  }
+
+  // An unsuccessful probe changes nothing. The endpoint constructs the
+  // requested result directly, before any other computation can run.
+
+  /// Attempts direct delivery or buffering without queuing a sender.
+  ///
+  /// @param value Item to pass to a peer or buffer.
+  /// @param except Selection whose own receive cases must be ignored.
+  /// @returns Whether the channel accepted the value immediately.
+  internal offer(_ value: T, _ except: Option<ChannelWait>) -> Bool {
+    if _closed { return false }
+    if _size == 0 {
+      let waiting = _receivers.first(except)
+      if waiting.isSome {
+        waiting.unwrap.commit(ReceiveResult::Received(value))
+        return true
+      }
+    }
+    if _size == _capacity { return false }
+    enqueue(value)
+    true
+  }
+
+  /// Takes the oldest item or pairs with a waiting sender. A slot freed in a
+  /// full buffer goes to the oldest eligible sender before it resumes.
+  ///
+  /// @param except Selection whose own sends must be skipped.
+  /// @returns A transferred item, or `None` when none can be taken.
+  internal take(_ except: Option<ChannelWait>) -> Option<T> {
+    // Only a full channel can have a blocked sender, including capacity zero.
+    let waiting: Option<ChannelInterest<T, SendResult<T>>> =
+      if _size == _capacity { _senders.first(except) } else { Option::None }
+    if _size > 0 {
+      let value = _front
+      _front = if _size == 1 { Option::None } else { _overflow.unwrap.dequeue }
+      _size = _size - 1
+      // Reserve the newly available slot before the sender becomes runnable.
+      if waiting.isSome {
+        enqueue(waiting.unwrap.value)
+        waiting.unwrap.commit(SendResult::Sent)
+      }
+      return value
+    }
+    if waiting.isSome {
+      let send = waiting.unwrap
+      send.commit(SendResult::Sent)
+      return Option::Some(send.value)
+    }
+    Option::None
+  }
+
+  /// Commits an immediate send or closure, or queues an eligible blocked
+  /// offer.
+  ///
+  /// @param node Case carrying the value and its shared decision.
+  /// @param park Whether to register the offer when no transfer is possible yet.
+  internal send(_ node: ChannelInterest<T, SendResult<T>>, _ park: Bool) -> Unit {
+    if offer(node.value, Option::Some(node.wait)) { node.commit(SendResult::Sent) }
+    else if _closed { node.commit(SendResult::Closed(node.value)) }
+    else if park { _senders.enqueue(node) }
+    ()
+  }
+
+  /// Commits a read or drained closure, or queues the receiver for a later
+  /// send.
+  ///
+  /// @param node Receive case and its shared decision.
+  /// @param park Whether to register a wait if no value is available yet.
+  internal receive(_ node: ChannelInterest<Unit, ReceiveResult<T>>, _ park: Bool) -> Unit {
+    let value = take(Option::Some(node.wait))
+    if value.isSome { node.commit(ReceiveResult::Received(value.unwrap)) }
+    else if _closed { node.commit(ReceiveResult::Closed) }
+    else if park { _receivers.enqueue(node) }
+    ()
+  }
+}
+
+/// Delegates sending without granting receive or close rights. A successful
+/// send acknowledges acceptance, even if processing has yet to start.
+///
+/// @typeparam T Type of value accepted by the channel.
+export class Sender<T> {
+  /// Shared channel that owns the buffer, wait queues and closure state.
+  _channel: Channel<T>
+
+  /// Binds this endpoint to the sending side of a channel.
+  ///
+  /// @param channel Destination of every offer made through this endpoint.
+  internal init Self(_ channel: Channel<T>) { _channel = channel }
+
+  /// Offers an item without waiting for a reader or a buffer slot.
+  ///
+  /// @param value Item to transfer once if the offer succeeds.
+  /// @returns `Sent`, or the original value in `Full` or `Closed`.
+  trySend(_ value: T) -> TrySendResult<T> {
+    if _channel.offer(value, Option::None) { return TrySendResult::Sent }
+    if _channel.isClosed { return TrySendResult::Closed(value) }
+    TrySendResult::Full(value)
+  }
+
+  /// Waits for a peer or buffer space if necessary.
+  ///
+  /// @param value Item to hand off or buffer.
+  /// @returns `Sent` on acceptance or `Closed(value)` if closure wins.
+  send(_ value: T) -> SendResult<T> = sendWaiting(value, Option::None)
+
+  /// Checks the token before offering the value. Cancellation can withdraw a
+  /// waiting offer but cannot undo a committed transfer.
+  ///
+  /// @param value Item to hand off or buffer.
+  /// @param token Controls cancellation of this send only.
+  /// @returns `Sent` or `Closed` carrying the unaccepted value.
+  /// @raises Error If an unmasked request wins before acceptance or closure.
+  send(_ value: T, cancelling token: CancellationToken) -> SendResult<T> {
+    token.checkpoint()
+    sendWaiting(value, Option::Some(token))
+  }
+
+  /// Tries immediate acceptance and closure before allocating a wait.
+  ///
+  /// @param value Item to offer.
+  /// @param cancellation Optional token to observe if the sender parks.
+  /// @returns Acceptance or the unaccepted value on closure.
+  private sendWaiting(_ value: T, _ cancellation: Option<CancellationToken>) -> SendResult<T> {
+    if _channel.offer(value, Option::None) { return SendResult::Sent }
+    if _channel.isClosed { return SendResult::Closed(value) }
+    sendPending(value, cancellation, _channel, WaitKind::Send)
+  }
+
+  /// Installs a send interest and waits for its committed outcome.
+  ///
+  /// @param value Payload retained while the sender is waiting.
+  /// @param cancellation Optional request that can withdraw this offer.
+  /// @param source Public resource to identify during inspection.
+  /// @param kind Operation to report for the blocked producer.
+  /// @returns The committed send result.
+  internal sendPending(_ value: T, _ cancellation: Option<CancellationToken>, _ source: Object, _ kind: WaitKind) -> SendResult<T> {
+    let wait = ChannelWait()
+    let node = ChannelInterest<T, SendResult<T>>(wait, 0, value)
+    install(node, true)
+    wait.wait(cancellation, source, kind, WaitKind::Send)
+    node.result
+  }
+
+  /// Adds this channel as a send resource and dependency for selection.
+  ///
+  /// @param plan Shared description of the pending selection.
+  internal describe(_ plan: WaitPlan) -> Unit {
+    plan.resource(_channel, kind: WaitKind::Send)
+    plan.add(_channel)
+  }
+
+  /// Attempts or registers a send on behalf of a selection round.
+  ///
+  /// @param node Send case to commit or enqueue.
+  /// @param park Whether an unresolved case may wait.
+  internal install(_ node: ChannelInterest<T, SendResult<T>>, _ park: Bool) -> Unit {
+    _channel.send(node, park)
+  }
+}
+
+/// Delegates reads without granting send or close rights. Multiple
+/// receivers compete for each item and can drain the buffer after closure.
+///
+/// @typeparam T Type of the transferred items.
+export class Receiver<T> {
+  /// Channel whose items this endpoint can take.
+  _channel: Channel<T>
+
+  /// Binds this endpoint to the receiving side of a channel.
+  ///
+  /// @param channel Source shared with competing readers.
+  internal init Self(_ channel: Channel<T>) { _channel = channel }
+
+  /// Waits on each pull and ends only after the closed channel drains.
+  /// Stopping the cursor leaves the channel and other readers untouched.
+  items() -> PullIter<T> {
+    fromNext<T>(|| { asItem(self.receive()) })
+  }
+
+  /// Observes cancellation before admission and during a pending receive.
+  /// A committed item is delivered even if cancellation follows immediately.
+  items(cancelling token: CancellationToken) -> PullIter<T> {
+    fromNext<T>(|| { asItem(self.receive(cancelling: token)) })
+  }
+
+  private asItem(_ result: ReceiveResult<T>) -> Option<T> {
+    match result {
+      ReceiveResult::Received(item) => Some(item)
+      ReceiveResult::Closed => None
+    }
+  }
+
+  /// Probes for the next item without registering a wait.
+  ///
+  /// @returns An item, `Empty` while open or `Closed` once drained.
+  tryReceive() -> TryReceiveResult<T> {
+    let value = _channel.take(Option::None)
+    if value.isSome { return TryReceiveResult::Received(value.unwrap) }
+    if _channel.isClosed { return TryReceiveResult::Closed }
+    TryReceiveResult::Empty
+  }
+
+  /// Waits for an item when the channel is open and empty.
+  ///
+  /// @returns The next item or `Closed` once the closed buffer is empty.
+  receive() -> ReceiveResult<T> = receiveWaiting(Option::None)
+
+  /// Checks the token even when an item is ready. Cancellation withdraws a
+  /// pending read without reversing a completed transfer.
+  ///
+  /// @param token Controls this read independently of other receivers.
+  /// @returns The next item or `Closed` after draining.
+  /// @raises Error If unmasked cancellation wins before commitment.
+  receive(cancelling token: CancellationToken) -> ReceiveResult<T> {
+    token.checkpoint()
+    receiveWaiting(Option::Some(token))
+  }
+
+  /// Checks immediate delivery and drained closure before allocating a wait.
+  ///
+  /// @param cancellation Token to observe if a read must park.
+  /// @returns The item or the end of the stream.
+  private receiveWaiting(_ cancellation: Option<CancellationToken>) -> ReceiveResult<T> {
+    let value = _channel.take(Option::None)
+    if value.isSome { return ReceiveResult::Received(value.unwrap) }
+    if _channel.isClosed { return ReceiveResult::Closed }
+    receivePending(cancellation, _channel, WaitKind::Receive)
+  }
+
+  /// Installs a read and waits for the channel to commit a result.
+  ///
+  /// @param cancellation Optional request that can withdraw the reader.
+  /// @param source Public resource to identify during inspection.
+  /// @param kind Operation to report for the blocked reader.
+  /// @returns A committed value or closure.
+  internal receivePending(_ cancellation: Option<CancellationToken>, _ source: Object, _ kind: WaitKind) -> ReceiveResult<T> {
+    let wait = ChannelWait()
+    let node = ChannelInterest<Unit, ReceiveResult<T>>(wait, 0, ())
+    install(node, true)
+    wait.wait(cancellation, source, kind, WaitKind::Receive)
+    node.result
+  }
+
+  /// Adds this channel as a receive resource and dependency for selection.
+  ///
+  /// @param plan Shared description of the pending selection.
+  internal describe(_ plan: WaitPlan) -> Unit {
+    plan.resource(_channel, kind: WaitKind::Receive)
+    plan.add(_channel)
+  }
+
+  /// Attempts or registers a receive on behalf of a selection round.
+  ///
+  /// @param node Read case to commit or enqueue.
+  /// @param park Whether an unresolved case may wait.
+  internal install(_ node: ChannelInterest<Unit, ReceiveResult<T>>, _ park: Bool) -> Unit {
+    _channel.receive(node, park)
+  }
+}
+
+// Cases capture typed results in their own closures. The selected computation
+// runs exactly one mapper, after its wait has relinquished every interest.
+
+/// State for one scan of a reusable selector. Defers mapping until a single
+/// winner is committed and registrations are withdrawn.
+///
+/// @typeparam R Common result type of the case mappers.
+class SelectionRound<R> {
+  /// Shared decision that prevents multiple transfers in this scan.
+  _wait: ChannelWait
+
+  /// Deferred case mappers indexed in scan order.
+  _results: List<() -> R>
+
+  /// Combined resource and dependency information for a parked executor job.
+  _description: Option<WaitPlan>
+
+  /// Prepares an empty scan with an independent decision.
+  ///
+  /// @param park Whether this scan may need executor wait information.
+  init Self(_ park: Bool) {
+    _wait = ChannelWait()
+    _results = List<() -> R>()
+    _description = if park and Turn.current.isSome { Some(WaitPlan(WaitKind::Selection)) } else { None }
+  }
+
+  /// Decision shared by every case installed in this scan.
+  wait -> ChannelWait = _wait
+
+  /// Wait information for a blocking executor scan, otherwise `None`.
+  description -> Option<WaitPlan> = _description
+
+  /// Stores a case mapper without executing user code during selection.
+  ///
+  /// @param result Action that reads and maps this case's committed outcome.
+  record(_ result: () -> R) -> Unit { _results.rawPush(result) }
+
+  /// Invokes the winning mapper after withdrawal. Read once for a decided
+  /// round.
+  result -> R = _results.at(_wait.winner).call()
+}
+
+/// Reuses a set of channel and future cases. The first scan starts in
+/// registration order. Later scans start after the previous winner. Cases
+/// in one selection cannot send to each other.
+///
+/// At most one case commits. Losing interests are withdrawn before its
+/// mapper runs. A thrown mapper failure leaves the transfer committed.
+/// Closed endpoints and settled futures remain eligible on later scans.
+///
+/// @typeparam R Common result returned by every case mapper.
+export class ChannelSelector<R> {
+  /// Registered operations in insertion order, reused across scans.
+  _cases: List<(SelectionRound<R>, Int, Bool) -> Unit>
+
+  /// Registration index at which the next scan starts.
+  mut _cursor: Int = 0
+
+  /// Creates an empty selector. Register cases before using a blocking
+  /// select.
+  init Self() { _cases = List<(SelectionRound<R>, Int, Bool) -> Unit>() }
+
+  /// Adds a case that takes an item or observes a drained channel.
+  ///
+  /// @typeparam T Item type of this receiver.
+  /// @param receiver Endpoint to read when this case wins.
+  /// @param map Converts the committed item or closure to the selection result.
+  /// @returns This selector for registering additional cases.
+  onReceive<T>(_ receiver: Receiver<T>, _ map: (ReceiveResult<T>) -> R) -> ChannelSelector<R> {
+    _cases.rawPush(|round, position, park| {
+      let node = ChannelInterest<Unit, ReceiveResult<T>>(round.wait, position, ())
+      round.record || { map.call(node.result) }
+      if park and round.description.isSome { receiver.describe(round.description.unwrap) }
+      receiver.install(node, park)
+    })
+    self
+  }
+
+  /// Adds a reusable offer. Each winning scan can send the supplied value
+  /// again or observe closure.
+  ///
+  /// @typeparam T Type accepted by the sender.
+  /// @param sender Endpoint to offer through.
+  /// @param value Item to offer on each scan.
+  /// @param map Converts acceptance or closure to the selection result.
+  /// @returns This selector for registering additional cases.
+  onSend<T>(_ sender: Sender<T>, _ value: T, _ map: (SendResult<T>) -> R) -> ChannelSelector<R> {
+    _cases.rawPush(|round, position, park| {
+      let node = ChannelInterest<T, SendResult<T>>(round.wait, position, value)
+      round.record || { map.call(node.result) }
+      if park and round.description.isSome { sender.describe(round.description.unwrap) }
+      sender.install(node, park)
+    })
+    self
+  }
+
+  /// Adds a case for either success or rejection without consuming the future
+  /// or cancelling its producer.
+  ///
+  /// @typeparam T Successful result of the input.
+  /// @param future Future whose settlement makes this case eligible.
+  /// @param map Receives the winning outcome as data.
+  /// @returns This selector for registering additional cases.
+  onReady<T>(_ future: Future<T>, _ map: (Result<T, AnyError>) -> R) -> ChannelSelector<R> {
+    onObservation(future.observe, map)
+  }
+
+  /// Adds a case using a read-only view. A settled view stays eligible on
+  /// every scan.
+  ///
+  /// @typeparam T Successful result observed through the view.
+  /// @param future View to observe without settlement authority.
+  /// @param map Receives the winning success or rejection as data.
+  /// @returns This selector for registering additional cases.
+  onObservation<T>(_ future: FutureView<T>, _ map: (Result<T, AnyError>) -> R) -> ChannelSelector<R> {
+    _cases.rawPush(|round, position, park| {
+      round.record || { map.call(future.outcome.unwrap) }
+      if future.isReady { round.wait.choose(position) }
+      else if park {
+        if round.description.isSome {
+          let plan = round.description.unwrap
+          let target = future.waitTarget
+          plan.resourceId(target, kind: WaitKind::Observation)
+          plan.observeId(target, future.waitPlan)
+        }
+        let interest = future.subscribeReady || { round.wait.choose(position) }
+        round.wait.register || { interest.detach(); () }
+      }
+      ()
+    })
+    self
+  }
+
+  /// Scans once without parking or leaving registrations behind. The winning
+  /// mapper can still run arbitrary code.
+  ///
+  /// @returns The mapped result or `None` if no case is ready, including an empty
+  ///   selector.
+  /// @raises AnyError If the winning mapper throws.
+  trySelect() -> Option<R> = scan(false, Option::None)
+
+  /// Waits for one case if none can commit immediately.
+  ///
+  /// @returns The winning mapper's result after losing interests are removed.
+  /// @raises ArgumentError If no cases have been registered.
+  /// @raises AnyError If the winning mapper throws.
+  select() -> R = choose(Option::None)
+
+  /// Checks cancellation before scanning. A winning request removes pending
+  /// cases without cancelling their producers. A committed transfer stands.
+  ///
+  /// @param token Controls cancellation of this selection only.
+  /// @returns The result of the committed case's mapper.
+  /// @raises ArgumentError If the selector is empty after the entry check.
+  /// @raises Error If unmasked cancellation wins.
+  /// @raises AnyError If the winning mapper throws.
+  select(cancelling token: CancellationToken) -> R {
+    token.checkpoint()
+    choose(Option::Some(token))
+  }
+
+  /// Requires a nonempty selector and probes before registering a blocking
+  /// scan.
+  ///
+  /// @param cancellation Optional token for the blocking scan.
+  /// @returns The first winning mapper's result.
+  /// @raises ArgumentError If there are no cases.
+  private choose(_ cancellation: Option<CancellationToken>) -> R {
+    if _cases.isEmpty { throw ArgumentError("Selection requires at least one case") }
+    let ready = scan(false, cancellation)
+    if ready.isSome { return ready.unwrap }
+    scan(true, cancellation).unwrap
+  }
+
+  /// Visits cases from the current cursor until a decision or the end of a
+  /// pass. Withdraws registrations before advancing the cursor and invoking
+  /// the winner.
+  ///
+  /// @param park Whether unresolved cases can wait for a later decision.
+  /// @param cancellation Optional request for a parked selection.
+  /// @returns The mapped winner, or `None` for an unsuccessful probe.
+  private scan(_ park: Bool, _ cancellation: Option<CancellationToken>) -> Option<R> {
+    let round = SelectionRound<R>(park)
+    let count = _cases.size
+    let start = _cursor
+    let mut i = 0
+    try {
+      while i < count and round.wait.isOpen {
+        let install = _cases.at((start + i) % count)
+        install.call(round, i, park)
+        i = i + 1
+      }
+      if park { round.wait.wait(cancellation, round.description) }
+    } ensure { round.wait.withdraw() }
+    if round.wait.isOpen { return Option::None }
+    _cursor = (start + round.wait.winner + 1) % count
+    Option::Some(round.result)
+  }
+}

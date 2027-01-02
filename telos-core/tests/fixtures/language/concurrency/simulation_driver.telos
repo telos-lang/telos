@@ -1,0 +1,96 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.collection import MutPriorityQueue
+from universe.concurrency import CompletionSource, Executor
+from universe.time import Duration, Instant
+from universe.time.testing import ManualClock
+
+// The max-priority heap uses negative deadlines. Its FIFO tie breaker
+// preserves registration order even when a job schedules a second delay.
+class Calendar {
+  _clock: ManualClock
+  _epoch: Instant
+  _timers: MutPriorityQueue<CompletionSource<Unit>, Int>
+
+  init Self(_ clock: ManualClock) {
+    _clock = clock
+    _epoch = clock.now
+    _timers = MutPriorityQueue<CompletionSource<Unit>, Int>()
+  }
+
+  now -> Int = _clock.now.since(_epoch).nanoseconds
+
+  delay(_ ticks: Int, _ reply: CompletionSource<Unit>) -> Unit {
+    _timers.enqueue(reply, priority: 0 - (now + ticks))
+    reply.observation.await
+  }
+
+  // Only advance from idle. A cancelled timer cannot advance the clock.
+  advance() -> Bool {
+    while not _timers.isEmpty and _timers.peek.unwrap.value.observation.isReady {
+      _timers.dequeue
+    }
+    if _timers.isEmpty { return false }
+    let priority = _timers.peek.unwrap.priority
+    _clock.advance(Duration.nanoseconds(0 - priority - now))
+    while not _timers.isEmpty and _timers.peek.unwrap.priority == priority {
+      let reply = _timers.dequeue.unwrap.value
+      if not reply.observation.isReady { reply.tryResolve(()) }
+    }
+    true
+  }
+}
+
+fn simulate(_ cancelC: Bool) -> String {
+  let time = Calendar(ManualClock(0))
+  let driver = Executor.fifo()
+  let order = List<String>()
+  let third = CompletionSource<Unit>()
+  let cancelled = Error("C withdrawn")
+  let a = driver.spawn(|turn| {
+    time.delay(7, CompletionSource<Unit>())
+    order.append("A")
+    time.now
+  })
+  let b = driver.spawn(|turn| {
+    time.delay(2, CompletionSource<Unit>())
+    if time.now != 2 { throw Error("B missed its first deadline") }
+    time.delay(5, CompletionSource<Unit>())
+    order.append("B")
+    time.now
+  })
+  let c = driver.spawn(|turn| {
+    time.delay(7, third)
+    order.append("C")
+    time.now
+  })
+
+  driver.runUntilIdle()
+  if driver.snapshot.waiting != 3 or time.now != 0 { throw Error("Invalid initial waits") }
+  if not time.advance() or time.now != 2 { throw Error("Missing first wake") }
+  driver.runUntilIdle()
+  if driver.snapshot.waiting != 3 { throw Error("B did not register its second wait") }
+  if cancelC {
+    if not third.tryReject(cancelled) { throw Error("C already committed") }
+    driver.runUntilIdle()
+  }
+  while time.advance() { driver.runUntilIdle() }
+  if driver.snapshot.active != 0 { throw Error("Quiescent with unsatisfied waits") }
+  if time.now != 7 or a.await != 7 or b.await != 7 { throw Error("Wrong logical time") }
+  if cancelC {
+    match c.outcome.unwrap {
+      Result::Error(error) => { if not (error === cancelled) { throw error }; () }
+      _ => throw Error("C resumed after cancellation")
+    }
+  } else if c.await != 7 { throw Error("Wrong C deadline") }
+  order.join("")
+}
+
+/// @expect "ACB"
+simulate(false)
+/// @expect "AB"
+simulate(true)
+/// @expect "ACB"
+simulate(false)

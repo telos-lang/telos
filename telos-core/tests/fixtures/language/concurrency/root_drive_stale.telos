@@ -1,0 +1,25 @@
+@!test
+@!phase.run
+@!group("concurrency.scheduling")
+
+// Observe the queue from the final scheduled turn. Main has returned, so
+// an explicit drain here would hide a failure in the root exit path.
+fn observeExit(_ observed: List<String>, _ f: Fiber) -> Unit {
+  observed.append("healthy root-drive task")
+  /// @expect true
+  f.isDone
+  /// @expect 3
+  observed.size
+  /// @expect "main ended,once,healthy root-drive task"
+  observed.join(",")
+  ()
+}
+
+let observed = List<String>()
+let f = Fiber(|| { observed.append("once"); 1 })
+System.schedule(f)
+let refusal = || { System.schedule(f) }.on(Error) |e| { e.message }
+/// @expect "fiber is already queued"
+refusal
+System.schedule(|| { observeExit(observed, f) })
+observed.append("main ended")

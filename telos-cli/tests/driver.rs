@@ -191,6 +191,142 @@ fn compile_state_reuses_generation_and_preserves_output_on_failure() {
 }
 
 #[test]
+fn exact_error_handlers_agree_across_a_provider_export_edit() {
+    let scratch = tempfile::tempdir().unwrap();
+    let provider = r#"from universe.diagnostic.protocol import Error, AnyError
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+export data Failure {
+  Miss(_ code: Int)
+  Miss(named name: String)
+}
+impl Display for Failure {
+  format(_ writer: any TextWriter) -> Unit { writer.write("miss") }
+}
+impl Error for Failure {}
+
+export fn make() -> AnyError { Failure::Miss(named: "absent") }
+export fn local(_ value: AnyError) -> Int {
+  try { throw value } on Failure::Miss(named: _) matched, event {
+    if matched === event.error { 1 } else { 0 }
+  }
+}
+"#;
+    let consumer = r#"from .provider import Failure, make(), local(_)
+from universe.diagnostic.protocol import AnyError
+fn imported(_ value: AnyError) -> Int {
+  try { throw value } on Failure::Miss(_) other { 0 } on Failure::Miss(named: _) matched, event {
+    if matched === event.error { 1 } else { 0 }
+  }
+}
+let value = make()
+print(local(value))
+print(imported(value))
+"#;
+    let source = write_package(
+        scratch.path(),
+        "capture",
+        &[
+            (".telos", "expose .main\nexpose .provider\n"),
+            ("provider.telos", provider),
+            ("main.telos", consumer),
+        ],
+    );
+    let output = scratch.path().join("capture.telosc");
+    let state = scratch.path().join("state");
+    let args = [
+        "compile",
+        "--package-root",
+        path(&source),
+        "--name",
+        "capture",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe_path()),
+        "--output",
+        path(&output),
+        "--state",
+        path(&state),
+    ];
+    let run = |expected: &[u8]| {
+        let child = ProcessCommand::new(env!("CARGO_BIN_EXE_telos"))
+            .args(["run", "--universe", path(universe_path()), path(&output)])
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{}", String::from_utf8_lossy(&child.stderr));
+        assert!(child.stderr.is_empty());
+        assert_eq!(child.stdout, expected, "only visible exact cases may match");
+    };
+    assert_eq!(telos(&args), 0);
+    run(b"1\n1\n");
+    let initial = std::fs::read(&output).unwrap();
+    let file = source.join("provider.telos");
+    std::fs::write(&file, provider.replace("export data Failure", "data Failure")).unwrap();
+    let rejected = ProcessCommand::new(env!("CARGO_BIN_EXE_telos")).args(args).output().unwrap();
+    assert!(!rejected.status.success());
+    let stderr = String::from_utf8_lossy(&rejected.stderr);
+    assert!(
+        stderr.contains("module.link.failed") && stderr.contains("does not export route 'Failure'"),
+        "{stderr}"
+    );
+    assert_eq!(std::fs::read(&output).unwrap(), initial, "failed edit replaced the last valid artifact");
+
+    // Keep the owner hidden. Only the provider may still name the case.
+    let main = source.join("main.telos");
+    std::fs::write(&main, "from .provider import make(), local(_)\nprint(local(make()))\n").unwrap();
+    assert_eq!(telos(&args), 0);
+    run(b"1\n");
+    std::fs::write(&main, consumer).unwrap();
+
+    // Keep the owner private and expose the two exact cases independently.
+    // Removing the labelled alias must preserve the positional case and the
+    // provider's local access to both. The direct constructor must still pack.
+    let aliases = provider.replace("export data Failure", "data Failure").replace(
+        "export fn make()",
+        "export type PublicMiss = Failure::Miss(named: _)\nexport type OtherMiss = Failure::Miss(_)\nexport fn make()",
+    );
+    let alias_client = consumer
+        .replace("import Failure,", "import PublicMiss, OtherMiss,")
+        .replace("Failure::Miss(named: _)", "PublicMiss")
+        .replace("Failure::Miss(_)", "OtherMiss");
+    std::fs::write(&file, &aliases).unwrap();
+    std::fs::write(&main, &alias_client).unwrap();
+    assert_eq!(telos(&args), 0);
+    run(b"1\n1\n");
+    let good = std::fs::read(&output).unwrap();
+    std::fs::write(&file, aliases.replace("export type PublicMiss", "type PublicMiss")).unwrap();
+    let denied = ProcessCommand::new(env!("CARGO_BIN_EXE_telos")).args(args).output().unwrap();
+    let stderr = String::from_utf8_lossy(&denied.stderr);
+    assert!(!denied.status.success() && stderr.contains("does not export route 'PublicMiss'"), "{stderr}");
+    assert_eq!(std::fs::read(&output).unwrap(), good);
+    std::fs::write(
+        &main,
+        "from .provider import OtherMiss, make(), local(_)\nlet value = make()\nprint(local(value))\ntry { throw value } on OtherMiss other { print(0) } catch rest { print(2) }\n",
+    ).unwrap();
+    assert_eq!(telos(&args), 0);
+    run(b"1\n2\n");
+    std::fs::write(&file, aliases).unwrap();
+    std::fs::write(&main, alias_client).unwrap();
+    assert_eq!(telos(&args), 0);
+    run(b"1\n1\n");
+    std::fs::write(&main, consumer).unwrap();
+
+    // Shift the provider ranges to force a new generation on restoration.
+    std::fs::write(&file, format!("// restored export\n{provider}")).unwrap();
+    assert_eq!(telos(&args), 0);
+    let restored = std::fs::read(&output).unwrap();
+    let fresh = args.into_iter().chain(["--fresh"]).collect::<Vec<_>>();
+    assert_eq!(telos(&fresh), 0);
+    assert_eq!(std::fs::read(&output).unwrap(), restored, "restored and fresh artifacts differ");
+    std::fs::remove_dir_all(source).unwrap();
+    run(b"1\n1\n");
+}
+
+#[test]
 fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");

@@ -210,6 +210,7 @@ impl Value {
                 Object::AttributeInvocation(object) => object.class,
                 Object::AttributeLayoutSlot(object) => object.class,
                 Object::StorageCell(object) => object.class,
+                Object::Raised(_) => vm.universe.classes.object_class,
                 Object::AdtCase(case) => {
                     vm.adt_registry
                         .variant_descriptor(case.variant)
@@ -312,6 +313,7 @@ impl Value {
                 | Object::AttributeInvocation(_)
                 | Object::AttributeLayoutSlot(_)
                 | Object::StorageCell(_)
+                | Object::Raised(_)
                 | Object::AdtCase(_)
                 | Object::OptionSome(_)
                 | Object::Data(_)

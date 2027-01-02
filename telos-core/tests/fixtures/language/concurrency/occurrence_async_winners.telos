@@ -1,0 +1,93 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import CancellationReason, CancellationSource, Executor, Future, TaskScope
+from universe.diagnostic.error import Raised, TimeoutError
+
+let original = Error("original-winner")
+let late = Error("late-loser")
+
+// 1. Late completion after thrown failure keeps original winner and occurrence.
+let src = Future<Int>()
+let failing = Future.async<Int>(|| { src.await; throw original })
+System.runOne()
+src.settleValue(1)
+System.runScheduled()
+let winner = failing.raised.unwrap
+failing.settleValue(99)
+failing.settleError(late)
+/// @expect true
+failing.raised.unwrap.sameOccurrence(winner) and failing.outcome.unwrap.unwrapErr === original
+
+// 2. Timeout race: source fails before timeout -> preserves producer occurrence
+//    and retires the losing timer registration.
+let driver = Executor.fifo()
+let slow = Future<Int>()
+let raced = slow.timeout(Duration.seconds(30))
+let observer = driver.spawn<Int>(|turn| { raced.await })
+driver.runOne()
+/// @expect 1
+driver.inspect.interests.size
+slow.settleValue(7)
+/// @expect 7
+driver.runUntil(observer)
+/// @expect true
+driver.inspect.interests.isEmpty
+
+let timedFail = Future.async<Int>(|| { throw original })
+let timedWin = timedFail.timeout(Duration.seconds(30))
+let timedFailCaught = Raised.capture<Int>(|| { timedWin.await }).unwrapErr
+/// @expect true
+timedWin.raised.unwrap.error === original and timedWin.raised.unwrap.sameOccurrence(timedFailCaught)
+
+// 3. Timeout race: timeout expires before source settles -> TimeoutError wins
+//    with no preexisting producer occurrence; late source settlement is ignored.
+let stalled = Future<Int>()
+let expiring = stalled.timeout(Duration.milliseconds(1))
+let expOutcome = Raised.capture<Int>(|| { expiring.await })
+/// @expect true
+expOutcome.isErr and expOutcome.unwrapErr.error is TimeoutError and expiring.raised.isNone
+stalled.settleError(late)
+/// @expect true
+expiring.outcome.unwrap.unwrapErr is TimeoutError and expiring.raised.isNone
+
+// 4. Self-adoption in then and recoverWith fails instead of deadlocking.
+let mut selfThen: Option<Future<Int>> = None
+let trigger = Future<Int>()
+let outThen = trigger.then(|v| { selfThen.unwrap })
+selfThen = Some(outThen)
+trigger.settleValue(1)
+System.runScheduled()
+/// @expect true
+outThen.outcome.unwrap.isErr and outThen.raised.isSome
+
+let mut selfRecover: Option<Future<Int>> = None
+let failTrigger = Future<Int>()
+let outRecover = failTrigger.recoverWith(|e| { selfRecover.unwrap })
+selfRecover = Some(outRecover)
+failTrigger.settleError(original)
+System.runScheduled()
+/// @expect true
+outRecover.outcome.unwrap.isErr and outRecover.raised.isSome
+
+// 5. Cancellation of a parked wait under GC releases the losing subscription
+//    and keeps the winner's occurrence intact.
+let cancelSource = CancellationSource()
+let waitTarget = Future<Int>()
+let cancelled = driver.spawn<Int>(|turn| {
+  cancelSource.token.awaitObservation(waitTarget.observe)
+})
+driver.runOne()
+System.gc
+cancelSource.requestCancellation(CancellationReason::Explicit)
+System.gc
+let cancelErr = Raised.capture<Int>(|| { driver.runUntil(cancelled) }).unwrapErr
+/// @expect true
+cancelled.raised.unwrap.sameOccurrence(cancelErr)
+waitTarget.settleValue(123)
+System.gc
+/// @expect true
+cancelled.outcome.unwrap.isErr and cancelled.raised.unwrap.sameOccurrence(cancelErr)
+/// @expect true
+driver.inspect.interests.isEmpty and driver.close()

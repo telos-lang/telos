@@ -1,0 +1,65 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Future
+from universe.diagnostic.error import Raised
+from universe.diagnostic.protocol import MessageError
+
+let cause = Error("initial")
+let changed = Error("observer")
+let mut observed = 0
+let mut skipped = 0
+let input = Future.async<Int>(|| { throw cause })
+let ready = Future<Int>.value(7)
+let mapped = input.map<Int>(|value| { skipped = skipped + 1; value })
+let chained = ready.then(|value| { mapped })
+let adopted = Future<Int>.error(changed).recoverWith(|error| { chained })
+let forwarded = adopted.inspectFailure |failure| {
+  if failure === cause { observed = observed + 1 }
+  System.yield()
+}
+let replacement = input.observe.inspectFailure(|error| { throw changed })
+let recovered = mapped.catch(|error| { 23 })
+let timed = input.timeout(Duration.seconds(30))
+let inputs = List<Future<Int>>()
+inputs.append(input)
+inputs.append(ready)
+let all = Future.all(inputs)
+let outcomes = Future.allSettled(inputs)
+let competitors = List<Future<Int>>()
+competitors.append(input)
+competitors.append(Future<Int>())
+let race = Future.race(competitors)
+System.runScheduled()
+System.gc
+let record = input.raised.unwrap
+/// @expect true
+chained.raised.unwrap.sameOccurrence(record) and adopted.raised.unwrap.sameOccurrence(record)
+/// @expect true
+forwarded.raised.unwrap.sameOccurrence(record) and forwarded.outcome.unwrap.unwrapErr === cause
+/// @expect true
+timed.raised.unwrap.sameOccurrence(record) and all.raised.unwrap.sameOccurrence(record) and race.raised.unwrap.sameOccurrence(record)
+/// @expect true
+not replacement.raised.unwrap.sameOccurrence(record) and replacement.raised.unwrap.error === changed
+/// @expect 1
+observed
+/// @expect 0
+skipped
+/// @expect 23
+recovered.await
+/// @expect true
+recovered.raised.isNone and outcomes.raised.isNone
+/// @expect true
+outcomes.await.at(0).unwrapErr === cause and outcomes.await.at(1).unwrap == 7
+input.settleError(changed)
+/// @expect true
+input.raised.unwrap.sameOccurrence(record) and input.outcome.unwrap.unwrapErr === cause
+
+let structured = Future.async<Int>(|| { throw MessageError("kept") })
+let mut observedMessage = ""
+try { structured.await } on MessageError error { observedMessage = error.summary }
+/// @expect "kept"
+observedMessage
+/// @expect true
+structured.raised.unwrap.error is MessageError

@@ -469,11 +469,11 @@ pub fn cli_root_for_arguments_decl(decl: &DeclarationId) -> ModuleId {
 }
 
 /// Context for resolving lexical/imported declarations before full semantic checking.
-struct PreSemanticScope<'a> {
-    linked: &'a LinkedProgram,
-    semantic_linked: Option<&'a SemanticLinkedProgram>,
-    sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
-    interfaces: &'a BTreeMap<ModuleId, Arc<UnlinkedModuleInterface>>,
+pub(crate) struct PreSemanticScope<'a> {
+    pub(crate) linked: &'a LinkedProgram,
+    pub(crate) semantic_linked: Option<&'a SemanticLinkedProgram>,
+    pub(crate) sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
+    pub(crate) interfaces: &'a BTreeMap<ModuleId, Arc<UnlinkedModuleInterface>>,
 }
 
 impl<'a> PreSemanticScope<'a> {
@@ -534,7 +534,7 @@ impl<'a> PreSemanticScope<'a> {
             .collect()
     }
 
-    fn resolve_unqualified(&self, module: &ModuleId, name: &str) -> Option<DeclarationId> {
+    pub(crate) fn resolve_unqualified(&self, module: &ModuleId, name: &str) -> Option<DeclarationId> {
         // Local declarations shadow imports.
         if self.local_decl_exists(module, name) {
             return Some(DeclarationId::new(module.clone(), name.into()));

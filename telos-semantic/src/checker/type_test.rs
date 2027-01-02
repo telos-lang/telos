@@ -55,7 +55,7 @@ pub enum CheckedMembershipTarget {
     },
 }
 
-/// Checked semantic product of one `is` / `is not` expression.
+/// Checked membership for an explicit type test or an implicit handler target.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct TypeTestAnalysis {
     /// The type-test expression itself.
@@ -692,6 +692,83 @@ fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: Type
     } else {
         StaticMembership::Undecided
     }
+}
+
+/// A handler tests an arbitrary raised value. Unlike a conditional on a
+/// known subject there is no disjoint member that can be pruned up front.
+pub(super) fn check_handler_target(ctx: &mut CheckingContext<'_>, target: TypeId, range: SourceRange, expression: Option<ExpressionId>) -> bool {
+    if ctx.store.kind_of(target) != KindId::TYPE
+        || !matches!(
+            ctx.store.get(target),
+            TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. } | TypeData::Existential { .. }
+        )
+    {
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::TypeTestInvalidTargetKind,
+            "a handler requires a concrete type, exact case or dispatchable group",
+            range,
+        ));
+        return false;
+    }
+    let evidence = match expression_runtime_evidence(ctx, None, target) {
+        Ok(evidence) => evidence,
+        Err(reason) => {
+            report_unavailable_at(ctx, range, reason);
+            return false;
+        }
+    };
+    if !admits_handler_payload(ctx, target, range) {
+        return false;
+    }
+    // The implicit subject is the raised value. Both handler spellings
+    // already own a checked type-form expression at the target range.
+    if let Some(expression) = expression {
+        ctx.record_type_test(TypeTestAnalysis {
+            expression,
+            source_range: range,
+            subject_type: None,
+            target: CheckedMembershipTarget::StaticType(target),
+            negated: false,
+            classification: TypeTestClassification::Runtime(evidence),
+        });
+    }
+    true
+}
+
+fn admits_handler_payload(ctx: &mut CheckingContext<'_>, target: TypeId, range: SourceRange) -> bool {
+    // An open group can match a witnessed payload through another
+    // conformance. Concrete handlers need their own Error evidence or
+    // the transitional class route. Keep exact-case membership above,
+    // even when the witness is supplied by the enclosing sum.
+    if !matches!(ctx.store.get(target), TypeData::Existential { .. }) {
+        let legacy = ctx
+            .store
+            .nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Error));
+        let class_route = ctx.check_subtype_with_control(target, legacy);
+        if class_route.is_proven() {
+            return true;
+        }
+        if class_route.is_cancelled() || class_route.is_budget_exceeded() || class_route.is_internal_failure() {
+            return false;
+        }
+        let error = crate::core_surface::registered_error_trait();
+        let owner = super::typed_expr::widen_exact_case_type(ctx.store, target);
+        let admitted = match ctx.observe_handler_conformance(owner, error.clone()) {
+            Some(false) if owner != target => ctx.observe_handler_conformance(target, error),
+            outcome => outcome,
+        };
+        if admitted == Some(false) {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::TypeTestInvalidTargetKind,
+                "a concrete handler target must be an Error",
+                range,
+            ));
+        }
+        return admitted == Some(true);
+    }
+    true
 }
 
 /// Runtime plan for an `is` expression, which additionally admits `any Tr`.

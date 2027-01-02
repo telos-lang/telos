@@ -1,5 +1,6 @@
 from universe.collection.bytes import Bytes
-from universe.concurrency import Fiber, Future
+from universe.concurrency import Fiber, Future, Turn
+from universe.diagnostic.argument import ArgumentError
 from universe.time.duration import Duration
 
 export native class System is Object {
@@ -78,6 +79,19 @@ export native class System is Object {
   /// @returns A future completed after the delay.
   internal primitive Self.sleepRaw(_ nanoseconds: Int) -> Future<Unit>
 
+  internal primitive Self.cancelTimer(_ timer: Future<Unit>) -> Bool
+  internal primitive Self.serviceEvents(_ wait: Bool) -> Bool
+  internal primitive Self.deliverEvent() -> Bool
+  internal primitive Self.withoutSuspension(_ callback: () -> Unit) -> Unit
+
+  /// VM-local display identity for a heap object. Immediates return zero.
+  internal primitive Self.observationId(_ value: Dynamic) -> Int
+
+  /// Fresh records of four integers each, ordered by registration identity.
+  /// Each record contains the registration, target observation, source
+  /// (1 timer, 2 worker, 3 pollable), and nanoseconds remaining (-1 if unknown).
+  internal primitive Self.externalInterests() -> List<Int>
+
   /// Removes and returns the next fiber waiting in the scheduler queue.
   ///
   /// @returns The next scheduled fiber, or `None` when the queue is empty.
@@ -122,18 +136,55 @@ export native class System is Object {
   /// @returns `Unit` after updating the setting.
   internal native Self.strictResources(_ enabled: Bool) -> Unit
 
-  /// Pumps all currently scheduled fibers to completion in the current thread.
-  ///
-  /// Iterates through queued fibers until the run queue is exhausted and reports
-  /// any unhandled failures.
-  ///
-  /// @returns `Unit` after the run queue is drained.
+  /// Polls once for a delivery or ready work. A waiting poll can also
+  /// report a live external registration after an early return.
+  Self.pollEvents(wait: Bool) -> Bool = serviceEvents(wait)
+
+  /// Gives up the current scheduled turn, reserving the next one at the
+  /// FIFO tail. On the root, lend one turn to already ready work.
+  Self.yield() -> Unit {
+    if Fiber.current.isRoot {
+      runOne()
+    } else {
+      let turn = Turn.current
+      if turn.isSome { turn.unwrap.yield() } else { Fiber.relinquish() }
+    }
+    ()
+  }
+
+  /// Runs at most one ready turn without blocking for an external event.
+  Self.runOne() -> Bool {
+    serviceEvents(false)
+    let next = nextScheduled
+    if next.isNone { return false }
+    next.unwrap.resumeScheduled()
+    true
+  }
+
+  /// Runs up to a positive number of ready turns, without waiting for I/O.
+  Self.runReady(_ limit: Int) -> Int {
+    if limit <= 0 { throw ArgumentError("runReady requires a positive turn limit") }
+    let mut count = 0
+    while count < limit and runOne() {
+      count = count + 1
+    }
+    count
+  }
+
+  /// Stops when no ready turn remains. Timers may still be pending.
+  Self.runUntilIdle() -> Unit {
+    while serviceEvents(false) {
+      let next = nextScheduled
+      if next.isSome { next.unwrap.resumeScheduled() }
+    }
+    ()
+  }
+
+  /// Drains queued work and live external sources, then reports failures.
   Self.runScheduled() -> Unit {
-    let mut next = nextScheduled
-    while next.isSome {
-      let mut f = next.unwrap
-      f.resumeScheduled()
-      next = nextScheduled
+    while serviceEvents(true) {
+      let next = nextScheduled
+      if next.isSome { next.unwrap.resumeScheduled() }
     }
     reportUnhandledScheduledFailures
     ()

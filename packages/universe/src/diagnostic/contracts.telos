@@ -3,6 +3,8 @@
 //! Defines the exception hierarchy for Design-by-Contract assertions,
 //! including preconditions, postconditions, and class invariants.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 /// Raised when a method precondition (`@requires`) is violated by the caller.
 class PreconditionError is Error {}
 
@@ -11,3 +13,11 @@ class PostconditionError is Error {}
 
 /// Raised when a class state invariant (`@invariant`) fails verification.
 class InvariantError is Error {}
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for PreconditionError {}
+impl ErrorProtocol for PreconditionError {}
+impl Display for PostconditionError {}
+impl ErrorProtocol for PostconditionError {}
+impl Display for InvariantError {}
+impl ErrorProtocol for InvariantError {}

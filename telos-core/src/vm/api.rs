@@ -452,33 +452,78 @@ impl VM {
 
     /// Snapshot the producer before a callback floor is unwound. A miss or
     /// a second cleanup reuses the captured records without another stack walk.
-    pub(super) fn capture_guest_raise(
+    pub(super) fn capture_guest_raise(&mut self, failure: crate::error::PhError, payload: Value, floor: usize) -> crate::error::PhError {
+        self.capture_guest_raise_at(failure, payload, floor, None)
+    }
+
+    pub(super) fn capture_guest_raise_at(
         &mut self,
         failure: crate::error::PhError,
         payload: Value,
         floor: usize,
+        initiating_site: Option<crate::error::FrameRecord>,
     ) -> crate::error::PhError {
-        use crate::error::{FrameRecord, PhError};
-        let (failure, origin) = failure.into_underlying();
+        use crate::error::{DiagnosticOccurrence, FrameRecord, PhError, RaiseSite};
+        use std::sync::Arc;
+
+        let (failure, native) = failure.into_underlying();
         let mut raised = match failure {
             PhError::Runtime(raised @ RuntimeError::Raise { .. }) => raised,
             other => Self::raise_structured(payload, other.to_string()),
         };
-        if let RuntimeError::Raise { traceback, .. } = &mut raised {
-            let records = traceback.get_or_insert_with(|| self.capture_frames(floor));
-            if let Some(origin) = origin
-                && !records.iter().any(|record| {
-                    matches!(record, FrameRecord::Native { class, selector }
-                        if *class == origin.class && *selector == origin.selector)
-                })
+        if let RuntimeError::Raise { traceback, rendered, help, .. } = &mut raised
+            && traceback.is_none()
+        {
+            let limit = self.diagnostic_frame_limit.min(DiagnosticOccurrence::MAX_FRAMES);
+            // Keep the innermost activations. Even with tracing disabled we
+            // retain the exact throw site independently of the frame budget.
+            let capacity = limit.saturating_sub(usize::from(native.is_some()));
+            let start = floor.max(self.frames.len().saturating_sub(capacity.max(1)));
+            let mut frames = self.capture_frames(start);
+            let native = native.map(|origin| FrameRecord::Native {
+                class: origin.class,
+                selector: origin.selector,
+            });
+            let origin = initiating_site.or_else(|| frames.last().cloned()).or_else(|| native.clone());
+            let extraction_caller = self.extraction_caller(&frames);
+            let truncated = self.frames.len().saturating_sub(floor) + usize::from(native.is_some()) > limit;
+            frames.truncate(capacity);
+            if let Some(record) = native
+                && limit > 0
             {
-                records.push(FrameRecord::Native {
-                    class: origin.class,
-                    selector: origin.selector,
-                });
+                frames.push(record);
             }
+            *traceback = Some(Arc::new(DiagnosticOccurrence {
+                site: Arc::new(RaiseSite {
+                    error: payload,
+                    rendered: rendered.clone(),
+                    help: help.clone(),
+                    origin,
+                    extraction_caller,
+                    fiber: self.heap.fiber(self.current).seq,
+                }),
+                frames: Arc::new(frames),
+                displaced: None,
+                displaced_cut: false,
+                truncated,
+                limit,
+            }));
         }
         PhError::Runtime(raised)
+    }
+
+    /// Prefer the immediate caller only for the actual Universe helper
+    /// activation. Retain no object handles and respect the trace budget.
+    fn extraction_caller(&self, frames: &[crate::error::FrameRecord]) -> Option<Box<crate::error::FrameRecord>> {
+        let [.., caller, _] = frames else {
+            return None;
+        };
+        let mut label = caller.clone();
+        let crate::error::FrameRecord::Normal { span, .. } = &mut label else {
+            return None;
+        };
+        *span = self.frames.last()?.extraction_range()?;
+        Some(Box::new(label))
     }
 
     /// Pushes a call frame, refusing once the `.telos` call-depth ceiling is reached.
@@ -721,6 +766,8 @@ impl VM {
                 module: module_sym,
                 method: method_sym,
                 line,
+                span,
+                source_id: closure.callable.chunk.source_id,
             });
         }
         records
@@ -728,10 +775,14 @@ impl VM {
 
     /// Captures the parked frames of `fiber_ref` as `FrameRecord`s.
     pub fn capture_parked_frames(&mut self, fiber_ref: ObjRef) -> Vec<crate::error::FrameRecord> {
+        self.parked_frame_suffix(fiber_ref, usize::MAX)
+    }
+
+    pub(super) fn parked_frame_suffix(&mut self, fiber_ref: ObjRef, limit: usize) -> Vec<crate::error::FrameRecord> {
         let mut records = Vec::new();
         let fiber = self.heap.fiber(fiber_ref);
         let end_idx = fiber.frames.len();
-        for idx in 0..end_idx {
+        for idx in end_idx.saturating_sub(limit)..end_idx {
             let frame = &fiber.frames[idx];
             let closure = self.heap.closure(frame.closure);
             let module_id = closure.module;
@@ -765,6 +816,8 @@ impl VM {
                 module: module_sym,
                 method: method_sym,
                 line,
+                span,
+                source_id: closure.callable.chunk.source_id,
             });
         }
         records

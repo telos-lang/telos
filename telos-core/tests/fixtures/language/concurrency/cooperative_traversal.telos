@@ -1,0 +1,44 @@
+@!test
+@!phase.run
+@!group("concurrency.traversal")
+
+import universe.concurrency as concurrent
+from universe.concurrency import CancellationReason, CancellationSource, Executor, Scheduler, Turn
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.error import Raised
+
+let stop = CancellationSource()
+let mut pulls = 0
+let upstream = [3, 4].iter.inspect |item| { pulls += 1; () }
+let cursor = concurrent.cancellable(upstream, stop.token)
+/// @expect 3
+cursor.next.unwrap
+stop.requestCancellation(CancellationReason::Explicit)
+let failure = Raised.capture(|| { cursor.next }).unwrapErr
+/// @expect true
+pulls == 1 and failure.error === Raised.capture(|| { stop.token.checkpoint() }).unwrapErr.error
+/// @expect 4
+stop.token.masked(|| { cursor.next.unwrap })
+/// @expect true
+stop.token.masked(|| { cursor.next.isNone }) and cursor.next.isNone
+
+let driver = Executor(Scheduler.fifo(), budget: 2)
+let mut seen = 0
+let mut saved: Option<Turn> = None
+let answer = driver.spawn |turn| {
+  saved = Some(turn)
+  let input = [1, 2, 3, 4].iter.inspect |n| { seen += 1; () }
+  concurrent.checkpointed(input, turn).filter |n| { n % 2 == 0 }.toList
+}
+driver.runOne()
+/// @expect true
+seen == 2 and not answer.isReady
+driver.runOne()
+/// @expect true
+seen == 4 and not answer.isReady
+/// @expect "[2, 4]"
+driver.runUntil(answer).toString
+/// @expect true
+driver.close()
+/// @expect true
+Raised.capture(|| { concurrent.checkpointed([1].iter, saved.unwrap).next }).isErr

@@ -56,7 +56,7 @@ impl RegistrationEntriesSectionV1 {
                     .filter_map(|binding| {
                         let callable = match &binding.slot_recipe {
                             PortableConformanceSlotV1::Selection { callable, .. } | PortableConformanceSlotV1::DerivedConditional { callable, .. } => callable,
-                            PortableConformanceSlotV1::Forwarded { .. } => return None,
+                            PortableConformanceSlotV1::Forwarded { .. } | PortableConformanceSlotV1::Packed { .. } => return None,
                         };
                         Some(RegistrationWitnessV1 {
                             trait_owner: binding.trait_owner.clone(),

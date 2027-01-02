@@ -21,11 +21,9 @@
 
 use std::sync::Arc;
 
-use telos_common::range::SourceRange;
-
 use crate::diagnostics::caret::{Label, LabelKind, Snippet};
 use crate::diagnostics::style::{RenderConfig, Role, Styler};
-use crate::error::{FrameRecord, PhError, RuntimeError};
+use crate::error::{DiagnosticOccurrence, FrameRecord, PhError, RuntimeError};
 use crate::interner::Symbol;
 use crate::vm::VM;
 use crate::vm::walk::{FrameName, FrameView};
@@ -59,28 +57,21 @@ pub fn render_traceback(vm: &mut VM, err: &PhError, config: &RenderConfig, trace
 ///
 /// Python order: oldest frame first, error message at the bottom.
 /// Innermost frame gets the caret block; all other frames get a one-line echo.
-fn render_human_traceback(vm: &mut VM, err: &PhError, config: &RenderConfig, trace_core: bool) -> String {
+pub(crate) fn render_human_traceback(vm: &mut VM, err: &PhError, config: &RenderConfig, trace_core: bool) -> String {
     let mut out = String::new();
     let styler = Styler::new(config);
 
     out.push_str(&styler.paint(Role::SeverityError, "Traceback (most recent call last):\n"));
 
-    match err {
-        PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) => {
-            // Caught path: render from the captured FrameRecord vec.
-            render_records_human(&mut out, vm, tb, config, trace_core, &styler);
+    if let Some(occurrence) = err.occurrence() {
+        render_records_human(&mut out, vm, occurrence, config, trace_core, &styler);
+        if occurrence.limit == 0 {
+            out.push_str("  [trace capture disabled]\n");
+        } else if occurrence.truncated {
+            out.push_str("  [trace truncated]\n");
         }
-        PhError::NativeOrigin { source, .. } => {
-            if let PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) = source.as_ref() {
-                render_records_human(&mut out, vm, tb, config, trace_core, &styler);
-            } else {
-                render_live_human(&mut out, vm, config, trace_core, &styler);
-            }
-        }
-        _ => {
-            // Uncaught path: walk the live VM frame stack.
-            render_live_human(&mut out, vm, config, trace_core, &styler);
-        }
+    } else {
+        render_live_human(&mut out, vm, config, trace_core, &styler);
     }
 
     // Optional native frame synthesized from the in-flight send context (IS §5.5).
@@ -117,7 +108,7 @@ fn render_live_human(out: &mut String, vm: &mut VM, config: &RenderConfig, trace
 
 /// Renders a captured `FrameRecord` list (from a caught-and-re-raised error) as
 /// human-readable frame lines, including fiber-boundary chain links (IS §5.3).
-fn render_records_human(out: &mut String, vm: &mut VM, records: &[FrameRecord], config: &RenderConfig, trace_core: bool, styler: &Styler) {
+fn render_records_human(out: &mut String, vm: &mut VM, records: &DiagnosticOccurrence, config: &RenderConfig, trace_core: bool, styler: &Styler) {
     // Partition into fiber groups separated by FiberBoundary records.
     let groups = partition_records(records, vm);
     let groups_len = groups.len();
@@ -145,6 +136,10 @@ fn render_records_human(out: &mut String, vm: &mut VM, records: &[FrameRecord], 
         let is_last_group = group_idx == groups_len - 1;
         emit_human_items(out, vm, &items, config, styler, is_last_group);
         for record in *group_frames {
+            if let FrameRecord::AwaitBoundary { module, line, .. } = record {
+                let name = module.map_or("<unknown>", |m| vm.resolve_symbol(m));
+                out.push_str(&format!("  [await] at {name}:{line}\n"));
+            }
             if let FrameRecord::Native { class, selector } = record {
                 let class_name = vm.resolve_symbol(*class);
                 let selector_name = vm.resolve_symbol(*selector);
@@ -167,78 +162,57 @@ fn render_records_human(out: &mut String, vm: &mut VM, records: &[FrameRecord], 
 /// Format: `{"ev":"traceback","error":{"message":"…","kind":"…"},"frames":[…]}`
 ///
 /// Frames appear oldest-first, matching the human render.
-fn render_json_traceback(vm: &mut VM, err: &PhError) -> String {
+pub(crate) fn render_json_traceback(vm: &mut VM, err: &PhError) -> String {
     let message = err.to_string();
     let kind = extract_kind_str(vm, err);
 
     let mut json_frames: Vec<String> = Vec::new();
 
-    match err {
-        PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) => {
-            let groups = partition_records(tb, vm);
-            for (_fiber_seq, _boundary, frames) in &groups {
-                for rec in *frames {
-                    match rec {
-                        FrameRecord::Normal { module, method, line } => {
-                            let module_name = vm.resolve_symbol(*module).to_string();
-                            let file = format!("{}.telos", module_name);
-                            let name = vm.resolve_symbol(*method).to_string();
-                            let is_core = is_universe_module(vm, *module);
-                            json_frames.push(json_frame(&module_name, &file, *line, &name, is_core, 1));
-                        }
-                        FrameRecord::Native { class, selector } => {
-                            let name = format!("{}.{}", vm.resolve_symbol(*class), vm.resolve_symbol(*selector));
-                            json_frames.push(json_frame("[native]", "[native]", 0, &name, false, 1));
-                        }
-                        FrameRecord::FiberBoundary { .. } => {}
+    if let Some(tb) = err.occurrence() {
+        for (seq, _, frames) in partition_records(tb, vm) {
+            for rec in frames {
+                match rec {
+                    FrameRecord::Normal { module, method, line, .. } => {
+                        let name = vm.resolve_symbol(*module);
+                        json_frames.push(json_frame(
+                            name,
+                            &format!("{name}.telos"),
+                            *line,
+                            vm.resolve_symbol(*method),
+                            is_universe_module(vm, *module),
+                            seq,
+                        ));
                     }
+                    FrameRecord::AwaitBoundary { observer, module, line, .. } => {
+                        let name = module.map_or("<unknown>", |m| vm.resolve_symbol(m));
+                        json_frames.push(json_frame(name, &format!("{name}.telos"), *line, "[await]", false, *observer));
+                    }
+                    FrameRecord::Native { class, selector } => {
+                        let name = format!("{}.{}", vm.resolve_symbol(*class), vm.resolve_symbol(*selector));
+                        json_frames.push(json_frame("[native]", "[native]", 0, &name, false, seq));
+                    }
+                    FrameRecord::FiberBoundary { .. } => {}
                 }
             }
         }
-        PhError::NativeOrigin { source, .. } => {
-            if let PhError::Runtime(RuntimeError::Raise { traceback: Some(tb), .. }) = source.as_ref() {
-                let groups = partition_records(tb, vm);
-                for (_fiber_seq, _boundary, frames) in &groups {
-                    for rec in *frames {
-                        match rec {
-                            FrameRecord::Normal { module, method, line } => {
-                                let module_name = vm.resolve_symbol(*module).to_string();
-                                let file = format!("{}.telos", module_name);
-                                let name = vm.resolve_symbol(*method).to_string();
-                                let is_core = is_universe_module(vm, *module);
-                                json_frames.push(json_frame(&module_name, &file, *line, &name, is_core, 1));
-                            }
-                            FrameRecord::Native { class, selector } => {
-                                let name = format!("{}.{}", vm.resolve_symbol(*class), vm.resolve_symbol(*selector));
-                                json_frames.push(json_frame("[native]", "[native]", 0, &name, false, 1));
-                            }
-                            FrameRecord::FiberBoundary { .. } => {}
-                        }
-                    }
-                }
-            } else {
-                let views: Vec<FrameView> = vm.walk().collect();
-                for v in &views {
-                    let module_name = vm.resolve_symbol(v.module).to_string();
-                    let file = format!("{}.telos", module_name);
-                    let name = frame_name_to_string(vm, &v.name);
-                    json_frames.push(json_frame(&module_name, &file, v.line, &name, v.is_core, v.fiber));
-                }
-            }
-        }
-        _ => {
-            let views: Vec<FrameView> = vm.walk().collect();
-            for v in &views {
-                let module_name = vm.resolve_symbol(v.module).to_string();
-                let file = format!("{}.telos", module_name);
-                let name = frame_name_to_string(vm, &v.name);
-                json_frames.push(json_frame(&module_name, &file, v.line, &name, v.is_core, v.fiber));
-            }
+    } else {
+        for v in vm.walk() {
+            let name = vm.resolve_symbol(v.module);
+            json_frames.push(json_frame(
+                name,
+                &format!("{name}.telos"),
+                v.line,
+                &frame_name_to_string(vm, &v.name),
+                v.is_core,
+                v.fiber,
+            ));
         }
     }
 
     // Optional native frame (IS §5.5).
-    if let Some(crate::error::NativeFrameIdentity { selector: sel, class: cls }) = err.native_origin() {
+    if err.occurrence().is_none()
+        && let Some(crate::error::NativeFrameIdentity { selector: sel, class: cls }) = err.native_origin()
+    {
         let sel_str = vm.resolve_symbol(sel).to_string();
         let cls_str = vm.resolve_symbol(cls).to_string();
         let name = format!("{}.{}", cls_str, sel_str);
@@ -246,8 +220,13 @@ fn render_json_traceback(vm: &mut VM, err: &PhError) -> String {
     }
 
     let frames_json = json_frames.join(",");
+    let capture = match err.occurrence() {
+        Some(tb) if tb.limit == 0 => ",\"traceUnavailable\":\"trace capture disabled\"",
+        Some(tb) if tb.truncated => ",\"traceTruncated\":true",
+        _ => "",
+    };
     format!(
-        "{{\"ev\":\"traceback\",\"error\":{{\"message\":{},\"kind\":{}}},\"frames\":[{}]}}\n",
+        "{{\"ev\":\"traceback\",\"error\":{{\"message\":{},\"kind\":{}}},\"frames\":[{}]{capture}}}\n",
         json_str(&message),
         json_str(&kind),
         frames_json,
@@ -446,13 +425,40 @@ fn emit_source_echo(out: &mut String, view: &FrameView) {
 /// Returns `None` when the innermost frame has no source text or there are no
 /// frames at all.
 fn innermost_caret_block(vm: &VM, err: &PhError, config: &RenderConfig) -> Option<String> {
-    let frame = vm.frames.last()?;
-    let closure = vm.heap.closure(frame.closure);
-    let module = vm.heap.module(closure.module);
-    let source_id = closure.callable.chunk.source_id;
+    let (module, source_id, span) = if let Some(occurrence) = err.occurrence() {
+        let location = |frame: &FrameRecord| {
+            let FrameRecord::Normal { module, source_id, span, .. } = frame else {
+                return None;
+            };
+            let module = vm.heap.module(vm.find_module_by_symbol(*module)?);
+            Some((module, *source_id, *span))
+        };
+        occurrence
+            .site
+            .extraction_caller
+            .as_deref()
+            .and_then(location)
+            .filter(|(module, id, span)| module.source_at(*id).is_some_and(|source| source.get(span.start..span.end).is_some()))
+            .or_else(|| occurrence.site.origin.as_ref().and_then(location))?
+    } else {
+        let frame = vm.frames.last()?;
+        let closure = vm.heap.closure(frame.closure);
+        let chunk = &closure.callable.chunk;
+        // Uncaught root failures still have live frames and need no
+        // occurrence allocation. Use exactly the same checked activation.
+        let caller = frame.extraction_range().and_then(|span| {
+            let [.., caller, _] = vm.frames.as_slice() else {
+                return None;
+            };
+            let caller = vm.heap.closure(caller.closure);
+            let module = vm.heap.module(caller.module);
+            let id = caller.callable.chunk.source_id;
+            module.source_at(id)?.get(span.start..span.end)?;
+            Some((module, id, span))
+        });
+        caller.unwrap_or_else(|| (vm.heap.module(closure.module), chunk.source_id, chunk.span_at(frame.ip.saturating_sub(1))))
+    };
     let source: Arc<String> = module.source_at(source_id)?.clone();
-    let span_index = frame.ip.saturating_sub(1);
-    let span: SourceRange = closure.callable.chunk.span_at(span_index);
     let module_name = vm.resolve_symbol(module.name_sym);
     let file = format!("{}.telos", module_name);
     let msg = err.to_string();
@@ -473,6 +479,9 @@ fn innermost_caret_block(vm: &VM, err: &PhError, config: &RenderConfig) -> Optio
 ///
 /// Returns `None` when no native context is set.
 fn maybe_native_frame_line(vm: &VM, err: &PhError, styler: &Styler) -> Option<String> {
+    if err.occurrence().is_some() {
+        return None;
+    }
     let crate::error::NativeFrameIdentity { selector: sel, class: cls } = err.native_origin()?;
     let sel_str = vm.resolve_symbol(sel);
     let cls_str = vm.resolve_symbol(cls);
@@ -495,51 +504,47 @@ fn maybe_native_frame_line(vm: &VM, err: &PhError, styler: &Styler) -> Option<St
 /// precedes this group; `None` for the first group (no prior fiber crossing).
 type FiberGroup<'a> = (u32, Option<(Option<Symbol>, u32)>, &'a [FrameRecord]);
 
-/// Partitions a flat `FrameRecord` slice into fiber groups.
-///
-/// Each `FiberBoundary` record ends the current group and starts a new one.
-fn partition_records<'a>(records: &'a [FrameRecord], vm: &VM) -> Vec<FiberGroup<'a>> {
+/// Capture appends the failed fiber's boundary *after* its frames,
+/// before appending the resumer. Render the oldest caller first.
+fn partition_records<'a>(records: &'a DiagnosticOccurrence, vm: &VM) -> Vec<FiberGroup<'a>> {
     let mut groups: Vec<FiberGroup<'a>> = Vec::new();
-    let current_fiber_seq = vm.heap.fiber(vm.current).seq;
-
-    let mut group_start = 0usize;
-    let mut current_seq = current_fiber_seq;
-    let mut pending_boundary: Option<(Option<Symbol>, u32)> = None;
-
+    let mut start = 0;
     for (i, rec) in records.iter().enumerate() {
         if let FrameRecord::FiberBoundary { seq, spawn_file, spawn_line } = rec {
-            // Close the current group up to (not including) this boundary.
-            groups.push((current_seq, pending_boundary.take(), &records[group_start..i]));
-            group_start = i + 1;
-            current_seq = *seq;
-            pending_boundary = Some((*spawn_file, *spawn_line));
+            groups.push((*seq, Some((*spawn_file, *spawn_line)), &records[start..i]));
+            start = i + 1;
         }
     }
-    // Push the last (or only) group.
-    groups.push((current_seq, pending_boundary, &records[group_start..]));
+    let seq = if start == 0 { records.site.fiber } else { vm.heap.fiber(vm.current).seq };
+    groups.push((seq, None, &records[start..]));
+    groups.reverse();
     groups
 }
 
 /// Converts a slice of `FrameRecord::Normal` entries into synthetic `FrameView`s.
 ///
 /// Boundary records within the slice are skipped (already consumed by
-/// [`partition_records`]). Records carry only `line` (not byte `span`), so the
-/// caret block falls back to the live-walk path instead.
+/// [`partition_records`]). Resolve source from the captured chunk identity.
 fn records_to_views(vm: &mut VM, records: &[FrameRecord], fiber_seq: u32) -> Vec<FrameView> {
     let mut views = Vec::with_capacity(records.len());
     for rec in records {
-        if let FrameRecord::Normal { module, method, line } = rec {
-            // Best-effort source resolution via source_id 0.
+        if let FrameRecord::Normal {
+            module,
+            method,
+            line,
+            span,
+            source_id,
+        } = rec
+        {
             let source = vm
                 .find_module_by_symbol(*module)
-                .and_then(|mod_ref| vm.heap.module(mod_ref).source_at(0).cloned());
+                .and_then(|mod_ref| vm.heap.module(mod_ref).source_at(*source_id).cloned());
             let is_core = is_universe_module(vm, *module);
             views.push(FrameView {
                 module: *module,
                 name: FrameName::Method(*method),
                 line: *line,
-                // Records store line numbers only; byte span is unavailable.
-                span: SourceRange::new(0, 0),
+                span: *span,
                 source,
                 is_core,
                 fiber: fiber_seq,

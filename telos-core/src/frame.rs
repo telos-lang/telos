@@ -113,6 +113,9 @@ pub struct CallFrame {
     pub stack_offset: usize,
     /// Source span of the call site, for stack traces.
     pub caller_source: Option<SourceRange>,
+    /// Checked at dispatch against the selected method. Only this activation
+    /// can use its caller_source as the primary extraction label.
+    pub(crate) extraction_helper: Option<crate::typing::RuntimeCallableRef>,
     /// Monotonically-assigned generation for this activation.
     pub generation: u64,
     /// The home-frame token this activation returns *through* on a non-local
@@ -148,6 +151,11 @@ pub struct CallFrame {
 }
 
 impl CallFrame {
+    pub(crate) fn extraction_range(&self) -> Option<SourceRange> {
+        self.extraction_helper?;
+        self.caller_source.filter(|range| !range.is_empty())
+    }
+
     /// Creates a frame for `closure` with receiver `context`, starting at `ip`
     /// over the stack window at `stack_offset`.
     pub fn new(closure: ObjRef, context: CallContext, ip: usize, stack_offset: usize, caller_source: Option<SourceRange>) -> Self {
@@ -157,6 +165,7 @@ impl CallFrame {
             ip,
             stack_offset,
             caller_source,
+            extraction_helper: None,
             generation: 0,
             home_frame_token: None,
             foreign_receiver_guard: None,

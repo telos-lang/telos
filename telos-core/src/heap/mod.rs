@@ -834,6 +834,7 @@ impl Heap {
             Some(Object::AttributeInvocation(_)) => "AttributeInvocation",
             Some(Object::AttributeLayoutSlot(_)) => "AttributeLayoutSlot",
             Some(Object::StorageCell(_)) => "StorageCell",
+            Some(Object::Raised(_)) => "Raised",
             Some(Object::AdtCase(_)) => "AdtCase",
             Some(Object::OptionSome(_)) => "OptionSome",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",

@@ -1,0 +1,89 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.error import Raised
+from universe.diagnostic.protocol import MessageError, UnwrapError, AnyError
+
+trait Group {
+  detail -> String
+}
+impl Group for MessageError {
+  detail -> String = self.summary
+}
+
+let original = MessageError("first")
+let mut order = ""
+let mut saved: Option<Raised> = None
+let mut same = false
+try {
+  order = "body,"
+  throw original
+} on UnwrapError::EmptyOption(note: _) missed {
+  order = "wrong case"
+} on Group matched, captured {
+  System.gc
+  order = order + matched.detail + ","
+  saved = Some(captured)
+  captured.rethrow()
+} on MessageError again, next {
+  same = next.sameOccurrence(saved.unwrap) and next.sameOccurrence(Raised.current.unwrap) and next.error === original and next.witnessed.isSome
+  order = order + again.summary + ","
+  throw UnwrapError::OkResult(value: 42, note: None)
+} on UnwrapError::ErrResult(error: _, note: _) wrong {
+  order = "wrong variant"
+} on UnwrapError::OkResult(value: _, note: _) exact, site {
+  System.gc
+  if not site.sameOccurrence(saved.unwrap) and site.error === exact {
+    order = order + "case,"
+  }
+} catch unexpected, failure {
+  order = "unexpected catch"
+} ensure {
+  System.gc
+  order = order + "cleanup"
+}
+
+/// @expect "body,first,first,case,cleanup"
+order
+/// @expect true
+same and Raised.current.isNone
+
+let plain = Error("legacy")
+let mut caught = false
+try { throw plain } catch value, occurrence {
+  caught = value === plain and occurrence.error === plain and Raised.current.unwrap.sameOccurrence(occurrence)
+}
+/// @expect true
+caught
+
+let direct = || { throw original }.on(MessageError) |failure, site| {
+  if site.sameOccurrence(Raised.current.unwrap) { return failure.summary }
+  "lost"
+}
+/// @expect "first"
+direct
+
+// A recovering Int and a non-returning callback both preserve the Int tail.
+fn sugar(_ raise: Bool) -> Int {
+  try {
+    if raise { throw MessageError("recover") }
+    7
+  } on MessageError problem { 8 }
+}
+fn ordinary(_ raise: Bool) -> Int {
+  || {
+    if raise { throw MessageError("recover") }
+    7
+  }.on(MessageError) |problem| { 8 }
+}
+fn sugarNever() -> Int {
+  try { 9 } on MessageError problem, event { event.rethrow() }
+}
+fn ordinaryNever() -> Int {
+  || { 9 }.on(MessageError) |problem, event| { event.rethrow() }
+}
+/// @expect true
+sugar(true) == 8 and ordinary(true) == 8 and sugar(false) == 7 and ordinary(false) == 7
+/// @expect true
+sugarNever() == 9 and ordinaryNever() == 9

@@ -1,16 +1,73 @@
-//! Cooperative concurrency and fiber runtime primitives.
+//! Cooperative concurrency on stackful Telos fibers.
 //!
-//! Exposes concurrency and asynchronous execution building blocks:
-//! - [`universe.concurrency.fiber`] — [`Fiber`] concurrency primitive
-//! - [`universe.concurrency.future`] — Asynchronous [`Future`]
-//! - [`universe.concurrency.subscription.FutureSubscription`] — Registration handles for future readiness notifications
-//! - [`universe.concurrency.completion_source.CompletionSource`] — Manual settlement handles for futures
-//! - [`universe.concurrency.backoff.Backoff`] — Retry backoff calculations and suspension strategies
+//! Use TaskScope to own concurrent work and Channel to exchange values.
+//! Execution and Next expose individual suspensions. Executor accepts a
+//! scheduling policy written in ordinary Telos. FutureView shares a result
+//! without sharing the producer's settlement authority.
+//!
+//! Choose an owner before starting work. A scope joins its children on
+//! exit, even if the body returns early. A supervisor lets the caller
+//! choose when to stop accepting services and collect outstanding failures.
+//!
+//! For a single reply, hand out a FutureView. For a sequence, choose a
+//! Channel when one receiver should get each item, Broadcast when every
+//! subscriber needs each item, or Latest when newer state replaces older
+//! state. Keep the close or settlement handle with the producer.
+//!
+//! A zero-capacity channel needs a peer. Start the sender as a child so
+//! the scope body can receive before it joins the child.
+//!
+//! ```telos
+//! from universe.concurrency import TaskScope, Channel, ReceiveResult
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn handoff() -> Unit {
+//!   TaskScope.run(|scope| {
+//!     let queue = Channel<Int>(capacity: 0)
+//!     let sender = queue.sender
+//!     scope.spawn(|| { sender.send(42) })
+//!     match queue.receiver.receive() {
+//!       ReceiveResult::Received(value) => print(value)
+//!       ReceiveResult::Closed => throw Error("Missing reply")
+//!     }
+//!   })
+//! }
+//!
+//! @test
+//! fn scopeJoinsBeforeReturning() -> Unit {
+//!   let child = TaskScope.run(|scope| { scope.spawn(|| { 42 }) })
+//!   if not child.isDone { throw Error("Child escaped its scope") }
+//! }
+//! ```
 
 expose .fiber
 
 export Fiber from .fiber
-export Future from .future
+export (Execution, ExecutionStop, Continuation, ResumeError) from .execution
+export (Future, FutureView) from .future
 export FutureSubscription from .subscription
 export CompletionSource from .completion_source
 export Backoff from .backoff
+export (Channel, ChannelSelector, Sender, Receiver, SendResult, ReceiveResult, TrySendResult, TryReceiveResult) from .channel
+export (CancellationReason, CancellationToken, CancellationSource) from .cancellation
+export (Task, TaskId, TaskScopeId, TaskOutcome, TaskState, TaskSnapshot) from .task
+export (TaskScope, TaskScopeSnapshot) from .task_scope
+export (ServiceSupervisor, ServiceFailure) from .supervisor
+export (Next, Port, Reply, Step) from .computation
+export (Semaphore, PermitResult) from .semaphore
+export (Mutex, LockResult) from .mutex
+export (Barrier, BarrierParticipant, BarrierResult) from .barrier
+export (Broadcast, BroadcastSubscription, Latest, LatestSubscription, Versioned) from .distribution
+export (Coroutine, CoroutineStop, Generator, YieldPort) from .generator
+export (GeneratorIter, GeneratorIterationError, GeneratorCleanupPending) from .generator_iter
+export (CancellableIter, cancellable(_, _), checkpointed(_, _)) from .traversal
+export Turn from .turn
+export (Executor, ExecutorSnapshot, Runnable, Scheduler) from .executor
+export (ExecutorTrace, ExecutorEvent, ExecutorState, ExecutorCause) from .executor
+export (ExecutorInspection, ExternalInterest, WaitSnapshot, WaitKind, WaitDependency, WaitCycle, WaitProgress) from .observation
+export (
+  mapConcurrent(_, limit, transform, consume),
+  mapUnordered(_, limit, transform, consume),
+  forEachConcurrent(_, limit, action)
+) from .concurrent_map

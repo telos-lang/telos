@@ -1,0 +1,180 @@
+// Run from the repository root with a prebuilt debug CLI.
+//   ./target/debug/telos dev run benchmarks/concurrency/fiber_pressure.telos
+//
+// The last five settings control the run. For a larger population increase
+// heldCount in steps in a local copy and set a host memory stop first. For a
+// deeper stack change deepDepth, keeping the 1 and 10 frame controls.
+// Use the same settings on both builds. The warm-up writes no sample rows.
+//
+// Divide elapsed_ns by operations for the named unit. Preparation and
+// printing are outside the guest intervals. GC rows measure elapsed time
+// for one explicit collection. Retained bytes require host instrumentation.
+
+from universe.concurrency import Future
+from universe.time.clock import SystemClock
+
+fn row(_ pass: Int, _ path: String, _ phase: String, _ depth: Int,
+       _ population: Int, _ unit: String, _ count: Int, _ nanos: Int, _ check: Int) -> Unit {
+  if count <= 0 or nanos <= 0 { throw Error("Invalid pressure sample") }
+  if pass > 0 {
+    print("\(pass),\(path),\(phase),\(depth),\(population),\(unit),\(count),\(nanos),\(check)")
+  }
+  ()
+}
+
+// The recursive calls stay live throughout the measured switches. Every
+// frame checks its child's result on the separate final return.
+fn exchange(_ depth: Int, _ rounds: Int) -> Int {
+  if depth == 1 {
+    let mut token = 0
+    while token <= rounds {
+      Fiber.yield(token)
+      token = token + 1
+    }
+    return token
+  }
+  let returned = exchange(depth - 1, rounds)
+  if returned != rounds + depth - 1 { throw Error("Lost a nested activation") }
+  returned + 1
+}
+
+fn switches(_ pass: Int, _ depth: Int, _ rounds: Int) -> Unit {
+  let clock = SystemClock.instance
+  let peer = Fiber(|| { exchange(depth, rounds) })
+  if peer.call() != 0 or peer.isDone { throw Error("Missing initial yield") }
+  let mut i = 0
+  let mut sum = 0
+  let start = clock.now
+  while i < rounds {
+    i = i + 1
+    if peer.call() != i { throw Error("Transfer token mismatch") }
+    sum = sum + i
+  }
+  if 2 * sum != rounds * (rounds + 1) { throw Error("Missing transfer") }
+  let end = clock.now
+  if peer.call() != rounds + depth or not peer.isDone { throw Error("Missing terminal return") }
+  let drained = clock.now
+  row(pass, "stack", "switch", depth, 1, "transfer", 2 * rounds, end.since(start).nanoseconds, sum)
+  row(pass, "stack", "drain", depth, 1, "return", 1, drained.since(end).nanoseconds, rounds + depth)
+}
+
+// Capture through a fresh activation for each admission. Drop the driver's
+// pending handles before collection, leaving the waits to retain their stacks.
+fn waiter(_ number: Int, _ payload: List<Int>, _ expected: Int,
+          _ gate: Future<Unit>, _ done: List<Fiber>) -> Fiber {
+  Fiber(|| {
+    let owner = Fiber.current
+    let saved = payload
+    gate.await
+    if not (owner === Fiber.current) or not (saved === payload) {
+      throw Error("Parked identity changed")
+    }
+    if saved.at(0) != expected {
+      throw Error("Parked capture changed")
+    }
+    if done.size + 1 != number { throw Error("Wake lost, repeated or out of order") }
+    done.append(owner)
+    ()
+  })
+}
+
+fn held(_ pass: Int, _ count: Int, _ independent: Bool) -> Unit {
+  let clock = SystemClock.instance
+  let path = if independent { "distinct" } else { "shared" }
+  let gate = Future<Unit>()
+  let pending = List<Fiber>.withCapacity(count)
+  let done = List<Fiber>.withCapacity(count)
+  let common = List<Int>()
+  common.append(0)
+  let mut i = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    if independent {
+      let payload = List<Int>()
+      payload.append(i)
+      pending.append(waiter(i, payload, i, gate, done))
+    } else {
+      pending.append(waiter(i, common, 0, gate, done))
+    }
+  }
+  if pending.size != count { throw Error("Missing created fiber") }
+  let created = clock.now
+  i = 0
+  while i < count {
+    System.schedule(pending.at(i))
+    i = i + 1
+  }
+  pending.clear
+  if System.runReady(count) != count or not done.isEmpty or System.runOne() {
+    throw Error("Population failed to park")
+  }
+  let parked = clock.now
+  System.gc
+  let collected = clock.now
+  gate.settleValue(())
+  let admitted = clock.now
+  if System.runReady(count) != count or done.size != count or System.runOne() {
+    throw Error("Population failed to drain")
+  }
+  i = 0
+  while i < count {
+    let peer = done.at(i)
+    if not peer.isDone or peer.error.isSome { throw Error("Incomplete waiter") }
+    i = i + 1
+  }
+  let drained = clock.now
+  done.clear
+  let dropped = clock.now
+  System.gc
+  let recovered = clock.now
+  row(pass, path, "create", 0, count, "fiber", count, created.since(start).nanoseconds, count)
+  row(pass, path, "schedule_park", 0, count, "wait", count, parked.since(created).nanoseconds, count)
+  row(pass, path, "held_gc", 0, count, "collection", 1, collected.since(parked).nanoseconds, count)
+  row(pass, path, "wake", 0, count, "admission", count, admitted.since(collected).nanoseconds, count)
+  row(pass, path, "drain", 0, count, "terminal", count, drained.since(admitted).nanoseconds, i)
+  row(pass, path, "released_gc", 0, count, "collection", 1, recovered.since(dropped).nanoseconds, i)
+}
+
+// Creation, a single terminal call and dropping the handle in each iteration
+// exercise turnover independently of both held populations and raw yields.
+fn churn(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let mut i = 0
+  let mut sum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    let peer = Fiber(|| { i })
+    if peer.call() != i or not peer.isDone { throw Error("Incomplete churn iteration") }
+    sum = sum + i
+  }
+  if 2 * sum != count * (count + 1) { throw Error("Churn checksum mismatch") }
+  let elapsed = clock.now.since(start).nanoseconds
+  row(pass, "churn", "create_call_drop", 0, 1, "terminal", count, elapsed, sum)
+}
+
+fn sample(_ pass: Int, _ deep: Int, _ rounds: Int, _ population: Int, _ turnover: Int) -> Unit {
+  if deep < 100 or rounds <= 0 or population <= 0 or turnover <= 0 {
+    throw Error("Invalid pressure workload")
+  }
+  switches(pass, 1, rounds)
+  switches(pass, 10, rounds)
+  switches(pass, deep, rounds)
+  held(pass, population, false)
+  held(pass, population, true)
+  churn(pass, turnover)
+}
+
+let deepDepth = 100
+let heldCount = 16
+let switchRounds = 128
+let churnCount = 64
+let samples = 10
+sample(0, deepDepth, 8, 4, 8)
+print("sample,workload,phase,depth,population,unit,operations,elapsed_ns,checksum")
+let mut pass = 1
+while pass <= samples {
+  sample(pass, deepDepth, switchRounds, heldCount, churnCount)
+  pass = pass + 1
+}

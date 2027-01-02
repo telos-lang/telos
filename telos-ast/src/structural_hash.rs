@@ -806,7 +806,7 @@ impl StructuralHash for AttrKind {
     }
 }
 
-structure!(Attribute { kind, name, arguments ; args, range });
+structure!(Attribute { kind, name, arguments, argument_list_range ; args, range });
 structure!(StaticSymbolRef { root, members ; root_range, range });
 structure!(TypeAnnotation { expr ; range });
 #[allow(deprecated)]
@@ -2649,7 +2649,7 @@ impl StructuralHash for UnaryOp {
 
 structure!(ClosureParameter { name, annotation ; range });
 structure!(ClosureParameters { fixed, positional_rest ;  });
-structure!(BlockExpr { params, body, expr_body ; range });
+structure!(BlockExpr { params, body, expr_body, is_try_clause ; range });
 structure!(MembershipExpr { left, right, negated ; op_range, range });
 structure!(IsMembershipExpr { left, candidates, strict, negated ; op_range, range });
 structure!(TypeTestExpr { subject, target, negated ; op_range, range });

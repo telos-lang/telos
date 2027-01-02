@@ -1,0 +1,72 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Fiber, Future
+from universe.diagnostic.error import Raised, RaiseOrigin, TraceFrame
+
+let primary = Error("body")
+let secondary = Error("cleanup")
+let pending = Future<Int>()
+let failed = Future.async<Int>(|| {
+  try { throw primary } ensure {
+    System.gc
+    pending.await
+    throw secondary
+  }
+})
+System.runOne()
+/// @expect true
+failed.raised.isNone and not failed.isReady
+System.gc
+pending.settleValue(42)
+System.runScheduled()
+System.gc
+let record = failed.raised.unwrap
+/// @expect true
+record.error === secondary and record.displaced.unwrap.error === primary
+/// @expect true
+record.displaced.unwrap.displaced.isNone
+let result = Raised.capture(|| { failed.await }).unwrapErr
+/// @expect true
+record.sameOccurrence(result) and result.displaced.unwrap.sameOccurrence(record.displaced.unwrap)
+/// @expect true
+result.traceback.size == record.traceback.size + 1
+
+// Both unprotected calls propagate through the VM. Protected entry returns
+// the payload without installing a handler on the caller.
+let leaf = Fiber(|| { throw primary })
+let middle = Fiber(|| { leaf.call() })
+let root = Fiber(|| { middle.call() })
+/// @expect true
+root.try() === primary
+System.gc
+let producer = leaf.raised.unwrap
+let finalView = root.raised.unwrap
+/// @expect true
+producer.sameOccurrence(middle.raised.unwrap) and producer.sameOccurrence(finalView)
+let mut crossings = 0
+let mut natives = 0
+let mut i = 0
+while i < finalView.traceback.size {
+  match finalView.traceback.at(i) {
+    TraceFrame::FiberBoundary(origin: _) => { crossings = crossings + 1 }
+    TraceFrame::Call(name: _, origin: whereRaised) => {
+      match whereRaised {
+        RaiseOrigin::Native(className: _, selector: _) => { natives = natives + 1 }
+        _ => ()
+      }
+    }
+    _ => ()
+  }
+  i = i + 1
+}
+/// @expect 2
+crossings
+/// @expect 1
+natives
+/// @expect true
+Raised.current.isNone and producer.traceback.size < finalView.traceback.size
+let success = Fiber(|| { primary })
+/// @expect true
+success.call() === primary and success.raised.isNone and success.error.isNone

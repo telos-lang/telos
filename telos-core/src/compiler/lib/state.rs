@@ -33,6 +33,14 @@ pub(crate) enum ActivationReceiverMode {
     HiddenModule,
     /// Lexical block closure with `<block-receiver>` in slot 0.
     Block,
+    /// A synthetic protected body, handler or cleanup with a lexical return.
+    TryClause,
+}
+
+impl ActivationReceiverMode {
+    pub(super) fn is_block(self) -> bool {
+        matches!(self, Self::Block | Self::TryClause)
+    }
 }
 
 /// The mutable per-function compilation state for one closure body.
@@ -181,7 +189,7 @@ impl FunctionState {
         captures_source_self: bool,
         constructor_name: Option<String>,
     ) -> Self {
-        let is_block = matches!(receiver_mode, ActivationReceiverMode::Block);
+        let is_block = receiver_mode.is_block();
         FunctionState {
             chunk: Chunk::default(),
             locals: Vec::new(),

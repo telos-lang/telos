@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("concurrency.scheduling")
+
+from universe.concurrency import Future
+
+System.sleep(Duration.milliseconds(20)).await
+System.sleep(Duration.milliseconds(250)).await
+
+let result = Future<Int>()
+let log = List<Int>()
+System.schedule || { log.append(1) }
+System.schedule || { result.settleValue(2) }
+System.schedule || { log.append(3) }
+
+/// @expect 2
+result.await
+/// @expect 1
+log.size
+/// @expect true
+System.runOne()
+/// @expect 3
+log.at(1)
+/// @expect false
+System.runOne()
+
+let manual = Fiber(|| {
+  System.sleep(Duration.milliseconds(75)).await
+  Fiber.yield(4)
+  5
+})
+/// @expect 4
+manual.call()
+/// @expect 5
+manual.call()

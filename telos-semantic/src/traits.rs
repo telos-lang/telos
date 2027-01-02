@@ -655,13 +655,22 @@ impl TraitSurface {
             .find(|member| member.requirement.selector == *selector && member.requirement.side == side)
     }
 
-    /// Iterates every requirement with this selector and side. More than one
-    /// arises when distinct traits in the supertrait closure declare the same
-    /// selector; their requirements remain separate obligations.
+    /// Iterates every requirement accepting this selector and side (either by
+    /// exact selector match, or via a rest requirement's [`SelectorDomain`]
+    /// when no exact requirement owned by the same trait shadows it). More than
+    /// one arises when distinct traits in the supertrait closure accept the
+    /// same call selector; their requirements remain separate obligations.
     pub fn members_for_selector<'a>(&'a self, selector: &'a Selector, side: DispatchSide) -> impl Iterator<Item = &'a TraitSurfaceMember> + 'a {
-        self.members
-            .values()
-            .filter(move |member| member.requirement.selector == *selector && member.requirement.side == side)
+        self.members.values().filter(move |member| {
+            member.requirement.side == side
+                && (member.requirement.selector == *selector
+                    || (member.signature.selector_domain().contains(selector)
+                        && !self.members.values().any(|exact| {
+                            exact.requirement.side == side
+                                && exact.requirement.owner == member.requirement.owner
+                                && exact.requirement.selector == *selector
+                        })))
+        })
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&TraitRequirementId, &TraitSurfaceMember)> {
@@ -773,6 +782,340 @@ fn term_mentions_self(store: &TypeStore, term: &TypeTerm) -> bool {
         TypeTerm::Canonical(ty) => type_mentions_self(store, *ty),
         TypeTerm::Infer(_) => false,
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum SelfPolarity {
+    Covariant,
+    Contravariant,
+    Invariant,
+}
+
+impl SelfPolarity {
+    fn flip(self) -> Self {
+        match self {
+            Self::Covariant => Self::Contravariant,
+            Self::Contravariant => Self::Covariant,
+            Self::Invariant => Self::Invariant,
+        }
+    }
+
+    fn combine(self, variance: crate::types::variance::Variance) -> Self {
+        use crate::types::variance::Variance;
+        match variance {
+            Variance::Covariant => self,
+            Variance::Contravariant => self.flip(),
+            Variance::Invariant => Self::Invariant,
+        }
+    }
+}
+
+/// Returns whether a sum-root conformance (`impl Tr for Sum`) may soundly
+/// discharge a conformance obligation for an exact case (`Sum::Case |= Tr`).
+///
+/// Sound iff no bare `Self` appears in a covariant or invariant position across
+/// the trait's elaborated requirements, constraints, or prerequisite `Self`
+/// bounds. Purely contravariant occurrences (such as `Equatable`'s
+/// `==(_ other: Self) -> Bool`) and `Self`-free traits (such as `Show`) remain
+/// sound because `Sum::Case <: Sum`.
+pub fn trait_allows_exact_case_inheritance(surface: &TraitSurface, surfaces: Option<&TraitSurfaceTable>, store: &TypeStore) -> bool {
+    let mut visited_traits = std::collections::BTreeSet::new();
+    trait_allows_exact_case_inheritance_inner(surface, surfaces, store, &mut visited_traits)
+}
+
+fn trait_allows_exact_case_inheritance_inner(
+    surface: &TraitSurface,
+    surfaces: Option<&TraitSurfaceTable>,
+    store: &TypeStore,
+    visited_traits: &mut std::collections::BTreeSet<DeclarationId>,
+) -> bool {
+    if !visited_traits.insert(surface.declaration.clone()) {
+        return true;
+    }
+    let mut seen = std::collections::HashSet::new();
+    if let Some(generics) = &surface.generic_signature
+        && !constraints_allow_exact_case_inheritance(&generics.constraints, surfaces, store, &mut seen, visited_traits)
+    {
+        return false;
+    }
+    for member in surface.members.values() {
+        for signature in member.contracts() {
+            if let Some(ret_ty) = signature.declared_return.canonical_type()
+                && !type_self_polarity_allowed(store, ret_ty, SelfPolarity::Covariant, &mut seen)
+            {
+                return false;
+            }
+            if matches!(signature.declared_return.state, DeclaredTypeState::Known(TypeTerm::SelfType(_))) {
+                return false;
+            }
+            if let Some(inferred) = &signature.inferred_return
+                && let Some(ret_ty) = inferred.ty()
+                && !type_self_polarity_allowed(store, ret_ty, SelfPolarity::Covariant, &mut seen)
+            {
+                return false;
+            }
+            for parameter in &signature.parameters {
+                if !declared_fact_self_polarity_allowed(store, &parameter.declared_type, SelfPolarity::Contravariant, &mut seen) {
+                    return false;
+                }
+                match &parameter.contract {
+                    crate::signature::ParameterContract::Fixed(fact) => {
+                        if !declared_fact_self_polarity_allowed(store, fact, SelfPolarity::Contravariant, &mut seen) {
+                            return false;
+                        }
+                    }
+                    crate::signature::ParameterContract::Rest { contract, .. } => match contract {
+                        crate::signature::RestValueContract::Element(fact) => {
+                            if !declared_fact_self_polarity_allowed(store, fact, SelfPolarity::Contravariant, &mut seen) {
+                                return false;
+                            }
+                        }
+                        crate::signature::RestValueContract::Lane(lane_ty) => {
+                            if !type_self_polarity_allowed(store, *lane_ty, SelfPolarity::Contravariant, &mut seen) {
+                                return false;
+                            }
+                        }
+                        crate::signature::RestValueContract::Unconstrained | crate::signature::RestValueContract::Invalid(_) => {}
+                    },
+                }
+            }
+            if let Some(generics) = &signature.generics
+                && !constraints_allow_exact_case_inheritance(&generics.constraints, surfaces, store, &mut seen, visited_traits)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn declared_fact_self_polarity_allowed(
+    store: &TypeStore,
+    fact: &DeclaredTypeFact,
+    polarity: SelfPolarity,
+    seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>,
+) -> bool {
+    match &fact.state {
+        DeclaredTypeState::Known(term) => term_self_polarity_allowed(store, term, polarity, seen),
+        DeclaredTypeState::Dynamic(_) | DeclaredTypeState::Unknown(_) => true,
+    }
+}
+
+fn term_self_polarity_allowed(
+    store: &TypeStore,
+    term: &TypeTerm,
+    polarity: SelfPolarity,
+    seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>,
+) -> bool {
+    match term {
+        TypeTerm::SelfType(_) => polarity == SelfPolarity::Contravariant,
+        TypeTerm::Canonical(ty) => type_self_polarity_allowed(store, *ty, polarity, seen),
+        TypeTerm::Infer(_) => true,
+    }
+}
+
+fn constraints_allow_exact_case_inheritance(
+    constraints: &[GenericConstraint],
+    surfaces: Option<&TraitSurfaceTable>,
+    store: &TypeStore,
+    seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>,
+    visited_traits: &mut std::collections::BTreeSet<DeclarationId>,
+) -> bool {
+    for constraint in constraints {
+        match constraint {
+            GenericConstraint::Subtype { lower, upper } => {
+                if !term_self_polarity_allowed(store, lower, SelfPolarity::Contravariant, seen)
+                    || !term_self_polarity_allowed(store, upper, SelfPolarity::Covariant, seen)
+                {
+                    return false;
+                }
+            }
+            GenericConstraint::Equivalent { left, right } => {
+                if !term_self_polarity_allowed(store, left, SelfPolarity::Invariant, seen)
+                    || !term_self_polarity_allowed(store, right, SelfPolarity::Invariant, seen)
+                {
+                    return false;
+                }
+            }
+            GenericConstraint::Conforms { subject, trait_ref } => {
+                if trait_ref
+                    .arguments
+                    .iter()
+                    .any(|&arg| !type_self_polarity_allowed(store, arg, SelfPolarity::Invariant, seen))
+                {
+                    return false;
+                }
+                let subject_is_bare_self = match subject {
+                    TypeTerm::SelfType(_) => true,
+                    TypeTerm::Canonical(ty) => matches!(store.get(*ty), crate::types::store::TypeData::SelfType(_)),
+                    TypeTerm::Infer(_) => false,
+                };
+                if subject_is_bare_self {
+                    let Some(other_surface) = surfaces.and_then(|table| table.get(&trait_ref.declaration)) else {
+                        return false;
+                    };
+                    if !trait_allows_exact_case_inheritance_inner(other_surface, surfaces, store, visited_traits) {
+                        return false;
+                    }
+                } else if !term_self_polarity_allowed(store, subject, SelfPolarity::Invariant, seen) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn type_self_polarity_allowed(
+    store: &TypeStore,
+    ty: TypeId,
+    polarity: SelfPolarity,
+    seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>,
+) -> bool {
+    use crate::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
+    use crate::types::variance::Variance;
+
+    if !seen.insert((ty, polarity)) {
+        return true;
+    }
+    match store.get(ty) {
+        TypeData::SelfType(_) => polarity == SelfPolarity::Contravariant,
+        TypeData::Applied { origin, arguments } => {
+            if !type_self_polarity_allowed(store, *origin, polarity, seen) {
+                return false;
+            }
+            let origin_decl = match store.get(*origin) {
+                TypeData::Nominal { declaration } => Some(declaration),
+                _ => None,
+            };
+            for (idx, argument) in arguments.iter().enumerate() {
+                let variance = origin_decl
+                    .and_then(|decl| store.get_parameter_variance(decl, idx as u32))
+                    .unwrap_or(Variance::Invariant);
+                let arg_polarity = polarity.combine(variance);
+                match argument {
+                    StaticArgument::Term(arg_ty) => {
+                        if !type_self_polarity_allowed(store, *arg_ty, arg_polarity, seen) {
+                            return false;
+                        }
+                    }
+                    StaticArgument::RecordRow(row_id) => {
+                        if !record_row_self_polarity_allowed(store, *row_id, arg_polarity, seen) {
+                            return false;
+                        }
+                    }
+                    StaticArgument::DynamicType | StaticArgument::Value(_) => {}
+                }
+            }
+            true
+        }
+        TypeData::Callable(callable) => {
+            let flipped = polarity.flip();
+            callable
+                .parameters
+                .iter()
+                .all(|parameter| type_self_polarity_allowed(store, parameter.ty, flipped, seen))
+                && type_self_polarity_allowed(store, callable.return_type, polarity, seen)
+        }
+        TypeData::Union(members) | TypeData::Intersection(members) => members
+            .iter()
+            .all(|&member| type_self_polarity_allowed(store, member, polarity, seen)),
+        TypeData::Tuple(tuple) => {
+            let check_rem = |rem: AnonymousTupleRemainder, seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>| match rem {
+                AnonymousTupleRemainder::Typed(rem_ty) => type_self_polarity_allowed(store, rem_ty, polarity, seen),
+                AnonymousTupleRemainder::None | AnonymousTupleRemainder::Unconstrained => true,
+            };
+            tuple
+                .elements
+                .iter()
+                .all(|element| type_self_polarity_allowed(store, element.ty, polarity, seen))
+                && check_rem(tuple.positional_remainder, seen)
+                && check_rem(tuple.labeled_remainder, seen)
+        }
+        TypeData::Pack(pack) => {
+            let check_rem = |rem: AnonymousTupleRemainder, seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>| match rem {
+                AnonymousTupleRemainder::Typed(rem_ty) => type_self_polarity_allowed(store, rem_ty, polarity, seen),
+                AnonymousTupleRemainder::None | AnonymousTupleRemainder::Unconstrained => true,
+            };
+            pack.elements
+                .iter()
+                .all(|element| type_self_polarity_allowed(store, element.ty, polarity, seen))
+                && check_rem(pack.positional_remainder, seen)
+                && check_rem(pack.labeled_remainder, seen)
+        }
+        TypeData::Record(row_id) => record_row_self_polarity_allowed(store, *row_id, polarity, seen),
+        TypeData::ExactCase { enum_type, .. } => type_self_polarity_allowed(store, *enum_type, polarity, seen),
+        TypeData::AssociatedProjection(projection) => {
+            // `Self::Assoc` evaluates under the sum impl's `Self = Sum`, so bare
+            // `Self` as a projection subject never fabricates an exact-case type.
+            let subject_ok = matches!(store.get(projection.subject), TypeData::SelfType(_))
+                || type_self_polarity_allowed(store, projection.subject, SelfPolarity::Invariant, seen);
+            subject_ok
+                && projection
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .all(|&arg| type_self_polarity_allowed(store, arg, SelfPolarity::Invariant, seen))
+        }
+        TypeData::Existential { trait_ref, associated } => {
+            trait_ref
+                .arguments
+                .iter()
+                .all(|&arg| type_self_polarity_allowed(store, arg, SelfPolarity::Invariant, seen))
+                && associated
+                    .iter()
+                    .all(|(_, arg)| type_self_polarity_allowed(store, *arg, SelfPolarity::Invariant, seen))
+        }
+        TypeData::TypePack(elements) | TypeData::TypePackConcat(elements) | TypeData::LabeledTypePackConcat(elements) => elements
+            .iter()
+            .all(|&element| type_self_polarity_allowed(store, element, polarity, seen)),
+        TypeData::LabeledTypePack(elements) => elements
+            .iter()
+            .all(|element| type_self_polarity_allowed(store, element.element, polarity, seen)),
+        TypeData::TupleFromPacks { positionals, labeled }
+        | TypeData::PackFromPacks { positionals, labeled }
+        | TypeData::CompleteTypePack { positionals, labeled } => {
+            type_self_polarity_allowed(store, *positionals, polarity, seen)
+                && type_self_polarity_allowed(store, *labeled, polarity, seen)
+        }
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => {
+            let flipped = polarity.flip();
+            type_self_polarity_allowed(store, *positionals, flipped, seen)
+                && type_self_polarity_allowed(store, *labeled, flipped, seen)
+                && type_self_polarity_allowed(store, *return_type, polarity, seen)
+        }
+        _ => !type_contains_self(store, ty),
+    }
+}
+
+fn record_row_self_polarity_allowed(
+    store: &TypeStore,
+    row_id: crate::types::id::RecordRowId,
+    polarity: SelfPolarity,
+    seen: &mut std::collections::HashSet<(TypeId, SelfPolarity)>,
+) -> bool {
+    use crate::types::row::{AnonymousRecordRemainder, RecordRowTail};
+    let row = store.record_row(row_id);
+    let fields_ok = row
+        .fields
+        .iter()
+        .all(|field| type_self_polarity_allowed(store, field.ty, polarity, seen));
+    let tail_ok = match &row.tail {
+        RecordRowTail::Closed | RecordRowTail::Parameter(_) => true,
+        RecordRowTail::Projection(ty) => type_self_polarity_allowed(store, *ty, SelfPolarity::Invariant, seen),
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
+            type_self_polarity_allowed(store, *key_type, SelfPolarity::Invariant, seen)
+        }
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+            type_self_polarity_allowed(store, *key_type, SelfPolarity::Invariant, seen)
+                && type_self_polarity_allowed(store, *value_type, polarity, seen)
+        }
+    };
+    fields_ok && tail_ok
 }
 
 /// Whether `ty` mentions the trait's own `Self` anywhere that is not a
@@ -916,20 +1259,40 @@ pub(crate) fn check_member_existential_formation(
 }
 
 type SelectorRequirementBucket = BTreeMap<(Selector, DispatchSide), BTreeMap<DeclarationId, Vec<TraitRequirementId>>>;
+type RestRequirementEntry = (TraitRequirementId, telos_common::selector::SelectorDomain);
+type RestRequirementBucket = BTreeMap<(telos_common::selector::SelectorBase, DispatchSide), BTreeMap<DeclarationId, Vec<RestRequirementEntry>>>;
 
-fn index_trait_surface(index: &mut SelectorRequirementBucket, surface: &TraitSurface) {
+fn index_trait_surface(exact_index: &mut SelectorRequirementBucket, rest_index: &mut RestRequirementBucket, surface: &TraitSurface) {
     for (requirement_id, member) in surface.iter() {
-        index
+        exact_index
             .entry((member.requirement.selector.clone(), member.requirement.side))
             .or_default()
             .entry(surface.declaration.clone())
             .or_default()
             .push(requirement_id.clone());
+        if member
+            .signature
+            .parameters
+            .iter()
+            .any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+        {
+            let domain = member.signature.selector_domain();
+            rest_index
+                .entry((member.requirement.selector.base.clone(), member.requirement.side))
+                .or_default()
+                .entry(surface.declaration.clone())
+                .or_default()
+                .push((requirement_id.clone(), domain));
+        }
     }
 }
 
-fn unindex_trait_declaration(index: &mut SelectorRequirementBucket, declaration: &DeclarationId) {
-    index.retain(|_, by_trait| {
+fn unindex_trait_declaration(exact_index: &mut SelectorRequirementBucket, rest_index: &mut RestRequirementBucket, declaration: &DeclarationId) {
+    exact_index.retain(|_, by_trait| {
+        by_trait.remove(declaration);
+        !by_trait.is_empty()
+    });
+    rest_index.retain(|_, by_trait| {
         by_trait.remove(declaration);
         !by_trait.is_empty()
     });
@@ -942,6 +1305,8 @@ pub struct TraitSurfaceTable {
     entries: ParentMap<DeclarationId, Arc<TraitSurface>>,
     frozen_selector_index: SelectorRequirementBucket,
     local_selector_index: SelectorRequirementBucket,
+    frozen_rest_index: RestRequirementBucket,
+    local_rest_index: RestRequirementBucket,
 }
 
 impl PartialEq for TraitSurfaceTable {
@@ -1088,12 +1453,14 @@ impl TraitSurfaceTable {
         allocations: &mut telos_type_meta::allocation::AllocationBudget,
     ) -> Result<Self, FrozenParentMapError> {
         let mut frozen_selector_index = SelectorRequirementBucket::new();
+        let mut frozen_rest_index = RestRequirementBucket::new();
         for (_, surface) in &entries {
-            index_trait_surface(&mut frozen_selector_index, surface);
+            index_trait_surface(&mut frozen_selector_index, &mut frozen_rest_index, surface);
         }
         Ok(Self {
             entries: ParentMap::from_frozen_entries_with_allocation_budget(entries, allocations)?,
             frozen_selector_index,
+            frozen_rest_index,
             ..Self::default()
         })
     }
@@ -1129,9 +1496,9 @@ impl TraitSurfaceTable {
             "cannot overwrite a canonical trait surface"
         );
         if self.entries.get(&surface.declaration).is_some() {
-            unindex_trait_declaration(&mut self.local_selector_index, &surface.declaration);
+            unindex_trait_declaration(&mut self.local_selector_index, &mut self.local_rest_index, &surface.declaration);
         }
-        index_trait_surface(&mut self.local_selector_index, &surface);
+        index_trait_surface(&mut self.local_selector_index, &mut self.local_rest_index, &surface);
         self.entries.insert(surface.declaration.clone(), surface);
     }
 
@@ -1151,6 +1518,10 @@ impl TraitSurfaceTable {
             by_trait.retain(|declaration, _| &declaration.module != module);
             !by_trait.is_empty()
         });
+        self.local_rest_index.retain(|_, by_trait| {
+            by_trait.retain(|declaration, _| &declaration.module != module);
+            !by_trait.is_empty()
+        });
     }
 
     pub(crate) fn requirements_for_selector(&self, selector: &Selector, side: DispatchSide) -> Vec<(DeclarationId, Vec<TraitRequirementId>)> {
@@ -1158,17 +1529,36 @@ impl TraitSurfaceTable {
         if let Some(parent) = &self.parent {
             out.extend(parent.requirements_for_selector(selector, side));
         }
-        let key = (selector.clone(), side);
-        if let Some(by_trait) = self.frozen_selector_index.get(&key) {
-            for (decl, reqs) in by_trait {
-                out.push((decl.clone(), reqs.clone()));
+        let collect_layer = |exact_index: &SelectorRequirementBucket,
+                             rest_index: &RestRequirementBucket,
+                             out: &mut Vec<(DeclarationId, Vec<TraitRequirementId>)>| {
+            let mut merged: BTreeMap<DeclarationId, Vec<TraitRequirementId>> = BTreeMap::new();
+            let exact_key = (selector.clone(), side);
+            if let Some(by_trait) = exact_index.get(&exact_key) {
+                for (decl, reqs) in by_trait {
+                    merged.entry(decl.clone()).or_default().extend(reqs.iter().cloned());
+                }
             }
-        }
-        if let Some(by_trait) = self.local_selector_index.get(&key) {
-            for (decl, reqs) in by_trait {
-                out.push((decl.clone(), reqs.clone()));
+            let rest_key = (selector.base.clone(), side);
+            if let Some(by_trait) = rest_index.get(&rest_key) {
+                for (decl, entries) in by_trait {
+                    for (req, domain) in entries {
+                        if domain.contains(selector) {
+                            let reqs = merged.entry(decl.clone()).or_default();
+                            let shadowed_by_same_owner_exact = reqs
+                                .iter()
+                                .any(|existing| existing.owner == req.owner && existing.selector == *selector);
+                            if !shadowed_by_same_owner_exact && !reqs.contains(req) {
+                                reqs.push(req.clone());
+                            }
+                        }
+                    }
+                }
             }
-        }
+            out.extend(merged);
+        };
+        collect_layer(&self.frozen_selector_index, &self.frozen_rest_index, &mut out);
+        collect_layer(&self.local_selector_index, &self.local_rest_index, &mut out);
         out
     }
 

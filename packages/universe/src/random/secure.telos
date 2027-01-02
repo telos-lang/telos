@@ -3,6 +3,8 @@
 //! Provides [`SecureRandom`] backed by the host operating system's CSPRNG,
 //! along with [`EntropyError`] raised when the host system fails to yield entropy.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 from universe.diagnostic.argument import ArgumentError
 
 /// Failure to acquire cryptographically suitable entropy from the host operating system.
@@ -55,3 +57,7 @@ export class SecureRandom {
     out
   }
 }
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for EntropyError {}
+impl ErrorProtocol for EntropyError {}

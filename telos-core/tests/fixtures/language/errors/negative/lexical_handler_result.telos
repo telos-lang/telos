@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic) "type.return.mismatch"
+
+fn badRecovery() -> Int {
+  try { throw Error("bad") } catch e {
+    return "wrong"
+  }
+  1
+}

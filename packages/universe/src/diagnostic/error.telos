@@ -3,7 +3,9 @@
 //! All catchable exceptions in Telos inherit from `Error`. This module defines the
 //! base `Error` class carrying messages, causes, kinds, and displaced payloads.
 
-from .protocol import UnwrapError
+from .protocol import UnwrapError, AnyError, Error as ErrorProtocol
+from universe.text.format import Display
+from universe.text.writer import TextWriter
 
 /// Base class for all exception and error types in Telos.
 ///
@@ -11,7 +13,22 @@ from .protocol import UnwrapError
 /// causal error chain, and an optional displaced payload.
 native base class Error is Object {
   native message -> String
+  format(_ writer: any TextWriter) -> Unit { writer.write(self.message) }
   native raise() -> Dynamic
+
+  // Only a VM-created carrier is accepted by these projections.
+  internal native Self.caughtOccurrence -> Option<Dynamic>
+  internal native Self.sameOccurrence(_ left: Dynamic, _ right: Dynamic) -> Bool
+  internal native Self.occurrenceValue(_ handle: Dynamic) -> Dynamic
+  internal native Self.occurrenceHelp(_ handle: Dynamic) -> Option<String>
+  internal native Self.occurrenceDisplaced(_ handle: Dynamic) -> Option<Dynamic>
+  internal native Self.occurrenceDisplacedCut(_ handle: Dynamic) -> Bool
+  internal native Self.occurrenceSize(_ handle: Dynamic) -> Int
+  internal native Self.occurrenceTruncated(_ handle: Dynamic) -> Bool
+  internal native Self.occurrenceDisabled(_ handle: Dynamic) -> Bool
+  internal native Self.occurrenceFrame(_ handle: Dynamic, _ index: Int) -> List<Int>
+  internal native Self.occurrenceLabel(_ handle: Dynamic, _ index: Int, _ method: Bool) -> String
+  internal native Self.rethrowOccurrence(_ handle: Dynamic, _ awaiting: Bool) -> Never
 
   mut _message
   mut _kind
@@ -67,3 +84,113 @@ native class UseAfterCloseError is Error {}
 class TimeoutError is Error {}
 
 export MessageNotUnderstood, UnwrapError, TimeoutError, UseAfterCloseError
+
+/// The VM retains coordinates and labels, never the receiver or its locals.
+/// Byte offsets form a half-open interval. Zero lines denote missing source.
+export data RaiseOrigin {
+  Source(moduleName: String, file: Option<String>, start: Int, end: Int, line: Option<Int>, column: Option<Int>)
+  Native(className: String, selector: String)
+  Unavailable
+}
+
+export data TraceFrame {
+  Call(name: String, origin: RaiseOrigin)
+  FiberBoundary(origin: RaiseOrigin)
+  AwaitBoundary(origin: RaiseOrigin)
+}
+
+/// A bounded read-only view. Projecting one frame does not build the others.
+export class Traceback {
+  _capture: Dynamic
+
+  internal init Self(_ capture: Dynamic) { _capture = capture }
+
+  size -> Int = Error.occurrenceSize(_capture)
+  truncated -> Bool = Error.occurrenceTruncated(_capture)
+  unavailableReason -> Option<String> {
+    if Error.occurrenceDisabled(_capture) { return Some("trace capture disabled") }
+    if size == 0 { return Some("no frames available") }
+    None
+  }
+
+  private site(_ index: Int, _ row: List<Int>) -> RaiseOrigin {
+    let name = Error.occurrenceLabel(_capture, index, false)
+    if row.rawAt(0) == 2 {
+      return RaiseOrigin::Native(className: name, selector: Error.occurrenceLabel(_capture, index, true))
+    }
+    if name == "" { return RaiseOrigin::Unavailable }
+    let line: Option<Int> = if row.rawAt(1) > 0 { Some(row.rawAt(1)) } else { None }
+    RaiseOrigin::Source(moduleName: name, file: None, start: row.rawAt(2), end: row.rawAt(3), line: line, column: None)
+  }
+
+  internal origin -> RaiseOrigin = site(-1, Error.occurrenceFrame(_capture, -1))
+
+  at(_ index: Int) -> TraceFrame {
+    if index < 0 or index >= size { throw Error("Traceback index out of range") }
+    let row = Error.occurrenceFrame(_capture, index)
+    let location = site(index, row)
+    if row.rawAt(0) == 3 { return TraceFrame::FiberBoundary(origin: location) }
+    if row.rawAt(0) == 4 { return TraceFrame::AwaitBoundary(origin: location) }
+    TraceFrame::Call(name: Error.occurrenceLabel(_capture, index, true), origin: location)
+  }
+}
+
+/// A guest raise has identity independent of its payload. Capturing the
+/// same handler twice returns views of one occurrence. Throwing its value
+/// again creates a fresh occurrence. Use rethrow() to keep the first site.
+export class Raised {
+  _capture: Dynamic
+
+  private init Self(_ capture: Dynamic) { _capture = capture }
+
+  internal Self.fromCapture(_ capture: Option<Dynamic>) -> Option<Raised> {
+    if capture.isSome { return Some(Raised(capture.unwrap)) }
+    None
+  }
+
+  /// The innermost active handler on this fiber, if any.
+  Self.current -> Option<Raised> = Raised.fromCapture(Error.caughtOccurrence)
+
+  /// Preserve the success type when the caller has a zero-argument function.
+  Self.capture<T>(_ body: () -> T) -> Result<T, Raised> {
+    try {
+      return Result<T, Raised>::Ok(body.call())
+    } catch failure {
+      return Result<T, Raised>::Error(Raised.current.unwrap)
+    }
+  }
+
+  private handle -> Dynamic = _capture
+  sameOccurrence(_ other: Raised) -> Bool = Error.sameOccurrence(_capture, other.handle)
+  /// The original value can be a class error or a structured diagnostic.
+  error -> Any = Error.occurrenceValue(_capture)
+
+  /// Only values with an actual Error witness can be used as AnyError.
+  witnessed -> Option<AnyError> {
+    let value = error
+    if value is AnyError { return Some(value) }
+    None
+  }
+  origin -> RaiseOrigin = traceback.origin
+  traceback -> Traceback = Traceback(_capture)
+  help -> Option<String> = Error.occurrenceHelp(_capture)
+  displaced -> Option<Raised> = Raised.fromCapture(Error.occurrenceDisplaced(_capture))
+
+  /// True at the last retained link when older displaced failures were omitted.
+  displacedTruncated -> Bool = Error.occurrenceDisplacedCut(_capture)
+
+  rethrow() -> Never = Error.rethrowOccurrence(_capture, false)
+  internal rethrowAtAwait() -> Never = Error.rethrowOccurrence(_capture, true)
+}
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for Error {}
+impl ErrorProtocol for Error {}
+impl Display for MessageNotUnderstood {}
+impl ErrorProtocol for MessageNotUnderstood {}
+impl Display for CannotYieldAcrossNativeFrame {}
+impl ErrorProtocol for CannotYieldAcrossNativeFrame {}
+impl Display for UseAfterCloseError {}
+impl ErrorProtocol for UseAfterCloseError {}
+impl Display for TimeoutError {}
+impl ErrorProtocol for TimeoutError {}

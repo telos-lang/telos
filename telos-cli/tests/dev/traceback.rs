@@ -50,6 +50,95 @@ fn test_json_traceback_format() {
 }
 
 #[test]
+fn extraction_caret_uses_the_checked_helper_caller_and_preserves_the_producer() {
+    let file = std::env::temp_dir().join(format!("traceback_extraction_{}.telos", std::process::id()));
+    let samples = [
+        (
+            "let outcome: Result<Int, String> = Result::Error(\"sensitive\")\noutcome.unwrap\n",
+            "outcome.unwrap",
+            "in unwrap",
+        ),
+        (
+            "let absent: Option<Int> = None\nabsent.expect(\"required\")\n",
+            "absent.expect(\"required\")",
+            "in expect(_)",
+        ),
+        (
+            "from universe.diagnostic.protocol import MessageError\nlet failure: Result<Int, MessageError> = Result::Error(MessageError(\"failure\"))\nfailure.get()\n",
+            "failure.get()",
+            "in get()",
+        ),
+        (
+            "from universe.diagnostic.protocol import MessageError\nlet fail: () -> Int = || { throw MessageError(\"failure\") }\nfail.attempt().get()\n",
+            "fail.attempt().get()",
+            "in get()",
+        ),
+        (
+            "let outcome: Result<Int, String> = Result::Ok(3)\noutcome.expectErr(\"failure expected\")\n",
+            "outcome.expectErr(\"failure expected\")",
+            "in expectErr(_)",
+        ),
+        (
+            "class Own {\n  init Self() {}\n  unwrap -> Never { throw Error(\"own origin\") }\n}\nOwn().unwrap\n",
+            "throw Error(\"own origin\")",
+            "in unwrap",
+        ),
+    ];
+    for (source, primary_line, producer) in samples {
+        fs::write(&file, source).unwrap();
+        let output = run_bin(&[file.to_str().unwrap()]);
+        let _ = fs::remove_file(&file);
+        let stderr = strip_ansi(&String::from_utf8_lossy(&output.stderr));
+        assert!(!output.status.success(), "{source}");
+        let (frames, snippet) = stderr.split_once('×').unwrap_or_else(|| panic!("{stderr}"));
+        assert!(frames.contains(producer), "{stderr}");
+        assert!(snippet.contains(primary_line), "{stderr}");
+        assert!(!snippet.contains("sensitive"), "{stderr}");
+    }
+}
+
+#[test]
+fn awaited_failure_reports_the_producer_and_observer_on_their_own_fibers() {
+    let file = std::env::temp_dir().join(format!("traceback_await_{}.telos", std::process::id()));
+    fs::write(
+        &file,
+        r#"from universe.concurrency import Future
+fn producer() -> Int {
+  throw Error("original producer")
+}
+let job = Future.async<Int>(|| { producer() })
+job.await
+"#,
+    )
+    .unwrap();
+    let output = run_bin(&["--trace-format", "json", file.to_str().unwrap()]);
+    let _ = fs::remove_file(&file);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let events: Vec<_> = stderr
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|event| event["ev"] == "traceback")
+        .collect();
+    assert_eq!(events.len(), 1, "{stderr}");
+    assert_eq!(events[0]["error"]["message"], "original producer");
+    let frames = events[0]["frames"].as_array().unwrap();
+    let at = |name: &str| {
+        let mut matching = frames.iter().filter(|frame| frame["name"] == name);
+        let frame = matching.next().unwrap_or_else(|| panic!("missing {name} in {stderr}"));
+        assert!(matching.next().is_none(), "duplicate {name} in {stderr}");
+        frame
+    };
+    let producer = at("producer()");
+    let observer = at("[await]");
+    assert_eq!(producer["line"], 3);
+    assert_eq!(observer["line"], 6);
+    assert_ne!(producer["fiber"], observer["fiber"]);
+    assert_eq!(at("Error.raise()")["fiber"], producer["fiber"]);
+    assert!(!stderr.contains("rethrowOccurrence"));
+}
+
+#[test]
 fn test_list_spread_traceback_includes_spread_site() {
     let file_path = std::env::temp_dir().join(format!("traceback_list_spread_{}.telos", std::process::id()));
     fs::write(

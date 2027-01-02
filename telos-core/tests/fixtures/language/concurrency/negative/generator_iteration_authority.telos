@@ -1,0 +1,18 @@
+@!test
+@!phase.check
+@!group("concurrency.generators")
+
+from universe.concurrency import GeneratorIter, YieldPort
+
+fn requiresAnswers(_ out: YieldPort<Int, Bool>) -> Unit {
+  /// @expect.diagnostic(phase: semantic) "type.generic.constraint_unsatisfied"
+  out.yieldAll([1, 2])
+}
+
+fn wrongElement(_ out: YieldPort<Int, Unit>) -> Unit {
+  /// @expect.diagnostic(phase: semantic) "type.generic.constraint_unsatisfied"
+  out.yieldAll(["wrong"])
+}
+
+/// @expect.diagnostic(phase: semantic) "member.inaccessible"
+let forged = GeneratorIter<Int, Int>(|| { Some(123) })

@@ -1,0 +1,56 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, Executor, Future, ServiceSupervisor, Task, TaskOutcome
+
+let driver = Executor.fifo()
+let services = ServiceSupervisor(on: driver)
+let otherOwner = ServiceSupervisor(on: driver)
+let release = Future<Int>()
+let other = driver.spawn(|turn| { release.await })
+let never = Future<Int>()
+let mut cleaned = false
+let child = services.spawnCancellable |token| {
+  try { token.await(never) } ensure { Task.yield(); cleaned = true }
+  ()
+}
+let failure = Error("service")
+let failed = services.spawn<Int>(|| { throw failure })
+/// @expect true
+match driver.runUntil(failed.observation) {
+  TaskOutcome::Failed(cause) => cause === failure
+  _ => false
+}
+/// @expect false
+otherOwner.requestCancellation(child, reason: CancellationReason::Explicit)
+/// @expect true
+services.requestCancellation(child, reason: CancellationReason::Explicit)
+let reports = services.close()
+/// @expect true
+cleaned
+/// @expect 1
+reports.size
+/// @expect true
+reports.at(0).task === failed.id
+/// @expect false
+services.isOpen
+/// @expect 1
+driver.snapshot.active
+/// @expect false
+other.isReady
+
+// A supervisor closed inside another job parks on the same driver.
+let nested = driver.spawn(|turn| {
+  otherOwner.spawn(|| { Task.yield(); 41 })
+  otherOwner.close().isEmpty
+})
+/// @expect true
+driver.runUntil(nested)
+/// @expect 0
+otherOwner.activeCount
+release.settleValue(42)
+/// @expect 42
+driver.runUntil(other)
+/// @expect true
+driver.close()

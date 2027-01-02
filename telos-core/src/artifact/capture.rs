@@ -1624,13 +1624,22 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v51() {
+        let trait_call_selectors = self.image.requires_executable_schema_v53();
+        let packed = self.image.requires_executable_schema_v52();
+        self.image.compatibility = if trait_call_selectors || packed || self.image.requires_executable_schema_v51() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
                 if let Some(at) = &mut site.tuple_at {
                     at.literal_bits = 0;
                 }
             }
-            ExecutableCompatibilityV1::current_v51(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+            let version = if trait_call_selectors {
+                ExecutableCompatibilityV1::current_v53
+            } else if packed {
+                ExecutableCompatibilityV1::current_v52
+            } else {
+                ExecutableCompatibilityV1::current_v51
+            };
+            version(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v50() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
                 if let Some(at) = &mut site.tuple_at {
@@ -2620,6 +2629,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         checked_existential_packs: Vec::new(),
+        trait_call_selectors: Vec::new(),
         proxy_creation_specs: Vec::new(),
         family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
@@ -2689,6 +2699,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::AttributeInvocation(_) => "attribute invocation",
         Object::AttributeLayoutSlot(_) => "attribute layout slot",
         Object::StorageCell(_) => "storage cell capability",
+        Object::Raised(_) => "diagnostic occurrence",
         Object::AdtCase(_) => "ADT case",
         Object::OptionSome(_) => "boxed option some",
         Object::Data(_) => "data instance",

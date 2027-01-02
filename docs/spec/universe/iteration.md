@@ -9,6 +9,12 @@ blanket `Iter -> Iterate` conformance, `for`-loop lowering, typed consumers,
 and existing adapter names are owned by
 [Iteration](../lang/traits/iteration.md).
 
+A pull or adapter callback can suspend under the active execution protocol.
+[Concurrent iteration](concurrent-iteration.md) owns generator scopes, receiver
+cursors, checkpoints, cancellation and bounded mapping. Generic adapters
+borrow their inputs. In particular, reaching a prefix limit does not probe
+or close the upstream cursor.
+
 ## 1. Module layout and exports
 
 The reusable iteration surface lives under `packages/universe/src/iteration/`

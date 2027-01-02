@@ -1,0 +1,54 @@
+from universe.diagnostic.attributes import error
+from universe.diagnostic.protocol import Error, AnyError
+from universe.text.format import Display, Debug, DebugFormatter, DebugToken
+from universe.text.writer import TextWriter
+
+data WireFailure {
+  @error("bad byte \(actual:#04x)", code: "E_BYTE")
+  Bad(_ actual: Int)
+  @error("empty")
+  Empty
+}
+fn describe<T>(_ problem: T) -> String where T |= Error { problem.message }
+let wire = WireFailure::Bad(42)
+let erased: AnyError = wire
+print(wire.message)
+print(describe(wire))
+print(erased.message)
+print(WireFailure::Empty.message)
+
+@error(cause: #underlying)
+data HttpError(underlying: Option<AnyError>)
+impl Display for HttpError {
+  format(_ writer: any TextWriter) -> Unit { writer.write("request failed") }
+}
+let http = HttpError(underlying: Option::None)
+print(http.message)
+print(http.cause)
+
+data CheckoutError {
+  @error.forward(convert: true)
+  Payment(_ failure: WireFailure)
+  @error("failed to save", cause: #io)
+  Write(io: HttpError)
+}
+let payment: Result<Int, WireFailure> = Result::Error(wire)
+let mapped = payment.mapErr<CheckoutError>(|failure| { CheckoutError::Payment(failure) })
+print(mapped.unwrapErr.message)
+print(mapped.unwrapErr.cause.unwrap is WireFailure)
+print(mapped.unwrapErr.diagnosticCode.unwrap)
+
+@error("bad port \(port)", help: "change port \(port)")
+data ConfigError(port: Int)
+print(ConfigError(port: 0).help.unwrap)
+
+@error("expired for \(realm)", code: "E_AUTH_EXPIRED")
+data TokenExpired(realm: String, rawToken: String)
+impl Debug for TokenExpired {
+  debugFormat(_ f: DebugFormatter) -> Unit {
+    f.struct("TokenExpired").field("realm", self.realm).fieldToken("rawToken", "<redacted>", DebugToken::Keyword).finish()
+  }
+}
+let token = TokenExpired(realm: "demo", rawToken: "secret")
+print(token.message)
+print("\(token:?)")

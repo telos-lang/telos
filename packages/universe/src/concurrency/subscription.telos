@@ -1,83 +1,150 @@
+//! Registration ownership and exactly-once notification.
+//!
+//! Keep the returned subscription when a listener may lose interest.
+//! Detaching affects only that registration. Delivery marks it inactive
+//! before invoking the callback, so a callback cannot retract itself.
+//! An inactive subscription can therefore mean delivered or detached.
+//!
+//! ```telos
+//! from universe.concurrency import CompletionSource
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn withdrawListener() -> Unit {
+//!   let reply = CompletionSource<Int>()
+//!   let interest = reply.observation.subscribeReady(|| { print("Ready") })
+//!   interest.detach()
+//!   reply.tryResolve(1)
+//!   ()
+//! }
+//!
+//! @test
+//! fn detachOnlyOneObserver() -> Unit {
+//!   let reply = CompletionSource<Int>()
+//!   let mut calls = 0
+//!   let first = reply.observation.subscribeReady(|| { calls = calls + 1 })
+//!   let second = reply.observation.subscribeReady(|| { calls = calls + 1 })
+//!   first.detach()
+//!   reply.tryResolve(1)
+//!   if calls != 1 or second.isActive { throw Error("Wrong delivery count") }
+//!   if first.detach() or second.isDetached { throw Error("Wrong listener state") }
+//! }
+//! ```
+
 from universe.system import System
 from .fiber import Fiber
 
-/// Registration handle representing a listener subscribed to future readiness.
+/// Describes what to notify while a registration is live.
+data SubscriptionTarget {
+  /// Wake the parked fiber only for this particular wait.
+  ///
+  /// @param fiber Fiber that installed the registration.
+  /// @param generation Park generation that excludes stale notifications.
+  Waiting(_ fiber: Fiber, _ generation: Int)
+
+  /// Invoke the registered action after marking the subscription delivered.
+  ///
+  /// @param action Listener to call once on settlement.
+  Callback(_ action: () -> Unit)
+}
+
+/// Tracks the single decision between delivery and withdrawal. Terminal
+/// states release the target and its detach hook.
+data SubscriptionState {
+  /// The listener can still be delivered or withdrawn.
+  ///
+  /// @param target Callback or parked waiter awaiting notification.
+  /// @param detach Hook that updates the source's registration list on withdrawal.
+  Active(_ target: SubscriptionTarget, _ detach: () -> Unit)
+
+  /// Delivery has claimed the target, even if its callback is still running.
+  Delivered
+
+  /// Withdrawal won before delivery and removed the listener's interest.
+  Detached
+}
+
+/// A handle to one notification. Delivery marks it inactive before the
+/// callback runs. Detaching withdraws only this registration and leaves the
+/// producer and other listeners alone.
 export class FutureSubscription {
-  mut _id
-  mut _kind
-  mut _fiber: Option<Fiber>
-  mut _generation
-  mut _callback: Option<() -> Unit>
-  mut _onDetach: Option<() -> Unit>
-  mut _state
+  /// Source-local identifier that remains available after the listener is
+  /// released.
+  _id: Int
 
-  init Self.fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
+  /// Owns the notification target and detach hook only while active.
+  mut _state: SubscriptionState
+
+  /// Registers a wake for a specific park so late notifications cannot wake a
+  /// subsequent wait.
+  ///
+  /// @param id Registration number assigned by the source.
+  /// @param fiber Waiting fiber.
+  /// @param generation Park generation prepared before registration.
+  /// @param onDetach Source cleanup to run on explicit withdrawal.
+  internal init Self.fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
     _id = id
-    _kind = "fiber"
-    _fiber = Option::Some(fiber)
-    _generation = generation
-    _callback = None
-    _onDetach = Option::Some(onDetach)
-    _state = "active"
+    _state = SubscriptionState::Active(SubscriptionTarget::Waiting(fiber, generation), onDetach)
   }
 
-
-  init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
+  /// Stores a single callback registration for the source.
+  ///
+  /// @param id Source-local registration number.
+  /// @param callback Action to invoke if delivery wins.
+  /// @param onDetach Source cleanup to run if withdrawal wins.
+  internal init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
     _id = id
-    _kind = "callback"
-    _fiber = None
-    _generation = 0
-    _callback = Option::Some(callback)
-    _onDetach = Option::Some(onDetach)
-    _state = "active"
+    _state = SubscriptionState::Active(SubscriptionTarget::Callback(callback), onDetach)
   }
 
-  /// Subscription identifier.
+  /// Registration number assigned by the source. Different sources may issue
+  /// the same number.
   id -> Int = _id
 
-  /// Returns `true` if this subscription is actively awaiting delivery.
-  isActive -> Bool = _state == "active"
-
-  /// Returns `true` if this subscription has been cancelled or detached.
-  isDetached -> Bool = _state == "detached"
-
-  /// Detaches and cancels this subscription, releasing all references immediately.
-  ///
-  /// @returns `true` if the subscription was active and successfully detached.
-  detach() -> Bool {
-    if _state == "active" {
-      _state = "detached"
-      _fiber = None
-      _callback = None
-      if _onDetach.isSome {
-        let hook = _onDetach.unwrap
-        _onDetach = None
-        hook.call()
-      }
-      return true
+  /// Whether delivery or withdrawal can still claim this registration.
+  isActive -> Bool {
+    match _state {
+      SubscriptionState::Active(_, _) => true
+      _ => false
     }
-    return false
   }
 
-  /// Delivers readiness notification by waking the parked fiber or executing the callback.
-  deliver() -> Unit {
-    if _state == "active" {
-      _state = "delivered"
-      if _kind == "fiber" {
-        let f = _fiber.unwrap
-        let gen = _generation
-        _fiber = None
-        _onDetach = None
-        System.wake(f, gen)
-      } else {
-        let cb = _callback
-        _callback = None
-        _onDetach = None
-        if cb.isSome {
-          cb.unwrap.call()
+  /// Whether a caller explicitly withdrew the listener. A delivered listener
+  /// is inactive with this flag still false.
+  isDetached -> Bool {
+    match _state {
+      SubscriptionState::Detached => true
+      _ => false
+    }
+  }
+
+  /// Withdraws this registration if delivery has not begun. This can still
+  /// succeed for a later listener in the same notification batch.
+  ///
+  /// @returns `true` only for the call that withdrew the listener.
+  detach() -> Bool {
+    match _state {
+      SubscriptionState::Active(_, hook) => {
+        _state = SubscriptionState::Detached
+        hook.call()
+        true
+      }
+      _ => false
+    }
+  }
+
+  /// Claims an active target before calling it or waking its fiber. Reentrant
+  /// attempts to deliver or withdraw a spent target do nothing.
+  internal deliver() -> Unit {
+    match _state {
+      SubscriptionState::Active(target, _) => {
+        _state = SubscriptionState::Delivered
+        match target {
+          SubscriptionTarget::Waiting(fiber, generation) => { System.wake(fiber, generation); () }
+          SubscriptionTarget::Callback(action) => action.call()
         }
       }
+      _ => ()
     }
-    ()
   }
 }

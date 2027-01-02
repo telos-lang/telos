@@ -1,0 +1,1024 @@
+//! A sample belongs to one executor. A missing producer may belong to its
+//! caller, another executor or arbitrary application code. Even a closed
+//! cycle of observed edges is evidence about this sample only.
+//!
+//! Use snapshot for counts and inspect to trace a parked job through
+//! its dependencies. Match operation and resource queues by position.
+//! An absent producer can mean that a caller still holds a completion
+//! source. Inspecting the executor neither polls events nor resumes jobs.
+//!
+//! Read a cycle together with its escape flags. A timer, cancellation
+//! request or outside producer can change the next sample. A frozen
+//! sample remains useful for comparison after those changes.
+//!
+//! ```telos
+//! from universe.concurrency import Executor, CompletionSource
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn inspectWait() -> Unit {
+//!   let driver = Executor.fifo()
+//!   let input = CompletionSource<Int>()
+//!   let view = input.observation
+//!   let job = driver.spawn(|turn| { turn.waiting("configuration", || { view.await }) })
+//!   driver.runUntilIdle()
+//!   print(driver.inspect.waits.size)
+//!   input.tryResolve(7)
+//!   print(driver.runUntil(job))
+//! }
+//!
+//! @test
+//! fn snapshotSurvivesProgress() -> Unit {
+//!   let driver = Executor.fifo()
+//!   let job = driver.spawn(|turn| { 42 })
+//!   let before = driver.inspect
+//!   driver.runUntil(job)
+//!   if before.ready != 1 or driver.inspect.active != 0 { throw Error("Inconsistent sample") }
+//! }
+//! ```
+
+from universe.collection.mutable_map import MutMap
+from universe.collection.queue import MutQueue, Queue
+from universe.system import System
+from universe.time.clock import Instant, SystemClock
+from universe.time.duration import Duration
+
+/// Classifies a wait or one of its resource operations. For a selection,
+/// pair each operation with the resource at the same position.
+export data WaitKind {
+  /// A pending future with no more specific producer or operation identified.
+  Future
+
+  /// A wait through a read-only result, including an alternative in a
+  /// selection.
+  Observation
+
+  /// A result or fiber produced by a live executor job.
+  Job
+
+  /// A join on a child that has acquired its execution slot.
+  Task
+
+  /// A scope waiting for its admitted children to finish.
+  Scope
+
+  /// A supervisor joining its outstanding services.
+  Supervisor
+
+  /// A producer or pending child waiting for scope capacity.
+  Admission
+
+  /// A registered timer that can settle the target on expiry.
+  Timer
+
+  /// A result awaiting completion of external worker activity.
+  Worker
+
+  /// An external registration waiting for a readiness event.
+  Pollable
+
+  /// A group waiting on the remaining inputs of `all` or `allSettled`.
+  All
+
+  /// Competing inputs where the first observed settlement wins.
+  Race
+
+  /// A callback chain waiting on its input or an adopted result.
+  Transform
+
+  /// A source outcome competing with a timer.
+  Timeout
+
+  /// An offer waiting for a receiver or available capacity.
+  Send
+
+  /// A read waiting for an item or closure.
+  Receive
+
+  /// A group of alternatives competing for one commitment.
+  Selection
+
+  /// An exclusive acquisition waiting for the current reservation to end.
+  Mutex
+
+  /// A queued request for a specified number of permits.
+  Semaphore
+
+  /// An arrival waiting for its generation to release or break.
+  Barrier
+
+  /// A publisher awaiting capacity or a subscriber awaiting a publication.
+  Broadcast
+
+  /// A subscriber waiting for an unseen version or closure.
+  Latest
+
+  /// A labelled operation without a more specific wait plan.
+  Custom
+}
+
+/// Summarizes visible opportunities for progress at sampling time. At
+/// executor level a policy fault takes precedence, then idle, runnable,
+/// external, unresolved and finally quiescent work.
+export data WaitProgress {
+  /// No active jobs remain on the sampled executor.
+  Idle
+
+  /// A job is running or ready to enter. A dependency can use this state for
+  /// a known producer that is not parked.
+  Runnable
+
+  /// A matching external registration may advance the wait.
+  External
+
+  /// Work is parked without a visible immediate way forward. This alone
+  /// cannot establish deadlock.
+  Quiescent
+
+  /// Missing dependency evidence or a policy fault prevents a reliable
+  /// classification.
+  Unknown
+}
+
+/// One external registration matched to a sampled dependency by exact
+/// target identity. Its delay describes the sample time only.
+export data ExternalInterest internal(
+  /// Identifier of the external registration, used to count a shared source
+  /// once.
+  registration: Int,
+
+  /// Identity of the result that this event can settle.
+  target: Int,
+
+  /// External event category, such as a timer, worker or pollable source.
+  kind: WaitKind,
+
+  /// Time left at sampling, or `None` when the source supplies no delay.
+  remaining: Option<Duration>
+)
+
+/// A frozen description of one parked job. Job and wait numbers are local
+/// to the executor. Other identities permit correlation without retaining
+/// the corresponding resources or owners.
+export data WaitSnapshot internal(
+  /// Identity of the executor that owns the parked job.
+  executor: Int,
+
+  /// Executor-local number assigned to this park. A later park gets a new
+  /// number.
+  sequence: Int,
+
+  /// Stable identifier of the job awaiting resumption.
+  job: Int,
+
+  /// Identity of the immediate source on which this job parked.
+  target: Int,
+
+  /// Overall operation responsible for the suspension.
+  kind: WaitKind,
+
+  /// Resource identities in operation order, preserving repeated
+  /// alternatives.
+  resources: Queue<Int>,
+
+  /// Operation for each entry of `resources` at the same index.
+  operations: Queue<WaitKind>,
+
+  /// Target identities reached by expanding the live inputs of this wait.
+  dependencies: Queue<Int>,
+
+  /// Identity of the current resource holder, when known at sampling time.
+  owner: Option<Int>,
+
+  /// Permit count required by a semaphore wait, otherwise `None`.
+  requested: Option<Int>,
+
+  /// Round number for a barrier arrival, otherwise `None`.
+  generation: Option<Int>,
+
+  /// Whether this wait is observing a cancellation request.
+  cancellable: Bool,
+
+  /// Innermost description supplied by `Turn.waiting`, if any.
+  label: Option<String>
+)
+
+/// One edge from a parked job to a target it depends on. A known producer
+/// may have further dependencies of its own.
+export data WaitDependency internal(
+  /// Executor-local number of the waiting job.
+  job: Int,
+
+  /// Identity of the dependency after expanding the wait description.
+  target: Int,
+
+  /// Local job that can settle the target, or `None` when no such job is
+  /// known.
+  producer: Option<Int>,
+
+  /// Evidence for this edge alone, before following a parked producer's own
+  /// dependencies.
+  progress: WaitProgress
+)
+
+/// A cyclic strongly connected component of parked jobs. The flags include
+/// paths through other components. A cycle alone cannot prove deadlock, and
+/// a possible escape need not complete the wait.
+export data WaitCycle internal(
+  /// Local job numbers in the cycle, including a single job with a self-edge.
+  jobs: Queue<Int>,
+
+  /// Whether a path from this component reaches runnable work.
+  runnable: Bool,
+
+  /// Whether a path reaches a matched external registration.
+  external: Bool,
+
+  /// Whether any reachable dependency lacks sufficient progress evidence.
+  unknown: Bool,
+
+  /// Whether a member or a reachable wait observes cancellation.
+  cancellable: Bool
+)
+
+/// A point-in-time view of one executor's work, dependencies and matching
+/// external interests. Sampling leaves the scheduler and live waits
+/// untouched.
+export data ExecutorInspection internal(
+  /// Identity used to correlate this sample with its wait records.
+  executor: Int,
+
+  /// Clock reading taken when inspection began.
+  observed: Instant,
+
+  /// Total number of unfinished jobs, including jobs awaiting first entry.
+  active: Int,
+
+  /// Number of admissions currently eligible for selection.
+  ready: Int,
+
+  /// Active jobs accounted for by neither a ready ticket nor a live park.
+  running: Int,
+
+  /// Tickets awaiting delivery to the policy or removal from the FIFO queue.
+  arrivals: Int,
+
+  /// Cumulative number of successful turn entries.
+  turns: Int,
+
+  /// Cumulative number of driver event polls, including empty polls.
+  polls: Int,
+
+  /// Whether the executor has begun shutdown and closed ordinary admission.
+  closing: Bool,
+
+  /// Whether a policy failure is blocking ordinary driving.
+  faulted: Bool,
+
+  /// Frozen descriptions of all jobs with a live park at sampling time.
+  waits: Queue<WaitSnapshot>,
+
+  /// Direct edges from sampled waits to the targets they depend on.
+  dependencies: Queue<WaitDependency>,
+
+  /// External registrations matching a dependency, counted once per
+  /// registration.
+  interests: Queue<ExternalInterest>,
+
+  /// Smallest known remaining delay among matched interests, or `None` when
+  /// no such delay is available.
+  nextDelay: Option<Duration>,
+
+  /// Cyclic groups of parked jobs with evidence of reachable ways to
+  /// progress.
+  cycles: Queue<WaitCycle>,
+
+  /// Overall classification from job counts, policy state and matched
+  /// dependencies.
+  progress: WaitProgress
+)
+
+// Only pending operations need descriptions. Never store a callback,
+// payload or producer here. Inputs can finish while their aggregate waits.
+
+/// Tracks the live dependencies of a pending operation for later
+/// inspection. Stores observation identities and links to related plans so
+/// a sample can follow changing owners, children and deadlines.
+export class WaitPlan {
+  /// Current operation category, which changes when a pending child starts.
+  mut _kind: WaitKind
+
+  /// Number of outstanding interests per distinct dependency identity.
+  mut _inputs: Option<MutMap<Int, Int>> = None
+
+  /// Descriptions to expand in place of individual input identities.
+  mut _nested: Option<MutMap<Int, WaitPlan>> = None
+
+  /// Resource identities in the order alternatives were registered.
+  mut _resources: Option<MutQueue<Int>> = None
+
+  /// Operation kinds paired positionally with the resource identities.
+  mut _operations: Option<MutQueue<WaitKind>> = None
+
+  /// Directly recorded holder of this resource, if currently owned.
+  mut _holder: Option<Int> = None
+
+  /// Source of live holder changes for waiters following a shared mutex.
+  mut _shared: Option<WaitPlan> = None
+
+  /// Link to the changing set of children that can release capacity or finish
+  /// a drain.
+  mut _children: Option<WaitPlan> = None
+
+  /// Link to the active deadline that can cancel this wait.
+  mut _deadline: Option<WaitPlan> = None
+
+  /// Number of permits required by this operation, if applicable.
+  mut _requested: Option<Int> = None
+
+  /// Barrier generation this operation is waiting to complete.
+  mut _generation: Option<Int> = None
+
+  /// Whether the operation registered for cancellation while parked.
+  mut _cancellable: Bool = false
+
+  /// Whether settlement has ended observation of newly adopted inputs.
+  mut _retired: Bool = false
+
+  /// Creates a description with no dependencies or associated resources.
+  ///
+  /// @param kind Operation to report for the pending wait.
+  internal init Self(_ kind: WaitKind) { _kind = kind }
+
+  // An adopter may retain this plan between settlement and its next turn.
+  // Drop this outcome's links only. Other gates may still follow the same
+  // child, mutex owner or deadline.
+
+  /// Releases this plan's dependency and resource links on settlement. A
+  /// delayed transformation cannot attach a new observed input afterward.
+  internal retire() -> Unit {
+    _retired = true
+    _inputs = None
+    _nested = None
+    _resources = None
+    _operations = None
+    _holder = None
+    _shared = None
+    _children = None
+    _deadline = None
+    ()
+  }
+
+  /// Counts a dependency using its observation identity.
+  ///
+  /// @param value Source that can advance the operation.
+  internal add(_ value: Dynamic) -> Unit = addId(System.observationId(value))
+
+  /// Drops one interest in a source without disturbing repeated inputs.
+  ///
+  /// @param value Source whose interest has ended.
+  internal remove(_ value: Dynamic) -> Unit = removeId(System.observationId(value))
+
+  /// Tracks an input and, when available, its own live dependencies.
+  ///
+  /// @param value Observed input whose identity should be recorded.
+  /// @param plan Description to expand while the input has dependencies.
+  internal observe(_ value: Dynamic, _ plan: Option<WaitPlan>) -> Unit {
+    observeId(System.observationId(value), plan)
+  }
+
+  /// Associates an input identity with an optional nested plan. Ignores late
+  /// adoption after retirement.
+  ///
+  /// @param id Observation identity of the input.
+  /// @param plan Nested dependencies to follow when sampling.
+  internal observeId(_ id: Int, _ plan: Option<WaitPlan>) -> Unit {
+    // A queued transform can run after its result was settled explicitly.
+    if _retired { return () }
+    addId(id)
+    if plan.isSome {
+      if _nested.isNone { _nested = Some(MutMap<Int, WaitPlan>()) }
+      _nested.unwrap.insert(plan.unwrap, for: id)
+    }
+    ()
+  }
+
+  // Repeated inputs have independent subscriptions and one graph edge.
+
+  /// Increments the number of outstanding interests in one dependency.
+  ///
+  /// @param id Identity to count in the input set.
+  internal addId(_ id: Int) -> Unit {
+    if _inputs.isNone { _inputs = Some(MutMap<Int, Int>()) }
+    let inputs = _inputs.unwrap
+    let prior = inputs.get(id)
+    let count = if prior.isSome { prior.unwrap + 1 } else { 1 }
+    inputs.insert(count, for: id)
+    ()
+  }
+
+  /// Decrements one interest and releases its nested plan on the last
+  /// removal. Removing an absent identity has no effect.
+  ///
+  /// @param id Identity whose interest has ended.
+  internal removeId(_ id: Int) -> Unit {
+    if _inputs.isNone { return () }
+    let inputs = _inputs.unwrap
+    let prior = inputs.get(id)
+    if prior.isNone { return () }
+    if prior.unwrap == 1 {
+      inputs.remove(id)
+      if _nested.isSome { _nested.unwrap.remove(id) }
+    }
+    else { inputs.insert(prior.unwrap - 1, for: id) }
+    ()
+  }
+
+  /// Describes an operation on a resource using this plan's own kind.
+  ///
+  /// @param source Resource to identify in the sampled wait.
+  internal resource(_ source: Dynamic) -> Unit = resource(source, kind: _kind)
+
+  /// Appends a resource and the specific operation performed on it.
+  ///
+  /// @param source Resource used by this case.
+  /// @param kind Operation to pair with the resource in the snapshot.
+  internal resource(_ source: Dynamic, kind: WaitKind) -> Unit = resourceId(System.observationId(source), kind: kind)
+
+  /// Records a resource by identity without collapsing repeated alternatives.
+  ///
+  /// @param id Resource identity in this position.
+  /// @param kind Operation associated with this position.
+  internal resourceId(_ id: Int, kind: WaitKind) -> Unit {
+    if _resources.isNone {
+      _resources = Some(MutQueue<Int>())
+      _operations = Some(MutQueue<WaitKind>())
+    }
+    _resources.unwrap.enqueue(id)
+    _operations.unwrap.enqueue(kind)
+  }
+
+  /// Publishes the identity of the current resource holder.
+  ///
+  /// @param value Holder whose identity can lead to a producer job.
+  internal owner(_ value: Dynamic) -> Unit { _holder = Some(System.observationId(value)) }
+
+  /// Removes the holder identity when ownership ends.
+  internal clearOwner() -> Unit { _holder = None }
+
+  /// Reads the holder through another plan so existing waiters see later
+  /// changes of ownership.
+  ///
+  /// @param source Shared description updated whenever the holder changes.
+  internal followOwner(_ source: WaitPlan) -> Unit { _shared = Some(source) }
+
+  /// Includes another plan's changing inputs in dependency expansion.
+  ///
+  /// @param source Plan describing the current children or inherited timer.
+  internal followChildren(_ source: WaitPlan) -> Unit { _children = Some(source) }
+
+  /// Includes an active cancellation timer when expanding this wait.
+  ///
+  /// @param source Deadline description that can be detached independently.
+  internal followDeadline(_ source: WaitPlan) -> Unit { _deadline = Some(source) }
+
+  /// Stops following the linked input set without modifying its source.
+  internal detachChildren() -> Unit { _children = None }
+
+  /// Records the size of the pending semaphore reservation.
+  ///
+  /// @param count Number of permits requested together.
+  internal amount(_ count: Int) -> Unit { _requested = Some(count) }
+
+  /// Identifies the barrier round holding this arrival.
+  ///
+  /// @param number Generation expected by the participant.
+  internal generation(_ number: Int) -> Unit { _generation = Some(number) }
+
+  /// Marks the operation as observing an unmasked cancellation request.
+  internal cancellable() -> Unit { _cancellable = true }
+
+  // An observer may already be parked on a task when its slot opens.
+
+  /// Replaces an admission dependency with a task wait in place. Existing
+  /// observers now follow the child's own result.
+  internal promoted() -> Unit {
+    _children = None
+    _kind = WaitKind::Task
+    ()
+  }
+
+  /// Resource holder recorded directly on this plan, if any.
+  private holder -> Option<Int> = _holder
+
+  /// Holder read from the shared ownership plan when present, otherwise the
+  /// locally recorded holder.
+  private currentOwner -> Option<Int> = if _shared.isSome { _shared.unwrap.holder } else { _holder }
+
+  /// Whether this plan can expand through explicit inputs, a child plan or a
+  /// current holder. A deadline alone leaves the primary target visible.
+  private hasInputs -> Bool = (_inputs.isSome and _inputs.unwrap.size > 0) or _children.isSome or currentOwner.isSome
+
+  /// Adds nested plans to the traversal and records direct target identities
+  /// as leaves. An input without further dependencies remains its own leaf.
+  ///
+  /// @param pending Stack of descriptions still to visit.
+  /// @param leaves Set of distinct dependency identities discovered so far.
+  private expand(_ pending: List<WaitPlan>, _ leaves: MutMap<Int, Bool>) -> Unit {
+    if _children.isSome { pending.rawPush(_children.unwrap) }
+    if _deadline.isSome { pending.rawPush(_deadline.unwrap) }
+    let owner = currentOwner
+    if owner.isSome { leaves.insert(true, for: owner.unwrap) }
+    if _inputs.isNone { return () }
+    let inputs = _inputs.unwrap
+    let mut i = 0
+    while i < inputs.size {
+      let id = inputs.rawEntryAt(i).key
+      let nested: Option<WaitPlan> = if _nested.isSome { _nested.unwrap.get(id) } else { None }
+      if nested.isSome and nested.unwrap.hasInputs {
+        pending.rawPush(nested.unwrap)
+      } else {
+        leaves.insert(true, for: id)
+      }
+      i = i + 1
+    }
+    ()
+  }
+
+  // A shared subplan is visited once. A promoted admission has no remaining
+  // children, so its observers use the task's own result identity again.
+
+  /// Walks reachable descriptions once each and collects leaf identities,
+  /// including any deadline. Falls back to the immediate target if no
+  /// dependency can be resolved.
+  ///
+  /// @param target Immediate source on which the job is parked.
+  /// @returns Frozen dependency identities for this sample.
+  private dependencies(_ target: Int) -> Queue<Int> {
+    let inputs = MutQueue<Int>()
+    if not hasInputs { inputs.enqueue(target) }
+    if inputs.size > 0 and _deadline.isNone { return inputs.freeze }
+    let pending = List<WaitPlan>()
+    let visited = MutMap<Int, Bool>()
+    let leaves = MutMap<Int, Bool>()
+    pending.rawPush(self)
+    while not pending.isEmpty {
+      let part = pending.popLast.unwrap
+      let id = System.observationId(part)
+      if visited.insert(true, for: id).isNone { part.expand(pending, leaves) }
+    }
+    let mut i = 0
+    while i < leaves.size {
+      inputs.enqueue(leaves.rawEntryAt(i).key)
+      i = i + 1
+    }
+    if inputs.isEmpty { inputs.enqueue(target) }
+    inputs.freeze
+  }
+
+  /// Freezes resource operations, expanded dependencies and current ownership
+  /// for a single park.
+  ///
+  /// @param executor Identity of the executor being inspected.
+  /// @param number Wait number identifying this park.
+  /// @param job Stable number of the waiting job.
+  /// @param target Identity of the immediate source.
+  /// @param label Innermost user-supplied wait description, if present.
+  /// @returns A snapshot independent of subsequent plan updates.
+  internal sample(_ executor: Int, _ number: Int, _ job: Int, _ target: Int, _ label: Option<String>) -> WaitSnapshot {
+    let resources = if _resources.isSome { _resources.unwrap.freeze } else { Queue<Int>() }
+    let operations = if _operations.isSome { _operations.unwrap.freeze } else { Queue<WaitKind>() }
+    WaitSnapshot(executor: executor, sequence: number, job: job, target: target, kind: _kind,
+      resources: resources, operations: operations, dependencies: dependencies(target),
+      owner: currentOwner, requested: _requested, generation: _generation,
+      cancellable: _cancellable, label: label)
+  }
+}
+
+// One vertex per parked job. The two iterative depth-first walks avoid a
+// guest call-stack limit on long chains and discover every cycle, including
+// an edge to a second producer behind an earlier noncyclic alternative.
+
+/// Represents a parked job and its edges in one inspection. Stores the
+/// traversal state for finding strongly connected components and the
+/// progress evidence propagated between them.
+class WaitNode {
+  /// Frozen park represented by this vertex.
+  _wait: WaitSnapshot
+
+  /// Parked producers on which this job depends.
+  _out: List<WaitNode>
+
+  /// Parked jobs that depend on this job.
+  _in: List<WaitNode>
+
+  /// Whether the first traversal has already discovered this vertex.
+  mut _seen: Bool = false
+
+  /// Position of the next outgoing edge to visit.
+  mut _cursor: Int = 0
+
+  /// Component number assigned by the reverse traversal, initially `-1`.
+  mut _group: Int = -1
+
+  /// Whether a dependency points back to this same job.
+  mut _loop: Bool = false
+
+  /// Accumulated evidence of reachable runnable work.
+  mut _runnable: Bool = false
+
+  /// Accumulated evidence of a matching external event source.
+  mut _external: Bool = false
+
+  /// Whether unresolved dependencies have been encountered.
+  mut _unknown: Bool = false
+
+  /// Cancellation evidence initialized from this wait and merged along paths.
+  mut _cancellable: Bool
+
+  /// Creates an isolated vertex seeded with the wait's cancellation flag.
+  ///
+  /// @param wait Park to represent in the graph.
+  init Self(_ wait: WaitSnapshot) {
+    _wait = wait
+    _out = List<WaitNode>()
+    _in = List<WaitNode>()
+    _cancellable = wait.cancellable
+  }
+
+  /// Original wait snapshot identifying this job.
+  wait -> WaitSnapshot = _wait
+
+  /// Assigned component number, or `-1` before the reverse traversal visits
+  /// it.
+  group -> Int = _group
+
+  /// Whether the job depends directly on itself.
+  looped -> Bool = _loop
+
+  /// Producer vertices traversed during the first depth-first search.
+  outgoing -> List<WaitNode> = _out
+
+  /// Dependent vertices followed during reverse traversal.
+  incoming -> List<WaitNode> = _in
+
+  /// Whether this vertex's accumulated evidence includes runnable work.
+  runnable -> Bool = _runnable
+
+  /// Whether the accumulated evidence includes an external source.
+  external -> Bool = _external
+
+  /// Whether the accumulated evidence includes an unresolved dependency.
+  unknown -> Bool = _unknown
+
+  /// Whether this wait or a merged path observes cancellation.
+  cancellable -> Bool = _cancellable
+
+  /// Adds a dependency in both traversal directions and records self-edges.
+  ///
+  /// @param node Parked producer needed by this job.
+  link(_ node: WaitNode) -> Unit {
+    if self === node { _loop = true }
+    _out.rawPush(node)
+    node.incoming.rawPush(self)
+    ()
+  }
+
+  /// Accumulates direct progress evidence from one dependency.
+  ///
+  /// @param progress Classification of the edge under inspection.
+  mark(_ progress: WaitProgress) -> Unit {
+    if progress === WaitProgress::Runnable { _runnable = true }
+    if progress === WaitProgress::External { _external = true }
+    if progress === WaitProgress::Unknown { _unknown = true }
+    ()
+  }
+
+  /// Merges another vertex's progress and cancellation flags into this
+  /// summary without changing membership or edges.
+  ///
+  /// @param other Vertex or component summary whose evidence is reachable.
+  absorb(_ other: WaitNode) -> Unit {
+    _runnable = _runnable or other.runnable
+    _external = _external or other.external
+    _unknown = _unknown or other.unknown
+    _cancellable = _cancellable or other.cancellable
+    ()
+  }
+
+  /// Marks this vertex on first discovery so shared dependencies enter the
+  /// traversal stack only once.
+  ///
+  /// @param stack Active forward traversal.
+  push(_ stack: List<WaitNode>) -> Unit {
+    if not _seen {
+      _seen = true
+      stack.rawPush(self)
+    }
+    ()
+  }
+
+  /// Advances one outgoing edge or moves a fully visited vertex to the finish
+  /// order.
+  ///
+  /// @param stack Current depth-first path with this vertex on top.
+  /// @param order Vertices accumulated in finishing order.
+  visit(_ stack: List<WaitNode>, _ order: List<WaitNode>) -> Unit {
+    if _cursor < _out.size {
+      let next = _out.at(_cursor)
+      _cursor = _cursor + 1
+      next.push(stack)
+    } else {
+      order.rawPush(stack.popLast.unwrap)
+    }
+    ()
+  }
+
+  /// Assigns an unclaimed vertex to a component and queues its incoming edges
+  /// for traversal.
+  ///
+  /// @param number Component currently being collected.
+  /// @param stack Work remaining in the reverse traversal.
+  assign(_ number: Int, _ stack: List<WaitNode>) -> Unit {
+    if _group < 0 {
+      _group = number
+      stack.rawPush(self)
+    }
+    ()
+  }
+}
+
+/// Collects the parked jobs of a single inspection and finds cycles by
+/// traversing dependencies in both directions.
+class WaitGraph {
+  /// Parked vertices indexed by executor-local job number.
+  _nodes: MutMap<Int, WaitNode>
+
+  /// Creates an empty graph for one inspection.
+  init Self() { _nodes = MutMap<Int, WaitNode>() }
+
+  /// Registers a park before any dependency edges are resolved.
+  ///
+  /// @param wait Snapshot for the job entering the graph.
+  add(_ wait: WaitSnapshot) -> Unit {
+    _nodes.insert(WaitNode(wait), for: wait.job)
+    ()
+  }
+
+  /// Looks up a local producer among the sampled parks.
+  ///
+  /// @param id Job number to locate.
+  /// @returns Its vertex, or `None` if the job has no sampled wait.
+  get(_ id: Int) -> Option<WaitNode> = _nodes.get(id)
+
+  // Components are numbered in source-to-sink order. The reverse pass
+  // therefore sees a complete summary at every outgoing component.
+
+  /// Computes the cyclic components once after all edges are linked. Includes
+  /// self-edges and propagates reachable progress and cancellation flags from
+  /// downstream components.
+  cycles -> Queue<WaitCycle> {
+    let order = List<WaitNode>()
+    let stack = List<WaitNode>()
+    let mut i = 0
+    while i < _nodes.size {
+      _nodes.rawEntryAt(i).value.push(stack)
+      while not stack.isEmpty { stack.at(stack.size - 1).visit(stack, order) }
+      i = i + 1
+    }
+    let groups = List<List<WaitNode>>()
+    while not order.isEmpty {
+      let root = order.popLast.unwrap
+      if root.group < 0 {
+        let members = List<WaitNode>()
+        root.assign(groups.size, stack)
+        while not stack.isEmpty {
+          let node = stack.popLast.unwrap
+          members.rawPush(node)
+          let mut j = 0
+          while j < node.incoming.size {
+            node.incoming.at(j).assign(groups.size, stack)
+            j = j + 1
+          }
+        }
+        groups.rawPush(members)
+      }
+    }
+    let found = MutQueue<WaitCycle>()
+    i = groups.size
+    while i > 0 {
+      i = i - 1
+      let members = groups.at(i)
+      let summary = members.at(0)
+      let jobs = MutQueue<Int>()
+      let mut j = 0
+      while j < members.size {
+        let node = members.at(j)
+        summary.absorb(node)
+        jobs.enqueue(node.wait.job)
+        let mut k = 0
+        while k < node.outgoing.size {
+          let other = node.outgoing.at(k).group
+          if other != i { summary.absorb(groups.at(other).at(0)) }
+          k = k + 1
+        }
+        j = j + 1
+      }
+      if members.size > 1 or summary.looped {
+        found.enqueue(WaitCycle(jobs: jobs.freeze, runnable: summary.runnable,
+          external: summary.external, unknown: summary.unknown, cancellable: summary.cancellable))
+      }
+    }
+    found.freeze
+  }
+}
+
+// Ephemeral builder. The VM table is global. Join by the observed future
+// identity, never by row order or a guessed registration number.
+
+/// Builds one inspection. Indexes external registrations, binds job
+/// identities, samples parks and then connects the dependencies. The
+/// completed snapshot contains no live job handles.
+export class WaitSurvey {
+  /// Identity of the executor being sampled.
+  _executor: Int
+
+  /// Time recorded before external registrations are collected.
+  _observed: Instant
+
+  /// Local producer job indexed by result or owner identity.
+  _producers: MutMap<Int, Int>
+
+  /// Known local or external classification for each recognized target.
+  _kinds: MutMap<Int, WaitKind>
+
+  /// External registrations grouped by the exact identity of their target.
+  _sources: MutMap<Int, List<ExternalInterest>>
+
+  /// Registrations reachable from sampled waits, indexed by registration
+  /// number.
+  _matched: MutMap<Int, ExternalInterest>
+
+  /// Sampled parks awaiting dependency resolution.
+  _waits: List<WaitSnapshot>
+
+  /// Parked jobs and their relationships for cycle detection.
+  _graph: WaitGraph
+
+  /// Dependency records accumulated during the final pass.
+  _edges: MutQueue<WaitDependency>
+
+  /// Whether any direct dependency lacked sufficient evidence to classify.
+  mut _unknown: Bool = false
+
+  /// Captures the observation time and indexes current external registrations
+  /// by target. Sources without known delays retain an absent duration.
+  ///
+  /// @param executor Identity of the executor to inspect.
+  internal init Self(_ executor: Int) {
+    _executor = executor
+    _observed = SystemClock.instance.now
+    _producers = MutMap<Int, Int>()
+    _kinds = MutMap<Int, WaitKind>()
+    _sources = MutMap<Int, List<ExternalInterest>>()
+    _matched = MutMap<Int, ExternalInterest>()
+    _waits = List<WaitSnapshot>()
+    _graph = WaitGraph()
+    _edges = MutQueue<WaitDependency>()
+    let rows = System.externalInterests()
+    let mut i = 0
+    while i < rows.size {
+      let target = rows.at(i + 1)
+      let code = rows.at(i + 2)
+      let delay = rows.at(i + 3)
+      let kind = if code == 1 { WaitKind::Timer } else {
+        if code == 2 { WaitKind::Worker } else { WaitKind::Pollable }
+      }
+      let remaining: Option<Duration> = if delay < 0 { None } else { Some(Duration.nanoseconds(delay)) }
+      let item = ExternalInterest(registration: rows.at(i), target: target, kind: kind, remaining: remaining)
+      if _sources.get(target).isNone { _sources.insert(List<ExternalInterest>(), for: target) }
+      _sources.get(target).unwrap.rawPush(item)
+      _kinds.insert(kind, for: target)
+      i = i + 4
+    }
+  }
+
+  /// Associates a positive target identity with a live producer before any
+  /// parked dependencies are resolved.
+  ///
+  /// @param target Identity of a result, task or owner fiber.
+  /// @param job Local number of the producing job.
+  /// @param kind Classification for a direct wait on this target.
+  internal bind(_ target: Int, _ job: Int, _ kind: WaitKind) -> Unit {
+    if target > 0 {
+      _producers.insert(job, for: target)
+      _kinds.insert(kind, for: target)
+    }
+    ()
+  }
+
+  /// Freezes a single park and adds its graph vertex. An explicit plan
+  /// supplies the operation kind. Without a plan, a label selects `Custom`
+  /// and an unrecognized unlabelled target defaults to `Future`.
+  ///
+  /// @param number Local identifier of this park.
+  /// @param job Job awaiting resumption.
+  /// @param target Observation identity of the immediate source.
+  /// @param description Detailed operation plan, when available.
+  /// @param label User description active at suspension.
+  internal parked(_ number: Int, _ job: Int, _ target: Int, _ description: Option<WaitPlan>, _ label: Option<String>) -> Unit {
+    let known = _kinds.get(target)
+    let mut kind = WaitKind::Future
+    if known.isSome { kind = known.unwrap }
+    if label.isSome { kind = WaitKind::Custom }
+    let plan = if description.isSome { description.unwrap } else { WaitPlan(kind) }
+    let wait = plan.sample(_executor, number, job, target, label)
+    _waits.rawPush(wait)
+    _graph.add(wait)
+    ()
+  }
+
+  /// Resolves one dependency to a local producer or matching external
+  /// interests. Links parked producers and retains unresolved evidence when
+  /// progress is uncertain.
+  ///
+  /// @param node Vertex representing the waiting job.
+  /// @param target Dependency identity to resolve.
+  /// @param faulted Whether policy failure prevents treating live work as runnable.
+  private relate(_ node: WaitNode, _ target: Int, _ faulted: Bool) -> Unit {
+    let producer = _producers.get(target)
+    let mut state = WaitProgress::Unknown
+    if producer.isSome {
+      let blocked = _graph.get(producer.unwrap)
+      if blocked.isSome {
+        node.link(blocked.unwrap)
+        state = WaitProgress::Quiescent
+      } else if not faulted {
+        state = WaitProgress::Runnable
+      }
+    } else {
+      let entries = _sources.get(target)
+      if entries.isSome {
+        let rows = entries.unwrap
+        let mut i = 0
+        while i < rows.size {
+          let source = rows.at(i)
+          _matched.insert(source, for: source.registration)
+          i = i + 1
+        }
+        state = WaitProgress::External
+      }
+    }
+    if state === WaitProgress::Unknown { _unknown = true }
+    node.mark(state)
+    _edges.enqueue(WaitDependency(job: node.wait.job, target: target, producer: producer, progress: state))
+  }
+
+  /// Resolves sampled edges, finds cycles and computes the least known delay
+  /// among matched registrations. A policy fault forces the overall progress
+  /// classification to `Unknown`.
+  ///
+  /// @param active Total unfinished jobs.
+  /// @param ready Current number of ready admissions.
+  /// @param arrivals Tickets still awaiting policy delivery or FIFO selection.
+  /// @param turns Cumulative count of entered turns.
+  /// @param polls Cumulative count of event polls.
+  /// @param closing Whether ordinary admission has closed.
+  /// @param faulted Whether a policy fault is outstanding.
+  /// @returns The completed inspection with frozen waits and progress evidence.
+  internal finish(_ active: Int, _ ready: Int, _ arrivals: Int,
+                  _ turns: Int, _ polls: Int, _ closing: Bool, _ faulted: Bool) -> ExecutorInspection {
+    let waits = MutQueue<WaitSnapshot>()
+    let mut i = 0
+    while i < _waits.size {
+      let wait = _waits.at(i)
+      waits.enqueue(wait)
+      let node = _graph.get(wait.job).unwrap
+      let inputs = wait.dependencies.iter
+      while let Option::Some(target) = inputs.next { relate(node, target, faulted) }
+      i = i + 1
+    }
+    let interests = MutQueue<ExternalInterest>()
+    let mut nearest: Option<Duration> = None
+    i = 0
+    while i < _matched.size {
+      let item = _matched.rawEntryAt(i).value
+      interests.enqueue(item)
+      if item.remaining.isSome and (nearest.isNone or item.remaining.unwrap.nanoseconds < nearest.unwrap.nanoseconds) {
+        nearest = item.remaining
+      }
+      i = i + 1
+    }
+    let running = active - ready - _waits.size
+    let mut progress = WaitProgress::Quiescent
+    if _unknown { progress = WaitProgress::Unknown }
+    if not interests.isEmpty { progress = WaitProgress::External }
+    if ready > 0 or running > 0 { progress = WaitProgress::Runnable }
+    if active == 0 { progress = WaitProgress::Idle }
+    if faulted { progress = WaitProgress::Unknown }
+    ExecutorInspection(executor: _executor, observed: _observed, active: active,
+      ready: ready, running: running, arrivals: arrivals, turns: turns, polls: polls,
+      closing: closing, faulted: faulted, waits: waits.freeze, dependencies: _edges.freeze,
+      interests: interests.freeze, nextDelay: nearest, cycles: _graph.cycles, progress: progress)
+  }
+}

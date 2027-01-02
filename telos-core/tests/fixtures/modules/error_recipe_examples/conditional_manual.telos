@@ -1,0 +1,27 @@
+from universe.diagnostic.protocol import Error, AnyError, MessageError
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+data Spanned<T, E>(offset: T, inner: E) where T |= Display, E |= Error
+
+impl<T, E> Display for Spanned<T, E> where T |= Display, E |= Error {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write("at ")
+    self.offset.format(writer)
+  }
+}
+
+impl<T, E> Error for Spanned<T, E> where T |= Display, E |= Error {
+  cause -> Option<AnyError> {
+    let packed: AnyError = self.inner
+    Option::Some(packed)
+  }
+}
+
+fn describe<T>(_ problem: T) -> String where T |= Error { problem.message }
+let wrapped = Spanned(offset: 7, inner: MessageError("bad byte 0x2a"))
+let erased: AnyError = wrapped
+print(wrapped.message)
+print(describe(wrapped))
+print(erased.message)
+print(erased.cause.unwrap.message)

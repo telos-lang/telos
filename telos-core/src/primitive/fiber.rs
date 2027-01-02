@@ -19,6 +19,27 @@ use crate::parameters::{ArgumentShape, RestKind};
 use crate::value::Value;
 use crate::vm::VM;
 
+/// Consecutive spawns at the same source byte share a line lookup. The weak
+/// reference keeps the allocation identity unique without retaining the text
+/// or any guest objects. A replacement REPL source is a different allocation.
+#[derive(Default)]
+pub(crate) struct SpawnLine {
+    source: std::sync::Weak<String>,
+    offset: usize,
+    line: u32,
+}
+
+impl SpawnLine {
+    fn resolve(&mut self, text: &std::sync::Arc<String>, offset: usize) -> u32 {
+        if self.offset != offset || !std::ptr::eq(self.source.as_ptr(), std::sync::Arc::as_ptr(text)) {
+            self.source = std::sync::Arc::downgrade(text);
+            self.offset = offset;
+            self.line = crate::diagnostics::line_col(text, offset).0 as u32;
+        }
+        self.line
+    }
+}
+
 /// Moves `vm`'s live stacks (`frames`/`stack`/`open_upvalues`) into the
 /// parked [`FiberObject`] behind `fiber_ref` (ADR-0030 §3).
 ///
@@ -36,34 +57,37 @@ pub(crate) fn store_live_into(vm: &mut VM, fiber_ref: ObjRef) {
     // three fields above for the same reason: an `@invariant`-guarded call
     // can `yield` mid-body, so this fiber's in-flight guard bookkeeping must
     // park with it rather than leak into whichever fiber runs next.
-    let checking = std::mem::take(&mut vm.checking);
     let fiber = vm.heap.fiber_mut(fiber_ref);
     fiber.frames = frames;
     fiber.stack = stack;
     fiber.open_upvalues = open_upvalues;
     fiber.control_stack = control_stack;
     fiber.bilateral_dispatch_world = bilateral_dispatch_world;
-    fiber.checking = checking;
+    debug_assert!(fiber.checking.is_empty());
+    std::mem::swap(&mut fiber.checking, &mut vm.checking);
 }
 
 /// Moves the parked [`FiberObject`] behind `fiber_ref`'s stacks back into
 /// `vm`'s live mirror (`frames`/`stack`/`open_upvalues`/`control_stack`/`checking`) — the
 /// reverse of [`store_live_into`], run on the fiber that is about to become
 /// [`VM::current`].
-pub(crate) fn load_live_from(vm: &mut VM, fiber_ref: ObjRef) {
+pub(crate) fn load_live_from(vm: &mut VM, fiber_ref: ObjRef) -> usize {
     let fiber = vm.heap.fiber_mut(fiber_ref);
     let frames = std::mem::take(&mut fiber.frames);
     let stack = std::mem::take(&mut fiber.stack);
     let open_upvalues = std::mem::take(&mut fiber.open_upvalues);
     let control_stack = std::mem::take(&mut fiber.control_stack);
     let bilateral_dispatch_world = fiber.bilateral_dispatch_world.take().map(|lease| *lease);
-    let checking = std::mem::take(&mut fiber.checking);
+    // On a terminal return the outgoing activation has no parked mirror.
+    // Discard its guards before reusing the empty set, just as for its frames.
+    vm.checking.clear();
+    std::mem::swap(&mut vm.checking, &mut fiber.checking);
     vm.frames = frames;
     vm.stack = stack;
     vm.open_upvalues = open_upvalues;
     vm.control_stack = control_stack;
     vm.bilateral_dispatch_world = bilateral_dispatch_world;
-    vm.checking = checking;
+    fiber.resume_slot
 }
 
 /// Builds and raises a `CannotYieldAcrossNativeFrame` instance carrying
@@ -186,7 +210,7 @@ pub(crate) fn new_fiber_ref(vm: &mut VM, entry: Value) -> PhResult<ObjRef> {
         let span_index = caller_frame.ip.saturating_sub(1);
         let span = closure.callable.chunk.span_at(span_index);
         let source = module.source_at(closure.callable.chunk.source_id);
-        let line = source.as_ref().map_or(0, |text| closure.callable.chunk.line_at(span_index, text));
+        let line = source.map_or(0, |text| vm.fiber_spawn_line.resolve(text, span.start));
         (Some(module.symbol()), line)
     } else {
         (None, 0)
@@ -194,19 +218,19 @@ pub(crate) fn new_fiber_ref(vm: &mut VM, entry: Value) -> PhResult<ObjRef> {
     fiber.spawn_file = spawn_file;
     fiber.spawn_line = spawn_line;
 
-    let fiber_seq = fiber.seq;
-    let parent_seq = vm.heap.fiber(vm.current).seq;
-
-    let entry_name = match vm.heap.get(entry_id) {
-        Object::Block(block) => {
-            let closure = vm.heap.closure(block.closure);
-            format!("<closure in {}>", vm.resolve_symbol(closure.callable.name_sym))
-        }
-        Object::Closure(closure) => vm.resolve_symbol(closure.callable.name_sym).to_string(),
-        _ => "<unknown>".to_string(),
-    };
-
     if vm.trace_fibers {
+        let fiber_seq = fiber.seq;
+        let parent_seq = vm.heap.fiber(vm.current).seq;
+
+        let entry_name = match vm.heap.get(entry_id) {
+            Object::Block(block) => {
+                let closure = vm.heap.closure(block.closure);
+                format!("<closure in {}>", vm.resolve_symbol(closure.callable.name_sym))
+            }
+            Object::Closure(closure) => vm.resolve_symbol(closure.callable.name_sym).to_string(),
+            _ => "<unknown>".to_string(),
+        };
+
         let file_str = spawn_file.map_or(String::new(), |s| vm.resolve_symbol(s).to_string());
         if vm.trace_format_json {
             let mut escaped_name = String::new();
@@ -301,7 +325,7 @@ pub fn fiber_is_root(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
     Ok(Value::bool(vm.heap.fiber(fiber_ref).is_root))
 }
 
-/// Signature: `Fiber#error` — the captured `Error` as `Option`, if the
+/// Signature: `Fiber#error` — the captured `AnyError` as `Option`, if the
 /// receiver is `Failed`; `None` otherwise (including `Done`, where
 /// [`crate::heap::FiberObject::result`] holds the return value, not an
 /// `Error`) ([U-FIBER-REFLECT]).
@@ -316,11 +340,27 @@ pub fn fiber_error(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<V
     let fiber_ref = expect_fiber(vm, receiver)?;
     let fiber = vm.heap.fiber(fiber_ref);
     if fiber.status == FiberStatus::Failed {
-        let error = fiber.result;
+        // Keep the raw result for Fiber.try. Project the same payload using
+        // the checked opening used by the bytecode and by Raised.witnessed.
+        let value = fiber.result;
+        let error = vm
+            .try_pack_runtime_existential(value, &telos_semantic::core_surface::registered_error_trait())?
+            .ok_or_else(|| RuntimeError::Type {
+                expected: "AnyError",
+                found: value.type_name(),
+            })?;
         Ok(crate::primitive::option::wrap_some(vm, error)?)
     } else {
         Ok(vm.none_value())
     }
+}
+
+/// Materialize a handle only when the terminal failure is observed.
+#[telos_native_macros::primitive(Fiber, "failureOccurrence", visibility = internal)]
+pub fn fiber_failure_occurrence(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let fiber = expect_fiber(vm, receiver)?;
+    let occurrence = vm.heap.fiber(fiber).occurrence.clone();
+    crate::primitive::error::wrap_occurrence(vm, occurrence)
 }
 
 /// Internal durable completion binding. The observer is retained by the
@@ -377,7 +417,7 @@ pub fn fiber_abort(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
     if vm.heap.fiber(me).is_root {
         return Err(RuntimeError::NotAllowed("cannot abort the root fiber".to_string()).into());
     }
-    let error = args[0];
+    let error = vm.unwrap_existential(args[0]);
     let rendered = error.to_string(vm);
     Err(RuntimeError::Raise {
         error,
@@ -392,7 +432,7 @@ pub fn fiber_abort(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
 /// an uncaught failure into the consumer ([`FiberConsumerMode::Call`]).
 #[telos_native_macros::primitive(Fiber, "call()")]
 pub fn fiber_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    fiber_resume(vm, receiver, args, FiberConsumerMode::Call)
+    fiber_resume(vm, receiver, args, FiberConsumerMode::Call, None)
 }
 
 #[telos_native_macros::primitive(Fiber, "call(with)")]
@@ -404,7 +444,7 @@ pub fn fiber_call_with_value(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
 /// uncaught failure as the delivered `Error` value ([`FiberConsumerMode::Try`]).
 #[telos_native_macros::primitive(Fiber, "try()")]
 pub fn fiber_try(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    fiber_resume(vm, receiver, args, FiberConsumerMode::Try)
+    fiber_resume(vm, receiver, args, FiberConsumerMode::Try, None)
 }
 
 #[telos_native_macros::primitive(Fiber, "try(with)")]
@@ -462,11 +502,37 @@ pub fn fiber_prepare_park(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
     Ok(Value::int(generation))
 }
 
+/// Relinquish the current scheduled turn without allocating a helper
+/// fiber, timer or Future. A manual yield belongs to a different consumer.
+#[telos_native_macros::primitive(Fiber, "relinquish()", side = class, visibility = internal)]
+pub fn fiber_relinquish(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let me = vm.current;
+    let fiber = vm.heap.fiber(me);
+    if fiber.is_root || fiber.status != FiberStatus::Running || fiber.consumer.is_some() {
+        return Err(RuntimeError::NotAllowed("expected a scheduled fiber".to_string()).into());
+    }
+    if vm.native_reentry_depth != fiber.floor_depth {
+        return Err(cannot_yield_across_native_frame(vm).into());
+    }
+    vm.heap.fiber_mut(me).resume_slot = vm.stack.len() - 1;
+    vm.heap.fiber_mut(me).status = FiberStatus::Queued;
+    store_live_into(vm, me);
+    vm.ready_queue.push_back(me);
+    if let Some(driver) = vm.scheduler_drivers.pop() {
+        vm.switch_to_fiber_and_deliver(driver, vm.none_value());
+        vm.switch_pending = true;
+    } else {
+        let next = vm.wait_for_queued_work()?.expect("the yielding fiber holds a queue reservation");
+        vm.resume_queued_fiber(next)?;
+    }
+    Ok(Value::nil())
+}
+
 /// Internal Future park commit. A valid call changes the current fiber to
 /// `Parked(generation)` and transfers execution to the next queued work or executor driver.
 /// The active coroutine consumer (if any) is preserved.
 #[telos_native_macros::primitive(Fiber, "park(_)", visibility = internal)]
-pub fn fiber_park(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn fiber_park(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let fiber_ref = expect_fiber(vm, receiver)?;
     let generation = args.first().and_then(|value| value.as_int()).ok_or_else(|| RuntimeError::Type {
         expected: "Int",
@@ -486,7 +552,7 @@ pub fn fiber_park(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
         return Err(RuntimeError::NotAllowed("fiber park generation is stale".to_string()).into());
     }
     if vm.native_reentry_depth != fiber.floor_depth {
-        return Err(cannot_yield_across_native_frame(vm));
+        return Err(cannot_yield_across_native_frame(vm).into());
     }
 
     let receiver_idx = vm.stack.len() - 1 - args.len();
@@ -494,53 +560,110 @@ pub fn fiber_park(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     vm.heap.fiber_mut(fiber_ref).status = FiberStatus::Parked(generation);
     store_live_into(vm, fiber_ref);
 
-    // 1. If there is queued scheduler work, drive it next.
-    if let Some(next) = vm.pop_next_queued() {
-        vm.resume_queued_fiber(next)?;
-        return Ok(Value::nil());
-    }
-
-    // 2. If there is a scheduler driver (e.g. from System.runScheduled / Future.await), return to it.
+    // A scheduled turn stops at a park. Only the implicit host pump may
+    // choose work here, and a manual coroutine retains its consumer.
     if let Some(driver) = vm.scheduler_drivers.pop() {
         vm.switch_to_fiber_and_deliver(driver, vm.none_value());
         vm.switch_pending = true;
         return Ok(Value::nil());
     }
 
-    // 3. Otherwise, check if this parked fiber blocks the root manual chain (quiescence / deadlock).
-    if vm.is_root_blocking_chain(fiber_ref) {
-        // Invalidate park generation so stale wake cannot revive it
-        vm.heap.fiber_mut(fiber_ref).park_generation += 1;
-        vm.heap.fiber_mut(fiber_ref).status = FiberStatus::Running;
-        load_live_from(vm, fiber_ref);
-        let msg = "await: the future is still pending and the scheduler is empty; nothing can settle it".to_string();
-        let class = vm.universe.classes.error_class;
-        let field_count = vm.heap.class(class).field_count;
-        let mut inst = crate::heap::InstanceObject::new(class, field_count);
-        inst.slots[0] = vm.alloc_string_value(msg.clone());
-        let error = Value::obj(vm.heap.alloc(Object::Instance(inst)));
-        return Err(RuntimeError::Raise {
-            error,
-            rendered: msg,
-            traceback: None,
-            help: None,
-        }
-        .into());
+    if let Some(next) = vm.wait_for_queued_work()? {
+        vm.resume_queued_fiber(next)?;
+        return Ok(Value::nil());
     }
 
+    if let Some(leaf) = vm.find_root_blocking_parked_leaf() {
+        vm.restore_quiescent_wait(leaf);
+    } else {
+        // The root already returned and this is the last detached turn.
+        // Do not mistake an empty live stack for its terminal result.
+        let root = vm.root_fiber;
+        load_live_from(vm, root);
+        vm.current = root;
+    }
+    vm.switch_pending = true;
     Ok(Value::nil())
+}
+
+/// Redeems a private continuation. Both arguments belong to the primitive
+/// call window. Only the signal crosses a suspended call, never the ticket.
+#[telos_native_macros::primitive(Fiber, "driveExecution(_,_)", visibility = internal)]
+pub fn fiber_drive_execution(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let generation = args[0].as_int().ok_or_else(|| RuntimeError::NotAllowed("invalid continuation".to_string()))?;
+    fiber_resume(vm, receiver, args, FiberConsumerMode::Try, Some(generation))
+}
+
+/// The argument slice belongs to the current primitive call. No intermediate
+/// vector or cloned parameter layout is needed for a fixed-arity entry.
+pub(crate) struct FiberEntry<'a> {
+    receiver: Value,
+    frame: crate::frame::CallFrame,
+    fixed: &'a [Value],
+    rest: Option<Value>,
+}
+
+impl<'a> FiberEntry<'a> {
+    /// Bind before switching. An arity or pack error must leave the owner,
+    /// stack, and continuation generation intact.
+    pub(crate) fn prepare(vm: &mut VM, entry: ObjRef, args: &'a [Value], signature: &'static str) -> PhResult<Self> {
+        let receiver = Value::obj(entry);
+        let (closure_id, home) = crate::primitive::block::resolve_callable(vm, &receiver)?;
+        let closure = vm.heap.closure(closure_id);
+        let shape = &closure.callable.parameter_shape;
+        if !shape.accepts(&ArgumentShape::positional(args.len())) {
+            return Err(RuntimeError::Arity {
+                signature,
+                expected: shape.fixed_positionals,
+                found: args.len(),
+            }
+            .into());
+        }
+        let count = shape.fixed_positionals;
+        let positional_rest = matches!(shape.rest, Some(RestKind::Positional));
+        let foreign_guard = closure.foreign_receiver_guard;
+        let rest = if positional_rest {
+            Some(vm.capture_positional_rest_pack(&args[count..])?)
+        } else {
+            None
+        };
+        let mut frame = vm.new_call_frame(closure_id, CallContext::Instance { instance: entry }, 0, 0, None);
+        frame.home_frame_token = home;
+        frame.foreign_receiver_guard = foreign_guard;
+        if let Object::Block(block) = vm.heap.get(entry) {
+            frame.type_environment = block.type_environment;
+            frame.conformance_environment = block.conformance_environment;
+        }
+        Ok(Self {
+            receiver,
+            frame,
+            fixed: &args[..count],
+            rest,
+        })
+    }
+
+    pub(crate) fn install(self, vm: &mut VM) -> PhResult<()> {
+        debug_assert!(vm.stack.is_empty() && vm.frames.is_empty());
+        vm.stack.push(self.receiver);
+        vm.stack.extend_from_slice(self.fixed);
+        if let Some(rest) = self.rest {
+            vm.stack.push(rest);
+        }
+        vm.push_frame(self.frame)
+    }
 }
 
 /// Shared engine behind [`fiber_call`]/[`fiber_try`] (ADR-0030 §3/§4).
 ///
 /// Parks the caller, sets the callee's `consumer` to `(caller, mode)`,
 /// and switches `VM::current` to the callee.
-fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsumerMode) -> PhResult<Value> {
+fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsumerMode, generation: Option<i64>) -> PhResult<Value> {
     if vm.native_reentry_depth != 0 {
         return Err(cannot_resume_across_native_frame(vm));
     }
     let callee_ref = expect_fiber(vm, receiver)?;
-    match vm.heap.fiber(callee_ref).status {
+    let callee = vm.heap.fiber(callee_ref);
+    match callee.status {
         FiberStatus::Done | FiberStatus::Failed => {
             return Err(RuntimeError::NotAllowed("cannot resume a finished fiber".to_string()).into());
         }
@@ -559,66 +682,56 @@ fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsum
         FiberStatus::New | FiberStatus::Yielded => {}
     }
 
-    // Resolve and validate the entry callable *before* any state mutation:
-    let started = vm.heap.fiber(callee_ref).started;
-    let entry_call = if !started {
-        let entry = vm.heap.fiber(callee_ref).entry.expect("non-root fiber always has an entry");
-        let (closure_id, home_frame_token, conformance_environment) = match vm.heap.get(entry) {
-            Object::Block(block) => (block.closure, Some(block.home_frame_token), block.conformance_environment),
-            Object::Closure(_) => (entry, None, crate::typing::RuntimeConformanceEnvironmentId::EMPTY),
-            _ => unreachable!("fiber_new only accepts Block/Closure entries"),
-        };
-        let shape = vm.heap.closure(closure_id).callable.parameter_shape.clone();
-        if !shape.accepts(&ArgumentShape::positional(args.len())) {
-            let signature = match mode {
-                FiberConsumerMode::Call => "call",
-                FiberConsumerMode::Try => "try",
-            };
-            return Err(RuntimeError::Arity {
-                signature,
-                expected: shape.fixed_positionals,
-                found: args.len(),
-            }
-            .into());
+    let current = callee.execution_generation;
+    let call_width = args.len();
+    let (next, args) = match generation {
+        Some(ticket) if ticket == current && (ticket > 0 || !callee.started) => {
+            let next = ticket
+                .checked_add(1)
+                .ok_or_else(|| RuntimeError::NotAllowed("continuation exhausted".to_string()))?;
+            (next, if ticket == 0 { &args[..0] } else { &args[1..] })
         }
-        let mut bound_args = Vec::with_capacity(shape.fixed_positionals + usize::from(shape.rest.is_some()));
-        bound_args.extend_from_slice(&args[..shape.fixed_positionals]);
-        if matches!(shape.rest, Some(RestKind::Positional)) {
-            bound_args.push(vm.capture_positional_rest_pack(&args[shape.fixed_positionals..])?);
-        }
-        Some((entry, closure_id, home_frame_token, conformance_environment, bound_args))
-    } else {
-        None
+        Some(_) => return Err(RuntimeError::NotAllowed("stale continuation".to_string()).into()),
+        None if current != 0 => return Err(RuntimeError::NotAllowed("execution requires its continuation".to_string()).into()),
+        None => (0, args),
     };
 
-    let receiver_idx = vm.stack.len() - 1 - args.len();
+    let entry_call = if callee.started {
+        None
+    } else {
+        let entry = callee.entry.expect("non-root fiber always has an entry");
+        let signature = match mode {
+            FiberConsumerMode::Call => "call",
+            FiberConsumerMode::Try => "try",
+        };
+        Some(FiberEntry::prepare(vm, entry, args, signature)?)
+    };
+
     let caller_ref = vm.current;
-    debug_assert_eq!(vm.heap.fiber(caller_ref).status, FiberStatus::Running);
-    vm.heap.fiber_mut(caller_ref).resume_slot = receiver_idx;
-    vm.heap.fiber_mut(caller_ref).status = FiberStatus::BlockedOnChild;
+    let caller = vm.heap.fiber_mut(caller_ref);
+    debug_assert_eq!(caller.status, FiberStatus::Running);
+    caller.resume_slot = vm.stack.len() - 1 - call_width;
+    caller.status = FiberStatus::BlockedOnChild;
     store_live_into(vm, caller_ref);
 
-    vm.heap.fiber_mut(callee_ref).consumer = Some(FiberConsumer { fiber: caller_ref, mode });
-
-    if let Some((entry, closure_id, home_frame_token, conformance_environment, bound_args)) = entry_call {
-        let stack_offset = vm.stack.len();
-        vm.stack.push(Value::obj(entry));
-        vm.stack.extend_from_slice(&bound_args);
-        let mut frame = vm.new_call_frame(closure_id, CallContext::Instance { instance: entry }, 0, stack_offset, None);
-        frame.home_frame_token = home_frame_token;
-        frame.conformance_environment = conformance_environment;
-        vm.push_frame(frame)?;
-        vm.heap.fiber_mut(callee_ref).started = true;
+    {
+        let callee = vm.heap.fiber_mut(callee_ref);
+        callee.execution_generation = next;
+        callee.consumer = Some(FiberConsumer { fiber: caller_ref, mode });
+    }
+    if let Some(entry) = entry_call {
+        entry.install(vm)?;
     } else {
-        load_live_from(vm, callee_ref);
+        let slot = load_live_from(vm, callee_ref);
         let delivered = args.first().copied().unwrap_or_else(|| vm.none_value());
-        let slot = vm.heap.fiber(callee_ref).resume_slot;
         vm.stack.truncate(slot);
         vm.stack.push(delivered);
     }
 
-    vm.heap.fiber_mut(callee_ref).status = FiberStatus::Running;
-    vm.heap.fiber_mut(callee_ref).floor_depth = vm.native_reentry_depth;
+    let callee = vm.heap.fiber_mut(callee_ref);
+    callee.started = true;
+    callee.status = FiberStatus::Running;
+    callee.floor_depth = vm.native_reentry_depth;
     crate::vm_counter!(vm, frame.fiber_switches);
     vm.current = callee_ref;
     vm.switch_pending = true;
@@ -635,21 +748,36 @@ fn fiber_resume(vm: &mut VM, receiver: &Value, args: &[Value], mode: FiberConsum
 /// or if it has no active coroutine consumer, or if its consumer is not blocked on this child.
 #[telos_native_macros::primitive(Fiber, "yield()", side = class)]
 pub fn fiber_yield(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if vm.heap.fiber(vm.current).execution_generation != 0 {
+        return Err(RuntimeError::NotAllowed("use Execution.suspend() inside a driven execution".to_string()).into());
+    }
+    yield_to_consumer(vm, args)
+}
+
+#[telos_native_macros::primitive(Fiber, "suspendExecution()", side = class, visibility = internal)]
+pub fn fiber_suspend_execution(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if vm.heap.fiber(vm.current).execution_generation == 0 {
+        return Err(RuntimeError::NotAllowed("no active execution".to_string()).into());
+    }
+    yield_to_consumer(vm, args)
+}
+
+fn yield_to_consumer(vm: &mut VM, args: &[Value]) -> PhResult<Value> {
     let me = vm.current;
-    if vm.heap.fiber(me).is_root {
+    let fiber = vm.heap.fiber(me);
+    if fiber.is_root {
         return Err(RuntimeError::NotAllowed("cannot yield the root fiber".to_string()).into());
     }
-    let Some(consumer) = vm.heap.fiber(me).consumer else {
+    let Some(consumer) = fiber.consumer else {
         return Err(RuntimeError::NotAllowed("scheduled fiber cannot yield without a coroutine consumer".to_string()).into());
     };
     let resumer = consumer.fiber;
     if vm.heap.fiber(resumer).status != FiberStatus::BlockedOnChild {
         return Err(RuntimeError::NotAllowed("fiber resumer is not blocked on this child".to_string()).into());
     };
-    if vm.native_reentry_depth != vm.heap.fiber(me).floor_depth {
+    if vm.native_reentry_depth != fiber.floor_depth {
         return Err(cannot_yield_across_native_frame(vm));
     }
-    vm.heap.fiber_mut(me).consumer = None;
 
     let receiver_idx = vm.stack.len() - 1 - args.len();
     let value = args.first().copied().unwrap_or_else(|| vm.none_value());
@@ -693,8 +821,10 @@ pub fn fiber_yield(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
         }
     }
 
-    vm.heap.fiber_mut(me).resume_slot = receiver_idx;
-    vm.heap.fiber_mut(me).status = FiberStatus::Yielded;
+    let fiber = vm.heap.fiber_mut(me);
+    fiber.consumer = None;
+    fiber.resume_slot = receiver_idx;
+    fiber.status = FiberStatus::Yielded;
     store_live_into(vm, me);
 
     vm.switch_to_fiber_and_deliver(resumer, value);
@@ -705,4 +835,25 @@ pub fn fiber_yield(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
 #[telos_native_macros::primitive(Fiber, "yield(_)", side = class)]
 pub fn fiber_yield_with_value(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     fiber_yield(vm, receiver, args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SpawnLine;
+    use std::sync::Arc;
+
+    #[test]
+    fn spawn_lines_follow_the_instruction_and_source_cell_without_retaining_text() {
+        let mut site = SpawnLine::default();
+        let first = Arc::new("x\ny\nz".to_string());
+        let next = Arc::new("abcd\nz".to_string());
+        assert_eq!(site.resolve(&first, 2), 2);
+        assert_eq!(site.resolve(&first, 2), 2);
+        assert_eq!(site.resolve(&first, 4), 3);
+        assert_eq!(Arc::strong_count(&first), 1);
+        drop(first);
+        assert_eq!(site.resolve(&next, 4), 1);
+        assert_eq!(site.resolve(&next, 5), 2);
+        assert_eq!(site.resolve(&next, 99), 2);
+    }
 }

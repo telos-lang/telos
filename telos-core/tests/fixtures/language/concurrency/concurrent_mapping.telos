@@ -1,0 +1,115 @@
+@!test
+@!phase.run
+@!group("concurrency.traversal")
+
+import universe.concurrency as concurrent
+from universe.concurrency import Future, Generator, Task
+from universe.diagnostic.error import Raised
+from universe.iteration import Iter, Iterate
+import universe.iteration as iteration
+
+let mut calls = 0
+let mut produced = 0
+let source = iteration.iterable {
+  calls += 1
+  [1, 2, 3, 4, 5].iter.inspect |n| produced += 1
+}
+
+let untouched = concurrent.mapConcurrent(source, limit: 2)
+  transform: |n, stop| n * 2
+  consume: |items| items.take(0).toList
+
+/// @expect true
+untouched.isEmpty and calls == 0 and produced == 0
+
+// The slow first item blocks ordered delivery. Completed later items
+// still occupy credits. The fourth input must not be read yet.
+let first = Future<Int>()
+let mut running = 0
+let mut peak = 0
+let mut admitted = 0
+let mut finished = 0
+let ordered = concurrent.mapConcurrent(source, limit: 3)
+  transform: |n, stop| {
+    running += 1
+    if running > peak then peak = running
+    Task.yield()
+    if n == 1 then stop.await(first)
+    if n == 3 {
+      admitted = produced
+      first.settleValue(42)
+    }
+    finished += 1
+    running -= 1
+    n * 10
+  }
+  consume: |items| {
+    let initial = items.next.unwrap
+    if produced != 3 then throw Error("Excessive prefetch")
+    System.gc
+    items.fold(
+      initial: initial.toString,
+      using: |acc, n| acc + "," + n.toString
+    )
+  }
+
+/// @expect "10,20,30,40,50"
+ordered
+
+/// @expect true
+peak == 3 and running == 0 and admitted == 3 and calls == 1 and finished == 5
+
+let release = Future<Int>()
+let completion = concurrent.mapUnordered([1, 2, 3], limit: 3)
+  transform: |n, stop| {
+    if n == 1 then stop.await(release)
+    if n == 3 then release.settleValue(1)
+    n
+  }
+  consume: |items| items.toList
+
+/// @expect "[2, 3, 1]"
+completion.toString
+
+let mut log = 0
+concurrent.forEachConcurrent([1, 2, 3], limit: 1)
+  action: |n, stop| {
+    Task.yield()
+    log = log * 10 + n
+    ()
+  }
+
+/// @expect 123
+log
+
+let empty: List<Int> = []
+
+/// @expect 0
+concurrent.mapUnordered(empty, limit: 2)
+  transform: |n, stop| n
+  consume: |items| items.count
+
+let mut entered = false
+let rejected = Raised.capture {
+  concurrent.mapConcurrent(source, limit: 0)
+    transform: |n, stop| n
+    consume: |items| {
+      entered = true
+      items.count
+    }
+}
+
+/// @expect true
+rejected.isErr and not entered and calls == 1
+
+let producer =
+  Generator<Int, ()> |out| out.yieldAll([1, 2, 3])
+
+let mapped = producer.withItems |input| {
+  concurrent.mapConcurrent(input, limit: 2)
+    transform: |n, stop| n.toString
+    consume: |results| results.join("-")
+}
+
+/// @expect "1-2-3"
+mapped

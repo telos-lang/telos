@@ -5,7 +5,8 @@ use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::vm::{BufferedOutput, VM};
 
 const PRELUDE: &str = r#"
-from universe.diagnostic.protocol import AnyError, MessageError, UnwrapError
+from universe.diagnostic.protocol import AnyError, MessageError, UnwrapError, Error as ErrorProtocol
+from universe.text.format import Display
 from universe.diagnostic.type_error import TypeError, TypeCheckSite
 from universe.proxy import Proxy
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
@@ -227,8 +228,12 @@ class Refused is Error {
   init Self(_ text: String) { super(text) }
   label -> String { "refused" }
 }
+impl Display for Refused {}
+impl ErrorProtocol for Refused {}
 protocol Labelled { label -> String; ... }
 let target = Refused("refused")
+let witnessed: AnyError = target
+if not (witnessed === target) { unreachable() }
 let sendGate = Gate()
 let sent = Proxy(of: target, via: sendGate)
 try { sent.raise() } on Refused caught { print("\(caught === target) \(sendGate.calls)") }
@@ -438,8 +443,34 @@ impl Error for LocalFault {}
 fn opaque(_ value: Dynamic) -> Dynamic { value }
 print(opaque(LocalFault()) is AnyError)
 report(opaque(LocalFault()))
+try { throw MessageError("real") } on Error local {
+  print(local.label)
+} catch failure, occurrence {
+  print(occurrence.error === failure)
+}
 "#);
-    assert_eq!(output, "false\nboundary\n");
+    assert_eq!(output, "false\nboundary\ntrue\n");
+}
+
+#[test]
+fn discarded_cleanup_results_do_not_replace_raises_but_explicit_get_does() {
+    let output = run(r#"
+let body = MessageError("body")
+let closeError = MessageError("close")
+fn close(_ reason: MessageError) -> Result<Int, MessageError> { Result::Error(reason) }
+fn throws(_ reason: MessageError) -> Result<Int, MessageError> { throw reason }
+let passive = || { try { throw body } ensure { close(closeError) } }
+let active = || { try { throw body } ensure { close(closeError).get() } }
+let intentional = || { let _ = throws(closeError); () }
+let ignored = || { throws(closeError); () }
+let first = passive.attemptRaised().unwrapErr
+let second = active.attemptRaised().unwrapErr
+print(first.error === body and first.displaced.isNone)
+print(second.error === closeError and second.displaced.unwrap.error === body)
+print(intentional.attemptRaised().unwrapErr.error === closeError)
+print(ignored.attemptRaised().unwrapErr.error === closeError)
+"#);
+    assert_eq!(output, "true\ntrue\ntrue\ntrue\n");
 }
 
 #[test]

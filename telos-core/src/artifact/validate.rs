@@ -646,7 +646,8 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
         EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40,
         EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, EXECUTABLE_SCHEMA_V46,
-        EXECUTABLE_SCHEMA_V47, EXECUTABLE_SCHEMA_V48, EXECUTABLE_SCHEMA_V49, EXECUTABLE_SCHEMA_V50, EXECUTABLE_SCHEMA_V51,
+        EXECUTABLE_SCHEMA_V47, EXECUTABLE_SCHEMA_V48, EXECUTABLE_SCHEMA_V49, EXECUTABLE_SCHEMA_V50, EXECUTABLE_SCHEMA_V51, EXECUTABLE_SCHEMA_V52,
+        EXECUTABLE_SCHEMA_V53,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -697,15 +698,19 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V49
             | EXECUTABLE_SCHEMA_V50
             | EXECUTABLE_SCHEMA_V51
+            | EXECUTABLE_SCHEMA_V52
+            | EXECUTABLE_SCHEMA_V53
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v51()
-        && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V51
-            || image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V23))
+    if (image.requires_executable_schema_v53() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V53)
+        || (image.requires_executable_schema_v52() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V52)
+        || (image.requires_executable_schema_v51()
+            && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V51
+                || image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V23))
         || (image.requires_executable_schema_v50()
-        && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V50
-            || image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V22))
+            && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V50
+                || image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V22))
         || (image.requires_executable_schema_v49() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V49)
         || (image.requires_executable_schema_v48() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V48)
         || (image.requires_executable_schema_v47() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V47)
@@ -855,6 +860,8 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
     validate_package_trait_invocations(&image)?;
+    validate_trait_call_selectors(&image, Some(proof_snapshot))?;
+    image.try_for_each_packed_requirement(|pool, row, invocation| validate_packed_requirement(pool, row, Some(proof_snapshot), invocation))?;
     validate_proxy_handler_coordinates(&image, proof_snapshot)?;
     validate_case_trait_sites(&image, snapshot)?;
     validate_tuple_at_semantic_prefix(snapshot, proof_snapshot)?;
@@ -988,6 +995,187 @@ fn validate_package_trait_invocations(image: &ExecutableImageV1) -> Result<(), E
     Ok(())
 }
 
+fn physical_selector_arity(selector: &telos_common::selector::Selector) -> usize {
+    match selector.kind {
+        telos_common::selector::SelectorKind::Getter => 0,
+        telos_common::selector::SelectorKind::Setter => 1,
+        telos_common::selector::SelectorKind::Method | telos_common::selector::SelectorKind::SubscriptGet => selector.slots.len(),
+        telos_common::selector::SelectorKind::SubscriptSet => selector.slots.len() + 1,
+    }
+}
+
+fn validate_trait_call_selectors(
+    image: &ExecutableImageV1,
+    snapshot: Option<&telos_semantic::SemanticSnapshot>,
+) -> Result<(), ExecutableValidationError> {
+    use telos_common::selector::Selector;
+    use telos_compiler_artifact::executable::semantic::PortableTraitCallTargetV1;
+
+    let mut per_pool_selectors: Vec<BTreeMap<(u8, u32), Selector>> = Vec::with_capacity(image.semantic_pools.len());
+    for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
+        let mut map = BTreeMap::new();
+        for (row, entry) in pool.trait_call_selectors.iter().enumerate() {
+            let invalid = |detail: String| ExecutableValidationError::InvalidSemanticProduct {
+                pool: pool_index,
+                family: "trait call selector",
+                row,
+                detail,
+            };
+            let call_selector = Selector::try_decode_exact(&entry.call_selector).map_err(|error| invalid(format!("invalid call selector: {error}")))?;
+            if call_selector.encode() != entry.call_selector {
+                return Err(invalid("call selector is not canonically encoded".to_owned()));
+            }
+            let (tag, index, req) = match &entry.target {
+                PortableTraitCallTargetV1::TraitInvocation { index } => (
+                    0u8,
+                    *index,
+                    &pool
+                        .trait_invocations
+                        .get(*index as usize)
+                        .ok_or_else(|| invalid(format!("trait invocation {index} is absent")))?
+                        .requirement,
+                ),
+                PortableTraitCallTargetV1::TraitRequirementInvocation { index } => (
+                    1u8,
+                    *index,
+                    &pool
+                        .trait_requirement_invocations
+                        .get(*index as usize)
+                        .ok_or_else(|| invalid(format!("trait requirement invocation {index} is absent")))?
+                        .requirement,
+                ),
+                PortableTraitCallTargetV1::ExistentialRequirementInvocation { index } => (
+                    2u8,
+                    *index,
+                    &pool
+                        .existential_requirement_invocations
+                        .get(*index as usize)
+                        .ok_or_else(|| invalid(format!("existential requirement invocation {index} is absent")))?
+                        .requirement,
+                ),
+            };
+            let req_selector = Selector::try_decode_exact(&req.selector).map_err(|error| invalid(format!("invalid requirement selector: {error}")))?;
+            if call_selector == req_selector {
+                return Err(invalid("trait call selector redundantly equals requirement selector".to_owned()));
+            }
+            if call_selector.kind != req_selector.kind || call_selector.base != req_selector.base {
+                return Err(invalid("trait call selector disagrees with requirement selector kind or base".to_owned()));
+            }
+            if let Some(snapshot) = snapshot {
+                let owner = telos_semantic::metadata::stable_identity::from_stable_declaration(&req.owner)
+                    .map_err(|error| invalid(format!("invalid requirement owner: {error}")))?;
+                let side = telos_semantic::metadata::stable_identity::from_stable_dispatch_side(req.side);
+                let req_id = telos_semantic::traits::TraitRequirementId::new(owner, req_selector, side);
+                let Some(member) = snapshot.trait_surfaces.get(&req_id.owner).and_then(|surface| surface.get(&req_id)) else {
+                    return Err(invalid("trait call selector references an unknown trait requirement".to_owned()));
+                };
+                if !member.signature.selector_domain().contains(&call_selector) {
+                    return Err(invalid("trait call selector is outside the requirement's selector domain".to_owned()));
+                }
+            }
+            if map.insert((tag, index), call_selector).is_some() {
+                return Err(invalid("duplicate trait call selector entry".to_owned()));
+            }
+        }
+        per_pool_selectors.push(map);
+    }
+
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        let pool_index = prototype.semantics.0 as usize;
+        let Some(pool) = image.semantic_pools.get(pool_index) else {
+            continue;
+        };
+        let selectors = &per_pool_selectors[pool_index];
+        for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+            let invalid = |operand: &'static str, detail: String| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction: instruction_index,
+                operand,
+                detail,
+            };
+            match instruction {
+                PortableInstructionV1::MakeTraitBoundMethod { operand0 } => {
+                    if selectors.contains_key(&(0, u32::from(*operand0))) {
+                        return Err(invalid(
+                            "trait bound method",
+                            "MakeTraitBoundMethod cannot target a trait invocation carrying a call_selector".to_owned(),
+                        ));
+                    }
+                }
+                PortableInstructionV1::MakeAssumedFamily { operand0 } => {
+                    if selectors.contains_key(&(1, u32::from(*operand0))) {
+                        return Err(invalid(
+                            "assumed Family",
+                            "MakeAssumedFamily cannot target a trait requirement carrying a call_selector".to_owned(),
+                        ));
+                    }
+                }
+                PortableInstructionV1::MakeExistentialFamily { operand0 } => {
+                    if selectors.contains_key(&(2, u32::from(*operand0))) {
+                        return Err(invalid(
+                            "existential Family",
+                            "MakeExistentialFamily cannot target an existential requirement carrying a call_selector".to_owned(),
+                        ));
+                    }
+                }
+                PortableInstructionV1::InvokeTraitSelected { selection, arity } => {
+                    let Some(inv) = pool.trait_invocations.get(usize::from(*selection)) else {
+                        continue;
+                    };
+                    let effective = match selectors.get(&(0, u32::from(*selection))) {
+                        Some(sel) => sel.clone(),
+                        None => Selector::try_decode_exact(&inv.requirement.selector)
+                            .map_err(|error| invalid("trait invocation selector", format!("invalid requirement selector: {error}")))?,
+                    };
+                    let expected_arity = physical_selector_arity(&effective);
+                    if expected_arity != usize::from(*arity) {
+                        return Err(invalid(
+                            "trait invocation arity",
+                            format!("instruction arity {} disagrees with effective selector `{}` arity {expected_arity}", arity, effective.encode()),
+                        ));
+                    }
+                }
+                PortableInstructionV1::InvokeTraitRequirement { slot, arity } => {
+                    let Some(inv) = pool.trait_requirement_invocations.get(usize::from(*slot)) else {
+                        continue;
+                    };
+                    let effective = match selectors.get(&(1, u32::from(*slot))) {
+                        Some(sel) => sel.clone(),
+                        None => Selector::try_decode_exact(&inv.requirement.selector)
+                            .map_err(|error| invalid("trait requirement selector", format!("invalid requirement selector: {error}")))?,
+                    };
+                    let expected_arity = physical_selector_arity(&effective);
+                    if expected_arity != usize::from(*arity) {
+                        return Err(invalid(
+                            "trait requirement arity",
+                            format!("instruction arity {} disagrees with effective selector `{}` arity {expected_arity}", arity, effective.encode()),
+                        ));
+                    }
+                }
+                PortableInstructionV1::InvokeExistentialRequirement { spec, arity } => {
+                    let Some(inv) = pool.existential_requirement_invocations.get(usize::from(*spec)) else {
+                        continue;
+                    };
+                    let effective = match selectors.get(&(2, u32::from(*spec))) {
+                        Some(sel) => sel.clone(),
+                        None => Selector::try_decode_exact(&inv.requirement.selector)
+                            .map_err(|error| invalid("existential requirement selector", format!("invalid requirement selector: {error}")))?,
+                    };
+                    let expected_arity = physical_selector_arity(&effective);
+                    if expected_arity != usize::from(*arity) {
+                        return Err(invalid(
+                            "existential requirement arity",
+                            format!("instruction arity {} disagrees with effective selector `{}` arity {expected_arity}", arity, effective.encode()),
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Conformance implementations published by admitted semantic snapshots: every
 /// conformance head, witness plan and derived rule. These are the only owners a
 /// conformance witness or trait invocation may name in a package image.
@@ -1071,6 +1259,7 @@ pub(crate) fn validate_executable_image(
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
+    validate_trait_call_selectors(&image, context.snapshot)?;
     validation_stage!(ExecutableSites);
     validate_proxy_handler_coordinates(&image, formal_image.snapshot())?;
     validate_proxy_handler_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
@@ -6680,6 +6869,7 @@ fn installation_callable(route: &InstallationRoute) -> StableCallableRef {
 
 fn conformance_slot_has_forwarding(slot: &PortableConformanceSlotV1) -> bool {
     match slot {
+        PortableConformanceSlotV1::Packed { .. } => false,
         PortableConformanceSlotV1::Forwarded { .. } => true,
         PortableConformanceSlotV1::Selection { nested, .. } | PortableConformanceSlotV1::DerivedConditional { nested, .. } => {
             nested.iter().any(|entry| conformance_slot_has_forwarding(&entry.recipe))
@@ -8863,7 +9053,15 @@ fn validate_proxy_handler_sites(
             }
             let expected_identity = crate::modules::semantic_lowering::proxy_argument_map_argument(&snapshot.store, checked)
                 .is_some_and(|ty| telos_semantic::types::projection::is_identity_type_map(&snapshot.store, ty));
-            if spec.argument_map_identity != expected_identity {
+            use telos_compiler_artifact::executable::semantic::PortableProxyDeliveryV1;
+            let route = match &spec.delivery {
+                PortableProxyDeliveryV1::FinalRoute { callable } => Some(callable),
+                _ => None,
+            };
+            if proof_snapshot.proxy_final_route(checked).as_ref().map(to_stable_callable).as_ref() != route {
+                return Err(invalid("proxy final route disagrees with the checked source capability"));
+            }
+            if matches!(spec.delivery, PortableProxyDeliveryV1::IdentityArgumentMap) != expected_identity {
                 return Err(invalid("proxy creation argument-map identity flag disagrees with the checked call"));
             }
             let expected_transform = crate::modules::semantic_lowering::proxy_transform_argument(&snapshot.store, checked);
@@ -9932,6 +10130,47 @@ fn validate_conformance_slots(
     Ok(())
 }
 
+fn validate_packed_requirement(
+    pool_index: usize,
+    row: usize,
+    snapshot: Option<&telos_semantic::SemanticSnapshot>,
+    invocation: &telos_compiler_artifact::executable::semantic::PortableExistentialRequirementInvocationV1,
+) -> Result<(), ExecutableValidationError> {
+    let family = "packed conformance slot";
+    let invalid = || ExecutableValidationError::InvalidSemanticProduct {
+        pool: pool_index,
+        family,
+        row,
+        detail: "packed requirement disagrees with its checked trait view".into(),
+    };
+    let snapshot = snapshot.ok_or_else(invalid)?;
+    let declaration = telos_semantic::metadata::stable_identity::from_stable_declaration(&invocation.trait_ref).map_err(|_| invalid())?;
+    let surface = snapshot.trait_surfaces.get(&declaration).ok_or_else(invalid)?;
+    let owner = telos_semantic::metadata::stable_identity::from_stable_declaration(&invocation.requirement.owner).map_err(|_| invalid())?;
+    let (requirement, _) = snapshot
+        .trait_surfaces
+        .get(&owner)
+        .ok_or_else(invalid)?
+        .iter()
+        .find(|(key, _)| trait_family_requirement_matches(&invocation.requirement, key))
+        .ok_or_else(invalid)?;
+    let view = telos_semantic::traits::TraitRef::new(declaration, Vec::new());
+    let direct = crate::modules::semantic_lowering::packed_requirement(snapshot, &view, requirement)
+        .is_ok_and(|expected| existential_family_invocation_matches(invocation, &expected));
+    let header = || {
+        surface.generic_signature.as_ref().is_some_and(|signature| {
+            (0..signature.constraints.len()).any(|index| {
+                crate::modules::semantic_lowering::packed_header_requirement(snapshot, &view, index, requirement)
+                    .is_ok_and(|expected| existential_family_invocation_matches(invocation, &expected))
+            })
+        })
+    };
+    if !direct && !header() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn validate_conformance_slot(
     pool_index: usize,
     row: usize,
@@ -9944,6 +10183,10 @@ fn validate_conformance_slot(
         PortableConformanceSlotV1::Selection { callable, nested, .. } => {
             require_semantic_callable(context, pool_index, "conformance selection", row, callable)?;
             validate_conformance_slot_entries(pool_index, row, pool, context, nested, forward_limit)
+        }
+        PortableConformanceSlotV1::Packed { invocation } => {
+            validate_trait_requirement(pool_index, "packed conformance slot", row, context, &invocation.requirement)?;
+            validate_packed_requirement(pool_index, row, context.snapshot, invocation)
         }
         PortableConformanceSlotV1::Forwarded { slot } => {
             if forward_limit.is_some_and(|limit| *slot as usize >= limit) {
@@ -10303,6 +10546,11 @@ fn validate_executable_attribute_section(
                 }
                 check_entries(nested)
             }
+            PortableConformanceSlotV1::Packed { .. } => Err(ExecutableValidationError::InvalidExecutableReference {
+                table,
+                index,
+                detail: "a closed attribute witness cannot depend on a packed receiver".into(),
+            }),
             PortableConformanceSlotV1::Forwarded { .. } => Ok(()),
             PortableConformanceSlotV1::DerivedConditional {
                 callable, bindings, nested, ..
@@ -11695,6 +11943,7 @@ mod tests {
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             checked_existential_packs: vec![],
+            trait_call_selectors: vec![],
             proxy_creation_specs: vec![],
             family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
@@ -11757,6 +12006,7 @@ mod tests {
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             checked_existential_packs: vec![],
+            trait_call_selectors: vec![],
             proxy_creation_specs: vec![],
             family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
@@ -13909,6 +14159,7 @@ class Compare {
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             checked_existential_packs: vec![],
+            trait_call_selectors: vec![],
             proxy_creation_specs: vec![],
             family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
@@ -13942,7 +14193,7 @@ class Compare {
                 selectors: None,
                 handler: Some(handler.clone()),
                 transform: None,
-                argument_map_identity: false,
+                delivery: telos_compiler_artifact::executable::semantic::PortableProxyDeliveryV1::Ordinary,
             });
             executable.semantic_pools.push(pool);
             assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_ok());
@@ -16736,5 +16987,61 @@ class Capture {
             &callable_b,
             &snapshot
         ));
+    }
+
+    #[test]
+    fn v53_trait_call_selector_tampering_is_rejected() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::prototype::SemanticPoolId;
+        use telos_compiler_artifact::executable::semantic::{
+            PortableTraitCallSelectorV1, PortableTraitCallTargetV1, PortableTraitRequirementInvocationV1, PortableTraitRequirementV1,
+        };
+        use telos_type_meta::identity::StableDispatchSide;
+
+        let (mut base, _context) = field_method_fixture(&["Sink"], false, 0, 1);
+        let owner = base.classes[0].class.declaration.clone();
+        base.prototypes[0].semantics = SemanticPoolId(0);
+        base.prototypes[0].code = vec![I::Nil {}, I::Nil {}, I::Nil {}, I::InvokeTraitRequirement { slot: 0, arity: 2 }, I::Return {}];
+        let mut pool = empty_semantic_pool();
+        pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
+            requirement: PortableTraitRequirementV1 {
+                owner,
+                selector: "put()".into(),
+                side: StableDispatchSide::Instance,
+            },
+            requirement_slot: 0,
+            call_environment: None,
+        });
+        pool.trait_call_selectors.push(PortableTraitCallSelectorV1 {
+            target: PortableTraitCallTargetV1::TraitRequirementInvocation { index: 0 },
+            call_selector: "put(_,_)".into(),
+        });
+        base.semantic_pools = vec![pool];
+
+        assert!(validate_trait_call_selectors(&base, None).is_ok());
+
+        // 1. Instruction arity mismatch against effective call_selector.
+        let mut bad_arity = base.clone();
+        bad_arity.prototypes[0].code[3] = I::InvokeTraitRequirement { slot: 0, arity: 1 };
+        assert!(validate_trait_call_selectors(&bad_arity, None).is_err(), "mismatched arity must fail");
+
+        // 2. Redundant call_selector equal to requirement selector.
+        let mut redundant = base.clone();
+        redundant.prototypes[0].code[3] = I::InvokeTraitRequirement { slot: 0, arity: 0 };
+        redundant.semantic_pools[0].trait_call_selectors[0].call_selector = "put()".into();
+        assert!(validate_trait_call_selectors(&redundant, None).is_err(), "redundant call_selector must fail");
+
+        // 3. Different selector base.
+        let mut wrong_base = base.clone();
+        wrong_base.semantic_pools[0].trait_call_selectors[0].call_selector = "other(_,_)".into();
+        assert!(validate_trait_call_selectors(&wrong_base, None).is_err(), "mismatched base must fail");
+
+        // 4. MakeAssumedFamily targeting a requirement carrying a call_selector.
+        let mut family_with_call_selector = base.clone();
+        family_with_call_selector.prototypes[0].code[3] = I::MakeAssumedFamily { operand0: 0 };
+        assert!(
+            validate_trait_call_selectors(&family_with_call_selector, None).is_err(),
+            "MakeAssumedFamily must reject call_selector"
+        );
     }
 }

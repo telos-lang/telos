@@ -1,0 +1,86 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Future, Runnable, Scheduler
+
+// A nested owner returns pending to its producer. It must not consume a
+// compatibility turn, even when the latter could also release its wait.
+let fifo = Scheduler.fifo()
+let outer = Executor(fifo, budget: 1)
+let inner = Executor(fifo, budget: 1)
+let gate = Future<Int>()
+let mut helper = false
+System.schedule(|| { helper = true; gate.settleValue(9); () })
+let child = inner.spawn(|turn| { gate.await })
+let parent = outer.spawn(|turn| {
+  if inner.close(timeout: Duration.seconds(30)) { throw Error("Nested driver stole external progress") }
+  if inner.close() { throw Error("Nested driver completed an outstanding wait") }
+  gate.settleValue(41)
+  if not inner.close() { throw Error("Nested driver lost its resumption") }
+  turn.checkpoint()
+  child.await + 1
+})
+/// @expect 2
+outer.runReady(2)
+/// @expect 42
+parent.await
+/// @expect false
+helper
+/// @expect true
+outer.close()
+System.runUntilIdle()
+/// @expect true
+helper
+
+// A service pass can deliver an unrelated event while the next due event
+// actually releases a job. Idle draining must see both and leave the
+// compatibility queue untouched.
+let driver = Executor.fifo()
+let input = Future<Int>()
+let pending = driver.spawn(|turn| { input.await })
+driver.runOne()
+let first = System.sleep(Duration.milliseconds(0))
+let second = System.sleep(Duration.milliseconds(0))
+second.subscribeReady(|| { input.settleValue(17); () })
+helper = false
+System.schedule(|| { helper = true; () })
+driver.runUntilIdle()
+/// @expect true
+first.isReady
+/// @expect true
+pending.isReady
+/// @expect 17
+pending.await
+/// @expect false
+helper
+System.runUntilIdle()
+
+// A policy must not suspend its caller while it holds an unfinished
+// decision. The refusal leaves the admission available for recovery.
+let stack = List<Runnable>()
+let bad = Scheduler(enqueue: |ticket| { stack.append(ticket) }, next: || {
+  Fiber.yield()
+  stack.popLast
+})
+let nested = Executor(bad, budget: 1)
+let work = nested.spawn(|turn| { 13 })
+let mut failure = ""
+let host = Fiber(|| {
+  try { nested.runOne() } catch error { failure = error.class.name }
+  Fiber.yield(7)
+})
+/// @expect 7
+host.call()
+/// @expect "CannotYieldAcrossNativeFrame"
+failure
+/// @expect 1
+nested.snapshot.ready
+/// @expect false
+work.isReady
+nested.recover(Scheduler.fifo())
+/// @expect 13
+nested.runUntil(work)
+host.call()
+/// @expect true
+host.isDone

@@ -4,10 +4,12 @@
 
 
 let observed = List<String>()
+let mut cleanups = 0
 
 let mut f = Fiber(|| {
   let mut body = || { 42 }
   body.ensure || {
+    cleanups = cleanups + 1
     Fiber.yield("cleanup step 1")
     Fiber.yield("cleanup step 2")
     "cleanup discarded"
@@ -15,9 +17,13 @@ let mut f = Fiber(|| {
 })
 
 observed.append(String(f.call()))
+System.gc
 observed.append(String(f.call()))
+System.gc
 observed.append(String(f.call()))
 
+/// @expect 1
+cleanups
 let lines = observed.join("\n").split("\n").toList
 /// @expect 3
 lines.size

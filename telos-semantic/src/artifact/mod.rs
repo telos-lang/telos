@@ -8,6 +8,7 @@
 // path.
 pub mod attribute_export;
 pub mod attribute_import;
+mod error_recipe;
 pub mod deprecation;
 pub mod documentation;
 pub mod export;

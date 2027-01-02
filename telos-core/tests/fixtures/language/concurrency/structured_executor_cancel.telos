@@ -1,0 +1,125 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, CancellationSource, Executor, Future, Task, TaskOutcome, TaskScope
+
+let driver = Executor.fifo()
+let early = CancellationSource()
+let mut entered = false
+let unopened = TaskScope.submit(|scope| {
+  entered = true
+  9
+}, on: driver, cancellation: early.token)
+early.requestCancellation(CancellationReason::Explicit)
+driver.runUntilIdle()
+/// @expect false
+entered
+/// @expect true
+unopened.outcome.unwrap.isErr
+
+// The owner is blocked on a third spawn. Cancellation withdraws the second
+// task immediately and wakes the first task for its mandatory cleanup.
+let source = CancellationSource()
+let never = Future<Int>()
+let mut cleaned = false
+let mut pending: Option<Task<Int>> = None
+let mut owner: Option<TaskScope> = None
+let mut started = 0
+let view = TaskScope.submit(|scope| {
+  owner = Some(scope)
+  scope.spawnCancellable |token| {
+    started = started + 1
+    try { token.await(never) } ensure { Task.yield(); cleaned = true }
+    ()
+  }
+  pending = scope.trySpawnCancellable(|token| { started = started + 1; 17 })
+  scope.spawn(|| { started = started + 1; () })
+  23
+}, on: driver, limit: 1, pending: 1, cancellation: source.token)
+driver.runUntilIdle()
+/// @expect 1
+owner.unwrap.pendingCount
+/// @expect 2
+driver.snapshot.waiting
+/// @expect true
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+pending.unwrap.isDone
+/// @expect true
+match pending.unwrap.join() {
+  TaskOutcome::Cancelled(reason) => reason === CancellationReason::Explicit
+  _ => false
+}
+/// @expect false
+view.isReady
+/// @expect false
+cleaned
+driver.runUntilIdle()
+let mut original = false
+try { source.token.checkpoint() } catch error {
+  original = error === view.outcome.unwrap.unwrapErr
+}
+/// @expect true
+original
+/// @expect true
+cleaned
+/// @expect 1
+started
+/// @expect 2
+owner.unwrap.snapshot.admitted
+/// @expect 0
+owner.unwrap.liveCount
+/// @expect 0
+owner.unwrap.pendingCount
+/// @expect 0
+driver.snapshot.active
+/// @expect false
+never.isReady
+
+// The cancellation reaches the blocked producer before cleanup raises.
+// The actual failure must remain visible after that late terminal report.
+let interrupt = CancellationSource()
+let late = Error("cleanup after cancellation")
+let interrupted = TaskScope.submit(|scope| {
+  scope.spawnCancellable |token| {
+    try { token.await(never) } ensure { Task.yield(); throw late }
+    ()
+  }
+  scope.spawn(|| { 1 })
+  ()
+}, on: driver, limit: 1, pending: 0, cancellation: interrupt.token)
+driver.runUntilIdle()
+interrupt.requestCancellation(CancellationReason::Explicit)
+driver.runUntilIdle()
+/// @expect true
+interrupted.outcome.unwrap.unwrapErr === late
+
+let bodyFailure = Error("independent body failure")
+let mut failedOwner: Option<TaskScope> = None
+let independent = TaskScope.submit<Unit>(|scope| {
+  failedOwner = Some(scope)
+  scope.spawnCancellable |token| {
+    try { token.await(never) } ensure { throw late }
+    ()
+  }
+  Task.yield()
+  throw bodyFailure
+}, on: driver)
+driver.runUntilIdle()
+/// @expect true
+independent.outcome.unwrap.unwrapErr === bodyFailure
+/// @expect 1
+failedOwner.unwrap.failureCount
+/// @expect true
+failedOwner.unwrap.failureAt(0) === late
+
+let quick = TaskScope.submit(|scope| {
+  scope.spawn(|| { Task.yield(); 47 }).await
+}, on: driver, limit: 1, pending: 0, timeout: Duration.seconds(30))
+/// @expect 47
+driver.runUntil(quick)
+/// @expect false
+System.pollEvents(wait: false)
+/// @expect true
+driver.close()

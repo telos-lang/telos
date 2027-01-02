@@ -1,9 +1,10 @@
 @!test
-@!phase.check
+@!phase.run
 @!group("concurrency.negative")
 
-from universe.concurrency import Future
-//! @expect.diagnostic(phase: semantic, message: "unresolved name `Future`") "name.unresolved"
+//! @expect.error "Future.race: cannot race on an empty list"
 
-let f = Future.race([])
+from universe.concurrency import Future
+
+let f = Future.race<Int>(List<Future<Int>>())
 f.await

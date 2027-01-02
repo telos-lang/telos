@@ -3,6 +3,7 @@
 use crate::error::{PhResult, RuntimeError};
 use crate::primitive::int::expect_int_big;
 use crate::primitive::option::wrap_some;
+use crate::reactor::ReactorSource;
 use crate::value::Value;
 use crate::vm::VM;
 use num_traits::{Signed, ToPrimitive};
@@ -69,8 +70,49 @@ pub fn system_sleep(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::er
     let duration = std::time::Duration::from_nanos(nanos);
     let future = vm.create_pending_future()?;
     let future_ref = future.as_obj().ok_or_else(|| RuntimeError::Internal("Future must be an object".to_string()))?;
-    vm.reactor.register_timer(future_ref, duration);
+    vm.reactor.try_register_timer(future_ref, duration).ok_or(RuntimeError::Type {
+        expected: "representable timer deadline",
+        found: "out-of-range Duration",
+    })?;
     Ok(future)
+}
+
+/// Assign a weak diagnostic identity without invoking equality, hashing or
+/// rendering on the guest object. Immediates have no object lifetime.
+#[telos_native_macros::primitive(System, "observationId(_)", side = class, visibility = internal)]
+pub fn system_observation_id(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let Some(target) = args.first().and_then(Value::gc_obj_ref) else {
+        return Ok(Value::int(0));
+    };
+    Ok(Value::int(vm.observation_id(target)?))
+}
+
+/// Snapshot records contain only integer data. Nothing here drives the
+/// reactor or performs a guest send, even for a deadline beyond i64 nanos.
+#[telos_native_macros::primitive(System, "externalInterests()", side = class, visibility = internal)]
+pub fn system_external_interests(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let interests = vm.reactor.external_interests();
+    let mut values = Vec::with_capacity(interests.len() * 4);
+    for interest in interests {
+        let target = vm.observation_id(interest.target)?;
+        if target == 0 {
+            continue;
+        }
+        let kind = match interest.source {
+            ReactorSource::Timer => 1,
+            ReactorSource::Worker => 2,
+            ReactorSource::Pollable => 3,
+        };
+        let remaining = match interest.remaining {
+            None => Value::int(-1),
+            Some(delay) => match i64::try_from(delay.as_nanos()) {
+                Ok(nanos) => Value::int(nanos),
+                Err(_) => crate::value::normalize_bigint(delay.as_nanos().into(), &mut vm.heap),
+            },
+        };
+        values.extend([Value::int(interest.registration_id), Value::int(target), Value::int(kind), remaining]);
+    }
+    Ok(Value::obj(vm.heap.alloc_list(values)))
 }
 
 /// Signature: `System.class::hostVariable(_)` — reads a string variable the
@@ -241,13 +283,50 @@ pub fn system_host_emit(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhRes
     }
 }
 
+/// Retire the private timer of a settled timeout without touching its source.
+#[telos_native_macros::primitive(System, "cancelTimer(_)", side = class, visibility = internal)]
+pub fn system_cancel_timer(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    Ok(Value::bool(args[0].as_obj().is_some_and(|target| vm.reactor.cancel_timer_for(target))))
+}
+
+/// Deliver exactly one available external event without claiming a scheduled
+/// reservation. An unrelated runnable cannot keep an idle driver spinning.
+#[telos_native_macros::primitive(System, "deliverEvent()", side = class, visibility = internal)]
+pub fn system_deliver_event(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    if vm.native_reentry_depth != 0 {
+        return Err(RuntimeError::NotAllowed("cannot drive the scheduler across a native frame".to_string()).into());
+    }
+    Ok(Value::bool(vm.deliver_events(1)? != 0))
+}
+
+/// Execute one policy decision behind the same suspension boundary as other
+/// native callbacks. An attempted transfer is refused before a queue claim.
+#[telos_native_macros::primitive(System, "withoutSuspension(_)", side = class, visibility = internal)]
+pub fn system_without_suspension(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    crate::primitive::block::block_call(vm, &args[0], &[])
+}
+
+/// Poll once without consuming a ready turn. A short wait may return with
+/// live registrations even when no delivery has been made yet.
+#[telos_native_macros::primitive(System, "serviceEvents(_)", side = class, visibility = internal)]
+pub fn system_service_events(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let wait = args[0].as_bool().ok_or(RuntimeError::Type {
+        expected: "Bool",
+        found: args[0].type_name(),
+    })?;
+    if vm.native_reentry_depth != 0 {
+        return Err(RuntimeError::NotAllowed("cannot drive the scheduler across a native frame".to_string()).into());
+    }
+    Ok(Value::bool(vm.service_events(wait)?))
+}
+
 /// Internal scheduler dequeue. The `Queued` reservation remains owned by the
 /// scheduler until the scheduler resume primitive consumes it.
 #[telos_native_macros::primitive(System, "nextScheduled", side = class, visibility = internal)]
 pub fn system_next_scheduled_internal(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    vm.drain_and_deliver_reactor_completions()?;
-    if vm.ready_queue.is_empty() && vm.reactor.has_pending_progress() {
-        vm.reactor_idle_wait()?;
+    // Reject a nested drive before removing the reservation from its queue.
+    if vm.native_reentry_depth != 0 {
+        return Err(RuntimeError::NotAllowed("cannot drive the scheduler across a native frame".to_string()).into());
     }
     match vm.pop_next_queued() {
         Some(fiber_ref) => Ok(wrap_some(vm, Value::obj(fiber_ref))?),
@@ -353,7 +432,67 @@ pub fn system_gc(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Va
 
 #[cfg(test)]
 mod tests {
-    use super::encode_windows_arg_bytes;
+    use super::{ReactorSource, VM, Value, encode_windows_arg_bytes, system_external_interests, system_observation_id};
+    use std::time::Duration;
+
+    fn observation(vm: &mut VM, value: Value) -> i64 {
+        system_observation_id(vm, &Value::int(0), &[value]).unwrap().as_int().unwrap()
+    }
+
+    fn interests(vm: &mut VM) -> (crate::heap::ObjRef, Vec<i64>) {
+        let list = system_external_interests(vm, &Value::int(0), &[]).unwrap().as_obj().unwrap();
+        let records = vm.heap.list(list).elements().iter().map(|v| v.as_int().unwrap()).collect();
+        (list, records)
+    }
+
+    #[test]
+    fn observation_identity_is_weak_and_never_reassigned_after_collection() {
+        let mut vm = VM::new_kernel();
+        assert_eq!(observation(&mut vm, Value::int(42)), 0);
+        let target = vm.heap.alloc_list(Vec::new());
+        let original = observation(&mut vm, Value::obj(target));
+        assert!(original > 0);
+        let mark = vm.temp_root_depth();
+        vm.push_temp_root(Value::obj(target));
+        vm.force_gc();
+        assert_eq!(observation(&mut vm, Value::obj(target)), original);
+        vm.truncate_temp_roots(mark);
+        vm.force_gc();
+        assert!(vm.heap.try_get(target).is_none());
+        assert!(!vm.observation_ids.contains_key(&target));
+        let replacement = vm.heap.alloc_list(Vec::new());
+        assert_ne!(replacement, target);
+        assert!(observation(&mut vm, Value::obj(replacement)) > original);
+        assert_eq!(observation(&mut vm, Value::obj(target)), 0);
+    }
+
+    #[test]
+    fn external_interests_are_fresh_plain_data_and_do_not_dispatch_or_retain_targets() {
+        let mut vm = VM::new_kernel();
+        let target = vm.heap.alloc_list(Vec::new());
+        let id = observation(&mut vm, Value::obj(target));
+        let timer = vm.reactor.register_timer(target, Duration::ZERO);
+        let worker = vm.reactor.registry.allocate(target, ReactorSource::Worker);
+        let pollable = vm.reactor.registry.allocate(target, ReactorSource::Pollable);
+        let (first, rows) = interests(&mut vm);
+        let (second, again) = interests(&mut vm);
+        assert_ne!(first, second);
+        assert_eq!(rows, again);
+        assert_eq!(rows.len(), 12);
+        assert!(0 < rows[0] && rows[0] < rows[4] && rows[4] < rows[8]);
+        assert_eq!(rows[1..4], [id, 1, 0]);
+        assert_eq!(rows[5..8], [id, 2, -1]);
+        assert_eq!(rows[9..12], [id, 3, -1]);
+        assert_eq!(vm.reactor.active_count(), 3);
+        assert!(vm.reactor.registry.cancel(timer));
+        assert!(vm.reactor.registry.cancel(worker));
+        assert!(vm.reactor.registry.cancel(pollable));
+        vm.push_temp_root(Value::obj(first));
+        vm.force_gc();
+        assert!(vm.heap.try_get(target).is_none());
+        assert_eq!(vm.heap.list(first).len(), 12);
+        assert!(interests(&mut vm).1.is_empty());
+    }
 
     #[test]
     fn windows_utf16le_encoder_preserves_ascii_unicode_and_unpaired_surrogates() {

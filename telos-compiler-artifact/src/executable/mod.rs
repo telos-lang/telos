@@ -126,6 +126,10 @@ pub const EXECUTABLE_SCHEMA_V49: u32 = 49;
 pub const EXECUTABLE_SCHEMA_V50: u32 = 50;
 /// Runtime-checked existential packs for `Dynamic` values (`185`, ABI 23).
 pub const EXECUTABLE_SCHEMA_V51: u32 = 51;
+/// Packed receiver requirements in generic conformance recipes (ABI 23).
+pub const EXECUTABLE_SCHEMA_V52: u32 = 52;
+/// Call-site selectors on trait rest invocations (ABI 23).
+pub const EXECUTABLE_SCHEMA_V53: u32 = 53;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

@@ -1,0 +1,107 @@
+@!test
+@!phase.run
+@!group("concurrency.generators")
+
+from universe.concurrency import (
+  Coroutine, CoroutineStop, Execution, Generator, GeneratorCleanupPending,
+  GeneratorIterationError, Next, Step
+)
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.error import Raised
+
+let fault = Error("producer")
+let entry = Next<Int, Int>.create(|port| { throw fault })
+/// @expect true
+match entry.resume().unwrap {
+  Step::Failed(cause) => cause === fault and entry.raised.unwrap.error === cause
+  _ => false
+}
+let coroutine = Coroutine<Int, Bool, Int>(|out| {
+  out.yield(7)
+  throw fault
+})
+coroutine.start().unwrap
+/// @expect true
+match coroutine.resume(true).unwrap {
+  CoroutineStop::Failed(cause) => coroutine.raised.unwrap.error === cause
+  _ => false
+}
+let failed = Generator<Int, Int>(|out| {
+  out.yield(1)
+  throw fault
+})
+let mut original: Option<Raised> = None
+let failure = Raised.capture(|| {
+  failed.withItems |items| {
+    let first = items.next.unwrap
+    original = Some(Raised.capture(|| { items.next }).unwrapErr)
+    System.gc
+    items.next
+  }
+}).unwrapErr
+/// @expect true
+failed.isDone and failure.error === fault and failure.sameOccurrence(original.unwrap)
+/// @expect true
+failure.sameOccurrence(failed.raised.unwrap)
+
+let raw = Generator<Int, Unit>(|out| { Execution.suspend() })
+let unexpected = Raised.capture(|| { raw.withItems(|items| { items.count }) }).unwrapErr
+/// @expect true
+unexpected.error is GeneratorIterationError::Unrequested and raw.isDone and raw.raised.isNone
+
+let mut cleaned = false
+let partial = Generator<Int, Int>(|out| {
+  try { out.yield(1) } ensure {
+    out.yield(2)
+    cleaned = true
+  }
+  3
+})
+let mut pending = false
+try {
+  partial.withItems |items| { items.take(1).toList }
+} on GeneratorCleanupPending<Int, Int> problem {
+  System.gc
+  pending = problem.generator === partial and not cleaned and not partial.isDone
+  match problem.outcome.unwrap {
+    CoroutineStop::Yielded(item) => { pending = pending and item == 2 }
+    _ => { pending = false }
+  }
+}
+/// @expect true
+pending
+/// @expect true
+match partial.next().unwrap {
+  CoroutineStop::Closed => cleaned and partial.isDone and partial.raised.isNone
+  _ => false
+}
+
+let consumerFault = Error("consumer")
+let cleanupFault = Error("cleanup")
+let both = Generator<Int, Unit>(|out| {
+  try { out.yield(1) } ensure { throw cleanupFault }
+  ()
+})
+let displaced = Raised.capture(|| {
+  both.withItems |items| {
+    items.each |n| { throw consumerFault }
+  }
+}).unwrapErr
+/// @expect true
+displaced.error === cleanupFault and displaced.sameOccurrence(both.raised.unwrap)
+// The producer's ensure displaced the injected close signal. The outer
+// scope's ensure then displaced the independent consumer occurrence.
+let lost = displaced.displaced
+/// @expect true
+lost.isSome and lost.unwrap.displaced.isSome and lost.unwrap.displaced.unwrap.error === consumerFault
+
+let mut closed = false
+let stopped = Generator<Int, Unit>(|out| {
+  try { out.yield(5) } ensure { closed = true }
+  ()
+})
+let body = Raised.capture(|| {
+  stopped.withItems |items| { items.each |n| { throw consumerFault } }
+}).unwrapErr
+/// @expect true
+closed and stopped.isDone and body.error === consumerFault

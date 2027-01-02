@@ -239,6 +239,8 @@ pub enum Object {
     AttributeLayoutSlot(Box<crate::vm::attribute::AttributeLayoutSlotObject>),
     /// VM-issued authority to access one represented physical storage location.
     StorageCell(Box<super::StorageCellObject>),
+    /// Opaque carrier owned by a diagnostic view. Never part of an executable image.
+    Raised(std::sync::Arc<crate::error::DiagnosticOccurrence>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
     /// Heap-boxed `Option::Some` retaining an exact per-layer specialization

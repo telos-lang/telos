@@ -27,6 +27,11 @@ pub fn trait_default_callable(key: telos_native_meta::NativeTraitDefaultKey) -> 
     Ok(crate::identity::CallableId::new(owner, selector, crate::identity::DispatchSide::Instance))
 }
 
+/// The guest view of an occurrence. Handler binders do not depend on imports.
+pub fn raised_declaration() -> DeclarationId {
+    DeclarationId::new(universe_module(&["diagnostic", "error"]), "Raised".into())
+}
+
 /// The registered Error trait, which takes no type arguments.
 pub fn registered_error_trait() -> crate::traits::TraitRef {
     let raise = trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).expect("registered Error requirement must be canonical");

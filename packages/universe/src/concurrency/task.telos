@@ -1,0 +1,373 @@
+//! Read-only handles for computations owned by a task scope.
+//!
+//! Keep the task when several consumers need the same result. Use join
+//! to handle success, failure and cancellation as data. Use await when
+//! failure should propagate to the caller. An observer cancelling a join
+//! withdraws its own wait and leaves the task under its owner's control.
+//!
+//! A snapshot records the request separately from the lifecycle state.
+//! A running child can still be performing cleanup after a request.
+//!
+//! ```telos
+//! from universe.concurrency import TaskScope, TaskOutcome
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn inspectChild() -> Unit {
+//!   let child = TaskScope.run(|scope| { scope.spawn(|| { 21 }) })
+//!   match child.join() {
+//!     TaskOutcome::Succeeded(value) => print(value)
+//!     TaskOutcome::Failed(cause) => throw cause
+//!     TaskOutcome::Cancelled(_) => print("Cancelled")
+//!   }
+//! }
+//!
+//! @test
+//! fn repeatJoin() -> Unit {
+//!   let child = TaskScope.run(|scope| { scope.spawn(|| { 21 }) })
+//!   child.join()
+//!   if child.await != 21 or not child.observation.isReady { throw Error("Lost outcome") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.system import System
+from universe.diagnostic.error import Raised
+from .cancellation import CancellationReason, CancellationToken
+from .executor import Executor
+from .fiber import Fiber
+from .future import Future, FutureView
+from .observation import WaitKind, WaitPlan
+from .subscription import FutureSubscription
+
+/// Identifies one scope or service supervisor independently of the fibers
+/// it uses. Task admission numbers are unique only within this owner.
+export class TaskScopeId {
+  /// Allocates a distinct owner identity before any children are admitted.
+  internal init Self() {}
+}
+
+/// Identifies an admitted child by its owner and its position in that
+/// owner's admission order.
+export class TaskId {
+  /// Owner identity retained independently of the owner's lifetime.
+  _scope: TaskScopeId
+
+  /// Admission number chosen by this owner.
+  _sequence: Int
+
+  /// Pairs an owner with its next local admission number.
+  ///
+  /// @param scope Identity of the admitting scope or supervisor.
+  /// @param sequence Zero-based admission position for that owner.
+  internal init Self(_ scope: TaskScopeId, _ sequence: Int) {
+    _scope = scope
+    _sequence = sequence
+  }
+
+  /// Identity of the scope or supervisor that admitted this child.
+  scope -> TaskScopeId = _scope
+
+  /// Zero-based admission number within `scope`, independent of execution and
+  /// completion order.
+  sequence -> Int = _sequence
+}
+
+/// The lifecycle of an admitted child. Cancellation is a separate request
+/// and does not by itself determine the terminal outcome.
+export data TaskState {
+  /// Admitted but still awaiting a runnable turn. A pending child can be
+  /// cancelled here without entering the body.
+  Created
+
+  /// Submitted for execution. The child checks its token before calling the
+  /// body.
+  Runnable
+
+  /// Entered execution, including time spent waiting, resuming or cleaning
+  /// up.
+  Running
+
+  /// The task has terminated. The owner handles failure and capacity before
+  /// the join result becomes available.
+  Finished
+}
+
+/// A point-in-time view of one child without access to its result, fiber or
+/// cancellation authority.
+export data TaskSnapshot internal(
+  /// Stable identity of the admitted child.
+  id: TaskId,
+
+  /// Lifecycle state at the time of sampling.
+  state: TaskState,
+
+  /// First requested reason, if any. The child may still return normally.
+  cancellation: Option<CancellationReason>
+)
+
+/// The terminal result shared by all joiners. A request alone does not
+/// imply cancellation. The outcome depends on how the child finished.
+///
+/// @typeparam T Value type returned normally by the child.
+export data TaskOutcome<T> {
+  /// The body returned normally, including after handling cancellation.
+  ///
+  /// @param value Returned data, which can itself be a `Result::Error`.
+  Succeeded(_ value: T)
+
+  /// An error other than the child's cancellation condition escaped.
+  ///
+  /// @param cause Failure reported to the owner and all joiners.
+  Failed(_ cause: AnyError)
+
+  /// The child was withdrawn before entry or its own cancellation condition
+  /// escaped. An unrelated error with the same message counts as failure.
+  ///
+  /// @param reason First cancellation reason accepted for this child.
+  Cancelled(_ reason: CancellationReason)
+}
+
+/// A shareable handle to one admitted child. Its scope or supervisor
+/// retains responsibility for cancellation and completion even if all
+/// readers drop their handles. Joining does not consume an owner's failure
+/// report.
+///
+/// @typeparam T Value returned by the child body on success.
+export class Task<T> {
+  /// Stable identity assigned by the owner on admission.
+  _id: TaskId
+
+  /// Shared join result, published after owner bookkeeping finishes.
+  _result: Future<TaskOutcome<T>>
+
+  /// Child token linked to the owner and independently targetable.
+  _token: CancellationToken
+
+  /// Lifecycle phase, kept separate from the cancellation request.
+  mut _state: TaskState
+
+  /// Occurrence of an escaping failure other than acknowledged cancellation.
+  mut _raised: Option<Raised> = None
+
+  /// The captured occurrence of a thrown task failure, when available. Use
+  /// `join()` to distinguish success from cancellation.
+  raised -> Option<Raised> = _raised
+
+  /// Registration propagating the parent's first request until termination.
+  mut _parent: Option<FutureSubscription>
+
+  /// Queue removal action installed only while the child awaits a live slot.
+  mut _withdraw: Option<() -> Unit>
+
+  /// Creates a join result and links the child to its owner's cancellation
+  /// and deadline before it can be scheduled.
+  ///
+  /// @param id Identity assigned at admission.
+  /// @param parent Token whose request the child inherits.
+  internal init Self(_ id: TaskId, _ parent: CancellationToken) {
+    _id = id
+    _result = Future<TaskOutcome<T>>()
+    _token = CancellationToken()
+    _token.followDeadline(parent)
+    _state = TaskState::Created
+    _withdraw = None
+    _parent = None
+    _parent = Some(parent.subscribeReady(|| { _token.inherit(parent); () }))
+  }
+
+  /// Identity assigned at admission and retained after termination.
+  id -> TaskId = _id
+
+  /// Current lifecycle state, including any time spent waiting or in cleanup.
+  state -> TaskState = _state
+
+  /// Whether the owner has processed completion and the join result is ready.
+  isDone -> Bool = _result.isReady
+
+  /// Samples identity, state and any cancellation request together. Later
+  /// transitions leave this sample unchanged.
+  snapshot -> TaskSnapshot = TaskSnapshot(id: _id, state: _state, cancellation: _token.reason)
+
+  /// Offers other work a turn through `System.yield()`. An executor job
+  /// defers to its scheduler. The root lends one ready turn.
+  Self.yield() -> Unit = System.yield()
+
+  /// Signals an unfinished child and removes it from the pending queue if it
+  /// has not yet obtained a slot.
+  ///
+  /// @param reason Reason to publish on the child token.
+  /// @returns Whether this call issued the child's first request.
+  internal requestCancellation(_ reason: CancellationReason) -> Bool {
+    if isDone or not _token.request(reason) { return false }
+    if _withdraw.isSome { _withdraw.unwrap.call() }
+    true
+  }
+
+  /// Installs the action for withdrawing this queued child before it starts.
+  ///
+  /// @param withdraw Removes the queue entry and publishes cancellation.
+  internal pending(_ withdraw: () -> Unit) -> Unit {
+    _withdraw = Some(withdraw)
+  }
+
+  /// Identity of the join result used to link waits to the executing job.
+  internal waitTarget -> Int = System.observationId(_result)
+
+  /// Describes a pending join as waiting for a live child to release a slot.
+  ///
+  /// @param active Live child dependencies maintained by the scope.
+  internal waitForAdmission(_ active: WaitPlan) -> Unit {
+    let plan = WaitPlan(WaitKind::Admission)
+    plan.followChildren(active)
+    _result.describeWait(plan)
+  }
+
+  /// Waits for the shared terminal result. Child failure and cancellation are
+  /// returned as data and remain observable on subsequent joins.
+  ///
+  /// @returns The child's success, failure or acknowledged cancellation.
+  /// @raises Error If the child joins itself or the wait cannot progress.
+  join() -> TaskOutcome<T> {
+    _result.await
+  }
+
+  /// Waits for the outcome with an independent cancellation point.
+  /// Withdrawing this join leaves the child and other observers alone.
+  ///
+  /// @param token Controls this wait and is checked even for a completed child.
+  /// @returns The shared task outcome when the join wins.
+  /// @raises Error If the caller joins itself, cancellation wins or progress stops.
+  join(_ token: CancellationToken) -> TaskOutcome<T> {
+    _result.checkWait()
+    token.await(_result)
+  }
+
+  /// A read-only view of the terminal outcome for use with
+  /// `Executor.runUntil` or other observers. Child failures are values in
+  /// this view.
+  ///
+  /// @raises Error If the running child asks to observe itself.
+  observation -> FutureView<TaskOutcome<T>> {
+    _result.checkWait()
+    _result.observe
+  }
+
+  /// Waits for completion and propagates the child's failure or original
+  /// cancellation condition. Use `join()` to inspect either as data.
+  ///
+  /// @returns The successful body value.
+  /// @raises AnyError If the child failed or acknowledged cancellation.
+  /// @raises Error If the child waits on itself or the wait cannot progress.
+  await -> T {
+    match join() {
+      TaskOutcome::Succeeded(value) => value
+      TaskOutcome::Failed(error) => {
+        if _raised.isSome { _raised.unwrap.rethrowAtAwait() }
+        throw error
+      }
+      TaskOutcome::Cancelled(_) => throw _token.condition.unwrap
+    }
+  }
+
+  /// Checks cancellation before entry and classifies the body's exit. Only
+  /// the linked request's exact error counts as cancellation.
+  ///
+  /// @param body Child operation to run with its linked token.
+  /// @returns Success, acknowledged cancellation or an independent failure.
+  private execute(_ body: (CancellationToken) -> T) -> TaskOutcome<T> {
+    try {
+      _token.checkpoint()
+      let value = body.call(_token)
+      return TaskOutcome<T>::Succeeded(value)
+    } catch error, captured {
+      let checked = captured.witnessed
+      if checked.isNone { captured.rethrow() }
+      if _token.matches(checked.unwrap) {
+        return TaskOutcome<T>::Cancelled(_token.reason.unwrap)
+      }
+      _raised = Some(captured)
+      return TaskOutcome<T>::Failed(checked.unwrap)
+    }
+  }
+
+  /// Marks the task terminal and disconnects the parent request and deadline
+  /// before publishing the result.
+  private finish() -> Unit {
+    _state = TaskState::Finished
+    _parent.unwrap.detach()
+    _token.detachDeadline()
+    _parent = None
+    ()
+  }
+
+  /// Ends the task, reports to the owner and then releases joiners. This lets
+  /// the owner handle failures and free capacity before observers resume.
+  ///
+  /// @param outcome Terminal child result.
+  /// @param finished Owner callback receiving a failure only for a failed child.
+  private publish(_ outcome: TaskOutcome<T>, _ finished: (Option<AnyError>) -> Unit) -> Unit {
+    finish()
+    match outcome {
+      TaskOutcome::Failed(error) => finished.call(Some(error))
+      _ => finished.call(None)
+    }
+    _result.settleValue(outcome)
+    ()
+  }
+
+  /// Submits the child and binds its running fiber to the join result on
+  /// entry. Promotion uses an existing admission. Submission failure for a
+  /// promoted child must still produce a terminal report.
+  ///
+  /// @param body Child computation to enter after checking its token.
+  /// @param driver Executor to use, or `None` for system scheduling.
+  /// @param finished Owner callback for bookkeeping before join publication.
+  /// @raises AnyError If submission of a new admission fails.
+  internal start(
+    _ body: (CancellationToken) -> T,
+    _ driver: Option<Executor>,
+    _ finished: (Option<AnyError>) -> Unit
+  ) -> Unit {
+    // A pending child already has a published handle and an owner obligation.
+    // Promoting it after the driver closes consumes that existing admission.
+    let accepted = _withdraw.isSome
+    _withdraw = None
+    _state = TaskState::Runnable
+    let run = || {
+      _result.bindProducer(Fiber.current)
+      _state = TaskState::Running
+      publish(execute(body), finished)
+    }
+    try {
+      if driver.isSome {
+        if accepted and _result.waitPlan.isSome { _result.waitPlan.unwrap.promoted() }
+        driver.unwrap.submitTask(run, waitTarget, accepted)
+      } else {
+        System.schedule(run)
+      }
+    } catch error, captured {
+      if accepted {
+        let checked = captured.witnessed
+        if checked.isNone { captured.rethrow() }
+        _raised = Some(captured)
+        publish(TaskOutcome<T>::Failed(checked.unwrap), finished)
+        return ()
+      }
+      // A refused submission never acquired a turn. Release the parent
+      // cancellation interest before propagating the refusal to the owner.
+      finish()
+      Raised.current.unwrap.rethrow()
+    }
+    ()
+  }
+
+  /// Completes a withdrawn child with its recorded reason. No live slot or
+  /// scheduled turn is required.
+  internal cancelBeforeStart() -> Unit {
+    _withdraw = None
+    finish()
+    _result.settleValue(TaskOutcome<T>::Cancelled(_token.reason.unwrap))
+    ()
+  }
+}

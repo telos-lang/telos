@@ -269,11 +269,20 @@ pub(crate) fn project_semantic_pool(
         }
         project.output.family_candidate_sets.push(PortableFamilyCandidateSetV1 { candidates: portable });
     }
-    for invocation in &source.trait_invocations {
+    for (index, invocation) in source.trait_invocations.iter().enumerate() {
         let portable = project.trait_invocation(invocation)?;
         project.output.trait_invocations.push(portable);
+        if let Some(call_selector) = &invocation.call_selector {
+            project
+                .output
+                .trait_call_selectors
+                .push(telos_compiler_artifact::executable::semantic::PortableTraitCallSelectorV1 {
+                    target: telos_compiler_artifact::executable::semantic::PortableTraitCallTargetV1::TraitInvocation { index: index as u32 },
+                    call_selector: call_selector.encode(),
+                });
+        }
     }
-    for invocation in &source.trait_requirement_invocations {
+    for (index, invocation) in source.trait_requirement_invocations.iter().enumerate() {
         let call_environment = invocation
             .call_environment_recipe
             .as_ref()
@@ -284,8 +293,17 @@ pub(crate) fn project_semantic_pool(
             requirement_slot: invocation.requirement_slot,
             call_environment,
         });
+        if let Some(call_selector) = &invocation.call_selector {
+            project
+                .output
+                .trait_call_selectors
+                .push(telos_compiler_artifact::executable::semantic::PortableTraitCallSelectorV1 {
+                    target: telos_compiler_artifact::executable::semantic::PortableTraitCallTargetV1::TraitRequirementInvocation { index: index as u32 },
+                    call_selector: call_selector.encode(),
+                });
+        }
     }
-    for invocation in &source.existential_requirement_invocations {
+    for (index, invocation) in source.existential_requirement_invocations.iter().enumerate() {
         project
             .output
             .existential_requirement_invocations
@@ -296,6 +314,15 @@ pub(crate) fn project_semantic_pool(
                 slot: invocation.slot,
                 erases_self_result: invocation.erases_self_result,
             });
+        if let Some(call_selector) = &invocation.call_selector {
+            project
+                .output
+                .trait_call_selectors
+                .push(telos_compiler_artifact::executable::semantic::PortableTraitCallSelectorV1 {
+                    target: telos_compiler_artifact::executable::semantic::PortableTraitCallTargetV1::ExistentialRequirementInvocation { index: index as u32 },
+                    call_selector: call_selector.encode(),
+                });
+        }
     }
     for pack in &source.existential_packs {
         let portable = project.existential_pack(pack)?;
@@ -648,7 +675,15 @@ pub(crate) fn project_semantic_pool(
             selectors: spec.selectors.as_ref().map(|selectors| selectors.iter().map(|s| s.to_string()).collect()),
             handler,
             transform,
-            argument_map_identity: spec.argument_map_identity,
+            delivery: if let Some(route) = &spec.final_route {
+                PortableProxyDeliveryV1::FinalRoute {
+                    callable: to_stable_callable(route),
+                }
+            } else if spec.argument_map_identity {
+                PortableProxyDeliveryV1::IdentityArgumentMap
+            } else {
+                PortableProxyDeliveryV1::Ordinary
+            },
         });
         portable_proxy_creation_sites.push(PortableProxyCreationSiteV1 { instruction, spec: spec_index });
     }
@@ -1505,7 +1540,7 @@ fn remap_conformance_slot(slot: &mut PortableConformanceSlotV1, remap: &[Portabl
                 remap_conformance_slot(&mut entry.recipe, remap)?;
             }
         }
-        PortableConformanceSlotV1::Forwarded { .. } => {}
+        PortableConformanceSlotV1::Forwarded { .. } | PortableConformanceSlotV1::Packed { .. } => {}
         PortableConformanceSlotV1::DerivedConditional { bindings, nested, .. } => {
             for binding in bindings {
                 remap_type_binding(binding, remap)?;
@@ -2053,6 +2088,20 @@ impl SemanticPoolProjector<'_> {
                 selector: exact_selector_pattern(selector),
                 nested: self.conformance_entries(nested_slots)?,
             },
+            RuntimeConformanceSlotRecipe::Packed(spec) => {
+                if !spec.trait_ref.arguments.is_empty() {
+                    return fail("packed conformance", "cannot erase applied trait arguments from a packed requirement");
+                }
+                PortableConformanceSlotV1::Packed {
+                    invocation: PortableExistentialRequirementInvocationV1 {
+                        trait_ref: to_stable_declaration(&spec.trait_ref.declaration),
+                        requirement: portable_trait_requirement(&spec.requirement),
+                        view_hint: spec.view_hint,
+                        slot: spec.slot,
+                        erases_self_result: spec.erases_self_result,
+                    },
+                }
+            }
             RuntimeConformanceSlotRecipe::Forwarded(slot) => PortableConformanceSlotV1::Forwarded { slot: *slot },
             RuntimeConformanceSlotRecipe::DerivedConditional {
                 callable,
@@ -2911,6 +2960,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         checked_existential_packs: Vec::new(),
+        trait_call_selectors: Vec::new(),
         proxy_creation_specs: Vec::new(),
         family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
@@ -3713,6 +3763,7 @@ mod type_recipe_canonicalization_tests {
             };
             projector.finish_attributes(&mut executable).unwrap();
             AttributeArtifactSectionV1 {
+                error_recipes: Vec::new(),
                 semantic_modules: vec![],
                 executable: Some(executable),
             }

@@ -1,0 +1,252 @@
+// Run from the repository root with an existing debug binary.
+//   ./target/debug/telos dev run benchmarks/concurrency/fiber_costs.telos > fiber-costs.csv
+//
+// One process executes a discarded warm-up and ten measured passes. All
+// clocks are sampled inside the guest after startup and compilation. Setup
+// and printing are outside the interval. The final column measures explicit
+// terminal drains or close, where applicable, excluding process shutdown.
+// Divide elapsed_ns by operations in each row to obtain ns per named unit.
+// Keep the driver rows as an independent control. Do not subtract them.
+//
+// For a comparison use the same workload and configuration on each build,
+// alternate baseline and candidate launch order for at least ten pairs and
+// retain raw samples with revision, toolchain, Universe digest and host state.
+// Reject a run with a failing exit status or fewer than 80 data rows.
+
+from universe.concurrency import (
+  Channel, Continuation, Execution, ExecutionStop, Future,
+  TryReceiveResult, TrySendResult
+)
+from universe.time.clock import SystemClock
+
+fn verify(_ count: Int, _ checksum: Int) -> Unit {
+  if count <= 0 or 2 * checksum != count * (count + 1) {
+    throw Error("Invalid token checksum")
+  }
+  ()
+}
+
+fn row(_ pass: Int, _ name: String, _ unit: String, _ operations: Int,
+       _ elapsed: Int, _ checksum: Int, _ drain: Int) -> Unit {
+  if operations <= 0 or elapsed <= 0 or drain < 0 {
+    throw Error("Invalid sample size or clock interval")
+  }
+  if pass > 0 {
+    print("\(pass),\(name),\(unit),\(operations),\(elapsed),\(checksum),\(drain)")
+  }
+  ()
+}
+
+fn driver(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    checksum = checksum + i
+  }
+  verify(count, checksum)
+  let elapsed = clock.now.since(start).nanoseconds
+  row(pass, "driver", "iteration", count, elapsed, checksum, 0)
+}
+
+// Use a single shared entry. Each call creates an independent activation
+// with one fixed argument and drains it to a checked terminal return.
+fn startReturn(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let entry = |value| { value }
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    let peer = Fiber(entry)
+    let token = peer.call(with: i)
+    if token != i or not peer.isDone { throw Error("Missing terminal token") }
+    checksum = checksum + i
+  }
+  verify(count, checksum)
+  row(pass, "start_return", "fiber", count, clock.now.since(start).nanoseconds, checksum, 0)
+}
+
+// The result is ready at construction. This includes creation, unlike
+// settledAwait, which observes the same result repeatedly.
+fn readyValue(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    checksum = checksum + Future<Int>.value(i).await
+  }
+  verify(count, checksum)
+  row(pass, "ready_value", "future", count, clock.now.since(start).nanoseconds, checksum, 0)
+}
+
+// The root and the suspended peer are both live before the measured calls.
+// Each successful call and matching yield account for two transfers.
+fn rawSwitch(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let peer = Fiber(|| {
+    let mut token = 0
+    while token <= count {
+      Fiber.yield(token)
+      token = token + 1
+    }
+    token
+  })
+  if peer.call() != 0 { throw Error("Raw peer did not prime") }
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    if peer.call() != i { throw Error("Raw token out of order") }
+    checksum = checksum + i
+  }
+  verify(count, checksum)
+  let end = clock.now
+  if peer.call() != count + 1 or not peer.isDone { throw Error("Raw peer did not finish") }
+  let drain = clock.now.since(end).nanoseconds
+  row(pass, "raw_switch", "transfer", 2 * count, end.since(start).nanoseconds, checksum, drain)
+}
+
+fn suspended(_ stop: ExecutionStop) -> Continuation {
+  match stop {
+    ExecutionStop::Suspended(next) => next
+    ExecutionStop::Failed(error) => throw error
+    ExecutionStop::Returned => throw Error("Premature terminal result")
+  }
+}
+
+// A round includes consuming a right, entering the peer, suspending and
+// extracting its replacement right. Count full rounds for this API.
+fn oneShot(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let mut token = 0
+  let entry = Execution.create(|| {
+    while token <= count {
+      Execution.suspend()
+      token = token + 1
+    }
+    ()
+  })
+  let mut next = suspended(entry.resume().unwrap)
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    next = suspended(next.resume().unwrap)
+    if token != i { throw Error("Continuation token out of order") }
+    checksum = checksum + token
+  }
+  verify(count, checksum)
+  let end = clock.now
+  match next.resume().unwrap {
+    ExecutionStop::Returned => ()
+    _ => throw Error("Continuation did not finish")
+  }
+  if token != count + 1 { throw Error("Missing terminal token") }
+  let drain = clock.now.since(end).nanoseconds
+  row(pass, "one_shot", "resume_suspend", count, end.since(start).nanoseconds, checksum, drain)
+}
+
+fn settledAwait(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let ready = Future<Int>.value(7)
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    checksum = checksum + ready.await
+    i = i + 1
+  }
+  if checksum != count * 7 { throw Error("Settled future checksum mismatch") }
+  let elapsed = clock.now.since(start).nanoseconds
+  row(pass, "settled_await", "await", count, elapsed, checksum, 0)
+}
+
+// A prestarted scheduled fiber yields to the FIFO tail after every turn.
+// The interval includes ready polling, dispatch, yield and requeue.
+fn scheduling(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let mut checksum = 0
+  let peer = System.schedule || {
+    let mut token = 0
+    System.yield()
+    while token < count {
+      token = token + 1
+      checksum = checksum + token
+      System.yield()
+    }
+    ()
+  }
+  if not System.runOne() or peer.isDone { throw Error("Scheduled peer did not prime") }
+  let start = clock.now
+  let turns = System.runReady(count)
+  if turns != count { throw Error("Missing ready turn") }
+  verify(count, checksum)
+  let end = clock.now
+  if not System.runOne() or not peer.isDone or peer.error.isSome or System.runOne() {
+    throw Error("Unexpected scheduler drain")
+  }
+  let drain = clock.now.since(end).nanoseconds
+  row(pass, "scheduling", "ready_turn", turns, end.since(start).nanoseconds, checksum, drain)
+}
+
+// One capacity-one message goes through both typed try operations. The
+// producer and consumer share a turn, so this path never parks a waiter.
+fn bufferedChannel(_ pass: Int, _ count: Int) -> Unit {
+  let clock = SystemClock.instance
+  let channel = Channel<Int>(capacity: 1)
+  let sender = channel.sender
+  let receiver = channel.receiver
+  let mut i = 0
+  let mut checksum = 0
+  let start = clock.now
+  while i < count {
+    i = i + 1
+    match sender.trySend(i) {
+      TrySendResult::Sent => ()
+      _ => throw Error("Unexpected send refusal")
+    }
+    match receiver.tryReceive() {
+      TryReceiveResult::Received(value) => {
+        if value != i { throw Error("Channel token out of order") }
+        checksum = checksum + value
+      }
+      _ => throw Error("Missing delivery")
+    }
+  }
+  verify(count, checksum)
+  let end = clock.now
+  if not channel.close() { throw Error("Premature close") }
+  match receiver.tryReceive() {
+    TryReceiveResult::Closed => ()
+    _ => throw Error("Channel did not drain")
+  }
+  let drain = clock.now.since(end).nanoseconds
+  row(pass, "buffered_channel", "message", count, end.since(start).nanoseconds, checksum, drain)
+}
+
+fn measurePass(_ pass: Int, _ count: Int) -> Unit {
+  driver(pass, count)
+  startReturn(pass, count)
+  readyValue(pass, count)
+  rawSwitch(pass, count)
+  oneShot(pass, count)
+  settledAwait(pass, count)
+  scheduling(pass, count)
+  bufferedChannel(pass, count)
+}
+
+measurePass(0, 256)
+print("sample,workload,unit,operations,elapsed_ns,checksum,drain_ns")
+let mut sample = 1
+while sample <= 10 {
+  measurePass(sample, 4096)
+  sample = sample + 1
+}

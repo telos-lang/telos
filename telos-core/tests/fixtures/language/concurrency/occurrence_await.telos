@@ -1,0 +1,61 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Future
+from universe.diagnostic.error import Raised, RaiseOrigin, TraceFrame
+
+fn startOf(_ location: RaiseOrigin) -> Int {
+  match location {
+    RaiseOrigin::Source(moduleName: _, file: _, start: start, end: _, line: _, column: _) => start
+    _ => -1
+  }
+}
+
+fn awaitSite(_ failure: Raised) -> Int {
+  let trace = failure.traceback
+  match trace.at(trace.size - 1) {
+    TraceFrame::AwaitBoundary(origin: site) => startOf(site)
+    _ => -1
+  }
+}
+
+let gate = Future<Int>()
+let fault = Error("producer")
+let source = Future.async<Int>(|| { gate.await; throw fault })
+let mapped = source.map<Int>(|value| { value + 1 })
+let first = Future.async<Int>(|| { mapped.await })
+let second = Future.async<Int>(|| { mapped.observe.await })
+System.runUntilIdle()
+/// @expect true
+mapped.raised.isNone and not first.isReady and not second.isReady
+System.gc
+gate.settleValue(7)
+System.runScheduled()
+let producer = source.raised.unwrap
+let a = first.raised.unwrap
+let b = second.raised.unwrap
+/// @expect true
+producer.error === fault and mapped.outcome.unwrap.unwrapErr === fault
+/// @expect true
+mapped.raised.unwrap.sameOccurrence(producer) and mapped.observe.raised.unwrap.sameOccurrence(producer)
+/// @expect true
+a.sameOccurrence(b) and a.sameOccurrence(producer)
+/// @expect true
+startOf(producer.origin) >= 0 and startOf(a.origin) == startOf(b.origin) and startOf(a.origin) == startOf(producer.origin)
+/// @expect true
+a.traceback.size == producer.traceback.size + 1 and b.traceback.size == a.traceback.size
+/// @expect true
+awaitSite(a) >= 0 and awaitSite(b) >= 0 and awaitSite(a) != awaitSite(b)
+
+let rejected = Future<Int>.error(fault)
+let forwarded = rejected.map<Int>(|value| { value + 1 })
+/// @expect true
+forwarded.outcome.unwrap.unwrapErr === fault and rejected.raised.isNone and forwarded.raised.isNone
+let read = || { forwarded.await }
+let firstRead = read.attemptRaised().unwrapErr
+let secondRead = read.attemptRaised().unwrapErr
+/// @expect true
+firstRead.error === fault and secondRead.error === fault and not firstRead.sameOccurrence(secondRead)
+/// @expect true
+forwarded.raised.isNone and rejected.raised.isNone

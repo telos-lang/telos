@@ -1,0 +1,42 @@
+//! Cooperative scheduling and cancellation at explicit points in a pipeline.
+
+from universe.iteration import Iter, InspectIter
+from .cancellation import CancellationToken
+from .turn import Turn
+
+/// Charges the owning executor turn once per item obtained at this point.
+/// Place before a filter to charge for every candidate.
+export fn checkpointed<I>(_ source: I, _ turn: Turn) -> InspectIter<I>
+  where I |= Iter
+{
+  source.inspect(|item| { turn.checkpoint() })
+}
+
+/// Checks for cancellation before each upstream pull. For interruptible
+/// waiting, also supply the token to the underlying wait operation.
+export class CancellableIter<I>(
+  _upstream: I,
+  _token: CancellationToken,
+) where I |= Iter {
+  mut _ended: Bool = false
+
+  /// Once exhausted, subsequent reads never check the token again.
+  next -> Option<<I as Iter>::Item> {
+    if _ended { return None }
+    _token.checkpoint()
+    let step = _upstream.next
+    if step.isNone { _ended = true }
+    step
+  }
+}
+
+impl<I> Iter for CancellableIter<I> where I |= Iter {
+  type Item = <I as Iter>::Item
+}
+
+/// Prevents a new pull when an unmasked cancellation has already won.
+export fn cancellable<I>(_ source: I, _ token: CancellationToken) -> CancellableIter<I>
+  where I |= Iter
+{
+  CancellableIter<I>(upstream: source, token: token)
+}

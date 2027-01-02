@@ -1496,6 +1496,10 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                     store.apply_type_form(form, &arguments).unwrap_or(form)
                 }
                 TypeData::Nominal { .. } | TypeData::Applied { .. } => receiver,
+                // Root enum behavior (`impl Root` or inline root methods)
+                // denotes `Self` at the enclosing specialized enum root, never
+                // the unsaturated nominal declaration or a narrower case.
+                TypeData::ExactCase { enum_type, .. } => enum_type,
                 // Structural Tuple receivers are instances of the canonical
                 // Tuple declaration, not the unsaturated nominal form.
                 // In particular, Self::Element must retain the visible lanes

@@ -93,6 +93,9 @@ pub struct FiberObject {
     /// Monotonic ticket for the current or next Future-owned park. Wake
     /// authority must match the exact generation recorded in `Parked`.
     pub park_generation: i64,
+    /// Zero until first driven by Execution. Each accepted turn invalidates
+    /// every alias of the previous continuation, including Fiber.current.
+    pub execution_generation: i64,
     /// Durable terminal observer, independent of the dynamic `consumer` chain.
     /// It is taken exactly once when this fiber reaches `Done` or `Failed`.
     pub completion_observer: Option<ObjRef>,
@@ -106,6 +109,8 @@ pub struct FiberObject {
     /// The last yielded/returned value, or the captured `Error` when
     /// [`FiberStatus::Failed`] (ADR-0030 §6).
     pub result: Value,
+    /// Only failed fibers own a producer view. Success may also return an Error value.
+    pub(crate) occurrence: Option<std::sync::Arc<crate::error::DiagnosticOccurrence>>,
     /// The entry [`super::Object::Block`]/[`super::Object::Closure`] the fiber runs on first
     /// resume; `None` for the root fiber (which has no entry).
     pub entry: Option<ObjRef>,
@@ -173,10 +178,12 @@ impl FiberObject {
             open_upvalues: BTreeMap::new(),
             status: FiberStatus::New,
             park_generation: 0,
+            execution_generation: 0,
             completion_observer: None,
             is_root: false,
             consumer: None,
             result: Value::nil(),
+            occurrence: None,
             entry: Some(entry),
             started: false,
             resume_slot: 0,
@@ -203,10 +210,12 @@ impl FiberObject {
             open_upvalues: BTreeMap::new(),
             status: FiberStatus::New,
             park_generation: 0,
+            execution_generation: 0,
             completion_observer: None,
             is_root: false,
             consumer: None,
             result: Value::nil(),
+            occurrence: None,
             entry: Some(entry),
             started: false,
             resume_slot: 0,
@@ -232,10 +241,12 @@ impl FiberObject {
             open_upvalues: BTreeMap::new(),
             status: FiberStatus::Running,
             park_generation: 0,
+            execution_generation: 0,
             completion_observer: None,
             is_root: true,
             consumer: None,
             result: Value::nil(),
+            occurrence: None,
             entry: None,
             started: true,
             resume_slot: 0,

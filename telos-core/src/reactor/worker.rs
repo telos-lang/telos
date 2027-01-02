@@ -7,7 +7,7 @@
 //! `ObjRef`, `Heap`, or `VM`.
 
 use super::registry::ReactorToken;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{SendError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{JoinHandle, spawn};
@@ -73,18 +73,20 @@ enum WorkerMessage {
 #[derive(Clone)]
 pub struct WorkerCompletionSender {
     tx: Sender<WorkerCompletion>,
-    pending: Arc<AtomicBool>,
+    pending: Arc<AtomicUsize>,
     waker: Option<Arc<mio::Waker>>,
 }
 
 impl WorkerCompletionSender {
-    pub(crate) fn new(tx: Sender<WorkerCompletion>, pending: Arc<AtomicBool>, waker: Option<Arc<mio::Waker>>) -> Self {
+    pub(crate) fn new(tx: Sender<WorkerCompletion>, pending: Arc<AtomicUsize>, waker: Option<Arc<mio::Waker>>) -> Self {
         Self { tx, pending, waker }
     }
 
     pub fn send(&self, completion: WorkerCompletion) -> Result<(), SendError<WorkerCompletion>> {
         self.tx.send(completion)?;
-        self.pending.store(true, Ordering::Release);
+        // One credit per published message lets a bounded receiver stop
+        // exactly at the batch boundary without losing the next wake.
+        self.pending.fetch_add(1, Ordering::Release);
         if let Some(waker) = &self.waker {
             let _ = waker.wake();
         }

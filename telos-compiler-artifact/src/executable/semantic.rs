@@ -137,6 +137,7 @@ tagged!(PortableConformanceSlotV1 {
         bindings: Vec<PortableTypeBindingV1>,
         nested: Vec<PortableConformanceSlotEntryV1>
     },
+    3 => Packed { invocation: PortableExistentialRequirementInvocationV1 },
 });
 record!(PortableConformanceSlotEntryV1 {
     slot: u16,
@@ -483,11 +484,18 @@ tagged!(PortableProxyCreationHandlerV1 {
 });
 
 // Portable compiler-certified creation evidence for one proxy/capability send.
+// Tags 0 and 1 preserve the pre-52 argument-map flag byte for byte.
+tagged!(PortableProxyDeliveryV1 {
+    0 => Ordinary,
+    1 => IdentityArgumentMap,
+    2 => FinalRoute { callable: StableCallableRef },
+});
+
 record!(PortableProxyCreationSpecV1 {
     selectors: Option<Vec<String>>,
     handler: Option<PortableProxyCreationHandlerV1>,
     transform: Option<PortableRuntimeTypeRecipeV1>,
-    argument_map_identity: bool,
+    delivery: PortableProxyDeliveryV1,
 });
 
 record!(PortableSelectorDomainV1 {
@@ -1149,7 +1157,56 @@ record!(PortableRuntimeIntrinsicSiteV1 {
     native_anchor: Option<NativeAnchorId>,
 });
 
+tagged!(PortableTraitCallTargetV1 {
+    0 => TraitInvocation { index: u32 },
+    1 => TraitRequirementInvocation { index: u32 },
+    2 => ExistentialRequirementInvocation { index: u32 },
+});
+record!(PortableTraitCallSelectorV1 {
+    target: PortableTraitCallTargetV1,
+    call_selector: String,
+});
+
 record!(PortableSemanticPoolV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
+    runtime_test_carriers: Vec<PortableRuntimeTestCarrierV1>,
+    exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
+    proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
+    family_restriction_specs: Vec<PortableFamilyRestrictionSpecV1>,
+    type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
+    variant_constructions: Vec<PortableVariantConstructionV1>,
+    acquired_families: Vec<PortableAcquiredFamilyV1>,
+    trait_family_members: Vec<PortableTraitFamilyMemberV1>,
+    assumed_family_members: Vec<PortableTraitFamilyMemberV1>,
+    existential_family_members: Vec<PortableTraitFamilyMemberV1>,
+    runtime_intrinsics: Vec<PortableRuntimeIntrinsicSiteV1>,
+    runtime_intrinsic_wrapper_certificates: Vec<PortableRuntimeIntrinsicWrapperCertificateV1>,
+    console_intrinsics: Vec<u8>,
+    checked_existential_packs: Vec<PortableCheckedExistentialPackV1>,
+    trait_call_selectors: Vec<PortableTraitCallSelectorV1>,
+    provenance: Option<SpanV1>,
+});
+
+record!(PortableSemanticPoolPreTraitCallSelectorsV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
     kind_recipes: Vec<PortableKindRecipeV1>,
     enum_specs: Vec<PortableEnumSpecV1>,
@@ -1186,6 +1243,96 @@ record!(PortableSemanticPoolV1 {
     checked_existential_packs: Vec<PortableCheckedExistentialPackV1>,
     provenance: Option<SpanV1>,
 });
+
+impl From<PortableSemanticPoolPreTraitCallSelectorsV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreTraitCallSelectorsV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: pool.type_tests,
+            runtime_test_carriers: pool.runtime_test_carriers,
+            exact_value_types: pool.exact_value_types,
+            proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: pool.family_restriction_specs,
+            type_test_surfaces: pool.type_test_surfaces,
+            variant_constructions: pool.variant_constructions,
+            acquired_families: pool.acquired_families,
+            trait_family_members: pool.trait_family_members,
+            assumed_family_members: pool.assumed_family_members,
+            existential_family_members: pool.existential_family_members,
+            runtime_intrinsics: pool.runtime_intrinsics,
+            runtime_intrinsic_wrapper_certificates: pool.runtime_intrinsic_wrapper_certificates,
+            console_intrinsics: pool.console_intrinsics,
+            checked_existential_packs: pool.checked_existential_packs,
+            trait_call_selectors: Vec::new(),
+            provenance: pool.provenance,
+        }
+    }
+}
+
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreTraitCallSelectorsV1 {
+    type Error = ArtifactError;
+
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            type_tests: pool.type_tests.clone(),
+            runtime_test_carriers: pool.runtime_test_carriers.clone(),
+            exact_value_types: pool.exact_value_types.clone(),
+            proxy_creation_specs: pool.proxy_creation_specs.clone(),
+            family_restriction_specs: pool.family_restriction_specs.clone(),
+            type_test_surfaces: pool.type_test_surfaces.clone(),
+            variant_constructions: pool.variant_constructions.clone(),
+            acquired_families: pool.acquired_families.clone(),
+            trait_family_members: pool.trait_family_members.clone(),
+            assumed_family_members: pool.assumed_family_members.clone(),
+            existential_family_members: pool.existential_family_members.clone(),
+            runtime_intrinsics: pool.runtime_intrinsics.clone(),
+            runtime_intrinsic_wrapper_certificates: pool.runtime_intrinsic_wrapper_certificates.clone(),
+            console_intrinsics: pool.console_intrinsics.clone(),
+            checked_existential_packs: pool.checked_existential_packs.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
 
 record!(PortableSemanticPoolPreCheckedExistentialPacksV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
@@ -1261,6 +1408,7 @@ impl From<PortableSemanticPoolPreCheckedExistentialPacksV1> for PortableSemantic
             runtime_intrinsic_wrapper_certificates: pool.runtime_intrinsic_wrapper_certificates,
             console_intrinsics: pool.console_intrinsics,
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1272,6 +1420,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreCheckedExistent
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.checked_existential_packs.is_empty() {
             return Err(invalid("checked existential packs require executable schema 51"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
@@ -1385,6 +1536,7 @@ impl From<PortableSemanticPoolPreConsoleIntrinsicsV1> for PortableSemanticPoolV1
             runtime_intrinsic_wrapper_certificates: pool.runtime_intrinsic_wrapper_certificates,
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1507,6 +1659,7 @@ impl From<PortableSemanticPoolPreWrapperCertificatesV1> for PortableSemanticPool
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1632,6 +1785,7 @@ impl From<PortableSemanticPoolPreRuntimeIntrinsicsV1> for PortableSemanticPoolV1
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1643,6 +1797,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreRuntimeIntrinsi
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
@@ -1750,6 +1907,7 @@ impl From<PortableSemanticPoolPreRuntimeTestCarrierV1> for PortableSemanticPoolV
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1761,6 +1919,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreRuntimeTestCarr
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.runtime_test_carriers.is_empty() {
             return Err(invalid("runtime test carrier specs require executable schema 22"));
@@ -1869,6 +2030,7 @@ impl From<PortableSemanticPoolPreFamilyRestrictionV1> for PortableSemanticPoolV1
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1880,6 +2042,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreFamilyRestricti
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.family_restriction_specs.is_empty() {
             return Err(invalid("Family restriction evidence requires executable schema 21"));
@@ -1984,6 +2149,7 @@ impl From<PortableSemanticPoolPreGeneralizedFamiliesV1> for PortableSemanticPool
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1993,6 +2159,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreGeneralizedFami
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.assumed_family_members.is_empty() || !pool.existential_family_members.is_empty() {
             return Err(invalid("assumed or existential pattern Family inventories require executable schema 19"));
@@ -2091,6 +2260,7 @@ impl From<PortableSemanticPoolPreTraitFamiliesV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
             trait_family_members: Vec::new(),
             assumed_family_members: Vec::new(),
@@ -2103,6 +2273,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreTraitFamiliesV1
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.trait_family_members.is_empty() || !pool.assumed_family_members.is_empty() || !pool.existential_family_members.is_empty() {
             return Err(invalid("trait-backed pattern Family inventories require executable schema 17"));
@@ -2199,6 +2372,7 @@ impl From<PortableSemanticPoolPreAcquisitionV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
             acquired_families: Vec::new(),
             trait_family_members: Vec::new(),
@@ -2212,6 +2386,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreAcquisitionV1 {
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()
@@ -2315,6 +2492,7 @@ impl From<PortableSemanticPoolPreVariantConstructionsV1> for PortableSemanticPoo
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -2326,6 +2504,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreVariantConstruc
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()
@@ -2435,6 +2616,7 @@ impl From<PortableSemanticPoolPreSurfaceTestsV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -2446,6 +2628,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreSurfaceTestsV1 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()
@@ -2556,6 +2741,7 @@ impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -2567,6 +2753,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()
@@ -2678,6 +2867,7 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -2689,6 +2879,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()
@@ -2801,6 +2994,7 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -2812,6 +3006,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()
@@ -2925,6 +3122,7 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             runtime_intrinsic_wrapper_certificates: Vec::new(),
             console_intrinsics: Vec::new(),
             checked_existential_packs: Vec::new(),
+            trait_call_selectors: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -2936,6 +3134,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty() {
             return Err(invalid("runtime intrinsic sites require executable schema 37"));
+        }
+        if !pool.trait_call_selectors.is_empty() {
+            return Err(invalid("trait call selectors require executable schema 53"));
         }
         if !pool.acquired_families.is_empty()
             || !pool.trait_family_members.is_empty()

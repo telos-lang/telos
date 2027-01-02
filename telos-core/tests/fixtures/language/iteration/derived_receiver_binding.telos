@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+// A guarded impl for a bare type parameter has no nominal receiver owner.
+// Enter it through a default member on two distinct applied receivers.
+trait Readable {
+  read -> Int
+}
+
+trait Twice {
+  once -> Int
+  doubled -> Int = self.once + self.once
+}
+
+class Boxed<T>(_value: T, _number: Int) {
+  number -> Int = _number
+}
+impl<T> Readable for Boxed<T> {
+  read -> Int = self.number
+}
+
+impl<R> Twice for R where R |= Readable {
+  once -> Int = self.read
+}
+
+let first = Boxed<Int>(value: 3, number: 5)
+let other = Boxed<String>(value: "x", number: 7)
+/// @expect 10
+first.doubled
+System.gc
+/// @expect 14
+other.doubled
+/// @expect 10
+first.doubled

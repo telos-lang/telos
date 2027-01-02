@@ -1,0 +1,87 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Execution, ExecutionStop, Continuation
+
+let log = List<Int>()
+let mut leaked: Option<Fiber> = None
+let start = Execution.create(|| {
+  leaked = Some(Fiber.current)
+  log.append(1)
+  Execution.suspend()
+  log.append(2)
+  Execution.suspend()
+  log.append(3)
+  ()
+})
+
+/// @expect 0
+log.size
+/// @expect true
+start.discontinue(Error("fresh")).isErr
+
+let next = |step: ExecutionStop| {
+  match step {
+    ExecutionStop::Suspended(handle) => handle
+    _ => throw Error("expected suspension")
+  }
+}
+let second: Continuation = next.call(start.resume().unwrap)
+/// @expect true
+start.resume().isErr
+let mut denied = false
+try {
+  leaked.unwrap.call()
+} catch error {
+  denied = true
+}
+/// @expect true
+denied
+System.gc
+let last: Continuation = next.call(second.resume().unwrap)
+/// @expect true
+second.resume().isErr
+let returned = last.resume().unwrap
+/// @expect true
+match returned { ExecutionStop::Returned => true; _ => false }
+/// @expect 3
+log.size
+
+let cause = Error("stop")
+let entry = Execution.create(|| {
+  let body = || { Execution.suspend() }
+  body.ensure || {
+    log.append(4)
+    Execution.suspend()
+    log.append(5)
+  }
+  ()
+})
+let live: Continuation = next.call(entry.resume().unwrap)
+let cleanup: Continuation = next.call(live.discontinue(cause).unwrap)
+/// @expect 4
+log.size
+let finalStop = cleanup.resume().unwrap
+/// @expect true
+match finalStop { ExecutionStop::Failed(error) => error === cause; _ => false }
+/// @expect 5
+log.size
+/// @expect true
+cleanup.resume().isErr
+
+// A native event delivery has no guest switch destination. Refusing
+// entry here must leave the caller's original right intact.
+let deferred = Execution.create(|| { log.append(6); () })
+let mut rejected = false
+let timer = System.sleep(Duration.milliseconds(1))
+timer.subscribeReady(|| { rejected = deferred.resume().isErr; () })
+timer.await
+/// @expect true
+rejected
+/// @expect false
+deferred.isConsumed
+/// @expect true
+deferred.resume().isOk
+/// @expect 6
+log.size

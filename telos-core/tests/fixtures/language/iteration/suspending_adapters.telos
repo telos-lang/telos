@@ -1,0 +1,64 @@
+@!test
+@!phase.run
+@!group("iteration.loops")
+
+import universe.iteration as iteration
+from universe.iteration import Iter, Iterate
+
+class Collector() {
+  collect(_ a: Int, _ b: Int, _ c: Int) -> Int = a * 100 + b * 10 + c
+}
+
+let observed = Fiber(|| {
+  let digits = [1, 2, 3].iter.inspect |n| {
+    Fiber.yield(n * 10)
+    ()
+  }
+  Collector().collect(*digits)
+})
+
+/// @expect "10"
+String(observed())
+System.gc
+/// @expect "20"
+String(observed())
+/// @expect "30"
+String(observed())
+/// @expect "123"
+String(observed())
+
+let source = iteration.iterable || {
+  iteration.unfold<Int, Int>(0, |current| {
+    let digit = current + 1
+    if digit <= 3 {
+      Fiber.yield(digit * 10)
+      Some((value: digit, state: digit))
+    } else {
+      None
+    }
+  })
+}
+let unfolded = Fiber(|| { Collector().collect(*source) })
+/// @expect "10"
+String(unfolded())
+/// @expect "20"
+String(unfolded())
+System.gc
+/// @expect "30"
+String(unfolded())
+/// @expect "123"
+String(unfolded())
+
+// Each callback suspends at its own point. Rejected inputs never reach fold.
+let pipeline = Fiber(|| {
+  [1, 2, 3].iter
+    .map |n| { Fiber.yield(n); n * 10 }
+    .filter |n| { Fiber.yield(n); n != 20 }
+    .fold(initial: 0, using: |sum, n| { Fiber.yield(sum); sum + n })
+})
+let log = List<String>()
+while not pipeline.isDone {
+  log.append(String(pipeline()))
+}
+/// @expect "1,10,0,2,20,3,30,10,40"
+log.join(",")

@@ -343,6 +343,31 @@ impl<'vm> Compiler<'vm> {
         )
     }
 
+    /// The proven recipe for one emitted send. Several sends can share a source
+    /// site, so the recipe applies only when its callable admits this selector.
+    fn call_environment_recipe_for_send(
+        &self,
+        selector_idx: u16,
+        site: crate::modules::semantic_lowering::CallEnvironmentSite,
+    ) -> Option<std::sync::Arc<crate::typing::RuntimeCallEnvironmentRecipe>> {
+        let lowering = self.lowering()?;
+        let recipe = lowering.call_environment_recipes.get(&site)?;
+        let admits = self
+            .functions
+            .last()
+            .and_then(|function| function.chunk.constants.get(selector_idx as usize))
+            .and_then(|value| value.symbol_value())
+            .is_none_or(|symbol| {
+                let selector = self.vm.resolve_symbol(symbol);
+                selector == recipe.callable.selector.as_ref()
+                    || lowering
+                        .call_environment_rest_domains
+                        .get(&site)
+                        .is_some_and(|domain| domain.contains(&telos_common::selector::Selector::decode(selector)))
+            });
+        admits.then(|| recipe.clone())
+    }
+
     pub(crate) fn emit_invoke_at_site(
         &mut self,
         arity: u8,
@@ -369,21 +394,7 @@ impl<'vm> Compiler<'vm> {
         let emitted = if authority == InvocationAuthority::CompilerInternal {
             self.emit(Bytecode::InvokeCompilerInternal(arity, selector_idx), range);
             false
-        } else if let Some(recipe) = self
-            .lowering()
-            .and_then(|lowering| lowering.call_environment_recipes.get(&site))
-            .filter(|recipe| {
-                self.functions
-                    .last()
-                    .and_then(|func| func.chunk.constants.get(selector_idx as usize))
-                    .and_then(|value| value.symbol_value())
-                    .is_none_or(|sym| {
-                        let sel = self.vm.resolve_symbol(sym);
-                        sel == recipe.callable.selector.as_ref() || recipe.callable.selector.contains("...")
-                    })
-            })
-            .cloned()
-        {
+        } else if let Some(recipe) = self.call_environment_recipe_for_send(selector_idx, site) {
             let recipe_idx = self
                 .functions
                 .last_mut()
@@ -431,6 +442,7 @@ impl<'vm> Compiler<'vm> {
                         selectors: spec.selectors.clone(),
                         handler,
                         transform: spec.transform,
+                        final_route: spec.final_route.clone(),
                         argument_map_identity: spec.argument_map_identity,
                     }),
                 );
@@ -676,22 +688,62 @@ impl<'vm> Compiler<'vm> {
         chunk.register_send_site_at(ip, send_site);
     }
 
-    /// Emits the explicit executable trait invocation selected by semantic
-    /// analysis, if this source range carries one. Returns whether a trait
-    /// opcode was emitted.
-    pub(crate) fn emit_trait_invoke_if_present(&mut self, arity: u8, range: SourceRange) -> Result<bool, CompilerError> {
-        self.emit_trait_invoke_at_site(arity, range, None)
+    fn selector_matches_trait_requirement(&self, requirement: &telos_semantic::traits::TraitRequirementId, expected_selector: &str) -> bool {
+        if requirement.selector.encode() == expected_selector {
+            return true;
+        }
+        let Ok(actual) = telos_common::selector::Selector::try_decode_exact(expected_selector) else {
+            return false;
+        };
+        let Some(lowering) = self.lowering() else {
+            return false;
+        };
+        if let Some(member) = lowering
+            .trait_surfaces
+            .get(&requirement.owner)
+            .and_then(|surface| surface.get(requirement))
+        {
+            return member.signature.selector_domain().contains(&actual);
+        }
+        let req_callable = requirement.source_callable();
+        lowering
+            .callable_signatures
+            .get(&req_callable)
+            .is_some_and(|signature| signature.selector_domain().contains(&actual))
     }
 
-    pub(crate) fn emit_trait_invoke_at_site(
+    fn trait_call_selector_override(
+        requirement: &telos_semantic::traits::TraitRequirementId,
+        expected_selector: Option<&str>,
+    ) -> Option<telos_common::selector::Selector> {
+        let sel = expected_selector?;
+        let decoded = telos_common::selector::Selector::try_decode_exact(sel).ok()?;
+        (decoded != requirement.selector).then_some(decoded)
+    }
+
+    fn attach_checked_trait_send_site_semantics(
         &mut self,
-        arity: u8,
         range: SourceRange,
         interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
-    ) -> Result<bool, CompilerError> {
-        self.emit_trait_invoke_at_site_for_selector(arity, range, interpolation_site, None)
+    ) -> Result<(), CompilerError> {
+        let site = match interpolation_site {
+            Some(interpolation_site) => crate::modules::semantic_lowering::CallEnvironmentSite::interpolation(interpolation_site),
+            None => crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range),
+        };
+        let Some(send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
+            return Ok(());
+        };
+        if !matches!(send_site, crate::chunk::ExecutableSendSite::Checked { .. }) {
+            return Ok(());
+        }
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let ip = chunk.code.len() - 1;
+        chunk.register_send_site_at(ip, send_site);
+        Ok(())
     }
 
+    /// Emits the explicit executable trait invocation selected by semantic
+    /// analysis for the given source range and call selector.
     pub(crate) fn emit_trait_invoke_at_site_for_selector(
         &mut self,
         arity: u8,
@@ -704,11 +756,12 @@ impl<'vm> Compiler<'vm> {
             site.range == range
                 && site.interpolation_site == interpolation_site
                 && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::TraitInvoke
-                && expected_selector.is_none_or(|sel| spec.selection.requirement.selector.encode() == sel)
+                && expected_selector.is_none_or(|sel| self.selector_matches_trait_requirement(&spec.selection.requirement, sel))
         }) else {
             return Ok(false);
         };
-        let spec = spec.clone();
+        let mut spec = spec.clone();
+        spec.call_selector = Self::trait_call_selector_override(&spec.selection.requirement, expected_selector);
         self.prepare_trait_invocation_methods(&spec)?;
         let index = self
             .functions
@@ -718,28 +771,11 @@ impl<'vm> Compiler<'vm> {
             .executable_semantics
             .add_trait_invocation(spec, range)?;
         self.emit(Bytecode::InvokeTraitSelected { selection: index, arity }, range);
+        self.attach_checked_trait_send_site_semantics(range, interpolation_site)?;
         Ok(true)
     }
 
-    /// Emits an abstract requirement invocation for a trait default.
-    pub(crate) fn emit_trait_requirement_if_present(&mut self, arity: u8, range: SourceRange) -> Result<bool, CompilerError> {
-        self.emit_trait_requirement_at_site(arity, range, None)
-    }
-
-    /// Emits an existential requirement invocation if present at the given expression site.
-    pub(crate) fn emit_existential_requirement_if_present(&mut self, arity: u8, range: SourceRange) -> Result<bool, CompilerError> {
-        self.emit_existential_requirement_at_site(arity, range, None)
-    }
-
-    pub(crate) fn emit_trait_requirement_at_site(
-        &mut self,
-        arity: u8,
-        range: SourceRange,
-        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
-    ) -> Result<bool, CompilerError> {
-        self.emit_trait_requirement_at_site_for_selector(arity, range, interpolation_site, None)
-    }
-
+    /// Emits an abstract requirement invocation for a trait default or bounded generic.
     pub(crate) fn emit_trait_requirement_at_site_for_selector(
         &mut self,
         arity: u8,
@@ -752,11 +788,12 @@ impl<'vm> Compiler<'vm> {
             site.range == range
                 && site.interpolation_site == interpolation_site
                 && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::TraitRequirementInvoke
-                && expected_selector.is_none_or(|sel| spec.requirement.selector.encode() == sel)
+                && expected_selector.is_none_or(|sel| self.selector_matches_trait_requirement(&spec.requirement, sel))
         }) else {
             return Ok(false);
         };
-        let spec = spec.clone();
+        let mut spec = spec.clone();
+        spec.call_selector = Self::trait_call_selector_override(&spec.requirement, expected_selector);
         let index = self
             .functions
             .last_mut()
@@ -765,18 +802,11 @@ impl<'vm> Compiler<'vm> {
             .executable_semantics
             .add_trait_requirement_invocation(spec, range)?;
         self.emit(Bytecode::InvokeTraitRequirement { slot: index, arity }, range);
+        self.attach_checked_trait_send_site_semantics(range, interpolation_site)?;
         Ok(true)
     }
 
-    pub(crate) fn emit_existential_requirement_at_site(
-        &mut self,
-        arity: u8,
-        range: SourceRange,
-        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
-    ) -> Result<bool, CompilerError> {
-        self.emit_existential_requirement_at_site_for_selector(arity, range, interpolation_site, None)
-    }
-
+    /// Emits an existential requirement invocation for the given source range and call selector.
     pub(crate) fn emit_existential_requirement_at_site_for_selector(
         &mut self,
         arity: u8,
@@ -789,11 +819,12 @@ impl<'vm> Compiler<'vm> {
             site.range == range
                 && site.interpolation_site == interpolation_site
                 && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::ExistentialRequirementInvoke
-                && expected_selector.is_none_or(|sel| spec.requirement.selector.encode() == sel)
+                && expected_selector.is_none_or(|sel| self.selector_matches_trait_requirement(&spec.requirement, sel))
         }) else {
             return Ok(false);
         };
-        let spec = spec.clone();
+        let mut spec = spec.clone();
+        spec.call_selector = Self::trait_call_selector_override(&spec.requirement, expected_selector);
         let index = self
             .functions
             .last_mut()
@@ -802,6 +833,7 @@ impl<'vm> Compiler<'vm> {
             .executable_semantics
             .add_existential_requirement_invocation(spec, range)?;
         self.emit(Bytecode::InvokeExistentialRequirement { spec: index, arity }, range);
+        self.attach_checked_trait_send_site_semantics(range, interpolation_site)?;
         Ok(true)
     }
 
@@ -822,33 +854,45 @@ impl<'vm> Compiler<'vm> {
         let selector = self.functions.last().expect("active compiler function").chunk.constants[selector_idx as usize]
             .symbol_value()
             .ok_or_else(|| CompilerError::Message("invocation selector is not a symbol".into()))?;
-        let selector_text = self.vm.resolve_symbol(selector);
+        let selector_text = self.vm.resolve_symbol(selector).to_owned();
         let Some(lowering) = self.lowering() else { return Ok(false) };
-        let requirement = lowering
-            .trait_requirement_invocations
-            .iter()
-            .any(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text);
-        let trait_selected = lowering.trait_invocations.iter().any(|(site, spec)| {
-            site.range == range && site.interpolation_site == interpolation_site && spec.selection.requirement.selector.to_string() == selector_text
+        let requirement = lowering.trait_requirement_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && site.interpolation_site == interpolation_site
+                && self.selector_matches_trait_requirement(&spec.requirement, &selector_text)
         });
-        let existential = lowering
-            .existential_requirement_invocations
-            .iter()
-            .any(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text);
+        let trait_selected = lowering.trait_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && site.interpolation_site == interpolation_site
+                && self.selector_matches_trait_requirement(&spec.selection.requirement, &selector_text)
+        });
+        let existential = lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && site.interpolation_site == interpolation_site
+                && self.selector_matches_trait_requirement(&spec.requirement, &selector_text)
+        });
         let conditional = lowering
             .conditional_invocations
             .iter()
-            .find(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.callable.selector.to_string() == selector_text)
+            .find(|(site, spec)| {
+                site.range == range
+                    && site.interpolation_site == interpolation_site
+                    && (spec.callable.selector.to_string() == selector_text
+                        || lowering
+                            .callable_signatures
+                            .get(&spec.callable)
+                            .is_some_and(|signature| signature.selector_domain().contains(&telos_common::selector::Selector::decode(&selector_text))))
+            })
             .map(|(_, spec)| spec.clone());
 
         if requirement {
-            return self.emit_trait_requirement_at_site(arity, range, interpolation_site);
+            return self.emit_trait_requirement_at_site_for_selector(arity, range, interpolation_site, Some(selector_text.as_str()));
         }
         if trait_selected {
-            return self.emit_trait_invoke_at_site(arity, range, interpolation_site);
+            return self.emit_trait_invoke_at_site_for_selector(arity, range, interpolation_site, Some(selector_text.as_str()));
         }
         if existential {
-            return self.emit_existential_requirement_at_site(arity, range, interpolation_site);
+            return self.emit_existential_requirement_at_site_for_selector(arity, range, interpolation_site, Some(selector_text.as_str()));
         }
         let Some(spec) = conditional else { return Ok(false) };
         let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);

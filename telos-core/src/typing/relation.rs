@@ -20,6 +20,7 @@ use crate::typing::overlay::{
 use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, RuntimeTypingRegistry, TypingContextData};
 use crate::universe::core_classes::CoreClasses;
 use crate::vm::dispatch_world::DispatchWorld;
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
@@ -450,14 +451,14 @@ pub(crate) fn canonical_type_eq(context: &TypingContextData, registry: &RuntimeT
     Some(left_id == right_id)
 }
 
-pub(crate) fn build_decl_to_class(adapter: &mut RuntimeTypes<'_>) -> HashMap<DeclarationId, ClassId> {
+fn build_decl_to_class(registry: &RuntimeTypingRegistry) -> HashMap<DeclarationId, ClassId> {
     let mut decl_to_class = HashMap::new();
-    for loaded in adapter.registry.pools() {
+    for loaded in registry.pools() {
         for declaration in loaded.bundle.declarations.iter() {
-            let Some(sub_decl) = adapter.declaration(&declaration.declaration) else {
+            let Some(sub_decl) = RuntimeTypes::declaration_identity(registry, &declaration.declaration) else {
                 continue;
             };
-            if let Some(class) = adapter.registry.resolve_nominal(&declaration.declaration) {
+            if let Some(class) = registry.resolve_nominal(&declaration.declaration) {
                 decl_to_class.entry(sub_decl).or_insert(class);
             }
         }
@@ -469,7 +470,9 @@ pub(crate) fn build_decl_to_class(adapter: &mut RuntimeTypes<'_>) -> HashMap<Dec
 /// surfaces into `TypeStore` on demand for `check_subtype_bounded`.
 pub(crate) struct RuntimeBehavioralHierarchy<'a> {
     pub(crate) map: &'a MapTypeHierarchy,
-    pub(crate) decl_to_class: HashMap<DeclarationId, ClassId>,
+    // Specialization already has a semantic hierarchy. Only a structural
+    // lookup needs the VM class index. Keep it local to this query.
+    pub(crate) decl_to_class: OnceCell<HashMap<DeclarationId, ClassId>>,
     pub(crate) context: &'a TypingContextData,
     pub(crate) registry: &'a RuntimeTypingRegistry,
     pub(crate) heap: &'a Heap,
@@ -1088,7 +1091,8 @@ impl<'a> TypeHierarchy for RuntimeBehavioralHierarchy<'a> {
             TypeData::Applied { .. } => store.nominal_origin_declaration(receiver)?.clone(),
             _ => return None,
         };
-        let start_class = self.decl_to_class.get(&start_decl).copied()?;
+        let classes = self.decl_to_class.get_or_init(|| build_decl_to_class(self.registry));
+        let start_class = classes.get(&start_decl).copied()?;
         self.behavioral_surface_for_class(store, start_class, false, Some(receiver))
     }
 }
@@ -1177,7 +1181,7 @@ pub(crate) fn value_satisfies_surface_row_spec(
 
     let hierarchy = RuntimeBehavioralHierarchy {
         map: &map,
-        decl_to_class,
+        decl_to_class: decl_to_class.into(),
         context,
         registry,
         heap,
@@ -1286,7 +1290,7 @@ pub(crate) fn value_satisfies_runtime_surface(
 
     let hierarchy = RuntimeBehavioralHierarchy {
         map: &map,
-        decl_to_class,
+        decl_to_class: decl_to_class.into(),
         context,
         registry,
         heap,
@@ -1352,7 +1356,7 @@ pub(crate) fn runtime_type_satisfies_surface_term(
 
     let hierarchy = RuntimeBehavioralHierarchy {
         map: &map,
-        decl_to_class,
+        decl_to_class: decl_to_class.into(),
         context,
         registry,
         heap,
@@ -1472,7 +1476,7 @@ pub(crate) fn method_callable_satisfies_target(
 
     let hierarchy = RuntimeBehavioralHierarchy {
         map: &map,
-        decl_to_class,
+        decl_to_class: decl_to_class.into(),
         context,
         registry,
         heap,

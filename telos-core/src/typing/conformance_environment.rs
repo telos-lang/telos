@@ -93,8 +93,37 @@ impl RuntimeConformanceSlot {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeConformanceEntry {
+    Method(RuntimeConformanceSlot),
+    /// A checked elimination, never a substitute witness or a GC root.
+    Packed(Arc<crate::modules::semantic_lowering::ExistentialRequirementInvocationSpec>),
+}
+
+impl RuntimeConformanceEntry {
+    pub fn method(&self) -> Option<&RuntimeConformanceSlot> {
+        match self {
+            Self::Method(slot) => Some(slot),
+            Self::Packed(_) => None,
+        }
+    }
+
+    pub(crate) fn into_method(self) -> crate::error::PhResult<RuntimeConformanceSlot> {
+        match self {
+            Self::Method(slot) => Ok(slot),
+            Self::Packed(_) => Err(crate::error::RuntimeError::Internal("a packed requirement needs its receiver".into()).into()),
+        }
+    }
+}
+
+impl From<RuntimeConformanceSlot> for RuntimeConformanceEntry {
+    fn from(slot: RuntimeConformanceSlot) -> Self {
+        Self::Method(slot)
+    }
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeConformanceEnvironment {
-    pub slots: Box<[Option<RuntimeConformanceSlot>]>,
+    pub slots: Box<[Option<RuntimeConformanceEntry>]>,
 }
 
 impl RuntimeConformanceEnvironment {
@@ -115,7 +144,7 @@ impl RuntimeConformanceEnvironment {
                 (None, None) => None,
             });
         }
-        Some(Self::new(slots))
+        Some(Self::from_entries(slots))
     }
 
     /// Checked merge used only when runtime proof completion grounds a
@@ -136,7 +165,9 @@ impl RuntimeConformanceEnvironment {
             let right = supplement.slots.get(index).and_then(Option::as_ref);
             slots.push(match (left, right) {
                 (Some(left), Some(right)) if left == right => Some(left.clone()),
-                (Some(left), Some(right)) if left.method == right.method && left.route_arms == right.route_arms && left.selection == right.selection => {
+                (Some(RuntimeConformanceEntry::Method(left)), Some(RuntimeConformanceEntry::Method(right)))
+                    if left.method == right.method && left.route_arms == right.route_arms && left.selection == right.selection =>
+                {
                     let type_environment = match (left.type_environment, right.type_environment) {
                         (a, b) if a == b => a,
                         (RuntimeTypeEnvironmentId::EMPTY, b) => b,
@@ -152,24 +183,28 @@ impl RuntimeConformanceEnvironment {
                     let mut merged = left.clone();
                     merged.type_environment = type_environment;
                     merged.conformance_environment = conformance_environment;
-                    Some(merged)
+                    Some(merged.into())
                 }
                 (Some(_), Some(_)) => return None,
                 (Some(value), None) | (None, Some(value)) => Some(value.clone()),
                 (None, None) => None,
             });
         }
-        Some(Self::new(slots))
+        Some(Self::from_entries(slots))
     }
 
     pub fn new(slots: Vec<Option<RuntimeConformanceSlot>>) -> Self {
+        Self::from_entries(slots.into_iter().map(|slot| slot.map(Into::into)).collect())
+    }
+
+    pub fn from_entries(slots: Vec<Option<RuntimeConformanceEntry>>) -> Self {
         Self {
             slots: slots.into_boxed_slice(),
         }
     }
 
     pub fn slot(&self, slot: u16) -> Option<RuntimeConformanceSlot> {
-        self.slots.get(slot as usize).cloned().flatten()
+        self.slots.get(slot as usize)?.as_ref()?.method().cloned()
     }
 
     pub fn target(&self, slot: u16) -> Option<ObjRef> {
@@ -216,6 +251,10 @@ impl RuntimeConformanceEnvironmentRegistry {
         self.environments.get(id.0 as usize).map(Arc::as_ref)
     }
 
+    pub fn entry(&self, id: RuntimeConformanceEnvironmentId, slot: u16) -> Option<RuntimeConformanceEntry> {
+        self.get(id)?.slots.get(slot as usize)?.clone()
+    }
+
     pub fn slot(&self, id: RuntimeConformanceEnvironmentId, slot: u16) -> Option<RuntimeConformanceSlot> {
         self.get(id).and_then(|environment| environment.slot(slot))
     }
@@ -225,9 +264,14 @@ impl RuntimeConformanceEnvironmentRegistry {
     }
 
     pub fn handles(&self) -> impl Iterator<Item = ObjRef> + '_ {
-        self.environments
-            .iter()
-            .flat_map(|environment| environment.slots.iter().flatten().flat_map(|s| s.handles()))
+        self.environments.iter().flat_map(|environment| {
+            environment
+                .slots
+                .iter()
+                .flatten()
+                .filter_map(RuntimeConformanceEntry::method)
+                .flat_map(|s| s.handles())
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -448,7 +492,7 @@ mod tests {
         let merged = single(projected)
             .merge_runtime_completion_checked(&single(completed.clone()))
             .expect("runtime completion should refine the same projected witness");
-        assert_eq!(merged.slots[0], Some(completed));
+        assert_eq!(merged.slot(0), Some(completed));
     }
 
     #[test]

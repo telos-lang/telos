@@ -11,6 +11,7 @@ mod db;
 mod declaration_authority;
 mod derived_conformance;
 mod evidence_graph;
+mod exact_case_conformance;
 mod fingerprints;
 mod generic_contracts;
 mod match_analysis;

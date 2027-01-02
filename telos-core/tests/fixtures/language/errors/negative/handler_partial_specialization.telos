@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic) "type-test.invalid-target-kind"
+//! @expect.diagnostic(phase: semantic) "type.annotation.unsaturated_constructor"
+
+from universe.diagnostic.protocol import Error
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+data Failure<A, B>(key: A, detail: B)
+impl<A, B> Display for Failure<A, B> {
+  format(_ writer: any TextWriter) -> Unit { writer.write("failure") }
+}
+impl<A, B> Error for Failure<A, B> {}
+try { print("entered") } on Failure<Int> problem { print("caught") }

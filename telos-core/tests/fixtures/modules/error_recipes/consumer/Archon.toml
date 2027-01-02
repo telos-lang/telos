@@ -1,0 +1,13 @@
+[package]
+name = "recipe_consumer"
+namespace = "recipe_consumer"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "recipe_consumer"
+entry = "recipe_consumer.main"
+
+[dependencies]
+recipe_provider = { path = "../provider" }

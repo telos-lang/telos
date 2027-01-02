@@ -4,14 +4,16 @@
 
 from universe.iteration import Iter, Iterate
 
-class YieldingIter() {
-  mut current: Int = 0
+class YieldingIter(mut current: Int = 0)
+
+impl Iter for YieldingIter {
+  type Item = Int
 
   next -> Option<Int> {
-    let nextVal = self.current + 1
+    let nextVal = current + 1
     if (nextVal <= 3) {
       Fiber.yield(nextVal * 10)
-      self.current = nextVal
+      current = nextVal
       Option::Some(nextVal)
     } else {
       Option::None
@@ -19,35 +21,29 @@ class YieldingIter() {
   }
 }
 
-impl Iter for YieldingIter {
-  type Item = Int
-}
-
-class YieldingSource() {
-  iter -> YieldingIter = YieldingIter()
-}
+class YieldingSource()
 
 impl Iterate for YieldingSource {
   type Item = Int
   type Cursor = YieldingIter
+
+  iter -> YieldingIter = YieldingIter()
 }
 
-class Receiver() {
-  collect(_ a: Int, _ b: Int, _ c: Int) -> Int { return a * 100 + b * 10 + c }
+class Collector() {
+  collect(_ a: Int, _ b: Int, _ c: Int) -> Int = a * 100 + b * 10 + c
 }
 
-let f = Fiber(|| {
-  Receiver().collect(*YieldingSource())
-})
+let f = Fiber(|| { Collector().collect(*YieldingSource()) })
 
 /// @expect "10"
-String(f.call())
+String(f())
 
 /// @expect "20"
-String(f.call())
+String(f())
 
 /// @expect "30"
-String(f.call())
+String(f())
 
 /// @expect "123"
-String(f.call())
+String(f())

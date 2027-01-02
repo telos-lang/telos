@@ -1,0 +1,100 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+from universe.concurrency import Channel, Future, SendResult, ReceiveResult, TrySendResult, TryReceiveResult
+
+fn sent(_ result: SendResult<Int>) -> Int {
+  match result {
+    SendResult::Sent => 0
+    SendResult::Closed(value) => value
+  }
+}
+
+fn read(_ result: ReceiveResult<Int>) -> Int {
+  match result {
+    ReceiveResult::Received(value) => value
+    ReceiveResult::Closed => -1
+  }
+}
+
+fn offered(_ result: TrySendResult<Int>) -> Int {
+  match result {
+    TrySendResult::Sent => 0
+    TrySendResult::Full(value) => value
+    TrySendResult::Closed(value) => -value
+  }
+}
+
+let bounded = Channel<Int>(capacity: 1)
+let writer = bounded.sender
+let reader = bounded.receiver
+/// @expect 0
+sent(writer.send(1))
+let second = Future.async || { sent(writer.send(2)) }
+let third = Future.async || { sent(writer.send(3)) }
+System.runScheduled()
+/// @expect false
+second.isReady
+/// @expect 1
+read(reader.receive())
+/// @expect 4
+offered(writer.trySend(4))
+/// @expect true
+bounded.close()
+/// @expect false
+bounded.close()
+/// @expect 0
+second.await
+/// @expect 3
+third.await
+/// @expect 2
+read(reader.receive())
+/// @expect -1
+read(reader.receive())
+/// @expect -5
+offered(writer.trySend(5))
+
+let direct = Channel<Int>(capacity: 0)
+/// @expect 6
+offered(direct.sender.trySend(6))
+let waiting = Future.async || { read(direct.receiver.receive()) }
+System.runScheduled()
+/// @expect 0
+offered(direct.sender.trySend(7))
+let sender = Future.async || { sent(direct.sender.send(8)) }
+System.runScheduled()
+/// @expect 7
+waiting.await
+/// @expect 8
+read(direct.receiver.receive())
+/// @expect 0
+sender.await
+let closed = Future.async || { read(direct.receiver.receive()) }
+System.runScheduled()
+direct.close()
+/// @expect -1
+closed.await
+
+let optional = Channel<Option<Int>>(capacity: 2)
+optional.sender.send(Option::None)
+optional.close()
+/// @expect true
+match optional.receiver.tryReceive() {
+  TryReceiveResult::Received(value) => value.isNone
+  _ => false
+}
+/// @expect true
+match optional.receiver.tryReceive() {
+  TryReceiveResult::Closed => true
+  _ => false
+}
+
+let shared = List<Int>()
+let references = Channel<List<Int>>(capacity: 1)
+references.sender.send(shared)
+shared.append(42)
+/// @expect true
+match references.receiver.receive() {
+  ReceiveResult::Received(value) => value === shared and value.at(0) == 42
+  _ => false
+}

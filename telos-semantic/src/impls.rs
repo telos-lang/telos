@@ -3256,7 +3256,7 @@ fn resolve_conformance_evidence_inner(
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
-    mut target: TypeId,
+    target: TypeId,
     trait_ref: &TraitRef,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
@@ -3264,9 +3264,6 @@ fn resolve_conformance_evidence_inner(
     peak: &mut u16,
     preserve_relation_pairs: bool,
 ) -> ConformanceResolution {
-    while let TypeData::ExactCase { enum_type, .. } = store.get(target) {
-        target = *enum_type;
-    }
     let Some(trait_surface) = trait_surfaces.get(&trait_ref.declaration) else {
         return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
     };
@@ -3382,6 +3379,14 @@ fn resolve_conformance_evidence_inner(
                 continue;
             }
 
+            let self_target = index
+                .get(&head.head_id)
+                .map(|contribution| impl_head_receiver_view(store, contribution.target_head, target))
+                .unwrap_or(target);
+            if self_target != target && !crate::traits::trait_allows_exact_case_inheritance(trait_surface, Some(trait_surfaces), store) {
+                continue;
+            }
+
             match resolve_conformance_evidence_with_control(
                 index,
                 plans,
@@ -3389,7 +3394,7 @@ fn resolve_conformance_evidence_inner(
                 declarations,
                 store,
                 hierarchy,
-                target,
+                self_target,
                 &head.exact_trait_ref,
                 budget,
                 cancellation,
@@ -3398,7 +3403,7 @@ fn resolve_conformance_evidence_inner(
                 preserve_relation_pairs,
             ) {
                 ConformanceResolution::Proven(child_evidence) => {
-                    let parent_environment = conformance_environment(store, Some(declarations), trait_surface, trait_ref, target, &head.impl_bindings);
+                    let parent_environment = conformance_environment(store, Some(declarations), trait_surface, trait_ref, self_target, &head.impl_bindings);
                     let parent_views = trait_surface.instantiate(store, &parent_environment);
                     let mut parent_requirements = BTreeMap::new();
                     for requirement in trait_surface.members.keys() {
@@ -3433,7 +3438,7 @@ fn resolve_conformance_evidence_inner(
                     }
 
                     let trait_header_contract = trait_surface.generic_signature.as_ref().map_or_else(Vec::new, |signature| {
-                        crate::traits::instantiate_trait_generic_contract(store, signature, target, trait_ref)
+                        crate::traits::instantiate_trait_generic_contract(store, signature, self_target, trait_ref)
                     });
                     let Some(source_plan) = plans.get(&child_evidence.source_head) else {
                         return ConformanceResolution::InvalidSource(child_evidence.source_impl.clone());
@@ -3567,7 +3572,14 @@ fn instantiate_exact_conformance_head(
             Err(FitStop::InternalFailure(message)) => return ConformanceResolution::InternalFailure(message.into_boxed_str()),
         }
     }
-    let environment = conformance_environment(store, Some(declarations), trait_surface, &head.exact_trait_ref, target, &head.impl_bindings);
+    let self_target = index
+        .get(&head.head_id)
+        .map(|contribution| impl_head_receiver_view(store, contribution.target_head, target))
+        .unwrap_or(target);
+    if self_target != target && !crate::traits::trait_allows_exact_case_inheritance(trait_surface, Some(trait_surfaces), store) {
+        return ConformanceResolution::NotDeclared;
+    }
+    let environment = conformance_environment(store, Some(declarations), trait_surface, &head.exact_trait_ref, self_target, &head.impl_bindings);
     let mut requirements = BTreeMap::new();
     for (requirement, selection) in &plan.requirements {
         let selection = match selection {
@@ -3694,7 +3706,7 @@ fn instantiate_exact_conformance_head(
     }
     let mut trait_header_contract = Vec::new();
     if let Some(signature) = &trait_surface.generic_signature {
-        let contract_constraints = crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &TypeTerm::Canonical(target), trait_ref);
+        let contract_constraints = crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &TypeTerm::Canonical(self_target), trait_ref);
         trait_header_contract.reserve(contract_constraints.len());
         for constraint in contract_constraints {
             let mut normalization_context = crate::types::ProjectionNormalizationContext::new(
@@ -4378,7 +4390,8 @@ impl ConformanceIndex {
             if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
                 continue;
             }
-            let equations = std::iter::once((contribution.target_head, target))
+            let owner = impl_head_receiver_view(store, contribution.target_head, target);
+            let equations = std::iter::once((contribution.target_head, owner))
                 .chain(contribution.trait_ref.arguments.iter().copied().zip(trait_ref.arguments.iter().copied()));
             let bindings = match match_directional_discovery_controlled(store, &contribution.impl_id, equations, control, depth, peak)? {
                 DirectionalDiscoveryMatch::Matched(bindings) => bindings,
@@ -4558,10 +4571,11 @@ impl ConformanceIndex {
             }
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
+            let owner = impl_head_receiver_view(store, contribution.target_head, target);
             let bindings = match match_directional_discovery_controlled(
                 store,
                 &contribution.impl_id,
-                std::iter::once((contribution.target_head, target)),
+                std::iter::once((contribution.target_head, owner)),
                 control,
                 depth,
                 peak,
@@ -6893,19 +6907,27 @@ fn direct_impl_parameter_in_static_argument(store: &TypeStore, argument: StaticA
     matches!(&store.type_parameter(parameter).owner, TypeParameterOwner::Impl(owner) if owner == impl_id).then_some(parameter)
 }
 
+/// Only the outer receiver equation of a sum-root head uses the enclosing
+/// sum. Keep the original target in the witness, and keep nested equations
+/// (including trait arguments and exact-case heads) invariant.
+pub(crate) fn impl_head_receiver_view(store: &TypeStore, head: TypeId, mut receiver: TypeId) -> TypeId {
+    if !matches!(store.get(head), TypeData::ExactCase { .. }) {
+        while let TypeData::ExactCase { enum_type, .. } = store.get(receiver) {
+            receiver = *enum_type;
+        }
+    }
+    receiver
+}
+
 /// Matches a domain head type structurally against a receiver form and binds impl-owned parameters.
 pub fn match_impl_domain_head(
     store: &mut TypeStore,
     domain_head: TypeId,
-    mut receiver_form: TypeId,
+    receiver_form: TypeId,
     impl_id: &ImplId,
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
-    if !matches!(store.get(domain_head), TypeData::ExactCase { .. }) {
-        while let TypeData::ExactCase { enum_type, .. } = store.get(receiver_form) {
-            receiver_form = *enum_type;
-        }
-    }
+    let receiver_form = impl_head_receiver_view(store, domain_head, receiver_form);
     let mut candidate = bindings.clone();
     if match_conformance_head_with_mode(
         store,
@@ -7032,6 +7054,15 @@ fn certify_directional_disagreement_controlled(
         match (store.get(left), store.get(right)) {
             (TypeData::Nominal { declaration: a }, TypeData::Nominal { declaration: b }) if a != b => return Ok(true),
             (TypeData::ConstInt(a), TypeData::ConstInt(b)) if a != b => return Ok(true),
+            // This comparison is identity, not subtyping. The outer receiver
+            // equation already uses the impl's owner view. In a trait argument
+            // a case can never equal a rigid nominal root, even its own.
+            (TypeData::ExactCase { .. }, TypeData::Nominal { .. }) | (TypeData::Nominal { .. }, TypeData::ExactCase { .. }) => return Ok(true),
+            (TypeData::ExactCase { .. }, TypeData::Applied { origin, .. }) | (TypeData::Applied { origin, .. }, TypeData::ExactCase { .. })
+                if matches!(store.get(*origin), TypeData::Nominal { .. }) =>
+            {
+                return Ok(true);
+            }
             (TypeData::ExactCase { variant: a, enum_type: at }, TypeData::ExactCase { variant: b, enum_type: bt }) => {
                 if a != b {
                     return Ok(true);
@@ -7728,7 +7759,7 @@ pub fn check_impl_domain_applicability_with_proofs_with_control(
                 crate::checker::analysis::GenericCallConformanceSource::Exact { evidence }
             }
             crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)) => {
-                if !assumed.has_direct_runtime_authority() {
+                if !assumed.has_direct_runtime_authority() && !matches!(assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::Packed) {
                     return ImplApplicabilityResult::Blocked(BlockReason::SuppressedDependency);
                 }
                 crate::checker::analysis::GenericCallConformanceSource::Forwarded {
@@ -8182,7 +8213,10 @@ pub fn resolve_inherent_impl_target(
         }
 
         let total_target_params = decl_params.len() + variant_params.len();
-        let target_type = variant_info.as_ref().map_or(enum_ty, |v| v.exact_case_template);
+        let target_type = match ctx.store.exact_case_type(&variant_id, enum_ty) {
+            Ok(target_type) => target_type,
+            Err(_) => variant_info.as_ref().map_or(enum_ty, |v| v.exact_case_template),
+        };
 
         // Check if covering bijection or conditional
         let is_covering_bijection = constraints.is_empty()
@@ -9435,6 +9469,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             &target_owner,
             signature_resolver,
             resolved_target.generic_signature.as_ref(),
+            is_exact_case.then_some(resolved_target.target_type),
             source_callable,
             syntax,
             side,

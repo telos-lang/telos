@@ -1,0 +1,131 @@
+@!test
+@!phase.run
+@!group("concurrency.generators")
+
+from universe.concurrency import (
+  CoroutineStop, Generator, GeneratorIterationError,
+  Future, YieldPort
+)
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.error import Raised
+
+class Collector() {
+  collect(_ a: Int, _ b: Int, _ c: Int) -> Int = a * 100 + b * 10 + c
+}
+
+let computation = Generator<Int, Int>(|out| {
+  let digits = [1, 2, 3].iter.inspect |digit| { out.yield(digit * 10) }
+  Collector().collect(*digits)
+})
+let progress = computation.withItems |items| {
+  items.map |n| { System.gc; n + 1 }.toList
+}
+/// @expect "[11, 21, 31]"
+progress.toString
+/// @expect 123
+match computation.terminal.unwrap {
+  CoroutineStop::Returned(result) => result
+  _ => -1
+}
+
+let empty = Generator<Int, Int>(|out| { 42 })
+let ended = empty.withItems |items| {
+  if not items.next.isNone { throw Error("Return leaked into items") }
+  items
+}
+/// @expect true
+ended.next.isNone and ended.next.isNone and empty.isDone
+/// @expect true
+Raised.capture(|| { empty.withItems(|it| { it.count }) }).isErr
+
+let optional = Generator<Option<Int>, Unit>(|out| {
+  let values: List<Option<Int>> = [Some(4), None, Some(8)]
+  out.yieldAll(values)
+})
+/// @expect true
+optional.withItems |items| {
+  items.next.unwrap.unwrap == 4 and items.next.unwrap.isNone and
+    items.next.unwrap.unwrap == 8 and items.next.isNone
+}
+
+let gate = Future<Int>()
+let pending = Generator<Int, Unit>(|out| {
+  out.yield(1)
+  out.yield(gate.await)
+})
+let sum = pending.withItems |items| {
+  let first = items.next.unwrap
+  System.schedule(|| { System.gc; gate.settleValue(41); () })
+  items.fold(initial: first, using: |acc, n| { acc + n })
+}
+/// @expect 42
+sum
+
+let marker = Error("data")
+let errors = Generator<Error, Error>(|out| {
+  out.yield(marker)
+  marker
+})
+/// @expect true
+errors.withItems(|items| { items.next.unwrap === marker and items.next.isNone })
+/// @expect true
+match errors.terminal.unwrap {
+  CoroutineStop::Returned(value) => value === marker and errors.raised.isNone
+  _ => false
+}
+
+let mut entered = false
+let unused = Generator<Int, Unit>(|out| { entered = true; () })
+let none = unused.withItems |items| { items.take(0).toList }
+/// @expect true
+none.isEmpty and not entered and unused.isDone
+
+let mut cleanups = 0
+let mut reachedReturn = false
+let digits = Generator<Int, Int>(|out| {
+  try { out.yieldAll([1, 2, 3]) } ensure { cleanups += 1 }
+  reachedReturn = true
+  123
+})
+let prefix = digits.withItems |items| { items.take(3).toList }
+/// @expect "[1, 2, 3]"
+prefix.toString
+/// @expect true
+match digits.terminal.unwrap {
+  CoroutineStop::Closed => cleanups == 1 and not reachedReturn
+  _ => false
+}
+
+let nested = Generator<Int, Unit>(|out| {
+  let inner = Generator<Int, Unit>(|part| {
+    try { part.yieldAll([7, 8, 9]) } ensure { cleanups += 1 }
+    ()
+  })
+  inner.withItems |items| { out.yieldAll(items) }
+})
+let escaped = nested.withItems |items| {
+  for n in items { if n == 7 { break } }
+  items
+}
+/// @expect true
+nested.isDone and cleanups == 2
+let stale = Raised.capture(|| { escaped.next }).unwrapErr
+/// @expect true
+stale.error is GeneratorIterationError
+
+let mut port: Option<YieldPort<Int, Unit>> = None
+let exclusive = Generator<Int, Unit>(|out| {
+  port = Some(out)
+  out.yield(4)
+})
+let guarded = exclusive.withItems |items| {
+  let handler = Fiber(|| { Raised.capture(|| { items.next }).isErr })
+  let refused = handler()
+  let first = items.next
+  let invalid = Raised.capture(|| { port.unwrap.yieldAll([1, 2]) })
+  let recursive = Raised.capture(|| { exclusive.withItems(|other| { other.count }) })
+  first.unwrap == 4 and refused == true and invalid.isErr and recursive.isErr and
+    exclusive.next().isErr and exclusive.close().isErr and items.next.isNone
+}
+/// @expect true
+guarded

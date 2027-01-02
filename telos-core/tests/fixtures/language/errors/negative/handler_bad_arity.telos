@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic, message: "a handler takes the error and optionally its Raised occurrence") "type.call.shape_mismatch"
+
+|| { 1 }.on(Error) |a, b, c| { 2 }

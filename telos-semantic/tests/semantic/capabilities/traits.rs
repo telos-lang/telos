@@ -2801,3 +2801,131 @@ trait TargetTrait {
     let with_domain = surface.associated_type_by_name("WithDomain").expect("with domain");
     assert!(matches!(with_domain.domain, telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)));
 }
+
+#[test]
+fn trait_rest_methods_resolve_across_direct_generic_existential_and_default_routes() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+trait Sink<T> {
+  put(*items: T) -> Int
+  tag(**kv: T) -> Int
+  mix(_ head: Int, ***rest: T) -> Int
+  defaultPut(_ first: T, *items: T) -> Int {
+    self.put(first, first) + items.size
+  }
+}
+
+class Box {}
+
+impl Sink<Int> for Box {
+  put(*items: Int) -> Int { items.size }
+  tag(**kv: Int) -> Int { kv.size }
+  mix(_ head: Int, ***rest: Int) -> Int { head + rest.size }
+}
+
+class Probe {
+  Self.genericPut<T>(_ x: T) -> Int where T |= Sink<Int> {
+    x.put() + x.put(1) + x.put(1, 2, 3) + x.tag(a: 1, b: 2) + x.mix(10, 1, k: 2) + x.defaultPut(4, 5)
+  }
+
+  Self.existentialPut(_ x: any Sink<Int>) -> Int {
+    x.put() + x.put(1) + x.put(1, 2, 3) + x.tag(a: 1, b: 2) + x.mix(10, 1, k: 2) + x.defaultPut(4, 5)
+  }
+
+  Self.directOk(_ b: Box) -> Int {
+    b.put() + b.put(1) + b.put(1, 2, 3) + b.tag() + b.tag(a: 1, b: 2) + b.mix(10, 1, k: 2) + b.defaultPut(4, 5)
+  }
+}
+"#,
+        )
+        .analyze();
+    assert!(
+        !fixture.analysis.snapshot.has_errors(),
+        "valid trait rest calls must pass checking without diagnostics: {:?}",
+        fixture.analysis.snapshot.diagnostics
+    );
+    let direct_ok = CallableId::new(
+        telos_semantic::identity::CallableOwnerId::Declaration(fixture.decl("main", "Probe")),
+        Selector::method("directOk", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let direct_analysis = fixture.analysis.snapshot.callable_analyses.get(&direct_ok).expect("directOk analysis");
+    let evidenced_count = direct_analysis
+        .expressions
+        .values()
+        .filter(|expr| matches!(expr.trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_))))
+        .count();
+    assert_eq!(
+        evidenced_count, 7,
+        "directOk must publish Evidenced trait dispatches for all 7 rest calls: {:?}",
+        direct_analysis.expressions.values().map(|e| (e.range, &e.knowledge, &e.trait_dispatch)).collect::<Vec<_>>()
+    );
+
+    let bad = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
+trait Sink<T> {
+  put(*items: T) -> Int
+  tag(**kv: T) -> Int
+}
+
+class Box {}
+
+impl Sink<Int> for Box {
+  put(*items: Int) -> Int { items.size }
+  tag(**kv: Int) -> Int { kv.size }
+}
+
+class Probe {
+  Self.badDirectType(_ b: Box) -> Int { b.put(1, "bad") }
+  Self.badGenericType<T>(_ x: T) -> Int where T |= Sink<Int> { x.put(1, "bad") }
+  Self.badExistentialType(_ x: any Sink<Int>) -> Int { x.put(1, "bad") }
+  Self.badDirectShape(_ b: Box) -> Int { b.put(a: 1) }
+  Self.badLabeledShape(_ b: Box) -> Int { b.tag(1) }
+}
+"#,
+        )
+        .analyze();
+    let probe_decl = bad.decl("main", "Probe");
+    let bad_direct = CallableId::new(
+        telos_semantic::identity::CallableOwnerId::Declaration(probe_decl.clone()),
+        Selector::method("badDirectType", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let bad_direct_analysis = bad.analysis.snapshot.callable_analyses.get(&bad_direct).expect("badDirectType analysis");
+    let arg_mismatches = bad
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|d| d.code == telos_semantic::DiagnosticCode::ArgumentMismatch)
+        .count();
+    assert_eq!(
+        arg_mismatches, 3,
+        "ill-typed extras on direct/generic/existential trait rest calls must all be rejected; badDirectType exprs={:?}; diags={:?}",
+        bad_direct_analysis.expressions.values().map(|e| (e.range, &e.knowledge, &e.trait_dispatch)).collect::<Vec<_>>(),
+        bad.analysis.snapshot.diagnostics
+    );
+    let bad_direct_shape = CallableId::new(
+        telos_semantic::identity::CallableOwnerId::Declaration(probe_decl.clone()),
+        Selector::method("badDirectShape", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let bad_direct_shape_analysis = bad.analysis.snapshot.callable_analyses.get(&bad_direct_shape).expect("badDirectShape analysis");
+    assert!(
+        bad_direct_shape_analysis.expressions.values().all(|e| e.trait_dispatch.is_none()),
+        "labeled extra on positional-only trait rest must not resolve via trait dispatch"
+    );
+    let bad_labeled_shape = CallableId::new(
+        telos_semantic::identity::CallableOwnerId::Declaration(probe_decl),
+        Selector::method("badLabeledShape", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let bad_labeled_shape_analysis = bad.analysis.snapshot.callable_analyses.get(&bad_labeled_shape).expect("badLabeledShape analysis");
+    assert!(
+        bad_labeled_shape_analysis.expressions.values().all(|e| e.trait_dispatch.is_none()),
+        "positional extra on labeled-only trait rest must not resolve via trait dispatch"
+    );
+}

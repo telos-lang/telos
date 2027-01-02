@@ -1,0 +1,103 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import Executor, Future, Runnable, Scheduler, Task, TaskScope
+
+// Last admission first. The second child must run twice before the producer.
+let stack = List<Runnable>()
+let policy = Scheduler(enqueue: |ticket| { stack.append(ticket); () }, next: || { stack.popLast })
+let driver = Executor(policy, budget: 4)
+let input = Future<Int>()
+let log = List<Int>()
+let result = TaskScope.submit(|scope| {
+  scope.spawn(|| {
+    log.append(3)
+    input.settleValue(41)
+    ()
+  })
+  let reader = scope.spawn(|| {
+    log.append(1)
+    Task.yield()
+    log.append(2)
+    let mut answer = 0
+    try {
+      answer = input.await + 1
+    } ensure {
+      log.append(4)
+      Task.yield()
+      log.append(5)
+    }
+    answer
+  })
+  reader.await
+}, on: driver)
+
+/// @expect 0
+log.size
+/// @expect true
+driver.runOne()
+/// @expect 2
+driver.snapshot.ready
+/// @expect 1
+driver.snapshot.waiting
+/// @expect 2
+driver.runReady(2)
+/// @expect 2
+driver.snapshot.waiting
+/// @expect 1
+log.at(0)
+/// @expect 2
+log.at(1)
+/// @expect true
+driver.runOne()
+/// @expect 3
+log.at(2)
+/// @expect true
+driver.runOne()
+/// @expect 4
+log.at(3)
+/// @expect false
+result.isReady
+/// @expect 42
+driver.runUntil(result)
+/// @expect 5
+log.at(4)
+/// @expect 0
+driver.snapshot.active
+
+// A nested owner parks on the scope view without recursively driving it.
+let nested = driver.spawn(|turn| {
+  let scopeResult = TaskScope.submit(|scope| {
+    scope.spawn(|| { Task.yield(); 13 }).await
+  }, on: driver)
+  scopeResult.await
+})
+/// @expect 13
+driver.runUntil(nested)
+
+// The accepted parent may run during close. A refused child must leave no
+// outstanding slot, and the parent's error must remain observable.
+let mut entered = false
+let mut declined = false
+let mut owner: Option<TaskScope> = None
+let closing = TaskScope.submit(|scope| {
+  owner = Some(scope)
+  declined = scope.trySpawn(|| { entered = true; () }).isNone
+  scope.spawn(|| { entered = true; () })
+  ()
+}, on: driver)
+/// @expect true
+driver.close()
+/// @expect true
+declined
+/// @expect false
+entered
+/// @expect true
+closing.outcome.unwrap.isErr
+/// @expect 0
+owner.unwrap.liveCount
+/// @expect 0
+owner.unwrap.snapshot.admitted
+/// @expect 0
+driver.snapshot.active

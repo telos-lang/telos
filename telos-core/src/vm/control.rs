@@ -63,11 +63,7 @@ impl Transfer {
                     push(obj);
                 }
             }
-            Transfer::Raise(err) => {
-                if let Some(obj) = err.raised_value().and_then(|value| value.as_obj()) {
-                    push(obj);
-                }
-            }
+            Transfer::Raise(err) => err.trace_raise(push),
             Transfer::OperatorDecline { .. } => {}
         }
     }
@@ -84,16 +80,22 @@ pub enum RepresentationInitTarget {
 #[derive(Debug, Clone)]
 pub enum ControlPhase {
     /// Protected body of `Block.on(class, handler)`.
-    OnBody { class: Value, handler: Value },
-    /// `error.is(class)` matching phase after an error occurred in `OnBody`.
+    OnBody {
+        class: Value,
+        target: Option<RuntimeTypeRef>,
+        handler: Value,
+        with_occurrence: bool,
+    },
+    /// Non-dispatching membership check after the protected frames unwind.
     OnMatch {
         class: Value,
         handler: Value,
+        with_occurrence: bool,
         error: Value,
         original_err: PhError,
     },
     /// Handler invocation phase for `Block.on`.
-    OnHandler { original_error: Value },
+    OnHandler { original_error: PhError },
     /// Protected body of `Block.ensure(cleanup)`.
     EnsureBody { cleanup: Value },
     /// Cleanup block execution phase for `Block.ensure`. Holds the saved prior transfer.
@@ -174,7 +176,7 @@ impl ControlPhase {
     /// Traces GC heap references inside this control phase.
     pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
         match self {
-            ControlPhase::OnBody { class, handler } => {
+            ControlPhase::OnBody { class, handler, .. } => {
                 if let Some(obj) = class.as_obj() {
                     push(obj);
                 }
@@ -187,6 +189,7 @@ impl ControlPhase {
                 handler,
                 error,
                 original_err,
+                ..
             } => {
                 if let Some(obj) = class.as_obj() {
                     push(obj);
@@ -197,15 +200,9 @@ impl ControlPhase {
                 if let Some(obj) = error.as_obj() {
                     push(obj);
                 }
-                if let Some(obj) = original_err.raised_value().and_then(|value| value.as_obj()) {
-                    push(obj);
-                }
+                original_err.trace_raise(push);
             }
-            ControlPhase::OnHandler { original_error } => {
-                if let Some(obj) = original_error.as_obj() {
-                    push(obj);
-                }
-            }
+            ControlPhase::OnHandler { original_error } => original_error.trace_raise(push),
             ControlPhase::EnsureBody { cleanup } => {
                 if let Some(obj) = cleanup.as_obj() {
                     push(obj);
@@ -655,7 +652,12 @@ impl VM {
             let checked_return = control.checked_return;
 
             match &mut control.phase {
-                ControlPhase::OnBody { class, handler } => {
+                ControlPhase::OnBody {
+                    class,
+                    target,
+                    handler,
+                    with_occurrence,
+                } => {
                     match transfer {
                         Transfer::Returned(val) => {
                             return self.complete_control_activation(destination, checked_return, val, base_frames);
@@ -665,33 +667,17 @@ impl VM {
                             let err = self.capture_guest_raise(err, error_val, callback_floor);
                             self.unwind_to(stack_base, callback_floor);
 
-                            // Push updated control record in OnMatch phase.
-                            let class_val = *class;
-                            let handler_val = *handler;
+                            let viewer = control.caller_authority.1.module;
+                            let (carrier, verified) = (*class, *target);
                             control.phase = ControlPhase::OnMatch {
-                                class: class_val,
-                                handler: handler_val,
+                                class: carrier,
+                                handler: *handler,
+                                with_occurrence: *with_occurrence,
                                 error: error_val,
                                 original_err: err,
                             };
                             self.control_stack.records.push(control);
-
-                            // Decide `error_val is class_val` on the nominal membership relation
-                            // directly. Catch matching never sends a selector, so a user `is`
-                            // override can neither choose the handler nor replace the caught error.
-                            // The class operand was validated by `Closure.on(_,_)`.
-                            let class_id = class_val
-                                .as_obj()
-                                .filter(|id| self.heap.as_class(*id).is_some())
-                                .ok_or_else(|| RuntimeError::Internal("catch class operand is not a class".into()))?;
-                            // `Error` is the raisable root (`catch e` desugars to
-                            // `on(Error)`): it admits every ordinary guest raise,
-                            // including structured data raises such as
-                            // `Unsupported` and `TypeError` that do not inherit
-                            // from class `Error` (ERR-RAISE-VALUE). Fatal faults
-                            // never reach this reducer.
-                            let matched =
-                                class_id == self.universe.classes.error_class || crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
+                            let matched = crate::typing::membership::handler_matches(self, carrier, verified, error_val, viewer)?;
                             transfer = Transfer::Returned(Value::bool(matched));
                             continue;
                         }
@@ -705,6 +691,7 @@ impl VM {
                 ControlPhase::OnMatch {
                     class: _,
                     handler,
+                    with_occurrence,
                     error,
                     original_err,
                 } => {
@@ -714,10 +701,27 @@ impl VM {
                                 // Matched! Transition to OnHandler and invoke handler with caught error.
                                 let err_val = *error;
                                 let h_val = *handler;
-                                control.phase = ControlPhase::OnHandler { original_error: err_val };
+                                let captured = if *with_occurrence {
+                                    Some(
+                                        original_err
+                                            .occurrence()
+                                            .cloned()
+                                            .ok_or_else(|| RuntimeError::Internal("handler lost its occurrence".into()))?,
+                                    )
+                                } else {
+                                    None
+                                };
+                                control.phase = ControlPhase::OnHandler {
+                                    original_error: original_err.clone(),
+                                };
                                 self.control_stack.records.push(control);
 
-                                self.enter_callable_activation(h_val, &[err_val], source_range)?;
+                                if let Some(captured) = captured {
+                                    let raised = crate::primitive::error::handler_occurrence(self, captured)?;
+                                    self.enter_callable_activation(h_val, &[err_val, raised], source_range)?;
+                                } else {
+                                    self.enter_callable_activation(h_val, &[err_val], source_range)?;
+                                }
                                 return Ok(ControlStepOutcome::Continued);
                             } else {
                                 // Match failed: re-raise original error to outer controls.
@@ -782,8 +786,17 @@ impl VM {
                             }
                         }
                         Transfer::Raise(cleanup_err) => {
-                            // Cleanup raised: supersedes prior transfer.
-                            transfer = Transfer::Raise(cleanup_err);
+                            // A replacement failure owns the displaced occurrence,
+                            // never a mutation of the reusable Error payload.
+                            let payload = self.capture_error_value(&cleanup_err);
+                            let mut replacement = self.capture_guest_raise(cleanup_err, payload, callback_floor);
+                            if let Transfer::Raise(previous) = saved_transfer.as_ref()
+                                && let Some(displaced) = previous.occurrence()
+                                && let PhError::Runtime(RuntimeError::Raise { traceback: Some(current), .. }) = &mut replacement
+                            {
+                                crate::error::DiagnosticOccurrence::displace(current, displaced, &mut self.heap);
+                            }
+                            transfer = Transfer::Raise(replacement);
                             continue;
                         }
                         Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
@@ -1145,6 +1158,8 @@ mod tests {
             SourceRange::default(),
             ControlDestination::StackOperand { target_index: 0 },
             ControlPhase::OnBody {
+                target: None,
+                with_occurrence: false,
                 class: Value::nil(),
                 handler: Value::nil(),
             },
@@ -1356,6 +1371,37 @@ mod tests {
 
     #[test]
     fn control_phase_root_tracing_covers_all_variants() {
+        use crate::heap::Object;
+
+        let mut vm = VM::new_kernel();
+        let on_class = vm.heap.alloc_list(Vec::new());
+        let on_handler = vm.heap.alloc_list(Vec::new());
+        let match_class = vm.heap.alloc_list(Vec::new());
+        let match_handler = vm.heap.alloc_list(Vec::new());
+        let match_err = vm.heap.alloc_list(Vec::new());
+        let match_orig = vm.heap.alloc_list(Vec::new());
+        let handler_orig = vm.heap.alloc_list(Vec::new());
+        let displaced_val = vm.heap.alloc_list(Vec::new());
+        let cleanup_err = vm.heap.alloc_list(Vec::new());
+        let nlr_val = vm.heap.alloc_list(Vec::new());
+
+        let displaced_raise = vm.capture_guest_raise(
+            VM::raise_structured(Value::obj(displaced_val), "displaced".into()).into(),
+            Value::obj(displaced_val),
+            0,
+        );
+        let mut cleanup_raise = vm.capture_guest_raise(
+            VM::raise_structured(Value::obj(cleanup_err), "cleanup".into()).into(),
+            Value::obj(cleanup_err),
+            0,
+        );
+        if let (Some(prev), PhError::Runtime(RuntimeError::Raise { traceback: Some(winner), .. })) =
+            (displaced_raise.occurrence(), &mut cleanup_raise)
+        {
+            crate::error::DiagnosticOccurrence::displace(winner, prev, &mut vm.heap);
+        }
+        let displaced_handle = cleanup_raise.occurrence().unwrap().displaced.expect("displaced handle");
+
         let mut cs = ControlStack::new();
         cs.push(
             None,
@@ -1365,8 +1411,36 @@ mod tests {
             SourceRange::default(),
             ControlDestination::StackOperand { target_index: 0 },
             ControlPhase::OnBody {
-                class: Value::int(1),
-                handler: Value::int(2),
+                target: None,
+                with_occurrence: false,
+                class: Value::obj(on_class),
+                handler: Value::obj(on_handler),
+            },
+        );
+        cs.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::OnMatch {
+                with_occurrence: true,
+                class: Value::obj(match_class),
+                handler: Value::obj(match_handler),
+                error: Value::obj(match_err),
+                original_err: VM::raise_structured(Value::obj(match_orig), "orig".into()).into(),
+            },
+        );
+        cs.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::OnHandler {
+                original_error: VM::raise_structured(Value::obj(handler_orig), "handler".into()).into(),
             },
         );
         cs.push(
@@ -1377,14 +1451,48 @@ mod tests {
             SourceRange::default(),
             ControlDestination::StackOperand { target_index: 0 },
             ControlPhase::EnsureCleanup {
-                saved_transfer: Box::new(Transfer::Returned(Value::int(42))),
+                saved_transfer: Box::new(Transfer::Raise(cleanup_raise)),
+            },
+        );
+        cs.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::EnsureCleanup {
+                saved_transfer: Box::new(Transfer::NonLocalReturn {
+                    target: FrameToken::new(0, 0),
+                    value: Value::obj(nlr_val),
+                }),
             },
         );
 
         let mut roots = Vec::new();
         cs.trace_roots(&mut |obj| roots.push(obj));
-        // Primitives like ints are not heap objects, so no roots pushed
-        assert!(roots.is_empty());
+        for expected in [
+            on_class,
+            on_handler,
+            match_class,
+            match_handler,
+            match_err,
+            match_orig,
+            handler_orig,
+            cleanup_err,
+            displaced_handle,
+            nlr_val,
+        ] {
+            assert!(roots.contains(&expected), "missing root {expected:?}");
+        }
+        // Verify the displaced occurrence handle itself traces the original payload.
+        let mut inner_roots = Vec::new();
+        if let Object::Raised(occ) = vm.heap.get(displaced_handle) {
+            occ.trace_roots(&mut |obj| inner_roots.push(obj));
+        } else {
+            panic!("displaced handle must reference Object::Raised");
+        }
+        assert!(inner_roots.contains(&displaced_val), "displaced occurrence must trace its payload");
     }
 
     fn push_control(vm: &mut VM, phase: ControlPhase) {
@@ -1412,6 +1520,105 @@ mod tests {
         });
         vm.force_gc();
         assert_eq!(vm.heap.string(payload.as_obj().unwrap()).as_str(), "owned by saved transfer");
+    }
+
+    // Enter through EnsureBody so the collection runs while the real
+    // cleanup activation is live and its control owns the pending transfer.
+    fn cleanup_across_private_transfer(decline: bool, raises: bool) {
+        let (mut vm, frames) = vm_with_frames(4);
+        let module = vm.create_module("cleanup", "cleanup");
+        let cleanup = Value::obj(test_closure(&mut vm, module));
+        let original_ips = [vm.frames[0].ip, vm.frames[1].ip];
+        let value = vm.alloc_string_value("return to caller".into());
+        let pending = if decline {
+            let target = probe(&mut vm, frames[1], 73, 1);
+            probe(&mut vm, frames[2], 91, 2);
+            Transfer::OperatorDecline { target }
+        } else {
+            Transfer::NonLocalReturn { target: frames[0], value }
+        };
+        if !raises {
+            // A match would try to enter the deliberately invalid callback.
+            let class = Value::obj(vm.universe.classes.error_class);
+            push_control(
+                &mut vm,
+                ControlPhase::OnBody {
+                    class,
+                    target: None,
+                    handler: Value::nil(),
+                    with_occurrence: false,
+                },
+            );
+            vm.control_stack.records.last_mut().unwrap().callback_floor = 3;
+        }
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup });
+        vm.control_stack.records.last_mut().unwrap().callback_floor = 3;
+        assert!(matches!(vm.step_control_transfer(pending).unwrap(), ControlStepOutcome::Continued));
+        assert!(matches!(vm.control_stack.records.last().unwrap().phase, ControlPhase::EnsureCleanup { .. }));
+        vm.force_gc();
+
+        if raises {
+            let winner = vm.alloc_string_value("cleanup won".into());
+            let raised = VM::raise_structured(winner, "cleanup".into());
+            let ControlStepOutcome::Propagate(Transfer::Raise(error)) = vm.step_control_transfer(Transfer::Raise(raised.into())).unwrap() else {
+                panic!("cleanup must replace the pending transfer")
+            };
+            assert_eq!(error.raised_value(), Some(winner));
+            assert!(error.occurrence().unwrap().displaced.is_none());
+            assert_eq!([vm.frames[0].ip, vm.frames[1].ip], original_ips);
+        } else {
+            let outcome = vm.step_control_transfer(Transfer::Returned(Value::nil())).unwrap();
+            if decline {
+                assert!(matches!(outcome, ControlStepOutcome::Continued));
+                assert_eq!(vm.frames.len(), 1);
+                assert_eq!(vm.frames[0].ip, 73);
+            } else {
+                let ControlStepOutcome::Propagate(Transfer::NonLocalReturn { target, value: restored }) = outcome else {
+                    panic!("cleanup must resume the non-local return")
+                };
+                assert_eq!(target, frames[0]);
+                assert_eq!(target, vm.frames[0].token(0));
+                assert_eq!(restored, value);
+                assert_eq!(vm.heap.string(restored.as_obj().unwrap()).as_str(), "return to caller");
+            }
+        }
+        assert!(vm.control_stack.is_empty());
+    }
+
+    #[test]
+    fn cleanup_restores_only_the_owning_decline_or_supersedes_it() {
+        cleanup_across_private_transfer(true, false);
+        cleanup_across_private_transfer(true, true);
+    }
+
+    #[test]
+    fn cleanup_restores_a_live_nonlocal_return_or_supersedes_it() {
+        cleanup_across_private_transfer(false, false);
+        cleanup_across_private_transfer(false, true);
+    }
+
+    #[test]
+    fn controlled_exit_bypasses_handlers_and_cleanup() {
+        let (mut vm, _) = vm_with_frames(1);
+        push_control(
+            &mut vm,
+            ControlPhase::OnBody {
+                class: Value::nil(),
+                target: None,
+                handler: Value::nil(),
+                with_occurrence: false,
+            },
+        );
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
+        vm.force_gc();
+        let status = vm.enter_exit(crate::error::VmExitStatus::new(17));
+        let pending = VM::raise_structured(Value::nil(), "pending".into());
+        assert!(matches!(
+            vm.step_control_transfer(Transfer::Raise(pending.into())).unwrap(),
+            ControlStepOutcome::Completed(_)
+        ));
+        assert_eq!(vm.exit_status(), Some(status));
+        assert!(vm.control_stack.is_empty());
     }
 
     #[test]
@@ -1444,11 +1651,107 @@ mod tests {
     }
 
     #[test]
+    fn occurrence_identity_belongs_to_an_unwind_not_a_payload_or_span() {
+        use crate::error::DiagnosticOccurrence;
+        use std::sync::Arc;
+
+        let (mut vm, _) = vm_with_frames(96);
+        let payload = vm.alloc_string_value("reused".into());
+        let raise = || PhError::Runtime(VM::raise_structured(payload, "reused".into()));
+        let first = vm.capture_guest_raise(raise(), payload, 94);
+        let a = first.occurrence().unwrap();
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0], a[1], "recursive activations sharing one source range survive");
+        assert!(!a.truncated);
+        let again = vm.capture_guest_raise(first.clone(), payload, 0);
+        assert!(Arc::ptr_eq(a, again.occurrence().unwrap()), "a miss must not recapture the producer");
+        let second = vm.capture_guest_raise(raise(), payload, 0);
+        let b = second.occurrence().unwrap();
+        assert!(!Arc::ptr_eq(&a.site, &b.site));
+        assert_eq!(b.len(), DiagnosticOccurrence::MAX_FRAMES);
+        assert!(b.truncated);
+        assert_eq!(a.site.origin, b.site.origin);
+        vm.diagnostic_frame_limit = 0;
+        let disabled = vm.capture_guest_raise(raise(), payload, 94);
+        let disabled_occ = disabled.occurrence().unwrap();
+        assert_eq!(disabled_occ.limit, 0);
+        assert!(disabled_occ.is_empty());
+        assert_eq!(disabled_occ.site.origin, a.site.origin);
+        let json = crate::diagnostics::traceback::render_json_traceback(&mut vm, &disabled);
+        assert!(
+            json.contains("\"traceUnavailable\":\"trace capture disabled\""),
+            "expected disabled reason in JSON traceback, got: {json}"
+        );
+        let human = crate::diagnostics::traceback::render_human_traceback(
+            &mut vm,
+            &disabled,
+            &crate::diagnostics::style::RenderConfig::default(),
+            false,
+        );
+        assert!(
+            human.contains("[trace capture disabled]"),
+            "expected disabled reason in human traceback, got: {human}"
+        );
+    }
+
+    #[test]
+    fn occurrence_roots_survive_cleanup_handler_parking_and_terminal_handoff_then_release() {
+        use crate::heap::{FiberObject, Object};
+        let mut vm = VM::new_kernel();
+        let original = Value::obj(vm.heap.alloc_list(Vec::new()));
+        let replacement = Value::obj(vm.heap.alloc_list(Vec::new()));
+        let first = vm.capture_guest_raise(VM::raise_structured(original, "body".into()).into(), original, 0);
+        push_control(
+            &mut vm,
+            ControlPhase::EnsureCleanup {
+                saved_transfer: Box::new(Transfer::Raise(first)),
+            },
+        );
+        let cleanup = VM::raise_structured(replacement, "cleanup".into());
+        let result = vm.step_control_transfer(Transfer::Raise(cleanup.into())).unwrap();
+        let ControlStepOutcome::Propagate(Transfer::Raise(error)) = result else {
+            panic!("cleanup must win")
+        };
+        let occurrence = error.occurrence().unwrap().clone();
+        let displaced = occurrence.displaced.expect("body occurrence");
+        assert_eq!(occurrence.site.error, replacement);
+        push_control(&mut vm, ControlPhase::OnHandler { original_error: error });
+        vm.force_gc();
+        let mut parked = FiberObject::root();
+        parked.control_stack = std::mem::take(&mut vm.control_stack);
+        let fiber = vm.heap.alloc(Object::Fiber(Box::new(parked)));
+        vm.stack.push(Value::obj(fiber));
+        vm.force_gc();
+        let Some(Object::Raised(body)) = vm.heap.try_get(displaced) else {
+            panic!("lost displaced occurrence")
+        };
+        assert_eq!(body.site.error, original);
+        vm.heap.fiber_mut(fiber).control_stack.clear();
+        vm.heap.fiber_mut(fiber).occurrence = Some(occurrence.clone());
+        vm.force_gc();
+        let view = vm.heap.alloc(Object::Raised(occurrence));
+        vm.stack.pop();
+        vm.stack.push(Value::obj(view));
+        vm.force_gc();
+        assert!(vm.heap.try_get(fiber).is_none());
+        for handle in [original.as_obj().unwrap(), replacement.as_obj().unwrap(), displaced] {
+            assert!(vm.heap.try_get(handle).is_some());
+        }
+        vm.stack.pop();
+        vm.force_gc();
+        for handle in [original.as_obj().unwrap(), replacement.as_obj().unwrap(), displaced, view] {
+            assert!(vm.heap.try_get(handle).is_none());
+        }
+    }
+
+    #[test]
     fn fatal_bypasses_on_handler_and_drops_controls_unrun() {
         let (mut vm, _) = vm_with_frames(2);
         push_control(
             &mut vm,
             ControlPhase::OnBody {
+                target: None,
+                with_occurrence: false,
                 class: Value::nil(),
                 handler: Value::nil(),
             },

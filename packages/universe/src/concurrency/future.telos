@@ -1,97 +1,230 @@
+//! A future publishes one value or one failure. Use isReady to check
+//! settlement and outcome to distinguish success from rejection. The value
+//! getter alone cannot distinguish a pending future from a rejected one.
+//!
+//! Use `map` for an ordinary return value and `then` for a callback that
+//! starts another asynchronous operation. Both propagate input failures.
+//! Use `catch` for a replacement value or `recoverWith` for another future.
+//! Share `observe` when only the producer should settle the original.
+//!
+//! ```telos
+//! from universe.concurrency import Future
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn transformResult() -> Unit {
+//!   let ready = Future<Int>.value(21)
+//!   let doubled = ready.observe.map(|n| { n * 2 })
+//!   print(doubled.await)
+//! }
+//!
+//! @test
+//! fn rejectionIsReady() -> Unit {
+//!   let failed = Future<Int>.error(Error("Unavailable"))
+//!   if not failed.isReady or failed.value.isSome { throw Error("Wrong rejection state") }
+//!   if not failed.outcome.unwrap.isErr { throw Error("Expected rejection") }
+//!   let fallback = failed.catch(|cause| { 7 })
+//!   if fallback.await != 7 { throw Error("Recovery failed") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
 from universe.diagnostic.argument import ArgumentError
-from universe.diagnostic.error import TimeoutError
+from universe.diagnostic.error import TimeoutError, Raised
+from .observation import WaitKind, WaitPlan
 from universe.system import System
 from .fiber import Fiber
+from .turn import Turn
 from .subscription import FutureSubscription
 
-/// Settle-once representation of an asynchronous computation outcome.
+/// Publishes one success or rejection to any number of readers. A pending
+/// future can settle once. Give consumers `observe` to share the outcome
+/// without granting settlement rights.
 ///
-/// A `Future<T>` transitions from pending to either fulfilled (with `T`) or
-/// rejected (with `Error`). It provides combinators for chaining, transformation,
-/// recovery, and concurrency orchestration.
+/// Use `outcome` for a nonblocking read that distinguishes rejection from a
+/// pending result. Use `await` to wait and propagate a rejection.
+///
+/// @typeparam T Value available on successful completion.
 export class Future<T> {
-  mut _outcome: Option<Result<T, Error>>
-  mut _registrations
-  mut _nextRegId
-  mut _detachCount
+  /// Shared settlement slot. Only the first publication replaces `None`.
+  mut _outcome: Option<Result<T, AnyError>>
 
-  /// Creates a pending future.
+  /// Optional occurrence published alongside the winning rejection.
+  mut _raised: Option<Raised> = None
 
+  /// Description of active dependencies released when this future settles.
+  mut _waitPlan: Option<WaitPlan> = None
+
+  /// Current dependency description for observers that park on this future.
+  internal waitPlan -> Option<WaitPlan> = _waitPlan
+
+  /// Associates a dependency description with this pending operation.
+  ///
+  /// @param plan Live dependencies to expose while observers wait.
+  internal describeWait(_ plan: WaitPlan) -> Unit { _waitPlan = Some(plan) }
+
+  /// The captured occurrence of a thrown failure, when available. Supplying a
+  /// rejection as data creates no throw site.
+  raised -> Option<Raised> = _raised
+  // Some producers have exactly one executing fiber. Keep the guard on
+  // the shared state so an observer acquired before start cannot bypass it.
+
+  /// Bound producer used to reject attempts to wait on its own pending
+  /// result.
+  mut _producer: Option<Fiber> = None
+
+  // Most futures have zero or one observer. A second interest pays for
+  // the FIFO, which is released together with its capacity at settlement.
+
+  /// First pending registration, stored separately for a single listener.
+  mut _first: Option<FutureSubscription> = None
+
+  /// Additional registrations in delivery order, allocated on demand.
+  mut _others: Option<List<FutureSubscription>> = None
+
+  /// Number to assign to the next registration on this future.
+  mut _nextRegId: Int = 0
+
+  /// Withdrawals since the last compaction of the listener list.
+  mut _detachCount: Int = 0
+
+  /// Records the sole producer so every view shares the same self-wait check.
+  ///
+  /// @param producer Fiber whose terminal outcome will settle this future.
+  internal bindProducer(_ producer: Fiber) -> Unit {
+    _producer = Some(producer)
+  }
+
+  /// Rejects a circular wait on the bound producer's own result.
+  ///
+  /// @raises Error If the current fiber is the producer of this pending result.
+  internal checkWait() -> Unit {
+    if _producer.isSome and _producer.unwrap === Fiber.current {
+      throw Error("A task cannot join itself")
+    }
+    ()
+  }
+
+  /// Creates a pending future with no producer. Arrange for a producer to
+  /// settle it before waiting for the result.
   init Self() {
     _outcome = None
-    _registrations = List<FutureSubscription>()
-    _nextRegId = 0
-    _detachCount = 0
   }
 
-  /// Creates an already-fulfilled future containing `v`.
+  /// Creates a fulfilled future. Even an error passed as a value is a
+  /// successful result.
   ///
-  /// @param v Value to fulfill with.
-
+  /// @param v Value available immediately to readers.
   init Self.value(_ v: T) {
-    _outcome = None
-    _registrations = List<FutureSubscription>()
-    _nextRegId = 0
-    _detachCount = 0
-    settleValue(v)
+    _outcome = Some(Result<T, AnyError>::Ok(v))
   }
 
-  /// Creates an already-rejected future containing `e`.
+  /// Creates a rejected future without throwing or capturing an occurrence.
   ///
-  /// @param e Error to reject with.
-
-  init Self.error(_ e: Error) {
-    _outcome = None
-    _registrations = List<FutureSubscription>()
-    _nextRegId = 0
-    _detachCount = 0
-    settleError(e)
+  /// @param e Failure to raise when a reader awaits the future.
+  init Self.error(_ e: AnyError) {
+    _outcome = Some(Result<T, AnyError>::Error(e))
   }
 
-  /// Returns `true` if this future has settled (fulfilled or rejected).
+  /// Whether the future has settled, including by rejection.
   isReady -> Bool = _outcome.isSome
 
-  /// Internal settlement transition.
-  internal trySettle(_ outcome: Result<T, Error>) -> Bool {
+  /// A view that shares this outcome and its listeners without exposing
+  /// settlement methods.
+  observe -> FutureView<T> = FutureView<T>(self)
+
+  /// Publishes an outcome supplied as data, without a captured throw site.
+  ///
+  /// @param outcome Success or rejection offered for publication.
+  /// @returns `true` if this attempt won settlement.
+  internal trySettle(_ outcome: Result<T, AnyError>) -> Bool = tryPublish(outcome, None)
+
+  /// Forwards a failure and its original occurrence together. An earlier
+  /// settlement takes precedence.
+  ///
+  /// @param cause Error offered for publication.
+  /// @param captured Existing throw occurrence, if the producer recorded one.
+  internal reject(_ cause: AnyError, _ captured: Option<Raised>) -> Unit {
+    tryPublish(Result<T, AnyError>::Error(cause), captured)
+    ()
+  }
+
+  // Outcome and provenance become visible together, before the first wake.
+
+  /// Claims the pending slot, retires wait information and delivers the
+  /// detached batch in registration order. Later listeners can still withdraw
+  /// before their turn.
+  ///
+  /// @param outcome Value or rejection to publish.
+  /// @param captured Failure occurrence to preserve with this outcome.
+  /// @returns `false` if another attempt already published the outcome.
+  private tryPublish(_ outcome: Result<T, AnyError>, _ captured: Option<Raised>) -> Bool {
     if isReady {
       return false
     }
     _outcome = Option::Some(outcome)
-    let regs = _registrations
-    _registrations = List<FutureSubscription>()
-    let mut i = 0
-    let n = regs.size
-    while i < n {
-      let r = regs.at(i)
-      r.deliver()
-      i = i + 1
+    _raised = captured
+    // An outer adoption can still hold this description until its next turn.
+    if _waitPlan.isSome { _waitPlan.unwrap.retire() }
+    _waitPlan = None
+    _producer = None
+    // Detach both slots before notification. A callback may collect,
+    // subscribe again or withdraw a later interest in this batch.
+    let first = _first
+    let others = _others
+    _first = None
+    _others = None
+    if first.isSome { notify(first.unwrap) }
+    if others.isSome {
+      let pending = others.unwrap
+      let mut i = 0
+      while i < pending.size {
+        notify(pending.rawAt(i))
+        i = i + 1
+      }
     }
     true
   }
 
-  /// Settles this future as fulfilled with `v` if pending; otherwise no-op.
+  /// Delivers one registration. Schedules any thrown listener failure for
+  /// separate reporting so the rest of the batch can still run.
   ///
-  /// @param v Success value.
-  /// @returns `self` for chaining.
+  /// @param registration Callback or waiter selected for delivery.
+  private notify(_ registration: FutureSubscription) -> Unit {
+    try {
+      registration.deliver()
+    } catch error {
+      // A failed observer cannot suppress a later committed wake.
+      let failure = Raised.current.unwrap
+      System.schedule(|| { failure.rethrow() })
+      ()
+    }
+  }
+
+  /// Publishes a success if still pending. The outcome is visible before
+  /// listeners run. Late calls leave the original outcome unchanged.
+  ///
+  /// @param v Value to publish on success.
+  /// @returns This future, whether or not the attempt won.
   settleValue(_ v: T) -> Future<T> {
-    let res: Result<T, Error> = Result::Ok(v)
+    let res: Result<T, AnyError> = Result::Ok(v)
     trySettle(res)
     self
   }
 
-  /// Settles this future as rejected with `e` if pending; otherwise no-op.
+  /// Publishes a rejection if still pending. Supplying the error as data
+  /// creates no throw site. Late calls leave the outcome unchanged.
   ///
-  /// @param e Error instance.
-  /// @returns `self` for chaining.
-  settleError(_ e: Error) -> Future<T> {
-    let res: Result<T, Error> = Result::Error(e)
+  /// @param e Failure to deliver to readers.
+  /// @returns This future, whether or not the attempt won.
+  settleError(_ e: AnyError) -> Future<T> {
+    let res: Result<T, AnyError> = Result::Error(e)
     trySettle(res)
     self
   }
 
-  /// Returns the settled value as an `Option<T>`.
-  ///
-  /// Returns `Some(value)` when fulfilled, or `None` when pending or rejected.
+  /// The fulfilled value, or `None` while pending or after rejection. Use
+  /// `outcome` to distinguish those two cases without waiting.
   value -> Option<T> {
     match _outcome {
       Option::Some(out) => {
@@ -104,117 +237,170 @@ export class Future<T> {
     }
   }
 
-  /// Returns the complete settlement outcome as `Option<Result<T, Error>>`.
-  outcome -> Option<Result<T, Error>> {
+  /// The success or rejection as data, or `None` only while pending. Reading
+  /// it never waits or raises the stored failure.
+  outcome -> Option<Result<T, AnyError>> {
     _outcome
   }
 
-  // Amortized compaction to discard detached registration tombstones.
-  private compactRegistrations() -> Unit {
-    let compacted = List<FutureSubscription>()
-    let mut i = 0
-    let n = _registrations.size
-    while i < n {
-      let r = _registrations.at(i)
-      if r.isActive {
-        compacted.rawPush(r)
-      }
-      i = i + 1
+  /// Appends an interest to the pending notification batch, using the single
+  /// slot first.
+  ///
+  /// @param interest Live subscription to deliver at settlement.
+  private register(_ interest: FutureSubscription) -> Unit {
+    if _first.isNone {
+      _first = Some(interest)
+    } else {
+      if _others.isNone { _others = Some(List<FutureSubscription>()) }
+      _others.unwrap.rawPush(interest)
     }
-    _registrations = compacted
     ()
   }
 
-  /// Internal subscription seam for callbacks.
+  // The detach hook has already released its target. Reuse the only
+  // slot immediately and amortize compaction for larger batches.
+
+  /// Releases a lone listener immediately or compacts a sufficiently sparse
+  /// batch, preserving delivery order among active listeners.
+  private detached() -> Unit {
+    if _others.isNone {
+      _first = None
+      return ()
+    }
+    _detachCount = _detachCount + 1
+    let pending = _others.unwrap
+    if _detachCount < 16 or _detachCount * 2 < pending.size + 1 { return () }
+    _detachCount = 0
+    _others = None
+    if not _first.unwrap.isActive { _first = None }
+    let mut i = 0
+    while i < pending.size {
+      let interest = pending.rawAt(i)
+      if interest.isActive { register(interest) }
+      i = i + 1
+    }
+    ()
+  }
+
+  /// Registers one settlement notification. For a ready input the callback
+  /// runs before this call returns and any error escapes directly. During
+  /// settlement a failing listener cannot suppress later listeners.
+  ///
+  /// @param callback Runs once after publication unless explicitly detached.
+  /// @returns A registration that can be withdrawn until delivery begins.
   subscribeReady(_ callback: () -> Unit) -> FutureSubscription {
     let regId = _nextRegId
     _nextRegId = _nextRegId + 1
-
-    let reg = FutureSubscription.callback(
-      regId,
-      callback
-    ) {
-      _detachCount = _detachCount + 1
-      if _detachCount >= 16 {
-        compactRegistrations()
-        _detachCount = 0
-      }
-    }
-
-
-    if isReady {
-      reg.deliver()
-      return reg
-    }
-
-    _registrations.rawPush(reg)
-    if isReady {
-      reg.deliver()
-    }
+    let reg = FutureSubscription.callback(regId, callback, || { detached() })
+    if isReady { reg.deliver() } else { register(reg) }
     reg
   }
 
-  /// Suspends the current fiber until this future settles, returning the value or re-raising the error.
+  /// Waits for settlement. The root drives scheduled work and external
+  /// events. Other fibers suspend while waiting. A rejection rethrows the
+  /// captured occurrence when available.
   ///
-  /// @returns Fulfilled value of type `T`.
+  /// @returns The fulfilled value.
+  /// @raises AnyError If the future rejects.
+  /// @raises Error If the producer waits on itself or the scheduler cannot progress.
   await -> T {
+    let result = match _outcome {
+      Option::Some(out) => out
+      _ => waitForOutcome
+    }
+    match result {
+      Result::Ok(v) => v
+      Result::Error(e) => {
+        if _raised.isSome { _raised.unwrap.rethrowAtAwait() }
+        e.raise()
+      }
+    }
+  }
+
+  // Attribute detached failures only if this drive runs out of work.
+  // Successful observation leaves unrelated errors for their usual owner.
+
+  /// Drives external events and scheduled work for a pending root wait. A
+  /// stall reports unhandled scheduler failures from this drive only.
+  ///
+  /// @raises Error If the target is still pending after progress runs out.
+  private driveUntilReady() -> Unit {
+    let cursor = System.schedulerFailureCursor
+    while not isReady {
+      let possible = System.serviceEvents(true)
+      if isReady { break }
+      let next = System.nextScheduled
+      if next.isSome {
+        next.unwrap.resumeScheduled()
+      } else if not possible {
+        let failures = System.takeUnhandledScheduledFailures(cursor)
+        if failures.isSome { throw Error(failures.unwrap) }
+        throw Error("await: the future is still pending and the scheduler is empty; nothing can settle it")
+      }
+    }
+    ()
+  }
+
+  // Adoption forwards a rejection as data. Only await raises it.
+
+  /// Waits using the root driver, an executor turn or a generation-specific
+  /// fiber park. Returns a rejection as data so an adopting future can
+  /// forward its original occurrence.
+  ///
+  /// @raises Error If the wait targets its producer or runs out of work.
+  private waitForOutcome -> Result<T, AnyError> {
+    checkWait()
     while not isReady {
       let current = Fiber.current
       if current.isRoot {
-        System.runScheduled()
-        if not isReady {
-          Error("await: the future is still pending and the scheduler is empty; nothing can settle it").raise()
-        }
+        driveUntilReady()
       } else {
+        let driven = Turn.current
+        if driven.isSome {
+          driven.unwrap.waitFor(self, _waitPlan, |wake| { subscribeReady(wake); () })
+          continue
+        }
         let generation = current.preparePark()
         if isReady {
           break
         }
         let regId = _nextRegId
         _nextRegId = _nextRegId + 1
-        let reg = FutureSubscription.fiber(
-          regId,
-          current,
-          generation
-        ) {
-          _detachCount = _detachCount + 1
-          if _detachCount >= 16 {
-            compactRegistrations()
-            _detachCount = 0
-          }
-        }
-
-        _registrations.rawPush(reg)
+        let reg = FutureSubscription.fiber(regId, current, generation, || { detached() })
+        register(reg)
         try {
           current.park(generation)
+          // A manual consumer without a driver can be restored by the
+          // host pump at quiescence. Raise in this frame, preserving try.
+          if not isReady {
+            Error("await: the future is still pending and the scheduler is empty; nothing can settle it").raise()
+          }
         } catch e {
           reg.detach()
-          e.raise()
+          Raised.current.unwrap.rethrow()
         }
       }
     }
 
-    match _outcome {
-      Option::Some(out) => {
-        match out {
-          Result::Ok(v) => v
-          Result::Error(e) => e.raise()
-        }
-      }
-      _ => {
-        Error("await: future settled without outcome").raise()
-      }
-    }
+    _outcome.unwrap
   }
 
   // Runs `action` to terminal completion and invokes the matching callback.
 
-  private Self.runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (Error) -> Unit) -> Fiber {
+  /// Installs a completion observer before scheduling the producer.
+  /// Intermediate suspensions invoke neither callback.
+  ///
+  /// @typeparam U Value returned by the producer.
+  /// @param action Computation to schedule on a fresh fiber.
+  /// @param onSuccess Receives the terminal value after a normal return.
+  /// @param onError Receives the error and any captured occurrence on failure.
+  /// @returns The scheduled producer fiber.
+  private Self.runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (AnyError, Option<Raised>) -> Unit) -> Fiber {
     let fiber = Fiber(action)
     fiber.onComplete(|| {
       let error = fiber.error
       if error.isSome {
-        onError.call(error.unwrap)
+        onError.call(error.unwrap, fiber.raised)
       } else {
         onSuccess.call(fiber.terminalValue)
       }
@@ -223,30 +409,41 @@ export class Future<T> {
     fiber
   }
 
-  /// Executes an asynchronous block on a new fiber, returning a `Future` for its result.
+  /// Schedules a producer on a new fiber. Intermediate suspensions leave the
+  /// result pending. An uncaught failure rejects it with its occurrence.
   ///
-  /// @typeparam U Return type of the asynchronous action.
-  /// @param action Block to execute asynchronously.
-  /// @returns Future tracking execution of the action.
-
+  /// @typeparam U Value returned by the action.
+  /// @param action Computation to run to completion.
+  /// @returns A future for the terminal result.
   Self.async<U>(_ action: () -> U) -> Future<U> {
     let result: Future<U> = Future<U>()
-    Future.runToTerminal(
+    let producer = Future.runToTerminal(
       action,
       |value| { result.settleValue(value); () },
-      |error| { result.settleError(error); () }
+      |error, captured| { result.reject(error, captured) }
     )
+    result.bindProducer(producer)
     result
   }
 
-  /// Transforms the fulfilled value of this future with a synchronous function.
+  /// Schedules a transformation on success. Even for a ready source the
+  /// callback can run later and suspend. A rejection bypasses the callback.
   ///
-  /// @typeparam U Target transformed value type.
-  /// @param callback Function mapping `T` to `U`.
-  /// @returns A new future resolving to the transformed value.
+  /// @typeparam U Result type of the transformation.
+  /// @param callback Computes a value from the successful input.
+  /// @returns A future that rejects if the input or callback fails.
   map<U>(_ callback: (T) -> U) -> Future<U> {
     let result: Future<U> = Future<U>()
+    let plan: Option<WaitPlan> = if isReady {
+      None
+    } else {
+      let created = WaitPlan(WaitKind::Transform)
+      created.observe(self, _waitPlan)
+      result.describeWait(created)
+      Some(created)
+    }
     subscribeReady(|| {
+      if plan.isSome { plan.unwrap.remove(self) }
       match _outcome {
         Option::Some(out) => {
           match out {
@@ -254,12 +451,12 @@ export class Future<T> {
               Future.runToTerminal(
                 || { callback.call(v) },
                 |value| { result.settleValue(value); () },
-                |error| { result.settleError(error); () }
+                |error, captured| { result.reject(error, captured) }
               )
               ()
             }
             Result::Error(e) => {
-              result.settleError(e)
+              result.reject(e, _raised)
               ()
             }
           }
@@ -271,14 +468,20 @@ export class Future<T> {
     result
   }
 
-  /// Chains an asynchronous computation after this future fulfills.
+  /// Schedules a follow-up operation on success and adopts its outcome. An
+  /// input rejection bypasses the callback. Throwing or trying to adopt the
+  /// result itself rejects the chain.
   ///
-  /// @typeparam U Value type of the subsequent future.
-  /// @param callback Function returning a new future from the fulfilled value.
-  /// @returns A future tracking the chained computation.
+  /// @typeparam U Success type of the follow-up operation.
+  /// @param callback Starts the next operation with the fulfilled value.
+  /// @returns A future that follows both stages and preserves a forwarded failure.
   then<U>(_ callback: (T) -> Future<U>) -> Future<U> {
     let result: Future<U> = Future<U>()
+    let plan = WaitPlan(WaitKind::Transform)
+    plan.observe(self, _waitPlan)
+    result.describeWait(plan)
     subscribeReady(|| {
+      plan.remove(self)
       match _outcome {
         Option::Some(out) => {
           match out {
@@ -286,16 +489,18 @@ export class Future<T> {
               Future.runToTerminal(
                 || {
                   let next = callback.call(v)
-                  if next == result { throw Error("Future callback cannot adopt its own result") }
-                  next.await
+                  if next === result { throw Error("Future callback cannot adopt its own result") }
+                  plan.observe(next, next.waitPlan)
+                  next.waitForOutcome
+                  next
                 },
-                |value| { result.settleValue(value); () },
-                |error| { result.settleError(error); () }
+                |next| { result.tryPublish(next.outcome.unwrap, next.raised); () },
+                |error, captured| { result.reject(error, captured) }
               )
               ()
             }
             Result::Error(e) => {
-              result.settleError(e)
+              result.reject(e, _raised)
               ()
             }
           }
@@ -307,13 +512,56 @@ export class Future<T> {
     result
   }
 
-  /// Recovers from a rejection by computing a fallback value of type `T`.
+  /// Schedules one observer on rejection. If it completes normally, the
+  /// original rejection and captured occurrence pass through unchanged. A
+  /// failure in the observer takes their place.
   ///
-  /// @param callback Error recovery function returning `T`.
-  /// @returns A future recovering to a valid value on error.
-  catch(_ callback: (Error) -> T) -> Future<T> {
-    let result: Future<T> = Future<T>()
+  /// @param observer Receives the error and may suspend.
+  /// @returns A future that forwards success or reports the resulting failure.
+  inspectFailure(_ observer: (AnyError) -> Unit) -> Future<T> {
+    let result = Future<T>()
+    let plan: Option<WaitPlan> = if isReady {
+      None
+    } else {
+      let created = WaitPlan(WaitKind::Transform)
+      created.observe(self, _waitPlan)
+      result.describeWait(created)
+      Some(created)
+    }
     subscribeReady(|| {
+      if plan.isSome { plan.unwrap.remove(self) }
+      match _outcome.unwrap {
+        Result::Ok(value) => { result.settleValue(value); () }
+        Result::Error(cause) => {
+          Future.runToTerminal(
+            || { observer.call(cause) },
+            |done| { result.reject(cause, _raised) },
+            |error, captured| { result.reject(error, captured) }
+          )
+          ()
+        }
+      }
+    })
+    result
+  }
+
+  /// Schedules recovery on rejection. A successful input passes through
+  /// unchanged. A thrown recovery failure rejects the result.
+  ///
+  /// @param callback Computes a replacement value from the failure.
+  /// @returns A future for the original success or the recovery result.
+  catch(_ callback: (AnyError) -> T) -> Future<T> {
+    let result: Future<T> = Future<T>()
+    let plan: Option<WaitPlan> = if isReady {
+      None
+    } else {
+      let created = WaitPlan(WaitKind::Transform)
+      created.observe(self, _waitPlan)
+      result.describeWait(created)
+      Some(created)
+    }
+    subscribeReady(|| {
+      if plan.isSome { plan.unwrap.remove(self) }
       match _outcome {
         Option::Some(out) => {
           match out {
@@ -325,7 +573,7 @@ export class Future<T> {
               Future.runToTerminal(
                 || { callback.call(e) },
                 |value| { result.settleValue(value); () },
-                |error| { result.settleError(error); () }
+                |error, captured| { result.reject(error, captured) }
               )
               ()
             }
@@ -338,13 +586,19 @@ export class Future<T> {
     result
   }
 
-  /// Recovers from a rejection using an asynchronous fallback operation.
+  /// Schedules recovery on rejection and adopts the replacement future.
+  /// Success passes through. Throwing or returning the result itself rejects
+  /// the chain.
   ///
-  /// @param callback Error recovery function returning `Future<T>`.
-  /// @returns A future tracking the recovery operation.
-  recoverWith(_ callback: (Error) -> Future<T>) -> Future<T> {
+  /// @param callback Starts a recovery operation for the input error.
+  /// @returns A future that follows the original success or the recovery outcome.
+  recoverWith(_ callback: (AnyError) -> Future<T>) -> Future<T> {
     let result: Future<T> = Future<T>()
+    let plan = WaitPlan(WaitKind::Transform)
+    plan.observe(self, _waitPlan)
+    result.describeWait(plan)
     subscribeReady(|| {
+      plan.remove(self)
       match _outcome {
         Option::Some(out) => {
           match out {
@@ -356,11 +610,13 @@ export class Future<T> {
               Future.runToTerminal(
                 || {
                   let next = callback.call(e)
-                  if next == result { throw Error("Future callback cannot adopt its own result") }
-                  next.await
+                  if next === result { throw Error("Future callback cannot adopt its own result") }
+                  plan.observe(next, next.waitPlan)
+                  next.waitForOutcome
+                  next
                 },
-                |value| { result.settleValue(value); () },
-                |error| { result.settleError(error); () }
+                |next| { result.tryPublish(next.outcome.unwrap, next.raised); () },
+                |error, captured| { result.reject(error, captured) }
               )
               ()
             }
@@ -373,28 +629,32 @@ export class Future<T> {
     result
   }
 
-  /// Flattens a nested future `Future<Future<U>>` into `Future<U>`.
+  /// Follows the outer future and then its successful inner future. A
+  /// rejection at either stage preserves its captured occurrence.
   ///
-  /// @typeparam U Value type of inner future.
-  /// @param nested Outer future containing an inner future.
-  /// @returns Flattened future.
-
+  /// @typeparam U Value produced by the inner future.
+  /// @param nested Future whose successful result is another future.
+  /// @returns A single future for the eventual outcome.
   Self.flatten<U>(_ nested: Future<Future<U>>) -> Future<U> {
     nested.then(|inner| inner)
   }
 
-  /// Waits for all input futures to fulfill, or rejects with the first observed rejection.
+  /// Collects successes in input order. The first observed rejection ends the
+  /// wait and detaches the remaining listeners without cancelling their
+  /// producers.
   ///
-  /// @typeparam U Element value type.
-  /// @param inputs List of futures to await.
-  /// @returns Future resolving to a list of fulfilled values.
-
+  /// @typeparam U Value type shared by the inputs.
+  /// @param inputs Futures to observe, one output position per input.
+  /// @returns A future for the ordered values, fulfilled with an empty list for no
+  ///   inputs.
   Self.all<U>(_ inputs: List<Future<U>>) -> Future<List<U>> {
     let n = inputs.size
     if n == 0 {
       return Future<List<U>>.value(List<U>())
     }
     let result: Future<List<U>> = Future<List<U>>()
+    let plan = WaitPlan(WaitKind::All)
+    result.describeWait(plan)
     let mut remaining = n
     let values = List<Option<U>>()
     let mut idx = 0
@@ -412,7 +672,9 @@ export class Future<T> {
       }
       let index = i
       let input: Future<U> = inputs.at(i)
+      plan.observe(input, input.waitPlan)
       let sub = input.subscribeReady(|| {
+        plan.remove(input)
         if settled {
           return ()
         }
@@ -445,7 +707,7 @@ export class Future<T> {
                     s.detach()
                     j = j + 1
                   }
-                  result.settleError(e)
+                  result.reject(e, input.raised)
                 }
                 ()
               }
@@ -465,23 +727,25 @@ export class Future<T> {
     result
   }
 
-  /// Waits for all input futures to settle, preserving outcome order as `List<Result<U, Error>>`.
+  /// Collects every outcome in input order. Rejections become list elements
+  /// and do not end the wait early.
   ///
-  /// @typeparam U Element value type.
-  /// @param inputs List of futures to monitor.
-  /// @returns Future resolving to a list of settlement results.
-
-  Self.allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, Error>>> {
+  /// @typeparam U Value type of each successful input.
+  /// @param inputs Futures whose outcomes to collect.
+  /// @returns A future for the ordered results, with an empty list for no inputs.
+  Self.allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, AnyError>>> {
     let n = inputs.size
     if n == 0 {
-      return Future<List<Result<U, Error>>>.value(List<Result<U, Error>>())
+      return Future<List<Result<U, AnyError>>>.value(List<Result<U, AnyError>>())
     }
-    let result: Future<List<Result<U, Error>>> = Future<List<Result<U, Error>>>()
+    let result: Future<List<Result<U, AnyError>>> = Future<List<Result<U, AnyError>>>()
+    let plan = WaitPlan(WaitKind::All)
+    result.describeWait(plan)
     let mut remaining = n
-    let outcomes = List<Option<Result<U, Error>>>()
+    let outcomes = List<Option<Result<U, AnyError>>>()
     let mut idx = 0
     while idx < n {
-      outcomes.rawPush(Option<Result<U, Error>>::None)
+      outcomes.rawPush(Option<Result<U, AnyError>>::None)
       idx = idx + 1
     }
     let subs = List<FutureSubscription>()
@@ -490,13 +754,15 @@ export class Future<T> {
     while i < n {
       let index = i
       let input: Future<U> = inputs.at(i)
+      plan.observe(input, input.waitPlan)
       let sub = input.subscribeReady(|| {
+        plan.remove(input)
         match input.outcome {
           Option::Some(out) => {
-            outcomes.at(index, put: Option<Result<U, Error>>::Some(out))
+            outcomes.at(index, put: Option<Result<U, AnyError>>::Some(out))
             remaining = remaining - 1
             if remaining == 0 {
-              let completed = List<Result<U, Error>>()
+              let completed = List<Result<U, AnyError>>()
               let mut j = 0
               while j < n {
                 completed.rawPush(outcomes.at(j).unwrap)
@@ -517,18 +783,22 @@ export class Future<T> {
     result
   }
 
-  /// Races input futures against each other; first observed settlement wins.
+  /// Adopts the first observed settlement, including a rejection. Ready
+  /// inputs compete in list order. Losing subscriptions detach without
+  /// cancelling their producers.
   ///
-  /// @typeparam U Element value type.
-  /// @param inputs List of futures to race.
-  /// @returns Future reflecting the winning outcome.
-
+  /// @typeparam U Success type shared by the competitors.
+  /// @param inputs Futures to observe in registration order.
+  /// @returns The winning outcome in a future, or a rejection with `ArgumentError` for
+  ///   an empty list.
   Self.race<U>(_ inputs: List<Future<U>>) -> Future<U> {
     let n = inputs.size
     if n == 0 {
       return Future.error(ArgumentError("Future.race: cannot race on an empty list"))
     }
     let result: Future<U> = Future<U>()
+    let plan = WaitPlan(WaitKind::Race)
+    result.describeWait(plan)
     let mut settled = false
     let subs = List<FutureSubscription>()
 
@@ -539,7 +809,9 @@ export class Future<T> {
       }
       let index = i
       let input: Future<U> = inputs.at(i)
+      plan.observe(input, input.waitPlan)
       let sub = input.subscribeReady(|| {
+        plan.remove(input)
         if settled {
           return ()
         }
@@ -558,7 +830,7 @@ export class Future<T> {
                 ()
               }
               Result::Error(e) => {
-                result.settleError(e)
+                result.reject(e, input.raised)
                 ()
               }
             }
@@ -577,10 +849,14 @@ export class Future<T> {
     result
   }
 
-  /// Returns a future that rejects with `TimeoutError` if this future does not settle within `duration`.
+  /// Races this result against a timer. A ready source wins immediately. A
+  /// later source victory cancels the timer. Expiry withdraws this listener
+  /// and leaves the producer running.
   ///
-  /// @param duration Maximum allowed waiting duration.
-  /// @returns A future bounded by the specified timeout.
+  /// @param duration Nonnegative interval to allow for settlement.
+  /// @returns This future if ready, otherwise a future that rejects with `TimeoutError`
+  ///   on expiry.
+  /// @raises ArgumentError If `duration` is negative, even for a ready source.
   timeout(_ duration: Duration) -> Future<T> {
     if duration.isNegative {
       throw ArgumentError("Future#timeout: duration must be non-negative")
@@ -594,6 +870,10 @@ export class Future<T> {
     let mut timerSub: Option<FutureSubscription> = Option<FutureSubscription>::None
 
     let timer = System.sleep(duration)
+    let plan = WaitPlan(WaitKind::Timeout)
+    plan.observe(self, _waitPlan)
+    plan.add(timer)
+    result.describeWait(plan)
 
     sourceSub = Option<FutureSubscription>::Some(subscribeReady(|| {
       if not settled {
@@ -601,6 +881,7 @@ export class Future<T> {
         if timerSub.isSome {
           timerSub.unwrap.detach()
         }
+        System.cancelTimer(timer)
         match outcome {
           Option::Some(out) => {
             match out {
@@ -609,7 +890,7 @@ export class Future<T> {
                 ()
               }
               Result::Error(e) => {
-                result.settleError(e)
+                result.reject(e, _raised)
                 ()
               }
             }
@@ -640,4 +921,112 @@ export class Future<T> {
 
     result
   }
+}
+
+/// A read-only handle to an existing future. Reads, waits and subscriptions
+/// share its outcome. Transformations return new views and leave settlement
+/// authority with the producers.
+///
+/// @typeparam T Successful value available through the view.
+export class FutureView<T> {
+  /// Shared settlement and subscription state, accessible only through
+  /// observation operations.
+  _source: Future<T>
+
+  /// Wraps an existing future without allocating another settlement slot.
+  ///
+  /// @param source Future whose outcome and notifications this view shares.
+  internal init Self(_ source: Future<T>) { _source = source }
+
+  /// Source used to adopt a replacement view inside a transformation.
+  private underlying -> Future<T> = _source
+
+  /// Applies the source's self-wait check before adding any competing
+  /// interests.
+  ///
+  /// @raises Error If the current fiber is the source's own producer.
+  internal checkWait() -> Unit = _source.checkWait()
+
+  /// Identity of the observed future for matching waits to their producer.
+  internal waitTarget -> Int = System.observationId(_source)
+
+  /// Live dependency description supplied by the observed future, if any.
+  internal waitPlan -> Option<WaitPlan> = _source.waitPlan
+
+  /// The original captured occurrence, if any. A rejection supplied as data
+  /// may have no occurrence.
+  raised -> Option<Raised> = _source.raised
+
+  /// Whether the source has succeeded or rejected.
+  isReady -> Bool = _source.isReady
+
+  /// The successful value, or `None` for a pending or rejected source.
+  value -> Option<T> = _source.value
+
+  /// A nonblocking read of the success or rejection. Only a pending source
+  /// gives `None`.
+  outcome -> Option<Result<T, AnyError>> = _source.outcome
+
+  /// Waits for the source, driving system work on the root or suspending the
+  /// waiting fiber. A captured rejection preserves its occurrence.
+  ///
+  /// @returns The source's successful value.
+  /// @raises AnyError If the source rejects.
+  /// @raises Error If the producer waits on itself or the scheduler cannot progress.
+  await -> T = _source.await
+
+  /// Registers one notification on the source. An already settled source
+  /// invokes the callback synchronously before returning.
+  ///
+  /// @param callback Runs after publication unless withdrawn first.
+  /// @returns A handle for detaching this listener alone.
+  subscribeReady(_ callback: () -> Unit) -> FutureSubscription = _source.subscribeReady(callback)
+
+  /// Schedules a transformation on success and forwards an input rejection
+  /// without invoking it. The callback may suspend.
+  ///
+  /// @typeparam U Transformed value type.
+  /// @param callback Computes the new value from the source value.
+  /// @returns A view that reports a failure from either stage.
+  map<U>(_ callback: (T) -> U) -> FutureView<U> = _source.map(callback).observe
+
+  /// On success, schedules the callback and follows the view it returns. An
+  /// input rejection skips the callback. A thrown failure rejects the chain.
+  ///
+  /// @typeparam U Success type of the next operation.
+  /// @param callback Starts a follow-up operation with the source value.
+  /// @returns A view of the combined outcome.
+  then<U>(_ callback: (T) -> FutureView<U>) -> FutureView<U> {
+    _source.then(|value| { callback.call(value).underlying }).observe
+  }
+
+  /// Observes a rejection once and preserves its occurrence unless the
+  /// observer itself throws. A success passes through unchanged.
+  ///
+  /// @param observer Receives the source failure and may suspend.
+  /// @returns A view of the forwarded outcome or the observer's failure.
+  inspectFailure(_ observer: (AnyError) -> Unit) -> FutureView<T> = _source.inspectFailure(observer).observe
+
+  /// Recovers a rejection with a value. A success passes through unchanged.
+  ///
+  /// @param callback Computes the replacement value and may suspend.
+  /// @returns A view of the original success, fallback value or recovery failure.
+  catch(_ callback: (AnyError) -> T) -> FutureView<T> = _source.catch(callback).observe
+
+  /// Follows a replacement view on rejection. An original success passes
+  /// through and a thrown recovery failure rejects the new view.
+  ///
+  /// @param callback Starts recovery for the source failure.
+  /// @returns A view of the original success or the recovery outcome.
+  recoverWith(_ callback: (AnyError) -> FutureView<T>) -> FutureView<T> {
+    _source.recoverWith(|error| { callback.call(error).underlying }).observe
+  }
+
+  /// Limits this observation without cancelling the producer. A ready source
+  /// wins immediately, and a later source victory cancels the timer.
+  ///
+  /// @param duration Nonnegative interval to wait for the source.
+  /// @returns A view that rejects with `TimeoutError` if the timer wins.
+  /// @raises ArgumentError If `duration` is negative.
+  timeout(_ duration: Duration) -> FutureView<T> = _source.timeout(duration).observe
 }

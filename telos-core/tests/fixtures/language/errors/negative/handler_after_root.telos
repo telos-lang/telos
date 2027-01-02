@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic, message: "handler follows a catch-all; nest another try to handle the handler") "type.call.shape_mismatch"
+
+try { () } on Error root { () } catch next { () }

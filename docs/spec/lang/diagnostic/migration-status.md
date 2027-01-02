@@ -52,7 +52,13 @@ use the current class-rooted/error-case surface in material places.
 The full future `trait Error`, `AnyError`, `Raised` envelope, exact
 component-witness rules, typed `throw` and trait-based catch semantics
 are preserved in [Planned raisable values](planned-raising-and-result.md).
-They are not current language behavior.
+The full proposal is not current language behavior.
+
+The [concurrency library](../../universe/concurrency.md#4-failure-occurrences)
+already uses `universe.diagnostic.error::Raised` for captured occurrences.
+A task or future can preserve the occurrence of a thrown failure while its
+public failure payload remains `Error`. This narrower use does not establish
+the proposed trait-based catch or typed-throw rules.
 
 The current Universe root is `native base class Error is Object` with
 `raise() -> Dynamic`, and the class still carries legacy message/kind/cause/

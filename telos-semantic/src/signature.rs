@@ -683,6 +683,18 @@ impl CallableSemanticSignature {
         })
     }
 
+    /// Every call shape this declaration admits. `selector` alone names only
+    /// the minimum shape when a rest parameter is present.
+    pub fn selector_domain(&self) -> telos_common::selector::SelectorDomain {
+        let positional = self.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
+        let labeled = self.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
+        if positional || labeled {
+            telos_common::selector::SelectorDomain::with_rest(self.selector.clone(), positional, labeled)
+        } else {
+            telos_common::selector::SelectorDomain::exact(self.selector.clone())
+        }
+    }
+
     pub fn parameter_count(&self) -> usize {
         self.parameters.len()
     }

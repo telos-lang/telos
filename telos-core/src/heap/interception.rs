@@ -18,6 +18,10 @@ use std::sync::Arc;
 /// metadata, so a value of this type is INT-SITE-ARM construction evidence.
 #[derive(Clone, Debug)]
 pub struct InterceptionCall {
+    /// Checked route on this exposed capability. The live world is selected again at proceed.
+    pub(crate) final_route: Option<telos_semantic::identity::CallableId>,
+    /// Symbolic site of the initiating send. Holds no live frame or guest handle.
+    pub(crate) route_site: Option<crate::error::FrameRecord>,
     /// Wrapped target receiving `proceed` sends.
     pub(crate) target: Value,
     /// Exact initiating selector shared by `Site` and `Arm` (INT-SELECTOR-EXACT).

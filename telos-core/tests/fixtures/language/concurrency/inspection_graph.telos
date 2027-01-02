@@ -1,0 +1,94 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import (
+  CancellationReason, CancellationSource, ChannelSelector, Executor,
+  Future, FutureView, WaitKind, WaitProgress
+)
+
+// The first branch leads out of the cycle. Following just the first
+// dependency would miss the two jobs waiting for each other.
+let driver = Executor.fifo()
+let input = Future<Int>()
+let mut back: Option<FutureView<Int>> = None
+let mut exit: Option<FutureView<Int>> = None
+let first = driver.spawn(|turn| {
+  let choose = ChannelSelector<Int>()
+  choose.onObservation(exit.unwrap) |outcome| { outcome.unwrap }
+  choose.onObservation(back.unwrap) |outcome| { outcome.unwrap }
+  choose.select()
+})
+let second = driver.spawn(|turn| { first.await })
+back = Some(second)
+exit = Some(driver.spawn(|turn| { input.await }))
+/// @expect 2
+driver.runReady(2)
+let before = driver.inspect
+/// @expect 2
+before.waits.size
+/// @expect 3
+before.dependencies.size
+/// @expect true
+before.progress === WaitProgress::Runnable
+/// @expect 1
+before.cycles.size
+/// @expect 2
+before.cycles.peek.unwrap.jobs.size
+/// @expect true
+before.cycles.peek.unwrap.runnable
+/// @expect false
+before.cycles.peek.unwrap.unknown
+/// @expect true
+driver.runOne()
+let blocked = driver.inspect
+/// @expect true
+blocked.progress === WaitProgress::Unknown
+/// @expect false
+blocked.cycles.peek.unwrap.runnable
+/// @expect true
+blocked.cycles.peek.unwrap.unknown
+/// @expect true
+blocked.waits.peek.unwrap.kind === WaitKind::Selection
+input.settleValue(42)
+/// @expect true
+driver.close()
+/// @expect 42
+first.await
+/// @expect 42
+second.await
+System.gc
+/// @expect true
+driver.inspect.cycles.isEmpty
+/// @expect true
+driver.inspect.progress === WaitProgress::Idle
+/// @expect true
+before.executor == driver.inspect.executor
+/// @expect true
+before.cycles.peek.unwrap.runnable
+
+// No current producer outside this cycle. An owner can still request
+// cancellation, so the observation must never stop either job itself.
+let pair = Executor.fifo()
+let stop = CancellationSource()
+let mut next: Option<FutureView<Int>> = None
+let left = pair.spawn(|turn| { stop.token.awaitObservation(next.unwrap) })
+let right = pair.spawn(|turn| { left.await })
+next = Some(right)
+pair.runUntilIdle()
+let cycle = pair.inspect
+/// @expect true
+cycle.progress === WaitProgress::Quiescent
+/// @expect true
+cycle.cycles.peek.unwrap.cancellable
+/// @expect false
+cycle.cycles.peek.unwrap.runnable
+/// @expect false
+left.isReady
+stop.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+pair.close()
+/// @expect true
+left.outcome.unwrap.isErr
+/// @expect true
+right.outcome.unwrap.isErr

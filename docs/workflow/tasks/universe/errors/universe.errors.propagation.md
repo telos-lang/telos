@@ -14,7 +14,7 @@ Planned · P2 · [T8](../../../plans/universe/errors/implementation.md#t8-postfi
 
 ## Dependencies
 
-Requires [Check explicit conversions](universe.errors.conversions.md) · [Compose application reports](universe.errors.reports.md) · [Parse typed handlers](universe.errors.handler-syntax.md).
+Requires [Check explicit conversions](universe.errors.conversions.md) · [Compose application reports](universe.errors.reports.md) · [Parse typed handlers](../../closed/universe.errors.handler-syntax.md).
 
 ## Scope
 

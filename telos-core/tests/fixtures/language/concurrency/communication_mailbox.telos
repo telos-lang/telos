@@ -1,0 +1,112 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+from universe.concurrency import Channel, Sender, CompletionSource, FutureView, ReceiveResult, SendResult, CancellationToken, TaskScope
+
+data CounterMessage {
+  Add(_ amount: Int)
+  Read(_ answer: CompletionSource<Int>)
+  Fail(_ answer: CompletionSource<Int>)
+  Stop
+}
+
+// Clients know the send right. Only the handler owns the counter and close right.
+fn ask(_ sender: Sender<CounterMessage>) -> FutureView<Int> {
+  let reply = CompletionSource<Int>()
+  match sender.send(CounterMessage::Read(reply)) {
+    SendResult::Closed(_) => { let _ = reply.tryReject(Error("Service closed")) }
+    SendResult::Sent => ()
+  }
+  reply.observation
+}
+
+fn serve(_ queue: Channel<CounterMessage>, _ token: CancellationToken) -> Unit {
+  let reader = queue.receiver
+  let mut count = 0
+  let mut active: Option<CompletionSource<Int>> = None
+  try {
+    while true {
+      match reader.receive(cancelling: token) {
+        ReceiveResult::Closed => { return () }
+        ReceiveResult::Received(message) => {
+          match message {
+            CounterMessage::Add(amount) => { count += amount }
+            CounterMessage::Read(reply) => {
+              active = Some(reply)
+              reply.tryResolve(count)
+              active = None
+            }
+            CounterMessage::Fail(reply) => {
+              active = Some(reply)
+              throw Error("Counter failed")
+            }
+            CounterMessage::Stop => { () }
+          }
+        }
+      }
+    }
+  } ensure {
+    queue.close()
+    let closed = Error("Service closed")
+    if active matches Some(_)
+      then active.unwrap.tryReject(closed)
+    while let ReceiveResult::Received(message) = reader.receive() {
+      match message {
+        CounterMessage::Read(reply) => { let _ = reply.tryReject(closed) }
+        CounterMessage::Fail(reply) => { let _ = reply.tryReject(closed) }
+        _ => ()
+      }
+    }
+    ()
+  }
+}
+
+let inbox = Channel<CounterMessage>(capacity: 2)
+let client = inbox.sender
+let mut notified = false
+let mut earlier = 0
+let mut later = 0
+let stopped = TaskScope.run |scope| {
+  let service = scope.spawnCancellable |token| serve(inbox, token)
+  client.send(CounterMessage::Add(4))
+  let first = ask(client)
+  let observer = first.subscribeReady { notified = true }
+  observer.detach()
+  client.send(CounterMessage::Add(3))
+  earlier = first.await
+  later = ask(client).await
+  client.send(CounterMessage::Stop)
+  let refused = ask(client)
+  service.await
+  refused.outcome.unwrap.isErr
+}
+
+/// @expect 4
+earlier
+/// @expect 7
+later
+/// @expect false
+notified
+/// @expect true
+stopped
+/// @expect true
+ask(client).outcome.unwrap.isErr
+
+let failing = Channel<CounterMessage>(capacity: 2)
+let active = CompletionSource<Int>()
+let queued = CompletionSource<Int>()
+let mut failed = false
+try {
+  TaskScope.run |scope| {
+    scope.spawnCancellable |token| { serve(failing, token) }
+    failing.sender.send(CounterMessage::Fail(active))
+    failing.sender.send(CounterMessage::Read(queued))
+    ()
+  }
+} catch error { failed = error.message == "Counter failed" }
+/// @expect true
+failed
+/// @expect true
+active.observation.outcome.unwrap.isErr
+/// @expect true
+queued.observation.outcome.unwrap.isErr

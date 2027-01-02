@@ -1,0 +1,86 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationSource, CancellationReason, Future, TaskOutcome, TaskScope
+
+let source = CancellationSource()
+let mut calls = 0
+let removed = source.token.subscribe(|| { calls = calls + 100; () })
+source.token.subscribe(|| { calls = calls + 1; () })
+/// @expect true
+removed.detach()
+/// @expect true
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect false
+source.requestCancellation(CancellationReason::ScopeClosed)
+source.token.subscribe(|| { calls = calls + 10; () })
+System.runScheduled()
+/// @expect 11
+calls
+/// @expect true
+source.token.reason.unwrap === CancellationReason::Explicit
+
+let shared = Future<Int>()
+let mut cleaned = false
+let cancelled = TaskScope.run |scope| {
+  let token = scope.token
+  let child = scope.spawn(|| {
+    let mut value = 0
+    try { value = token.await(shared) } ensure { cleaned = true }
+    value
+  })
+  scope.spawn(|| { scope.requestCancellation(CancellationReason::Explicit) })
+  child
+}
+/// @expect true
+cleaned
+/// @expect true
+match cancelled.join() {
+  TaskOutcome::Cancelled(reason) => reason === CancellationReason::Explicit
+  _ => false
+}
+/// @expect false
+shared.isReady
+shared.settleValue(17)
+/// @expect 17
+shared.await
+
+let input = Future<Int>()
+let won = TaskScope.run |scope| {
+  let token = scope.token
+  let waiter = scope.spawn(|| { token.await(input) })
+  scope.spawn(|| {
+    input.settleValue(23)
+    scope.requestCancellation(CancellationReason::Explicit)
+  })
+  waiter
+}
+/// @expect 23
+won.await
+
+let recovered = TaskScope.run |scope| {
+  scope.spawn(|| {
+    scope.requestCancellation(CancellationReason::Explicit)
+    let mut value = 0
+    try { scope.token.checkpoint() } catch error { value = 37 }
+    value
+  })
+}
+/// @expect 37
+recovered.await
+
+let impostor = Error("Cancellation requested")
+let mut same = false
+try {
+  TaskScope.run |scope| {
+    scope.spawn<Int>(|| {
+      scope.requestCancellation(CancellationReason::Explicit)
+      throw impostor
+    })
+  }
+} catch error {
+  same = error === impostor
+}
+/// @expect true
+same

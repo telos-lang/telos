@@ -94,6 +94,8 @@ pub enum DiagnosticCode {
     AnnotationUnsupported,
     AnnotationUnsaturatedConstructor,
     KindExpectedType,
+    /// A statement or cleanup callback loses a returned Result.
+    DiscardedResult,
     /// The right operand of `is` does not denote a proper `Type`. (`docs/spec/lang/typing/type-tests.md` §35)
     TypeTestInvalidTargetKind,
     /// The tested expression has no completed static typing judgment. (`docs/spec/lang/typing/type-tests.md` §35)
@@ -447,6 +449,7 @@ impl DiagnosticCode {
             Self::TypeTestErasedSpecialization => "type-test.erased-specialization",
             Self::TypeTestStructuralTestUnavailable => "type-test.structural-test-unavailable",
             Self::TypeTestAlwaysTrue => "type-test.always-true",
+            Self::DiscardedResult => "result.discarded",
             Self::TypeTestAlwaysFalse => "type-test.always-false",
             Self::TypeTestDynamicTarget => "type-test.dynamic-target",
             Self::TypeTestProofBlocked => "type-test.proof-blocked",
@@ -715,6 +718,7 @@ impl DiagnosticCode {
             "type-test.erased-specialization" => Self::TypeTestErasedSpecialization,
             "type-test.structural-test-unavailable" => Self::TypeTestStructuralTestUnavailable,
             "type-test.always-true" => Self::TypeTestAlwaysTrue,
+            "result.discarded" => Self::DiscardedResult,
             "type-test.always-false" => Self::TypeTestAlwaysFalse,
             "type-test.dynamic-target" => Self::TypeTestDynamicTarget,
             "type-test.proof-blocked" => Self::TypeTestProofBlocked,

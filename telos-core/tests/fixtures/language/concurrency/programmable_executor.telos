@@ -1,0 +1,73 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Scheduler, Runnable, Future
+
+let driver = Executor.fifo()
+let log = List<Int>()
+let input = Future<Int>()
+let first = driver.spawn(|turn| {
+  log.append(1)
+  turn.yield()
+  log.append(3)
+  input.await
+})
+let second = driver.spawn(|turn| {
+  log.append(2)
+  20
+})
+/// @expect 1
+driver.runReady(1)
+/// @expect false
+first.isReady
+/// @expect 20
+driver.runUntil(second)
+/// @expect 2
+log.size
+driver.runUntilIdle()
+/// @expect 3
+log.at(2)
+/// @expect 1
+driver.snapshot.active
+/// @expect 0
+driver.snapshot.ready
+/// @expect 1
+driver.snapshot.waiting
+System.gc
+/// @expect false
+driver.close()
+input.settleValue(42)
+/// @expect true
+driver.close()
+/// @expect 42
+first.await
+/// @expect 4
+driver.snapshot.turns
+
+// The queue below is application code. Choosing the latest admission
+// reverses the first two turns without exposing a runnable body.
+let stack = List<Runnable>()
+let policy = Scheduler(enqueue: |work| { stack.append(work); () }, next: || {
+  stack.popLast
+})
+let reverse = Executor(policy, budget: 2)
+let a = reverse.spawn(|turn| { log.append(4); 4 })
+let b = reverse.spawn(|turn| { log.append(5); 5 })
+/// @expect 5
+reverse.runUntil(b)
+/// @expect false
+a.isReady
+/// @expect 5
+log.at(3)
+/// @expect 4
+reverse.runUntil(a)
+
+let timer = reverse.spawn(|turn| {
+  System.sleep(Duration.milliseconds(75)).await
+  6
+})
+/// @expect 6
+reverse.runUntil(timer)
+/// @expect true
+reverse.close()

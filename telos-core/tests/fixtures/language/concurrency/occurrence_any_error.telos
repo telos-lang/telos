@@ -1,0 +1,51 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import CompletionSource, Future
+from universe.diagnostic.error import Raised
+from universe.diagnostic.protocol import AnyError, MessageError
+
+let original = MessageError("structured")
+// Generic payload constructors need the same witness as a direct argument.
+let nested: Option<AnyError> = Some(Error("close"))
+let failed: Result<Int, AnyError> = Result::Error(original)
+/// @expect true
+nested.unwrap.message == "close" and failed.unwrapErr.message == "structured"
+let source = CompletionSource<Int>()
+/// @expect true
+source.tryReject(original)
+/// @expect false
+source.tryReject(Error("late"))
+let rejected = source.future
+let outcome: Option<Result<Int, AnyError>> = rejected.outcome
+/// @expect true
+outcome.unwrap.unwrapErr === original and outcome.unwrap.unwrapErr.message == "structured"
+let first = Raised.capture<Int>(|| { rejected.await }).unwrapErr
+let second = Raised.capture<Int>(|| { rejected.await }).unwrapErr
+/// @expect true
+first.error === original and second.error === original and not first.sameOccurrence(second) and rejected.raised.isNone
+
+let producer = Fiber(|| { throw original })
+producer.try()
+System.gc
+let failure: Option<AnyError> = producer.error
+/// @expect true
+failure.unwrap === original and failure.unwrap.message == "structured" and producer.raised.unwrap.error === original
+
+let raised = Future.async<Int>(|| { throw original })
+let values = List<Future<Int>>()
+values.append(rejected)
+values.append(raised)
+let all: List<Result<Int, AnyError>> = Future.allSettled(values).await
+System.gc
+/// @expect true
+all.at(0).unwrapErr === original and all.at(1).unwrapErr === original
+let observed = Raised.capture<Int>(|| { raised.await }).unwrapErr
+/// @expect true
+raised.raised.unwrap.sameOccurrence(observed) and observed.witnessed.unwrap.message == "structured"
+
+let legacy = Error("legacy")
+let explicit = Future<Int>.error(legacy)
+/// @expect true
+explicit.outcome.unwrap.unwrapErr === legacy and explicit.outcome.unwrap.unwrapErr.message == "legacy" and explicit.raised.isNone

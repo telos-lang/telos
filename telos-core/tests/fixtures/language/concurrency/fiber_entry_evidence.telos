@@ -1,0 +1,56 @@
+@!test
+@!phase.run
+@!group("concurrency.legacy_fibers")
+
+// The defining method has returned before either fiber starts. The entry
+// block alone carries the open type parameter across the transfer.
+class Entry {
+  Self.manual<T>(_ value: T) -> Fiber {
+    let erased: Any = value
+    Fiber(|| {
+      Fiber.yield(erased is T)
+      erased is T
+    })
+  }
+
+  Self.scheduled<T>(_ value: T, _ results: List<Bool>) -> Fiber {
+    let erased: Any = value
+    System.schedule(|| {
+      results.append(erased is T)
+      System.yield()
+      results.append(erased is T)
+      ()
+    })
+  }
+}
+
+let a = Entry.manual(21)
+let b = Entry.manual("type")
+/// @expect true
+a.call()
+/// @expect true
+b.call()
+System.gc
+/// @expect true
+b.call()
+/// @expect true
+a.call()
+
+let checks = List<Bool>()
+let first = Entry.scheduled(42, checks)
+let second = Entry.scheduled("text", checks)
+/// @expect 2
+System.runReady(2)
+System.gc
+System.runScheduled()
+/// @expect "true,true,true,true"
+checks.join(",")
+
+let sizes = List<Int>()
+let zero = Fiber(|*rest| { sizes.append(rest.size); () })
+System.schedule(zero)
+System.runScheduled()
+/// @expect true
+zero.isDone
+/// @expect 0
+sizes.at(0)

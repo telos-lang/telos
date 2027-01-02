@@ -96,6 +96,19 @@ impl telos_semantic::types::relation::TypeHierarchy for ArtifactReceiverAuthorit
     }
 }
 
+/// Cached per-callable canonical evidence layout for the current snapshot
+/// authority. Invalidated whenever a metadata pool or receiver authority is
+/// published.
+#[derive(Clone, Debug)]
+pub(crate) enum CachedCalleeEvidence {
+    Empty,
+    Present {
+        snapshot: Arc<telos_semantic::SemanticSnapshot>,
+        callable_id: telos_semantic::identity::CallableId,
+        evidence: Arc<telos_semantic::generic_evidence::GenericEvidenceEnvironment>,
+    },
+}
+
 /// Central runtime typing registry owned by the VM.
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeTypingRegistry {
@@ -124,6 +137,7 @@ pub struct RuntimeTypingRegistry {
     canonical_kind_digests: HashMap<[u8; 32], RuntimeKindRef>,
     canonical_value_digests: HashMap<[u8; 32], crate::typing::environment::RuntimeStaticValueRef>,
     callable_specializations: HashMap<RuntimeCallableSpecializationKey, (RuntimeTypeEnvironmentId, Box<[(ClassId, Option<ClassId>)]>)>,
+    callee_evidence_cache: HashMap<(MetadataPoolId, telos_type_meta::declaration::CallableRecordId), CachedCalleeEvidence>,
     binding_recipe_epoch: u64,
     artifact_receiver_authority: Option<ArtifactReceiverAuthority>,
     pub(crate) metadata_hierarchy: OnceLock<crate::typing::relation::RuntimeMetadataHierarchy>,
@@ -154,6 +168,7 @@ impl RuntimeTypingRegistry {
         self.relation_hierarchy_prefix.take();
         self.relation_parameter_prefix.take();
         self.callable_specializations.clear();
+        self.callee_evidence_cache.clear();
         self.metadata_hierarchy.take();
         self.advance_binding_recipe_epoch();
         let id = MetadataPoolId(self.pools.len() as u32);
@@ -385,6 +400,23 @@ impl RuntimeTypingRegistry {
         self.binding_recipe_epoch
     }
 
+    pub(crate) fn cached_callee_evidence(
+        &self,
+        pool: MetadataPoolId,
+        record: telos_type_meta::declaration::CallableRecordId,
+    ) -> Option<&CachedCalleeEvidence> {
+        self.callee_evidence_cache.get(&(pool, record))
+    }
+
+    pub(crate) fn cache_callee_evidence(
+        &mut self,
+        pool: MetadataPoolId,
+        record: telos_type_meta::declaration::CallableRecordId,
+        entry: CachedCalleeEvidence,
+    ) {
+        self.callee_evidence_cache.insert((pool, record), entry);
+    }
+
     fn advance_binding_recipe_epoch(&mut self) {
         self.binding_recipe_epoch = self.binding_recipe_epoch.checked_add(1).expect("runtime typing authority epoch exhausted");
     }
@@ -408,6 +440,7 @@ impl RuntimeTypingRegistry {
             return Err("artifact receiver authority is not an installed snapshot prefix");
         }
         self.callable_specializations.clear();
+        self.callee_evidence_cache.clear();
         self.advance_binding_recipe_epoch();
         self.artifact_receiver_authority = Some(authority);
         Ok(())
@@ -453,6 +486,7 @@ impl RuntimeTypingRegistry {
         self.relation_hierarchy_prefix.take();
         self.relation_parameter_prefix.take();
         self.callable_specializations.clear();
+        self.callee_evidence_cache.clear();
         self.advance_binding_recipe_epoch();
         self.unindex_stable_declaration(&decl);
         if let Some(previous) = self.stable_classes.get(&decl).copied()
@@ -480,6 +514,7 @@ impl RuntimeTypingRegistry {
         self.relation_hierarchy_prefix.take();
         self.relation_parameter_prefix.take();
         self.callable_specializations.clear();
+        self.callee_evidence_cache.clear();
         self.metadata_hierarchy.take();
         self.advance_binding_recipe_epoch();
         let affected_module = stable_module.clone();

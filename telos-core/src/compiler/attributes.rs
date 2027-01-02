@@ -613,6 +613,7 @@ fn rewrite_returns(body: &mut Vec<Statement>, ensures_args: &[Expr], method_name
                         params: telos_ast::ast::ClosureParameters::default(),
                         body: local_block,
                         expr_body: false,
+                        is_try_clause: false,
                         range,
                     })),
                     range,
@@ -1828,6 +1829,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
                     range,
                 }],
                 expr_body: true,
+                is_try_clause: false,
                 range,
             }));
             let keep_block = Expr::Block(Box::new(BlockExpr {
@@ -1837,6 +1839,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
                     range,
                 }],
                 expr_body: true,
+                is_try_clause: false,
                 range,
             }));
             let resolved = Expr::MethodCall(Box::new(MethodCallExpr {
@@ -2883,6 +2886,7 @@ fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: 
         params: telos_ast::ast::ClosureParameters::default(),
         body: vec![Statement::Expr { expr: error_expr, range }],
         expr_body: true,
+        is_try_clause: false,
         range,
     }));
     let check_call = Expr::MethodCall(Box::new(MethodCallExpr {
@@ -3004,6 +3008,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
                         params: telos_ast::ast::ClosureParameters::default(),
                         body: check_stmts(true),
                         expr_body: false,
+                        is_try_clause: false,
                         range,
                     })),
                     range,
@@ -3021,6 +3026,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
         params: telos_ast::ast::ClosureParameters::default(),
         body: original_body,
         expr_body: true,
+        is_try_clause: false,
         range,
     }));
 
@@ -3039,6 +3045,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
                     params: telos_ast::ast::ClosureParameters::default(),
                     body: cleanup_body,
                     expr_body: false,
+                    is_try_clause: false,
                     range,
                 })),
                 range,
@@ -3053,6 +3060,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
         params: telos_ast::ast::ClosureParameters::default(),
         body: vec![cleanup_guard],
         expr_body: false,
+        is_try_clause: false,
         range,
     }));
 

@@ -2560,21 +2560,29 @@ impl SemanticWorkspaceSession {
         let previous_store = self.store.clone();
         let previous_static_values = self.static_values.clone();
         let previous_structure_shards = self.semantic_structure_shards.clone();
-        self.db.begin_transaction();
-        let result = self.update_candidate_with_budget_and_cancel_and_delta(input, budget, cancel, module_delta, &previous_structure_shards);
-        match result {
-            Ok(update) => {
+        let mut input = input;
+        let mut recipes = crate::error_recipe::Recipes::collect(&mut input);
+        // Keep both layout discovery and rejected witness sets private. The
+        // ordinary workspace transaction is the sole publication boundary.
+        let mut next = (input, budget, module_delta);
+        loop {
+            let (mut candidate, budget, module_delta) = next;
+            let retry = recipes.has_candidates().then(|| (candidate.clone(), budget.clone(), module_delta.clone()));
+            recipes.elaborate(&mut candidate);
+            self.db.begin_transaction();
+            let result =
+                self.update_candidate_with_budget_and_cancel_and_delta(candidate, budget, cancel, module_delta, &previous_structure_shards, &mut recipes);
+            if let Ok(Some(update)) = result {
                 self.db.commit_transaction();
-                Ok(update)
+                return Ok(update);
             }
-            Err(error) => {
-                self.db.rollback_transaction();
-                self.store = previous_store;
-                self.static_values = previous_static_values;
-                self.semantic_structure_shards = previous_structure_shards;
-                self.native_dispatch_cache.clear();
-                Err(error)
-            }
+            self.db.rollback_transaction();
+            self.store = previous_store.clone();
+            self.static_values = previous_static_values.clone();
+            self.semantic_structure_shards = previous_structure_shards.clone();
+            self.native_dispatch_cache.clear();
+            result?;
+            next = retry.expect("only recipe candidates request a second pass");
         }
     }
 
@@ -2586,7 +2594,8 @@ impl SemanticWorkspaceSession {
         cancel: &CancellationToken,
         module_delta: Option<SemanticModuleDelta>,
         previous_structure_shards: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
-    ) -> Result<SemanticWorkspaceUpdate, QueryOutcome<()>> {
+        recipes: &mut crate::error_recipe::Recipes,
+    ) -> Result<Option<SemanticWorkspaceUpdate>, QueryOutcome<()>> {
         if cancel.is_cancelled() {
             return Err(QueryOutcome::Cancelled);
         }
@@ -14338,6 +14347,7 @@ impl SemanticWorkspaceSession {
             rebuild_modules: &source_index_rebuild_modules,
             retired_modules: &removed_modules,
             current_modules: &current_modules,
+            recipes,
             analysis_callables: &source_index_analysis_callables,
             import_sites_by_module: &input.import_sites_by_module,
             trait_surfaces: &trait_surfaces,
@@ -17024,7 +17034,13 @@ impl SemanticWorkspaceSession {
                 .db
                 .query_keys()
                 .filter_map(|key| match key {
-                    QueryKey::CallableDeclarationContract(callable) => Some(callable.clone()),
+                    // A resumed session has prior queries but no prior source
+                    // shards to retire a deleted selector. Only a live signature
+                    // can justify revalidating that cached contract here. Keep
+                    // contracts already demanded directly by this revision.
+                    QueryKey::CallableDeclarationContract(callable) if self.db.is_current(key) || callable_signatures.get(callable).is_some() => {
+                        Some(callable.clone())
+                    }
                     _ => None,
                 })
                 .collect::<Vec<_>>();
@@ -17257,6 +17273,7 @@ impl SemanticWorkspaceSession {
                     import_phase_dirty_modules.extend(source_index_rebuild_modules.iter().cloned());
                     import_phase_dirty_modules.extend(semantic_work_modules.iter().cloned());
                     import_phase_dirty_modules.extend(cli_derivation_aliases.keys().cloned());
+                    import_phase_dirty_modules.extend(recipes.aliases.keys().cloned());
                     (
                         &import_phase_dirty_modules,
                         prev.import_phase_products.as_ref(),
@@ -17275,18 +17292,25 @@ impl SemanticWorkspaceSession {
                 input.attribute_execution_mode,
                 import_phase_incremental,
             );
-            for (module_id, alias) in &cli_derivation_aliases {
-                if module_id == &alias.cli_root_module {
+            let cli_reads = cli_derivation_aliases
+                .iter()
+                .map(|(module, binding)| (module, &binding.cli_root_module, binding.range));
+            let recipe_reads = recipes
+                .aliases
+                .iter()
+                .flat_map(|(module, bindings)| bindings.iter().map(move |alias| (module, &alias.provider, alias.range)));
+            for (module_id, provider, range) in cli_reads.chain(recipe_reads) {
+                if module_id == provider {
                     continue;
                 }
-                let target = telos_modules::RuntimeRequirementTarget::Module(alias.cli_root_module.clone());
+                let target = telos_modules::RuntimeRequirementTarget::Module(provider.clone());
                 let product = target.conservative_product();
                 let req = telos_modules::RuntimeDependencyRequirement {
                     importer: module_id.clone(),
-                    dependency: alias.cli_root_module.clone(),
-                    range: alias.range,
+                    dependency: provider.clone(),
+                    range,
                     reason: telos_modules::RuntimeDependencyReason::RuntimeDeclarationReference,
-                    read_target: Some(telos_modules::LinkedReadSpec::Module(alias.cli_root_module.clone())),
+                    read_target: Some(telos_modules::LinkedReadSpec::Module(provider.clone())),
                     provenance: telos_modules::RuntimeRequirementProvenance {
                         consumer: module_id.clone(),
                         producer: telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead,
@@ -17449,6 +17473,18 @@ impl SemanticWorkspaceSession {
         snapshot_obj.attribute_argument_packs = attribute_argument_packs_arc;
         snapshot_obj.attribute_publications = attribute_publications_arc;
         snapshot_obj.testing_registrations = testing_registrations_arc;
+        if !recipes.finish(&mut snapshot_obj) {
+            return Ok(None);
+        }
+        if let Some(seed) = self.external_seed.as_ref()
+            && !seed.error_recipes.is_empty()
+        {
+            if snapshot_obj.error_recipes.is_empty() {
+                snapshot_obj.error_recipes = Arc::clone(&seed.error_recipes);
+            } else {
+                Arc::make_mut(&mut snapshot_obj.error_recipes).extend(seed.error_recipes.iter().map(|(id, recipe)| (id.clone(), recipe.clone())));
+            }
+        }
         let post_cli_diags = crate::cli_derive_plan::validate_cli_derivation_plans_post_analysis(
             &mut cli_derivation_workspace.plans,
             &input.linked,
@@ -17456,7 +17492,7 @@ impl SemanticWorkspaceSession {
             &snapshot_obj.static_constants,
             snapshot_obj.static_values.as_ref(),
         );
-        for (module, list) in post_cli_diags {
+        for (module, list) in post_cli_diags.into_iter().chain(std::mem::take(&mut recipes.diagnostics)) {
             cli_derivation_workspace.diagnostics.entry(module).or_default().extend(list);
         }
         if !cli_derivation_workspace.diagnostics.is_empty() {
@@ -17740,7 +17776,7 @@ impl SemanticWorkspaceSession {
         #[cfg(feature = "perf-observability")]
         perf_effects.finish(telos_observability::PerfOutcome::Success);
 
-        Ok(SemanticWorkspaceUpdate {
+        Ok(Some(SemanticWorkspaceUpdate {
             snapshot,
             invalidated: Arc::from(invalidated_keys.into_iter().collect::<Vec<_>>()),
             recomputed: Arc::from(recomputed_keys),
@@ -17748,7 +17784,7 @@ impl SemanticWorkspaceSession {
             stats,
             module_stats: module_delta.as_ref().map(|delta| delta.module_stats.clone()),
             effects,
-        })
+        }))
     }
 }
 
@@ -21423,6 +21459,7 @@ struct SourceSemanticIndexInputs<'a> {
     rebuild_modules: &'a BTreeSet<ModuleId>,
     retired_modules: &'a BTreeSet<ModuleId>,
     current_modules: &'a BTreeSet<ModuleId>,
+    recipes: &'a crate::error_recipe::Recipes,
     analysis_callables: &'a BTreeMap<ModuleId, BTreeSet<crate::identity::CallableId>>,
     import_sites_by_module: &'a BTreeMap<ModuleId, BTreeSet<telos_modules::identity::ImportSiteId>>,
     trait_surfaces: &'a TraitSurfaceTable,
@@ -21487,6 +21524,7 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         rebuild_modules,
         retired_modules,
         current_modules,
+        recipes,
         analysis_callables,
         import_sites_by_module,
         trait_surfaces,
@@ -21557,6 +21595,7 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
     // belonging to rebuilt modules in this publication context; unchanged
     // shards already carry their resolved source identities.
     let mut context = SourceIndexContext {
+        recipe_targets: recipes.targets(rebuild_modules),
         require_canonical_import_products,
         import_products: rebuild_modules
             .iter()

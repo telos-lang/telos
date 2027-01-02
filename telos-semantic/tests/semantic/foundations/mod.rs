@@ -12,6 +12,7 @@ mod causal;
 mod class_instantiation;
 mod contextual_sequence_literals;
 mod declarations;
+mod deferred_conformance;
 mod diagnostic_presentation;
 mod diagnostics;
 mod exact_static_int;

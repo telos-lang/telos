@@ -1,0 +1,62 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.diagnostic.error import Raised
+
+let first = Error("old body")
+let second = Error("new body")
+let closing = Error("close")
+
+// A preexisting view must keep its own history after a rethrow.
+let original = Raised.capture<Int>(|| {
+  try { throw first } ensure { throw closing }
+}).unwrapErr
+let combined = Raised.capture<Int>(|| {
+  try { throw second } ensure { original.rethrow() }
+}).unwrapErr
+System.gc
+/// @expect true
+combined.sameOccurrence(original) and combined.error === closing
+/// @expect true
+original.displaced.unwrap.error === first and original.displaced.unwrap.displaced.isNone
+/// @expect true
+combined.displaced.unwrap.sameOccurrence(original.displaced.unwrap)
+/// @expect true
+combined.displaced.unwrap.displaced.unwrap.error === second
+/// @expect false
+combined.displaced.unwrap.displaced.unwrap.displacedTruncated
+
+// Rethrowing the same pending failure cannot introduce a self-link.
+let same = Raised.capture<Int>(|| {
+  try { combined.rethrow() } ensure { combined.rethrow() }
+}).unwrapErr
+/// @expect true
+same.sameOccurrence(combined) and same.displaced.unwrap.sameOccurrence(original.displaced.unwrap)
+/// @expect true
+same.displaced.unwrap.displaced.unwrap.displaced.isNone
+
+// Nine further bodies reuse the identical payload. Each throw has a
+// different occurrence, so the bounded history must still fill up.
+let mut current = original
+let mut index = 0
+while index < 9 {
+  let saved = current
+  current = Raised.capture<Int>(|| {
+    try { throw second } ensure { saved.rethrow() }
+  }).unwrapErr
+  index = index + 1
+}
+System.gc
+let mut count = 0
+let mut cursor = current
+while cursor.displaced.isSome {
+  cursor = cursor.displaced.unwrap
+  count = count + 1
+}
+/// @expect 8
+count
+/// @expect true
+cursor.displacedTruncated and current.sameOccurrence(original)
+/// @expect false
+original.displaced.unwrap.displacedTruncated

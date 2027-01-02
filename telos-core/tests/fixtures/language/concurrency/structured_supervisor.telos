@@ -1,0 +1,110 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, Future, ServiceSupervisor, Task, TaskOutcome
+
+let owner = ServiceSupervisor()
+let late = Error("later failure")
+let early = Error("early failure")
+let mut runs = 0
+let delayed = owner.spawn<Int>(|| {
+  runs = runs + 1
+  Task.yield()
+  throw late
+})
+owner.spawn<Int>(|| { throw early })
+let healthy = owner.spawn(|| { 41 })
+System.runScheduled()
+/// @expect 41
+healthy.await
+/// @expect 1
+runs
+/// @expect 2
+owner.failureCount
+/// @expect 0
+owner.activeCount
+/// @expect true
+owner.isOpen
+/// @expect true
+owner.takeFailure().unwrap.cause === early
+/// @expect true
+match delayed.join() {
+  TaskOutcome::Failed(error) => error === late
+  _ => false
+}
+delayed.join()
+/// @expect 2
+owner.failureCount
+
+let replacement = owner.spawn(|| { 42 })
+/// @expect true
+replacement.id.sequence > delayed.id.sequence
+let reports = owner.close()
+/// @expect 42
+replacement.await
+/// @expect 1
+reports.size
+/// @expect true
+reports.at(0).task === delayed.id
+/// @expect true
+reports.at(0).cause === late
+/// @expect true
+owner.takeFailure().isNone
+/// @expect true
+owner.close().isEmpty
+/// @expect true
+owner.failureAt(0).cause === early
+let mut refused = false
+try { owner.spawn(|| { 0 }) } catch error { refused = true }
+/// @expect true
+refused
+
+let services = ServiceSupervisor()
+let selfJoin = services.spawn(|| {
+  let mut guarded = false
+  try { services.close() } catch error { guarded = true }
+  guarded
+})
+/// @expect true
+selfJoin.await
+let never = Future<Int>()
+let mut cleaned = false
+let stopped = services.spawnCancellable |token| {
+  try { token.await(never) } ensure {
+    Task.yield()
+    cleaned = true
+  }
+  ()
+}
+let cleanupError = Error("cleanup failed")
+services.spawnCancellable |token| {
+  try { token.await(never) } ensure { throw cleanupError }
+  ()
+}
+System.runUntilIdle()
+/// @expect 2
+services.activeCount
+/// @expect true
+services.requestCancellation(CancellationReason::Explicit)
+/// @expect false
+services.requestCancellation(CancellationReason::ScopeClosed)
+/// @expect false
+services.isOpen
+let failures = services.close()
+/// @expect true
+cleaned
+/// @expect true
+match stopped.join() {
+  TaskOutcome::Cancelled(reason) => reason === CancellationReason::Explicit
+  _ => false
+}
+/// @expect 1
+failures.size
+/// @expect true
+failures.at(0).cause === cleanupError
+/// @expect 0
+services.activeCount
+/// @expect false
+services.requestCancellation(CancellationReason::Explicit)
+System.runScheduled()

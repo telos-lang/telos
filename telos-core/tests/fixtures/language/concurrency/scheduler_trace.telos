@@ -1,0 +1,63 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, ExecutorCause, ExecutorState, Future
+
+let driver = Executor.fifo()
+let input = Future<Int>()
+driver.enableTracing(4)
+let result = driver.spawn(|turn| {
+  turn.yield()
+  input.await
+})
+driver.runUntilIdle()
+let saved = driver.trace
+/// @expect 1
+saved.dropped
+/// @expect 1
+saved.events.peek.unwrap.sequence
+input.settleValue(42)
+/// @expect 42
+driver.runUntil(result)
+
+// Retain only the wait, wake, re-entry and return.
+let window = driver.trace
+/// @expect 4
+window.dropped
+/// @expect 4
+window.events.size
+let events = window.events.thaw
+let parked = events.dequeue.unwrap
+let wake = events.dequeue.unwrap
+let selected = events.dequeue.unwrap
+let done = events.dequeue.unwrap
+/// @expect true
+parked.cause === ExecutorCause::Park
+/// @expect true
+parked.after === ExecutorState::Waiting
+/// @expect true
+wake.wait.unwrap == parked.wait.unwrap
+/// @expect true
+wake.before === ExecutorState::Waiting
+/// @expect true
+wake.arrival.unwrap == selected.arrival.unwrap
+/// @expect 2
+selected.arrival.unwrap
+/// @expect 0
+done.job
+/// @expect true
+done.job == parked.job
+/// @expect 7
+done.sequence
+/// @expect true
+done.after === ExecutorState::Returned
+driver.disableTracing()
+let plain = driver.spawn(|turn| { turn.yield(); 42 })
+/// @expect 42
+driver.runUntil(plain)
+/// @expect true
+driver.trace.events.isEmpty
+System.gc
+/// @expect 1
+saved.events.peek.unwrap.sequence

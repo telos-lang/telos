@@ -31,6 +31,8 @@ mod modules_attribute_representation;
 mod modules_canonical_artifact;
 #[path = "modules/compile.rs"]
 mod modules_compile;
+#[path = "modules/concurrency_artifact.rs"]
+mod modules_concurrency_artifact;
 #[path = "modules/runtime_intrinsic_entry_domain_hostile_artifact.rs"]
 mod modules_entry_domain_hostile_artifact;
 #[path = "modules/executable_serialization.rs"]

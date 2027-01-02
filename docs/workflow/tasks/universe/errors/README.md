@@ -1,8 +1,15 @@
 # Universe error implementation tickets
 
-The 44 tickets cover the [eleven ratified decisions](../../../plans/universe/errors/decisions.md#ratification-register) and [nine work units](../../../plans/universe/errors/implementation.md#dependency-order). The [baseline](../../closed/universe.errors.baseline.md) and [specification map](../../closed/universe.errors.authority.md) support [bootstrap](../../open/universe.errors.bootstrap.md).
+The 44 tickets cover the [eleven ratified decisions](../../../plans/universe/errors/decisions.md#ratification-register) and [nine work units](../../../plans/universe/errors/implementation.md#dependency-order). The [baseline](../../closed/universe.errors.baseline.md) and [specification map](../../closed/universe.errors.authority.md) support [bootstrap](../../closed/universe.errors.bootstrap.md).
 
 The core release depends on 41 tickets. Two more deliver postfix `?` and checked conversions together. One qualifies a platform I/O provider when a real provider exists. List the enabled features in the [portability ticket](universe.errors.portability.md). Omitting either extension leaves its tickets planned.
+
+The [checkpoint](../../../../implementation/DIAG001-result-error-surface/C1-result-errors/CHECKPOINT.md#g5-recipe-admission)
+tracks 27 planned, 0 open and 17 closed tickets. The coordinated G2–G4
+debug checks passed. G5 closed [T0253](../../closed/universe.errors.recipes.md),
+[T0254](../../closed/universe.errors.generation.md) and
+[T0255](../../closed/universe.errors.recipe-artifacts.md).
+[T0256](universe.errors.reports.md) is ready for G6. Retirement remains at G9.
 
 ## How to use the queue
 
@@ -26,36 +33,36 @@ After G2, handler work and recipe generation can proceed independently. Keep the
 
 | Ticket | Requires | G2 evidence |
 |---|---|---|
-| [Register the trait and alias](../../open/universe.errors.bootstrap.md) | Freeze the existing behavior · Reconcile the owning specifications | Distinct trait, alias and temporary class identities |
-| [Prove conformance and class composition](universe.errors.conformance.md) | Register the trait and alias | Generic and erased calls plus an identity-bearing plugin |
-| [Check throw and raise](universe.errors.raise-checking.md) | Prove conformance and class composition | One checked operation with a terminating mediated route |
-| [Run the first structured raise](universe.errors.raise-execution.md) | Check throw and raise | Root catch preserves the original TypeError and call site |
+| [Register the trait and alias](../../closed/universe.errors.bootstrap.md) | Freeze the existing behavior · Reconcile the owning specifications | Distinct trait, alias and temporary class identities |
+| [Prove conformance and class composition](../../closed/universe.errors.conformance.md) | Register the trait and alias | Generic and erased calls plus an identity-bearing plugin |
+| [Check throw and raise](../../closed/universe.errors.raise-checking.md) | Prove conformance and class composition | One checked operation with a terminating mediated route |
+| [Run the first structured raise](../../closed/universe.errors.raise-execution.md) | Check throw and raise | Root catch preserves the original TypeError and call site |
 
 ### [T3 · Handler matching and cleanup](../../../plans/universe/errors/implementation.md#t3-extend-the-existing-control-machinery)
 
 | Ticket | Requires | G3 evidence |
 |---|---|---|
-| [Parse typed handlers](universe.errors.handler-syntax.md) | Run the first structured raise | Ordered clauses, exact targets and a hygienic catch-all |
-| [Check handler membership](universe.errors.handler-proof.md) | Parse typed handlers | Authorized type tests, callback arity and branch joins |
-| [Root the occurrence](universe.errors.occurrence.md) | Run the first structured raise | Surviving roots and bounded frames across suspension |
-| [Execute handlers and cleanup](universe.errors.control.md) | Check handler membership · Root the occurrence | Saved exits, handler misses and a failing cleanup |
+| [Parse typed handlers](../../closed/universe.errors.handler-syntax.md) | Run the first structured raise | Ordered clauses, exact targets and a hygienic catch-all |
+| [Check handler membership](../../closed/universe.errors.handler-proof.md) | Parse typed handlers | Authorized type tests, callback arity and branch joins |
+| [Root the occurrence](../../closed/universe.errors.occurrence.md) | Run the first structured raise | Surviving roots and bounded frames across suspension |
+| [Execute handlers and cleanup](../../closed/universe.errors.control.md) | Check handler membership · Root the occurrence | Saved exits, handler misses and a failing cleanup |
 
 ### [T4 · Result, Option and asynchronous boundaries](../../../plans/universe/errors/implementation.md#t4-correct-extraction-and-preserve-application-boundaries)
 
 | Ticket | Requires | G4 evidence |
 |---|---|---|
-| [Fix Result and Option extraction](universe.errors.extraction.md) | Execute handlers and cleanup | Wrong-case assertion versus domain propagation |
-| [Type the capture bridges](universe.errors.capture.md) | Execute handlers and cleanup | Returned values, nested Results and captured occurrences |
-| [Preserve asynchronous failures](universe.errors.async.md) | Type the capture bridges | Rejection, captured raise and independent awaiters |
-| [Diagnose discarded outcomes](universe.errors.discard.md) | Fix Result and Option extraction · Preserve asynchronous failures | Discard diagnostics and one compatible bridge image |
+| [Fix Result and Option extraction](../../closed/universe.errors.extraction.md) | Execute handlers and cleanup | Wrong-case assertion versus domain propagation |
+| [Type the capture bridges](../../closed/universe.errors.capture.md) | Execute handlers and cleanup | Returned values, nested Results and captured occurrences |
+| [Preserve asynchronous failures](../../closed/universe.errors.async.md) | Type the capture bridges | Rejection, captured raise and independent awaiters |
+| [Diagnose discarded outcomes](../../closed/universe.errors.discard.md) | Fix Result and Option extraction · Preserve asynchronous failures | Discard diagnostics and one compatible bridge image |
 
 ### [T5 · Error attributes and generated witnesses](../../../plans/universe/errors/implementation.md#t5-generate-ordinary-evidence-and-tooling-metadata)
 
 | Ticket | Requires | G5 evidence |
 |---|---|---|
-| [Bind error recipes](universe.errors.recipes.md) | Run the first structured raise | Canonical annotation, checked fields and format specs |
-| [Generate ordinary witnesses](universe.errors.generation.md) | Bind error recipes | Complete declarations, causes and atomic publication |
-| [Transport recipe evidence](universe.errors.recipe-artifacts.md) | Generate ordinary witnesses | Remapped recipes and precise invalidation |
+| [Bind error recipes](../../closed/universe.errors.recipes.md) | Run the first structured raise | Canonical annotation, checked fields and format specs |
+| [Generate ordinary witnesses](../../closed/universe.errors.generation.md) | Bind error recipes | Complete declarations, causes and atomic publication |
+| [Transport recipe evidence](../../closed/universe.errors.recipe-artifacts.md) | Generate ordinary witnesses | Remapped recipes and precise invalidation |
 
 ### [T6 · Reports, console output and developer tools](../../../plans/universe/errors/implementation.md#t6-produce-one-diagnostic-per-chosen-sink)
 
@@ -130,10 +137,10 @@ Start with [`aDynamicRouteMissSurvivesTheRootCatch`](../../../plans/universe/err
 
 | Scenario | Guest test | Tickets that establish the behavior |
 |---|---|---|
-| Binary parser and generic location | [`binaryFailureHasCoordinates`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L66) | [Recipes](universe.errors.recipes.md) · [Generated witnesses](universe.errors.generation.md) |
-| Shared HTTP payload and conditional Display | [`aRetryHintDoesNotStartAnotherRequest`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L131) | [Generation](universe.errors.generation.md) · [Rendering](universe.errors.rendering.md) |
-| Explicit wrapping and a unique conversion | [`forwardedPaymentStopsLaterWork`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L192) | [Manual and generated causes](universe.errors.generation.md) · [Optional conversions](universe.errors.conversions.md) |
+| Binary parser and generic location | [`binaryFailureHasCoordinates`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L66) | [Recipes](../../closed/universe.errors.recipes.md) · [Generated witnesses](../../closed/universe.errors.generation.md) |
+| Shared HTTP payload and conditional Display | [`aRetryHintDoesNotStartAnotherRequest`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L131) | [Generation](../../closed/universe.errors.generation.md) · [Rendering](universe.errors.rendering.md) |
+| Explicit wrapping and a unique conversion | [`forwardedPaymentStopsLaterWork`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L192) | [Manual and generated causes](../../closed/universe.errors.generation.md) · [Optional conversions](universe.errors.conversions.md) |
 | Deployment report and exit policy | [`deploymentClassifiesTheDomainAndKeepsTheTypedValue`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L254) | [Reports](universe.errors.reports.md) · [Console](universe.errors.console.md) |
-| Secret handling and a plugin class | [`groupHandlerAcceptsDataAndClassErrors`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L327) | [Class composition](universe.errors.conformance.md) · [Handlers](universe.errors.handler-proof.md) · [Disclosure](universe.errors.disclosure.md) |
+| Secret handling and a plugin class | [`groupHandlerAcceptsDataAndClassErrors`](../../../plans/universe/errors/source/universe/tests/testing/errors/scenarios.telos#L327) | [Class composition](../../closed/universe.errors.conformance.md) · [Handlers](../../closed/universe.errors.handler-proof.md) · [Disclosure](universe.errors.disclosure.md) |
 
 Follow the [stop conditions](../../../plans/universe/errors/implementation.md#implementation-latitude-and-stop-conditions) when evidence conflicts with an approved rule. Preserve the failing fixture and [consult the owner](../../../../agents/shared-consultation-escalation-protocol.md) before changing identity, lifetime, catch membership or a release oracle.

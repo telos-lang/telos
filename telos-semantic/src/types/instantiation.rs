@@ -14,6 +14,16 @@ pub struct GenericInstantiation {
 }
 
 impl GenericInstantiation {
+    /// Bind a classified argument without losing a solved value, row, or Dynamic boundary.
+    pub(crate) fn bind_argument(&mut self, parameter: TypeParameterId, argument: StaticArgument) {
+        match argument {
+            StaticArgument::Term(ty) => self.bind_type(parameter, ty),
+            StaticArgument::RecordRow(row) => self.bind_row(parameter, row),
+            StaticArgument::DynamicType => self.bind_dynamic(parameter),
+            StaticArgument::Value(value) => self.bind_value(parameter, value),
+        }
+    }
+
     pub fn bind_type(&mut self, parameter: TypeParameterId, ty: TypeId) {
         self.value_bindings.remove(&parameter);
         self.row_bindings.remove(&parameter);

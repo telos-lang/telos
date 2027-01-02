@@ -448,6 +448,61 @@ fn fresh_process_package_acceptance_runner() {
                 .expect("execute package conformance against artifact Universe");
             println!("END_{mode}");
         }
+        "error-recipes" => {
+            for project in ["provider", "consumer"] {
+                assert!(!scratch.join(project).join("src").exists());
+            }
+            let dependencies = [std::fs::read(scratch.join("provider.telosc")).unwrap()];
+            let bytes = std::fs::read(scratch.join("consumer.telosc")).unwrap();
+            let loaded = load_package_telosc_from_bytes(&bytes, &universe, &dependencies, &limits).expect("load recipe consumer");
+            let mut vm = universe.new_vm().expect("artifact Universe VM");
+            let output = BufferedOutput::new();
+            let handle = output.handle();
+            vm.set_output(Box::new(output));
+            if let Err(error) = loaded.install_into(&mut vm) {
+                panic!(
+                    "source-denied recipe consumer failed after {:?} at {:?}: {error:?}",
+                    String::from_utf8_lossy(&handle.bytes()),
+                    vm.capture_frames(0)
+                );
+            }
+            assert_eq!(handle.bytes(), RECIPE_OUTPUT);
+            use telos_semantic::error_recipe::{DescriptionPart, HostPart};
+            let (snapshot, owner, recipe) = vm
+                .typing_registry
+                .semantic_snapshots()
+                .find_map(|snapshot| {
+                    snapshot
+                        .error_recipes
+                        .iter()
+                        .find(|(owner, _)| owner.name.as_ref() == "WireError")
+                        .map(|(id, r)| (snapshot, id, r))
+                })
+                .expect("decoded error metadata");
+            assert_eq!(recipe.sites.len(), 2);
+            assert_ne!(recipe.sites[0].variant, recipe.sites[1].variant);
+            let case = recipe.sites[0].variant.as_ref();
+            let docs = snapshot.public_error_description(owner, case).expect("exported case");
+            assert_eq!(docs.code, Some("E_WIRE"));
+            assert_eq!(docs.message, [DescriptionPart::Literal("invalid byte "), DescriptionPart::Placeholder]);
+            assert_eq!(docs.help, [DescriptionPart::Literal("check byte "), DescriptionPart::Placeholder]);
+            let host = snapshot.host_error_description(owner, case).unwrap();
+            assert!(matches!(
+                host.message.as_deref(),
+                Some([HostPart::Literal("invalid byte "), HostPart::Int { index: 0, .. }])
+            ));
+            assert!(matches!(
+                host.help.as_deref(),
+                Some([HostPart::Literal("check byte "), HostPart::Int { index: 1, .. }])
+            ));
+            for snapshot in vm.typing_registry.semantic_snapshots() {
+                for local in snapshot.error_recipes.keys().filter(|owner| owner.name.as_ref() == "LocalFailure") {
+                    assert!(snapshot.public_error_description(local, None).is_none());
+                    assert!(snapshot.host_error_description(local, None).is_none());
+                }
+            }
+            println!("END_RECIPES");
+        }
         "guest-errors" => {
             for project in ["provider", "consumer"] {
                 assert!(!scratch.join(project).join("src").exists());
@@ -459,6 +514,12 @@ fn fresh_process_package_acceptance_runner() {
             assert_guest_error_output(&mut vm, |vm| {
                 loaded.install_into(vm).expect("execute error consumer");
             });
+            let actual = vm
+                .typing_registry
+                .semantic_snapshots()
+                .find_map(|snapshot| guest_error_facts(snapshot))
+                .expect("decoded guest operations");
+            assert_eq!(actual, std::fs::read_to_string(scratch.join("expected-operations.txt")).unwrap());
             println!("END_GUEST_ERRORS");
         }
         "measure-run" => {
@@ -532,6 +593,84 @@ fn fresh_process_package_acceptance_runner() {
     assert_eq!(count(), 0, "artifact child must never build canonical source authority");
 }
 
+/// Only stable identities and source coordinates cross the process boundary.
+/// The child obtains the actual products from the decoded package alone.
+fn guest_error_facts(snapshot: &telos_semantic::SemanticSnapshot) -> Option<String> {
+    use telos_semantic::trait_dispatch::TraitDispatchSite;
+    use telos_semantic::types::store::TypeData;
+
+    let (owner, handler) = snapshot.callable_analyses.iter().find(|(id, _)| id.selector.encode() == "recoverDomain(_)")?;
+    let registered = telos_semantic::core_surface::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).unwrap();
+    let mut facts = Vec::new();
+    let mut selected = None;
+    for selector in ["sendDomain(_)", "throwDomain(_)"] {
+        let (_, body) = snapshot
+            .callable_analyses
+            .iter()
+            .find(|(id, _)| id.owner == owner.owner && id.selector.encode() == selector)
+            .unwrap_or_else(|| panic!("missing {selector}"));
+        assert!(body.exits.normal_returns.is_empty(), "fallthrough from {selector}");
+        let mut sites = body.expressions.values().filter_map(|expr| match &expr.trait_dispatch {
+            Some(TraitDispatchSite::Evidenced(proof)) if proof.requirement.source_callable() == registered => Some((expr, proof)),
+            _ => None,
+        });
+        let (expr, proof) = sites.next().unwrap_or_else(|| panic!("missing checked {selector}"));
+        assert!(sites.next().is_none());
+        assert_eq!(expr.knowledge.ty(), Some(snapshot.store.never()));
+        assert_eq!(
+            snapshot.store.nominal_origin_declaration(proof.exact_target).unwrap().name.as_ref(),
+            "MessageError"
+        );
+        if let Some((other, range)) = selected {
+            assert_eq!(proof, other);
+            assert_ne!(expr.range, range);
+        }
+        selected = Some((proof, expr.range));
+        facts.push(format!(
+            "{selector} {:?} {:?} {} {}",
+            expr.range,
+            proof.requirement,
+            body.exits.throws.len(),
+            body.exits.unreachable
+        ));
+    }
+    let binding = |name: &str| {
+        handler
+            .bindings
+            .values()
+            .find(|binding| binding.name == name)
+            .unwrap_or_else(|| panic!("missing {name}"))
+    };
+    let payload = binding("exact");
+    let event = binding("event");
+    assert_ne!(payload.binding, event.binding);
+    let TypeData::ExactCase { variant, .. } = snapshot.store.get(payload.current.ty().unwrap()) else {
+        panic!("lost exact payload type");
+    };
+    let case = snapshot.store.variant_identity(*variant);
+    assert_eq!(case.owner.name.as_ref(), "UnwrapError");
+    assert_eq!(case.selector.encode(), "ErrResult(error,note)");
+    assert_eq!(
+        snapshot.store.nominal_origin_declaration(event.current.ty().unwrap()),
+        Some(&telos_semantic::core_surface::raised_declaration())
+    );
+    assert_eq!(handler.exits.normal_returns.len(), 1);
+    use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
+    let mut tests = handler.type_tests.values();
+    let test = tests.next().expect("checked handler membership");
+    assert!(tests.next().is_none());
+    assert!(!test.negated && test.subject_type.is_none());
+    assert_eq!(test.static_target_type(), payload.current.ty());
+    assert_eq!(test.source_range, handler.expressions.get(&test.expression).unwrap().range);
+    let TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, viewer }) = &test.classification else {
+        panic!("expected an exact case membership check");
+    };
+    assert_eq!(Some(*target), payload.current.ty());
+    assert_eq!(viewer, owner.owner.module());
+    facts.push(format!("{case:?} {:?} {:?} {:?}", test.source_range, payload.range, event.range));
+    Some(facts.join("\n"))
+}
+
 fn assert_guest_error_output(vm: &mut VM, execute: impl FnOnce(&mut VM)) {
     let stdout = BufferedOutput::new();
     let stderr = BufferedOutput::new();
@@ -554,6 +693,19 @@ fn assert_guest_error_output(vm: &mut VM, execute: impl FnOnce(&mut VM)) {
 }
 
 #[test]
+fn guest_errors_mixed_client_on_cold_universe() {
+    let scratch = tempfile::tempdir().unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modules/guest_errors");
+    copy_source(&fixtures, scratch.path());
+    let image = telos_semantic::canonical_image::canonical_universe_formal_image().expect("cold Universe semantics");
+    let entry = EntrySelection::Project(scratch.path().join("consumer"));
+    let program = ProgramCompiler::compile_entry_selection_with_image(entry, image.clone()).expect("compile cold guest error fixtures");
+    assert_guest_error_output(&mut VM::new_from_source(), |vm| {
+        vm.run_compiled(&program).expect("execute cold mixed consumer");
+    });
+}
+
+#[test]
 fn guest_errors_survive_provider_source_removal() {
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path();
@@ -561,6 +713,8 @@ fn guest_errors_survive_provider_source_removal() {
     copy_source(&fixtures, root);
     let consumer = root.join("consumer");
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(consumer.clone())).expect("compile guest error fixtures");
+    let facts = guest_error_facts(program.semantic_snapshot.as_ref().unwrap()).expect("checked guest operations");
+    std::fs::write(root.join("expected-operations.txt"), facts).unwrap();
     assert_guest_error_output(&mut VM::new(), |vm| {
         vm.run_compiled(&program).expect("execute source consumer");
     });
@@ -572,7 +726,57 @@ fn guest_errors_survive_provider_source_removal() {
     let library = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build error provider");
     std::fs::write(root.join("provider.telosc"), &library.bytes).unwrap();
     std::fs::remove_dir_all(provider.join("src")).unwrap();
-    let executable = build_full_package_telosc(&consumer, &universe, &[library.bytes], &limits).expect("compile consumer without provider source");
+    let executable =
+        build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&library.bytes), &limits).expect("compile consumer without provider source");
+    let view = TeloscContainerView::parse(&executable.bytes, &limits).unwrap();
+    let caps = ExecutableImageLimitsV1::default();
+    let mut image = ExecutableImageV1::decode(
+        view.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &caps,
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
+    assert!(image.requires_executable_schema_v52());
+    assert_eq!(image.compatibility.executable_schema, 52);
+    use telos_compiler_artifact::executable::semantic::{PortableConformanceSlotV1, PortableProxyDeliveryV1};
+    let reject = |image: &ExecutableImageV1, reason: &str| {
+        let bytes = replace_section(&executable.bytes, SectionKind::Executable, image.encode().unwrap());
+        let error = load_package_telosc_from_bytes(&bytes, &universe, std::slice::from_ref(&library.bytes), &limits)
+            .err()
+            .expect("unverified capability admitted");
+        assert!(error.to_string().contains(reason), "{error}");
+    };
+    let mut wrong_slot = image.clone();
+    let packed = wrong_slot
+        .semantic_pools
+        .iter_mut()
+        .flat_map(|pool| &mut pool.call_environments)
+        .flat_map(|environment| &mut environment.conformance_slots)
+        .find_map(|recipe| match recipe {
+            PortableConformanceSlotV1::Packed { invocation } => Some(invocation),
+            _ => None,
+        })
+        .expect("packed receiver slot");
+    packed.slot = u16::MAX;
+    reject(&wrong_slot, "packed requirement disagrees");
+    drop(wrong_slot);
+
+    let mut lost_route = image.clone();
+    let proxy = lost_route
+        .semantic_pools
+        .iter_mut()
+        .flat_map(|pool| &mut pool.proxy_creation_specs)
+        .find(|spec| matches!(spec.delivery, PortableProxyDeliveryV1::FinalRoute { .. }))
+        .expect("checked proxy delivery");
+    proxy.delivery = PortableProxyDeliveryV1::Ordinary;
+    reject(&lost_route, "proxy final route disagrees");
+    drop(lost_route);
+    image.compatibility.executable_schema = 51;
+    let error = image
+        .validate_structure(&caps)
+        .expect_err("a packed recipe cannot be advertised to a schema 51 reader");
+    assert!(error.to_string().contains("packed conformance slots"), "{error}");
     std::fs::write(root.join("consumer.telosc"), executable.bytes).unwrap();
     std::fs::remove_dir_all(consumer.join("src")).unwrap();
     let child = successful_child(&path, root, "guest-errors");
@@ -720,4 +924,65 @@ fn loaded_universe_artifact_reconstructs_conformance_dispatch_dependency_without
         );
         assert_eq!(db.dependency_fingerprint(&key), Some(fingerprint));
     }
+}
+
+const RECIPE_OUTPUT: &[u8] = b"invalid byte 0x2a\ninvalid byte 0x2a\ninvalid byte 0x2a\ntrue\nE_WIRE\ncheck byte 7\nNone\ninvalid byte 0x2a\nclient\nat 7\nat 7\nat 7\ntrue\ninvalid byte 0x2a\n";
+
+#[test]
+fn error_recipes_survive_provider_removal_and_reject_corrupt_evidence() {
+    use telos_compiler_artifact::attribute::{
+        ATTRIBUTE_SECTION_SCHEMA_V3, AttributeArtifactSectionV1, AttributeSectionLimitsV1, MAX_ERROR_TEMPLATE_SEGMENTS, PortableErrorSegmentV1,
+    };
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modules/error_recipes");
+    copy_source(&fixtures, root);
+    let consumer = root.join("consumer");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(consumer.clone())).expect("compile recipe fixtures");
+    let sink = BufferedOutput::new();
+    let output = sink.handle();
+    VM::new_with_output(Box::new(sink)).run_compiled(&program).expect("execute recipe fixtures");
+    assert_eq!(output.bytes(), RECIPE_OUTPUT);
+    let path = universe_path(root);
+    let limits = ValidationLimits::default();
+    let universe = load_universe_telosc(&path, &limits).unwrap();
+    let provider = root.join("provider");
+    let library = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build recipe provider");
+    let view = TeloscContainerView::parse(&library.bytes, &limits).unwrap();
+    let bytes = view.require_section(SectionKind::Attributes).unwrap();
+    let section = AttributeArtifactSectionV1::decode(bytes, &limits, &AttributeSectionLimitsV1::default()).unwrap();
+    assert_eq!(section.schema_version(), ATTRIBUTE_SECTION_SCHEMA_V3);
+    assert_eq!(section.error_recipes.len(), 4);
+    let wire = section.error_recipes.iter().position(|r| r.owner.path[0].as_ref() == "WireError").unwrap();
+    let reject = |damaged: AttributeArtifactSectionV1, reason: &str| {
+        let damaged = replace_section(&library.bytes, SectionKind::Attributes, damaged.encode().unwrap());
+        let error = load_package_telosc_from_bytes(&damaged, &universe, &[], &limits)
+            .err()
+            .expect("corrupted recipe admitted");
+        assert!(error.to_string().contains(reason), "{error}");
+    };
+    let mut broken = section.clone();
+    let PortableErrorSegmentV1::Field { component, .. } = &mut broken.error_recipes[wire].sites[0].message[1] else {
+        panic!("missing checked component")
+    };
+    *component = u32::MAX;
+    reject(broken, "recipe component");
+    let mut broken = section.clone();
+    broken.error_recipes[wire].sites[1].variant = section.error_recipes[wire].sites[0].variant.clone();
+    reject(broken, "recipe case");
+    let mut broken = section.clone();
+    broken.error_recipes[wire].error = section.error_recipes[wire].display.clone();
+    reject(broken, "recipe witness");
+    let mut broken = section.clone();
+    broken.error_recipes[wire].sites[0].message = vec![PortableErrorSegmentV1::Literal { text: "x".into() }; MAX_ERROR_TEMPLATE_SEGMENTS + 1];
+    reject(broken, "segment limit");
+    std::fs::write(root.join("provider.telosc"), &library.bytes).unwrap();
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let executable =
+        build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&library.bytes), &limits).expect("compile consumer without provider source");
+    std::fs::write(root.join("consumer.telosc"), executable.bytes).unwrap();
+    std::fs::remove_dir_all(consumer.join("src")).unwrap();
+    let child = successful_child(&path, root, "error-recipes");
+    assert!(String::from_utf8(child.stdout).unwrap().contains("END_RECIPES"));
+    assert!(child.stderr.is_empty(), "{:?}", child.stderr);
 }

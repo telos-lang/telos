@@ -26,6 +26,7 @@ pub mod class_instantiation;
 pub mod cli_derive;
 pub mod cli_derive_plan;
 pub mod cli_schema;
+pub mod error_recipe;
 mod conformance_identity;
 pub mod console_intrinsic;
 pub mod const_native;

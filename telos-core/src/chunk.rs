@@ -427,6 +427,7 @@ pub struct ExecutableTraitInvocationSpec {
     pub antecedent_slots: Box<[(u16, ExecutableTraitSelectionTarget, telos_common::selector::Selector)]>,
     pub type_bindings: Box<[(StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)]>,
     pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
+    pub call_selector: Option<telos_common::selector::Selector>,
 }
 
 impl ExecutableTraitInvocationSpec {
@@ -467,6 +468,7 @@ impl ExecutableTraitInvocationSpec {
                 .collect(),
             type_bindings: spec.type_bindings.clone(),
             call_environment_recipe: spec.call_environment_recipe.clone(),
+            call_selector: spec.call_selector.clone(),
         }
     }
 
@@ -515,6 +517,8 @@ pub struct ExecutableFamilyRestrictionSpec {
 /// Runtime-owned creation evidence attached to a generated-proxy send instruction.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ExecutableProxyCreationSpec {
+    /// Checked target method for a final route exposed by the forwarding capability.
+    pub final_route: Option<telos_semantic::identity::CallableId>,
     /// Encoded selectors that receive stubs when the static surface is a ground
     /// structural row; `None` for a nominal/reified surface.
     pub selectors: Option<Box<[Box<str>]>>,

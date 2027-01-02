@@ -15,7 +15,7 @@ use crate::executable::semantic::{
 use crate::module_world::{Decode, SpanV1, Wire, invalid, record, tagged};
 use crate::semantic::static_value::{FieldKeyV1, SequenceFamilyV1};
 use crate::semantic::type_store::{ArtifactTypeId, ArtifactTypeParameterId};
-use crate::semantic::world::{CallableConformanceEvidenceNodeV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V16};
+use crate::semantic::world::{CallableConformanceEvidenceNodeV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V16, StableConformanceHeadRefV1};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableCallableRef, StableDataComponentRef, StableDeclarationRef, StableFieldRef, StableModuleRef, StableVariantRef};
@@ -23,12 +23,15 @@ use telos_type_meta::identity::{StableCallableRef, StableDataComponentRef, Stabl
 pub const ATTRIBUTE_SECTION_SCHEMA_V1: u32 = 1;
 /// Same independent pre-acquisition pool layout, admitting open Tuple recipes.
 pub const ATTRIBUTE_SECTION_SCHEMA_V2: u32 = 2;
+/// Appends checked error recipes only when present. Older sections remain byte compatible.
+pub const ATTRIBUTE_SECTION_SCHEMA_V3: u32 = 3;
+pub const MAX_ERROR_TEMPLATE_SEGMENTS: usize = 256;
 
 /// Extract the schema of an encoded ATTRIBUTES payload for its directory entry.
 pub fn attribute_section_schema(bytes: &[u8]) -> Result<u32, ArtifactError> {
     let mut reader = BinaryReader::new(bytes);
     let schema = reader.read_u32()?;
-    if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2) {
+    if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2 | ATTRIBUTE_SECTION_SCHEMA_V3) {
         return Err(crate::ContainerError::UnsupportedSectionSchema {
             section: crate::SectionKind::Attributes,
             schema,
@@ -319,6 +322,45 @@ record!(PortableModuleAttributeSemanticV1 {
     module: StableModuleRef,
     publications: Vec<PortableDeclarationAttributePublicationV1>,
     extra_argument_analyses: Vec<PortableAttributeArgumentSummaryV1>,
+});
+
+// Private semantic coordinates. No field names, source text, executable
+// handles or runtime values belong in this projection.
+tagged!(PortableErrorSegmentV1 {
+    0 => Literal { text: String },
+    1 => Field {
+        component: u32,
+        range: SpanV1,
+        spec: Option<String>,
+        spec_range: Option<SpanV1>,
+        formatter: StableDeclarationRef
+    },
+});
+
+record!(PortableErrorCauseV1 {
+    component: u32,
+    range: SpanV1,
+    optional: bool,
+    conversion: bool,
+});
+
+record!(PortableErrorSiteV1 {
+    constructor: StableCallableRef,
+    variant: Option<StableVariantRef>,
+    range: SpanV1,
+    message: Vec<PortableErrorSegmentV1>,
+    help: Vec<PortableErrorSegmentV1>,
+    code: Option<String>,
+    code_range: Option<SpanV1>,
+    cause: Option<PortableErrorCauseV1>,
+    forward: bool,
+});
+
+record!(PortableErrorRecipeV1 {
+    owner: StableDeclarationRef,
+    display: StableConformanceHeadRefV1,
+    error: StableConformanceHeadRefV1,
+    sites: Vec<PortableErrorSiteV1>,
 });
 
 // Executable attribute recipes (persisted only when PORTABLE_EXECUTABLE is active).
@@ -619,6 +661,7 @@ impl Wire for PortableExecutableAttributeSectionV1 {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AttributeArtifactSectionV1 {
     pub semantic_modules: Vec<PortableModuleAttributeSemanticV1>,
+    pub error_recipes: Vec<PortableErrorRecipeV1>,
     pub executable: Option<PortableExecutableAttributeSectionV1>,
 }
 
@@ -626,6 +669,9 @@ impl Wire for AttributeArtifactSectionV1 {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
         self.semantic_modules.write(out)?;
         self.executable.write(out)?;
+        if !self.error_recipes.is_empty() {
+            self.error_recipes.write(out)?;
+        }
         Ok(())
     }
 
@@ -633,6 +679,7 @@ impl Wire for AttributeArtifactSectionV1 {
         input.nested(|input| {
             Ok(Self {
                 semantic_modules: Vec::<PortableModuleAttributeSemanticV1>::read(input)?,
+                error_recipes: Vec::new(),
                 executable: Option::<PortableExecutableAttributeSectionV1>::read(input)?,
             })
         })
@@ -641,10 +688,13 @@ impl Wire for AttributeArtifactSectionV1 {
 
 impl AttributeArtifactSectionV1 {
     pub fn is_empty(&self) -> bool {
-        self.semantic_modules.is_empty() && self.executable.is_none()
+        self.semantic_modules.is_empty() && self.error_recipes.is_empty() && self.executable.is_none()
     }
 
     pub fn schema_version(&self) -> u32 {
+        if !self.error_recipes.is_empty() {
+            return ATTRIBUTE_SECTION_SCHEMA_V3;
+        }
         if self.executable.as_ref().is_some_and(|exec| {
             exec.semantic_pool
                 .type_recipes
@@ -699,7 +749,7 @@ impl AttributeArtifactSectionV1 {
         let mut child_budget = transaction.child(section_limit);
         let mut reader = BinaryReader::new(bytes);
         let schema = reader.read_u32()?;
-        if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2) {
+        if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2 | ATTRIBUTE_SECTION_SCHEMA_V3) {
             return Err(crate::ContainerError::UnsupportedSectionSchema {
                 section: crate::SectionKind::Attributes,
                 schema,
@@ -718,7 +768,13 @@ impl AttributeArtifactSectionV1 {
             // decode those shared records with the current semantic schema.
             semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V16),
         };
-        let section = Self::read(&mut decode)?;
+        let mut section = Self::read(&mut decode)?;
+        if schema >= ATTRIBUTE_SECTION_SCHEMA_V3 {
+            section.error_recipes = Vec::read(&mut decode)?;
+            if section.error_recipes.is_empty() {
+                return Err(invalid("empty error recipe extension"));
+            }
+        }
         if decode.reader.remaining() != 0 {
             return Err(CodecError::CorruptedData("trailing bytes in ATTRIBUTES section".into()).into());
         }
@@ -729,6 +785,21 @@ impl AttributeArtifactSectionV1 {
     }
 
     pub fn validate_limits(&self, limits: &AttributeSectionLimitsV1) -> Result<(), ArtifactError> {
+        if self.error_recipes.len() > limits.max_declarations {
+            return Err(invalid("too many error recipes"));
+        }
+        let mut remaining_sites = limits.max_applications;
+        for recipe in &self.error_recipes {
+            if recipe.sites.is_empty() || recipe.sites.len() > remaining_sites {
+                return Err(invalid("invalid error recipe site count"));
+            }
+            remaining_sites -= recipe.sites.len();
+            for site in &recipe.sites {
+                if site.message.len() > MAX_ERROR_TEMPLATE_SEGMENTS || site.help.len() > MAX_ERROR_TEMPLATE_SEGMENTS {
+                    return Err(invalid("error template segment limit exceeded"));
+                }
+            }
+        }
         if self.semantic_modules.len() > limits.max_modules {
             return Err(invalid("attribute semantic modules exceed limit"));
         }

@@ -1,0 +1,52 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+// Each frame keeps a distinct object alive through the descent. The second
+// collection runs during cleanup with half of the original frames still live.
+fn descend(_ depth: Int, _ cleaned: List<Int>) -> Int {
+  let owner = Fiber.current
+  let marker = List<Int>()
+  marker.append(depth)
+  try {
+    if depth == 1 {
+      let reply = Fiber.yield(1)
+      if reply != 42 { throw Error("Lost the reply at the deepest call") }
+      1
+    } else {
+      let returned = descend(depth - 1, cleaned)
+      if returned != depth - 1 { throw Error("Wrong nested return") }
+      returned + 1
+    }
+  } ensure {
+    if not (owner === Fiber.current) { throw Error("Changed cleanup owner") }
+    if marker.at(0) != cleaned.size + 1 { throw Error("Cleanup out of order") }
+    cleaned.append(marker.at(0))
+    if depth == 50 { Fiber.yield(depth) }
+    if marker.at(0) != depth { throw Error("Lost a suspended cleanup local") }
+    ()
+  }
+}
+
+let order = List<Int>()
+let peer = Fiber(|| { descend(100, order) })
+/// @expect 1
+peer.call()
+/// @expect 0
+order.size
+System.gc
+/// @expect 50
+peer.call(with: 42)
+/// @expect 50
+order.size
+/// @expect false
+peer.isDone
+System.gc
+/// @expect 100
+peer.call()
+/// @expect 100
+order.size
+/// @expect true
+peer.isDone
+/// @expect true
+peer.error.isNone

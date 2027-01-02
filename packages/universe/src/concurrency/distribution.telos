@@ -1,0 +1,491 @@
+//! Reliable bounded broadcast and coalescing latest-value delivery.
+//!
+//! Use Broadcast for an event log shared by current subscribers. Its
+//! positive capacity bounds unread history. A slow subscriber can stall
+//! all publishers, so detach readers that stop consuming.
+//!
+//! Use Latest for state such as a progress gauge. A slow reader can skip
+//! intermediate versions. Compare version numbers to detect gaps, even
+//! when the published values compare equal.
+//!
+//! ```telos
+//! from universe.concurrency import Broadcast, Latest, ReceiveResult
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn readBroadcast() -> Unit {
+//!   let events = Broadcast<Int>(capacity: 1)
+//!   let reader = events.subscribe()
+//!   events.publish(7)
+//!   events.close()
+//!   match reader.receive() {
+//!     ReceiveResult::Received(value) => print(value)
+//!     ReceiveResult::Closed => throw Error("Missing event")
+//!   }
+//! }
+//!
+//! @test
+//! fn coalesceUpdates() -> Unit {
+//!   let gauge = Latest<Int>()
+//!   let reader = gauge.subscribe()
+//!   gauge.publish(10)
+//!   gauge.publish(20)
+//!   match reader.receive() {
+//!     ReceiveResult::Received(update) => {
+//!       if update.version != 2 or update.value != 20 { throw Error("Stale reading") }
+//!     }
+//!     ReceiveResult::Closed => throw Error("Unexpected closure")
+//!   }
+//!   reader.detach()
+//!   ()
+//! }
+//! ```
+
+from .cancellation import CancellationToken
+from .channel import Channel, ReceiveResult, TryReceiveResult, SendResult, TrySendResult
+from .observation import WaitKind
+from universe.diagnostic.argument import ArgumentError
+
+/// Publishes each accepted item to all attached subscribers in order. The
+/// slowest reader limits progress through a bounded shared buffer. Without
+/// subscribers, publications leave no history.
+///
+/// @typeparam T Type of each published item.
+export class Broadcast<T> {
+  /// Ring of retained publications, indexed by absolute position modulo
+  /// capacity.
+  _slots: List<Option<T>>
+
+  /// Attached readers whose positions determine which slots can be reused.
+  _subscribers: List<BroadcastSubscription<T>>
+
+  /// Rendezvous channel holding offers blocked by the slowest reader.
+  _publishers: Channel<T>
+
+  /// Absolute position of the oldest retained item.
+  mut _head: Int = 0
+
+  /// Absolute position reserved for the next accepted publication.
+  mut _tail: Int = 0
+
+  /// Creates an empty broadcast with a fixed retention limit.
+  ///
+  /// @param capacity Maximum number of publications awaiting the slowest reader.
+  /// @raises ArgumentError If capacity is below one.
+  init Self(capacity: Int) {
+    if capacity < 1 { throw ArgumentError("Broadcast capacity must be positive") }
+    _slots = List<Option<T>>()
+    while _slots.size < capacity { _slots.rawPush(Option::None) }
+    _subscribers = List<BroadcastSubscription<T>>()
+    _publishers = Channel<T>(capacity: 0)
+  }
+
+  /// Whether further publications and new subscriptions are refused.
+  isClosed -> Bool = _publishers.isClosed
+
+  /// Starts a reader at the next accepted item. This includes a publisher
+  /// already waiting for space, but excludes earlier publications.
+  ///
+  /// @returns An independent cursor over future publications.
+  /// @raises Error If the broadcast is closed.
+  subscribe() -> BroadcastSubscription<T> {
+    if isClosed { throw Error("Broadcast is closed") }
+    let subscriber = BroadcastSubscription<T>(self, _tail)
+    _subscribers.rawPush(subscriber)
+    subscriber
+  }
+
+  /// Whether the ring has room for another publication.
+  private hasSpace -> Bool = _tail - _head < _slots.size
+
+  // Parked reads commit directly from this publication. Advancing their
+  // cursors here keeps the value stable even if the ring wraps before resume.
+
+  /// Publishes to current readers, satisfying parked reads and reclaiming
+  /// fully consumed slots. With no readers the item can be dropped
+  /// immediately.
+  ///
+  /// @param value Item accepted for the current subscribers.
+  private commit(_ value: T) -> Unit {
+    if _subscribers.isEmpty { return () }
+    _slots.rawSet(_tail % _slots.size, Option::Some(value))
+    _tail = _tail + 1
+    let mut i = 0
+    while i < _subscribers.size {
+      _subscribers.at(i).deliver(value)
+      i = i + 1
+    }
+    reclaim()
+  }
+
+  /// Clears retained items preceding the slowest attached cursor, or every
+  /// item if no subscribers remain.
+  private reclaim() -> Unit {
+    let mut first = _tail
+    let mut i = 0
+    while i < _subscribers.size {
+      let position = _subscribers.at(i).position
+      if position < first { first = position }
+      i = i + 1
+    }
+    while _head < first {
+      _slots.rawSet(_head % _slots.size, Option::None)
+      _head = _head + 1
+    }
+  }
+
+  // The rendezvous channel holds blocked publishers only. Take the oldest
+  // payload when a slot opens, and commit before its producer can resume.
+
+  /// Reclaims consumed slots and accepts blocked publishers in FIFO order
+  /// while space remains.
+  private admit() -> Unit {
+    reclaim()
+    while hasSpace {
+      match _publishers.receiver.tryReceive() {
+        TryReceiveResult::Received(value) => commit(value)
+        _ => { break }
+      }
+    }
+  }
+
+  /// Offers an item to all current subscribers without waiting for capacity.
+  ///
+  /// @param value Item to publish if the ring has space.
+  /// @returns `Sent` on acceptance, or the item in `Full` or `Closed`.
+  tryPublish(_ value: T) -> TrySendResult<T> {
+    if isClosed { return TrySendResult::Closed(value) }
+    if not hasSpace { return TrySendResult::Full(value) }
+    commit(value)
+    TrySendResult::Sent
+  }
+
+  /// Waits for space when a subscriber is behind. The set of readers is
+  /// determined when the publication is accepted.
+  ///
+  /// @param value Item to publish in sequence.
+  /// @returns `Sent` on acceptance, or `Closed(value)` if the source closes first.
+  publish(_ value: T) -> SendResult<T> {
+    match tryPublish(value) {
+      TrySendResult::Sent => SendResult::Sent
+      TrySendResult::Closed(v) => SendResult::Closed(v)
+      TrySendResult::Full(v) => _publishers.sender.sendPending(v, None, self, WaitKind::Broadcast)
+    }
+  }
+
+  /// Checks cancellation before offering the item. A request can withdraw a
+  /// blocked publication without recalling an accepted one.
+  ///
+  /// @param value Item to publish when space is available.
+  /// @param token Controls this publication only.
+  /// @returns Acceptance or the original item on closure.
+  /// @raises Error If unmasked cancellation wins.
+  publish(_ value: T, cancelling token: CancellationToken) -> SendResult<T> {
+    token.checkpoint()
+    match tryPublish(value) {
+      TrySendResult::Sent => SendResult::Sent
+      TrySendResult::Closed(v) => SendResult::Closed(v)
+      TrySendResult::Full(v) => _publishers.sender.sendPending(v, Some(token), self, WaitKind::Broadcast)
+    }
+  }
+
+  /// Advances one reader and admits blocked publishers if space opens.
+  ///
+  /// @param subscriber Attached reader at its next unread position.
+  /// @returns The oldest unread item, or `None` if this reader is caught up.
+  internal take(_ subscriber: BroadcastSubscription<T>) -> Option<T> {
+    let position = subscriber.position
+    if position == _tail { return Option::None }
+    let value = _slots.at(position % _slots.size)
+    subscriber.advance()
+    admit()
+    value
+  }
+
+  /// Drops a reader's claim on its backlog and rechecks blocked offers.
+  ///
+  /// @param subscriber Cursor leaving the broadcast.
+  internal remove(_ subscriber: BroadcastSubscription<T>) -> Unit {
+    _subscribers.removeAll(where: |current| { current === subscriber })
+    admit()
+  }
+
+  /// Refuses new subscriptions and outstanding or future offers. Existing
+  /// readers can drain retained publications before seeing closure.
+  ///
+  /// @returns `true` only for the first close.
+  close() -> Bool {
+    if not _publishers.close() { return false }
+    let mut i = 0
+    while i < _subscribers.size {
+      _subscribers.at(i).finish()
+      i = i + 1
+    }
+    true
+  }
+}
+
+/// One position in a broadcast stream. Copies share a cursor. Detach a
+/// reader that no longer needs its backlog so it cannot hold up publishers.
+///
+/// @typeparam T Item type shared by the broadcast's readers.
+export class BroadcastSubscription<T> {
+  /// Broadcast retaining items for this reader, absent after detachment.
+  mut _source: Option<Broadcast<T>>
+
+  /// Absolute index of this reader's next unread publication.
+  mut _position: Int
+
+  /// Direct handoff for a reader already caught up with the broadcast.
+  _waiting: Channel<T>
+
+  /// Starts an attached reader at the source's next publication.
+  ///
+  /// @param source Broadcast that owns the retained items.
+  /// @param position Initial absolute position of this cursor.
+  internal init Self(_ source: Broadcast<T>, _ position: Int) {
+    _source = Option::Some(source)
+    _position = position
+    _waiting = Channel<T>(capacity: 0)
+  }
+
+  /// Next unread position used to calculate the oldest retained slot.
+  internal position -> Int = _position
+
+  /// Marks one publication consumed by this subscription.
+  internal advance() -> Unit { _position = _position + 1 }
+
+  /// Offers a new publication directly to a waiting reader. Advances the
+  /// cursor only if the reader took it.
+  ///
+  /// @param value Newly accepted publication at this cursor.
+  internal deliver(_ value: T) -> Unit {
+    match _waiting.sender.trySend(value) {
+      TrySendResult::Sent => advance()
+      _ => ()
+    }
+  }
+
+  /// Wakes parked reads with closure. Retained items are still available to
+  /// an attached reader.
+  internal finish() -> Unit { _waiting.close(); () }
+
+  /// Takes the oldest unread item or waits for another publication.
+  ///
+  /// @returns The next item, or `Closed` after detachment or a complete drain.
+  receive() -> ReceiveResult<T> {
+    if _source.isNone { return ReceiveResult::Closed }
+    let next = _source.unwrap.take(self)
+    if next.isSome { return ReceiveResult::Received(next.unwrap) }
+    _waiting.receiver.receivePending(None, _source.unwrap, WaitKind::Broadcast)
+  }
+
+  /// Checks cancellation before consuming backlog or waiting. Cancelling one
+  /// read keeps the subscription attached.
+  ///
+  /// @param token Controls this receive operation.
+  /// @returns The next item or closure when no further item can be read.
+  /// @raises Error If unmasked cancellation wins before delivery.
+  receive(cancelling token: CancellationToken) -> ReceiveResult<T> {
+    token.checkpoint()
+    if _source.isNone { return ReceiveResult::Closed }
+    let next = _source.unwrap.take(self)
+    if next.isSome { return ReceiveResult::Received(next.unwrap) }
+    _waiting.receiver.receivePending(Some(token), _source.unwrap, WaitKind::Broadcast)
+  }
+
+  /// Ends this subscription, releases unread items and wakes pending reads.
+  /// Other subscribers keep their own positions.
+  ///
+  /// @returns `true` only if this call detached the reader.
+  detach() -> Bool {
+    if _source.isNone { return false }
+    _source.unwrap.remove(self)
+    _source = Option::None
+    finish()
+    true
+  }
+}
+
+/// One retained update from a `Latest` source. Compare versions from the
+/// same source to count skipped publications.
+///
+/// @typeparam T Type of the published state.
+export data Versioned<T> internal(
+  /// One-based publication number. Equal values still receive distinct
+  /// numbers.
+  version: Int,
+
+  /// State published at this version.
+  value: T
+)
+
+/// Retains only the most recent version, even without readers. A slow
+/// subscriber sees the newest unseen state and can skip intermediate
+/// publications.
+///
+/// @typeparam T Type of state published with each version.
+export class Latest<T> {
+  /// Latest accepted publication, initially absent and retained after
+  /// closure.
+  mut _current: Option<Versioned<T>>
+
+  /// Whether publication and subscription have ended.
+  mut _closed: Bool = false
+
+  /// Attached cursors eligible for direct notification on publication.
+  _subscribers: List<LatestSubscription<T>>
+
+  /// Creates an open source with no current version.
+  init Self() {
+    _current = Option::None
+    _subscribers = List<LatestSubscription<T>>()
+  }
+
+  /// Most recent publication, or `None` before the first. Reading it never
+  /// advances a subscriber's position.
+  current -> Option<Versioned<T>> = _current
+
+  /// Whether the source has stopped accepting updates and subscribers.
+  isClosed -> Bool = _closed
+
+  /// Starts a cursor that can read the current version immediately if one
+  /// exists.
+  ///
+  /// @returns An independent reader of this source's latest state.
+  /// @raises Error If the source is already closed.
+  subscribe() -> LatestSubscription<T> {
+    if _closed { throw Error("Latest source is closed") }
+    let subscriber = LatestSubscription<T>(self)
+    _subscribers.rawPush(subscriber)
+    subscriber
+  }
+
+  /// Replaces the current state without waiting for slow readers. The first
+  /// version is one and every accepted update advances it, even for an equal
+  /// value.
+  ///
+  /// @param value State to retain and offer to waiting readers.
+  /// @returns `Sent` on publication or `Closed(value)` if updates have ended.
+  publish(_ value: T) -> SendResult<T> {
+    if _closed { return SendResult::Closed(value) }
+    let mut version = 1
+    if _current.isSome { version = _current.unwrap.version + 1 }
+    let next = Versioned<T>(version: version, value: value)
+    _current = Option::Some(next)
+    let mut i = 0
+    while i < _subscribers.size {
+      _subscribers.at(i).deliver(next)
+      i = i + 1
+    }
+    SendResult::Sent
+  }
+
+  /// Stops notifying a detached cursor without affecting the retained state.
+  ///
+  /// @param subscriber Reader leaving this source.
+  internal remove(_ subscriber: LatestSubscription<T>) -> Unit {
+    _subscribers.removeAll(where: |current| { current === subscriber })
+    ()
+  }
+
+  /// Stops updates and subscriptions. Attached readers can still obtain a
+  /// final unseen version before observing closure.
+  ///
+  /// @returns `true` only for the first close.
+  close() -> Bool {
+    if _closed { return false }
+    _closed = true
+    let mut i = 0
+    while i < _subscribers.size {
+      _subscribers.at(i).finish()
+      i = i + 1
+    }
+    true
+  }
+}
+
+/// Tracks the last version delivered to one reader. Copies share this
+/// position. A gap in version numbers indicates skipped publications.
+///
+/// @typeparam T Type of the underlying state.
+export class LatestSubscription<T> {
+  /// Source to consult for unseen state, absent after detachment.
+  mut _source: Option<Latest<T>>
+
+  /// Last version delivered, with zero denoting an unread subscription.
+  mut _seen: Int = 0
+
+  /// Direct handoff for readers waiting on an unseen version.
+  _waiting: Channel<Versioned<T>>
+
+  /// Creates a cursor that has not yet seen the current version.
+  ///
+  /// @param source Source whose state this cursor follows.
+  internal init Self(_ source: Latest<T>) {
+    _source = Option::Some(source)
+    _waiting = Channel<Versioned<T>>(capacity: 0)
+  }
+
+  /// Offers a version to a parked reader and records it as seen only if the
+  /// handoff succeeds.
+  ///
+  /// @param next Newly published state and version.
+  internal deliver(_ next: Versioned<T>) -> Unit {
+    match _waiting.sender.trySend(next) {
+      TrySendResult::Sent => { _seen = next.version }
+      _ => ()
+    }
+  }
+
+  /// Ends outstanding waits for new versions by closing the handoff channel.
+  internal finish() -> Unit { _waiting.close(); () }
+
+  /// Reads and marks the latest version seen if it is newer than the cursor.
+  /// Skips any intermediate versions.
+  private unseen -> Option<Versioned<T>> {
+    let current = _source.unwrap.current
+    if current.isSome and current.unwrap.version > _seen {
+      _seen = current.unwrap.version
+      return current
+    }
+    Option::None
+  }
+
+  /// Takes the newest unseen state or waits for an update. The first read can
+  /// return state published before subscription.
+  ///
+  /// @returns A versioned value, or `Closed` after detachment or final delivery.
+  receive() -> ReceiveResult<Versioned<T>> {
+    if _source.isNone { return ReceiveResult::Closed }
+    let next = unseen
+    if next.isSome { return ReceiveResult::Received(next.unwrap) }
+    _waiting.receiver.receivePending(None, _source.unwrap, WaitKind::Latest)
+  }
+
+  /// Checks cancellation before taking an unseen version or waiting. A
+  /// cancelled read leaves the subscription attached.
+  ///
+  /// @param token Controls this read only.
+  /// @returns The newest unseen version or the end of the stream.
+  /// @raises Error If unmasked cancellation wins before delivery.
+  receive(cancelling token: CancellationToken) -> ReceiveResult<Versioned<T>> {
+    token.checkpoint()
+    if _source.isNone { return ReceiveResult::Closed }
+    let next = unseen
+    if next.isSome { return ReceiveResult::Received(next.unwrap) }
+    _waiting.receiver.receivePending(Some(token), _source.unwrap, WaitKind::Latest)
+  }
+
+  /// Ends this reader's waits and releases its source reference. The source
+  /// keeps its current version for other readers.
+  ///
+  /// @returns `true` only if this call detached the reader.
+  detach() -> Bool {
+    if _source.isNone { return false }
+    _source.unwrap.remove(self)
+    _source = Option::None
+    finish()
+    true
+  }
+}

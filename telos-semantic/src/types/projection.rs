@@ -83,6 +83,9 @@ pub struct ProjectionNormalizationContext<'a> {
     checker_proof_memo: Option<&'a mut ProjectionProofMemo>,
     checker_proof_reads: Option<&'a mut crate::generic_evidence::ContextualProofReads>,
     checker_header_lexical_evidence: Option<&'a GenericEvidenceEnvironment>,
+    // Propositions answered by the global conformance index, whatever the
+    // answer was: a caller that retains the result depends on each of them.
+    consulted_conformances: Option<&'a mut BTreeSet<GenericConformanceKey>>,
     normalization_depth: usize,
     // Absolute entry depth inherited from a surrounding proof traversal.
     depth_base: u64,
@@ -112,6 +115,7 @@ impl<'a> ProjectionNormalizationContext<'a> {
             checker_proof_memo: None,
             checker_proof_reads: None,
             checker_header_lexical_evidence: None,
+            consulted_conformances: None,
             normalization_depth: 0,
             depth_base: 0,
             peak_depth: 0,
@@ -131,6 +135,13 @@ impl<'a> ProjectionNormalizationContext<'a> {
     /// facts, is the only authority for the restricted header equality path.
     pub(crate) fn with_checker_header_lexical_evidence(mut self, evidence: &'a GenericEvidenceEnvironment) -> Self {
         self.checker_header_lexical_evidence = Some(evidence);
+        self
+    }
+
+    /// Collects every proposition this normalization puts to the global
+    /// conformance index, including the ones that find no conformance.
+    pub(crate) fn with_consulted_conformances(mut self, consulted: &'a mut BTreeSet<GenericConformanceKey>) -> Self {
+        self.consulted_conformances = Some(consulted);
         self
     }
 
@@ -189,6 +200,12 @@ impl<'a> ProjectionNormalizationContext<'a> {
     pub(crate) fn with_used_proof_goals(mut self, used: &'a mut BTreeSet<GenericConformanceKey>) -> Self {
         self.used_proof_goals = Some(used);
         self
+    }
+}
+
+fn record_consulted_conformance(sink: &mut Option<&mut BTreeSet<GenericConformanceKey>>, subject: TypeId, trait_ref: &TraitRef) {
+    if let Some(consulted) = sink.as_deref_mut() {
+        consulted.insert(GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone()));
     }
 }
 
@@ -1292,6 +1309,7 @@ fn normalize_projection(
                 // associated binding; otherwise the assumption alone still
                 // leaves this projection symbolic.
                 if let (Some(conformance_index), Some(witness_plans)) = (conformance_index, witness_plans) {
+                    record_consulted_conformance(&mut context.consulted_conformances, subject, &trait_ref);
                     let resolution = crate::impls::resolve_conformance_evidence_with_control(
                         conformance_index,
                         witness_plans,
@@ -1362,6 +1380,7 @@ fn normalize_projection(
                 if !trait_surfaces.contains(&trait_ref.declaration) {
                     return ProjectionNormalizationResult::InternalFailure("trait surface is unavailable for projection normalization".into());
                 }
+                record_consulted_conformance(&mut context.consulted_conformances, subject, &trait_ref);
                 let resolution = crate::impls::resolve_conformance_evidence_with_control(
                     conformance_index,
                     witness_plans,
@@ -1580,6 +1599,14 @@ fn normalize_selected_conformance_projection(
         }
         proof
     };
+    // Lexical and derived evidence depends on its context, so a bare
+    // proposition does not represent it.
+    if !matches!(
+        &proof,
+        GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::Derived(_))
+    ) {
+        record_consulted_conformance(&mut context.consulted_conformances, subject, trait_ref);
+    }
     let result = match proof {
         GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_)) => ProjectionNormalizationResult::Symbolic(rewritten),
         GenericConformanceProof::Proven(GenericConformanceEvidence::CompilerDerived(_)) => ProjectionNormalizationResult::Incomplete,

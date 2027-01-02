@@ -6,23 +6,51 @@ from universe.traits import Eq, Hash
 
 let observed = List<String>()
 
-class Probe() {}
-impl Eq for Probe {}
-impl Hash for Probe {
+// MutSet invokes the ordinary hash selector. A witness-only method
+// would leave the inherited Object.hash in this lookup path.
+class Probe() {
+  mut _attempts: Int = 0
+  attempts -> Int = _attempts
   hash -> Int {
-    Fiber.yield(1)
+    _attempts = _attempts + 1
+    if _attempts == 1 { Fiber.yield(1) }
     return 0
   }
 }
+impl Eq for Probe {}
+impl Hash for Probe {}
 
+let key = Probe()
+let s = MutSet<Probe>()
+let mut refusal = ""
 let f = Fiber(|| {
-  let mut s = MutSet<Probe>()
-  s.insert(Probe())
+  try {
+    s.insert(key)
+    ()
+  } catch error {
+    refusal = error.class.name
+    ()
+  }
+  // The native frame has unwound. The same fiber can now yield and
+  // retry the insertion without exposing a partially committed entry.
+  Fiber.yield(1)
+  s.insert(key)
 })
 let yielded = f.try()
 observed.append(String(yielded))
 observed.append(String(f.isDone))
+/// @expect "CannotYieldAcrossNativeFrame"
+refusal
+/// @expect 1
+key.attempts
+/// @expect 0
+s.size
+
 let resumed = f.try()
+/// @expect 2
+key.attempts
+/// @expect 1
+s.size
 observed.append(String(resumed))
 observed.append(String(f.isDone))
 

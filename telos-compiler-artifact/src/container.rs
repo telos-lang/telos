@@ -206,7 +206,7 @@ impl<'a> TeloscContainerView<'a> {
                 SectionKind::Presentation => schema_version == crate::presentation::PRESENTATION_SCHEMA_V2,
                 SectionKind::Attributes => matches!(
                     schema_version,
-                    crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V1 | crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V2
+                    crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V1 | crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V2 | crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V3
                 ),
                 SectionKind::TestCatalogV2 => {
                     schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V1
@@ -272,6 +272,8 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V49
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V50
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V51
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V52
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V53
                 }
                 SectionKind::Unknown(_) => true,
                 _ => schema_version == 1,

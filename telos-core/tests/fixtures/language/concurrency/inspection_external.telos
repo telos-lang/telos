@@ -1,0 +1,70 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Future, WaitKind, WaitProgress
+
+// Both executors start at local job zero. A foreign result is opaque,
+// and the foreign timeout cannot justify waiting on this executor.
+let outer = Executor.fifo()
+let inner = Executor.fifo()
+let source = Future<Int>()
+let timed = inner.spawn(|turn| { source.timeout(Duration.seconds(30)).await })
+let nested = outer.spawn(|turn| {
+  inner.runOne()
+  let mut invalid = false
+  try { turn.waiting("", || { 0 }) } catch error { invalid = true }
+  if not invalid { throw Error("Missing custom wait validation") }
+  turn.waiting("read table", || { timed.await })
+})
+outer.runOne()
+let timer = inner.inspect
+let outerState = outer.inspect
+/// @expect true
+timer.executor != outerState.executor
+/// @expect true
+timer.waits.peek.unwrap.executor == timer.executor
+/// @expect true
+outerState.waits.peek.unwrap.executor == outerState.executor
+/// @expect true
+timer.progress === WaitProgress::External
+/// @expect 1
+timer.interests.size
+/// @expect true
+timer.interests.peek.unwrap.kind === WaitKind::Timer
+/// @expect true
+timer.interests.peek.unwrap.remaining.unwrap.nanoseconds >= 0
+/// @expect true
+timer.nextDelay.isSome
+/// @expect true
+timer.waits.peek.unwrap.kind === WaitKind::Timeout
+/// @expect 2
+timer.waits.peek.unwrap.dependencies.size
+/// @expect true
+outerState.interests.isEmpty
+/// @expect true
+outerState.nextDelay.isNone
+/// @expect true
+outerState.progress === WaitProgress::Unknown
+/// @expect true
+outerState.waits.peek.unwrap.kind === WaitKind::Custom
+/// @expect "read table"
+outerState.waits.peek.unwrap.label.unwrap
+/// @expect true
+outerState.dependencies.peek.unwrap.producer.isNone
+/// @expect true
+inner.inspect.interests.peek.unwrap.registration == timer.interests.peek.unwrap.registration
+source.settleValue(17)
+/// @expect true
+inner.inspect.interests.isEmpty
+/// @expect true
+inner.close()
+/// @expect true
+outer.close()
+/// @expect 17
+nested.await
+System.gc
+/// @expect 1
+timer.interests.size
+/// @expect "read table"
+outerState.waits.peek.unwrap.label.unwrap

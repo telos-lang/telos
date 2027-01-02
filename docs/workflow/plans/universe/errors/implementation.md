@@ -39,6 +39,13 @@ T2–T4 form a coordinated change to the public ABI. Intermediate private states
 
 **G2.** Deliver a single `TypeError` through the existing root catch and verify its exact reified type and fields before and after packing. Throw and send agree on payload and reachability, with a distinct site for each written operation. A mediated receiver preserves its exposed route. Omitted or returning routes cannot authorize an Error raise. A legacy class works with explicit evidence, a fake method cannot be thrown, and a fatal fault bypasses the controls. Compare cold and source-denied runs. T3 adds exact-target handlers, the second parameter, cleanup provenance and richer matching.
 
+**Approved T2 amendment, 2027-01-01.** A forwarding capability may
+retain the compiler-checked final route exposed at its creating site.
+Carry that route through portable validation and normal interception for
+both `throw e` and `e.raise()`. Call the target only through the interceptor's
+ordinary delivery. Do not copy nominal Error conformance to a proxy.
+A hidden selector, returning projection or coincident name grants no route.
+
 ## T3. Extend the existing control machinery
 
 - [Parser](../../../../../telos-ast/src/parser.rs) should retain the original target, optional second name, clause origins and source ranges until checked. Keep the eager nested callback semantics. A dedicated source node or origin-preserving expansion is a mechanical choice if diagnostics, return targets and ordinary sends remain equivalent. Reject a trailing handler after catch-all with an explicit nesting migration.
@@ -52,6 +59,15 @@ T2–T4 form a coordinated change to the public ABI. Intermediate private states
 ## T4. Correct extraction and preserve application boundaries
 
 Add `get()` and migrate callers that intentionally propagate the payload before changing the [Result](../../../../../packages/universe/src/result.telos) and [Option](../../../../../packages/universe/src/option.telos) getters. Add all three UnwrapError cases. Verify typed success for [Function](../../../../../packages/universe/src/callable/function.telos) and delegate directly through the existing handler protocol. Carry an occurrence through [fibers](../../../../../telos-core/src/primitive/fiber.rs), [futures](../../../../../packages/universe/src/concurrency/future.telos) and [completion sources](../../../../../packages/universe/src/concurrency/completion_source.telos) when one exists. Avoid storing a second independently writable terminal status.
+
+**Approved T0249 amendment, 2027-01-01.** Generic conditional calls
+may use the existing witness of a packed receiver for its own exact
+trait. Carry the requirement to the point of use so success needs no
+failure value. Do not introduce a new conformance source, a second get
+or a selector exception. At method entry retain the checked extraction
+helper identity and caller range for diagnostics. Preserve the original
+raise site, bounded traces and fallback when no caller range is available.
+The same-named user method remains an ordinary method.
 
 **G4.** The same payload has distinct, intentional observations through `get()`, `unwrap`, `attempt` and `attemptRaised`. Unconstrained failures still compile and round-trip. Async success, rejection, callback failure and suspension all preserve their original channel. The adapter can now run real class and data clients together.
 
@@ -69,6 +85,8 @@ Use [attribute analysis](../../../../../telos-semantic/src/attribute_analysis.rs
 Resolve the actual imported attribute before choosing template analysis. Today `parse_attribute` retains `call` for a member path but constructs `AttrKind::User(name)` for a bare user attribute. Preserve the delimiter span for the root form if distinguishing `@error` from `@error()`. Do not infer that distinction from the number of arguments. Bind holes against the case product after layout is known and before dependent bodies rely on its witnesses. Reuse `validate_interpolation_format_spec` and [console rules](../../../../../telos-semantic/src/console_intrinsic.rs), factoring a shared typed operation if needed. Preserve ordinary static checking for all unrelated attributes. Prove which case-level ownership data the live pipeline actually publishes. Extend that owner if case identities would otherwise be lost.
 
 Validate the whole sum, coherence, reserved selectors, code uniqueness and visibility before committing a single declaration transaction. Failure publishes neither partial witnesses nor partially indexed codes. Lower the checked bodies through [attribute plans](../../../../../telos-core/src/compiler/attribute_plan.rs) and ordinary [semantic lowering](../../../../../telos-core/src/modules/semantic_lowering.rs). No guest macro runs at delivery. [Occurrence indexing](../../../../../telos-semantic/src/source_index/occurrence.rs) records bound references inside holes and field symbols.
+
+**T0254 amendment, approved 2027-01-01.** For direct, generic and erased calls, keep the implementation's substitutions and prerequisites on its selected methods. A trait default consumes its own checked header and Self requirements. An implementation's prerequisite index grants no slot in that layout. Collect runtime type roots from the same checked evidence. Apply this rule equally to authored and synthesized methods.
 
 **G5.** A manually implemented and a generated type with the same declared API behave equivalently. Each non-propagation example has exact semantic targets. Use handwritten `mapErr` in G5 when G8 is deferred. Reserve generated conversions and postfix cases for G8. Cold, incremental and artifact projections agree after edits to a single field, template, cause, import or witness. Generated methods cannot bypass normal coherence or visibility.
 

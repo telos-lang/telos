@@ -1,11 +1,12 @@
 @!test
-@!phase.check
+@!phase.run
 @!group("concurrency.negative")
 
-from universe.concurrency import Future
-//! @expect.diagnostic(phase: semantic, message: "unresolved name `Future`") "name.unresolved"
+//! @expect.error "settler failed"
 
-let pending = Future()
+from universe.concurrency import Future
+
+let pending = Future<Int>()
 System.schedule || {
   Error("settler failed").raise()
 }

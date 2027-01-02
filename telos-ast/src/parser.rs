@@ -2532,7 +2532,7 @@ impl<'source> Parser<'source> {
     fn parse_try(&mut self) -> ParserResult<Statement> {
         let start = self.cur_start();
         self.bump(); // 'try'
-        let mut acc = self.parse_brace_block()?;
+        let mut acc = self.parse_try_block()?;
         let mut has_handler = false;
         let mut has_ensure = false;
         // The very first clause's receiver is the protected block literal
@@ -2547,62 +2547,31 @@ impl<'source> Parser<'source> {
         // example).
         let mut needs_wrap = false;
 
-        loop {
+        while self.at_try_clause() {
             let is_on = matches!(self.peek(), Token::Identifier(kw) if kw == "on");
             let is_catch = matches!(self.peek(), Token::Identifier(kw) if kw == "catch");
             if is_on {
+                let clause_start = self.cur_start();
                 self.bump(); // 'on'
-                let class_start = self.cur_start();
-                let class_name = self.expect_identifier(&["error class name"])?;
-                let class_range: SourceRange = (class_start..self.prev_end).into();
-                let param_start = self.cur_start();
-                let param = self.expect_identifier(&["handler parameter"])?;
-                let param = ClosureParameter {
-                    name: param,
-                    range: (param_start..self.prev_end).into(),
-                    annotation: Some(TypeAnnotation {
-                        expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
-                            root: class_name.clone(),
-                            root_range: class_range,
-                            members: Vec::new(),
-                            range: class_range,
-                        }),
-                        range: class_range,
-                    }),
-                };
-                let handler = self.parse_named_param_block(param)?;
+                let keyword = (clause_start..self.prev_end).into();
+                let target = self.parse_type_annotation()?;
+                let handler = self.parse_handler_block(Some(target.clone()))?;
                 if needs_wrap {
                     acc = Self::wrap_expr_as_block(acc);
                 }
-                acc = self.wrap_on(
-                    acc,
-                    Expr::Var {
-                        value: class_name,
-                        range: class_range,
-                    },
-                    handler,
-                    start,
-                );
+                acc = self.wrap_on(acc, Expr::TypeForm(Box::new(target)), handler, start, keyword);
                 has_handler = true;
                 needs_wrap = true;
             } else if is_catch {
                 let start_of_catch = self.cur_start();
                 self.bump(); // 'catch'
                 let class_range = (start_of_catch..self.prev_end).into();
-                let param_start = self.cur_start();
-                let param = self.expect_identifier(&["handler parameter"])?;
-                let param_end = self.prev_end;
-                let param = ClosureParameter {
-                    name: param,
-                    range: (param_start..param_end).into(),
-                    annotation: None,
-                };
-                let handler = self.parse_named_param_block(param)?;
+                let handler = self.parse_handler_block(None)?;
                 if needs_wrap {
                     acc = Self::wrap_expr_as_block(acc);
                 }
-                acc = self.wrap_on(acc, Expr::CatchAllTarget { range: class_range }, handler, start);
-                if matches!(self.peek(), Token::Identifier(kw) if kw == "catch" || kw == "on") {
+                acc = self.wrap_on(acc, Expr::CatchAllTarget { range: class_range }, handler, start, class_range);
+                if self.at_try_clause() && matches!(self.peek(), Token::Identifier(kw) if kw == "catch" || kw == "on") {
                     return Err(self.error_here(strs(&["ensure or end of try after catch (nest another try to handle the handler)"])));
                 }
                 has_handler = true;
@@ -2613,8 +2582,13 @@ impl<'source> Parser<'source> {
         }
 
         if matches!(self.peek(), Token::Identifier(kw) if kw == "ensure") {
+            let clause_start = self.cur_start();
             self.bump(); // 'ensure'
-            let cleanup = self.parse_brace_block()?;
+            let keyword = (clause_start..self.prev_end).into();
+            let cleanup = self.parse_try_block()?;
+            if self.at_try_clause() {
+                return Err(self.error_here(strs(&["end of try after ensure (nest another try to protect the cleanup)"])));
+            }
             let cleanup_range = cleanup.range();
             if needs_wrap {
                 acc = Self::wrap_expr_as_block(acc);
@@ -2623,7 +2597,7 @@ impl<'source> Parser<'source> {
             acc = Expr::MethodCall(Box::new(MethodCallExpr {
                 object: acc,
                 method: "ensure".to_string(),
-                method_range: None,
+                method_range: Some(keyword),
                 args: vec![PackItem::Positional {
                     expr: cleanup,
                     range: cleanup_range,
@@ -2643,16 +2617,42 @@ impl<'source> Parser<'source> {
         Ok(Statement::Expr { expr: acc, range })
     }
 
+    /// Protected and cleanup bodies use the block calling convention, but
+    /// their braces do not introduce a source-level return target.
+    fn parse_try_block(&mut self) -> ParserResult<Expr> {
+        let mut expr = self.parse_brace_block()?;
+        if let Expr::Block(block) = &mut expr {
+            block.is_try_clause = true;
+        }
+        Ok(expr)
+    }
+
+    /// Cross a statement boundary only for a clause head. A following
+    /// ordinary call such as `catch()` starts a separate statement.
+    fn at_try_clause(&mut self) -> bool {
+        let offset = self.skip_newlines_at(self.pos) - self.pos;
+        let Token::Identifier(keyword) = self.peek_at(offset) else { return false };
+        let is_clause = match keyword.as_str() {
+            "on" | "catch" => offset == 0 || matches!(self.peek_at(offset + 1), Token::Identifier(_)),
+            "ensure" => offset == 0 || matches!(self.peek_at(offset + 1), Token::LBrace),
+            _ => false,
+        };
+        if is_clause {
+            self.skip_newlines();
+        }
+        is_clause
+    }
+
     /// Wraps `protected` in the `.on(class, handler)` send that one `try`
     /// clause desugars to (`Self::parse_try`), spanning `start..prev_end`.
-    fn wrap_on(&self, protected: Expr, class: Expr, handler: Expr, start: usize) -> Expr {
+    fn wrap_on(&self, protected: Expr, class: Expr, handler: Expr, start: usize, keyword: SourceRange) -> Expr {
         let class_range = class.range();
         let handler_range = handler.range();
         let range = (start..self.prev_end).into();
         Expr::MethodCall(Box::new(MethodCallExpr {
             object: protected,
             method: "on".to_string(),
-            method_range: None,
+            method_range: Some(keyword),
             args: vec![
                 PackItem::Positional {
                     expr: class,
@@ -2669,29 +2669,33 @@ impl<'source> Parser<'source> {
         }))
     }
 
-    /// Parses `{ statements }` into a 1-parameter, statement-bodied
-    /// [`BlockExpr`] naming `param` — the handler-block shape `try`'s
-    /// `on ClassName param { … }` / `catch param { … }` clauses lower to
-    /// (`Self::parse_try`). Unlike [`Self::parse_brace_block`] (0 params), this
-    /// binds the caught `Error` to `param` inside the body.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the braces or the enclosed statements are malformed.
-    fn parse_named_param_block(&mut self, param: ClosureParameter) -> ParserResult<Expr> {
+    /// Keep both identifier ranges distinct from the clause and target.
+    /// The second name is contextual, independent of a lexical `Raised`.
+    fn parse_handler_block(&mut self, target: Option<TypeAnnotation>) -> ParserResult<Expr> {
+        let mut fixed = Vec::with_capacity(2);
+        let mut annotation = target;
+        loop {
+            let start = self.cur_start();
+            let name = self.expect_identifier(&["handler parameter"])?;
+            fixed.push(ClosureParameter {
+                name,
+                range: (start..self.prev_end).into(),
+                annotation: annotation.take(),
+            });
+            if fixed.len() == 2 || !self.eat(&Token::Comma) {
+                break;
+            }
+        }
         let start = self.cur_start();
         self.expect(&Token::LBrace, &["\"{\""])?;
         let body = self.parse_block_statements()?;
         self.expect(&Token::RBrace, &["\"}\""])?;
-        let range = (start..self.prev_end).into();
         Ok(Expr::Block(Box::new(BlockExpr {
-            params: ClosureParameters {
-                fixed: vec![param],
-                positional_rest: None,
-            },
+            params: ClosureParameters { fixed, positional_rest: None },
             body,
             expr_body: false,
-            range,
+            is_try_clause: true,
+            range: (start..self.prev_end).into(),
         })))
     }
 
@@ -9342,6 +9346,7 @@ impl<'source> Parser<'source> {
                 range: (member_start..self.prev_end).into(),
             });
         }
+        let argument_start = self.cur_start();
         let call = self.eat(&Token::LParen);
         let arguments = if call {
             let arguments = self.parse_arg_list()?;
@@ -9381,6 +9386,7 @@ impl<'source> Parser<'source> {
             })
             .collect();
         Ok(Some(Attribute {
+            argument_list_range: call.then(|| (argument_start..self.prev_end).into()),
             kind,
             name,
             args,
@@ -10771,6 +10777,7 @@ impl<'source> Parser<'source> {
             params: ClosureParameters { fixed, positional_rest },
             body,
             expr_body,
+            is_try_clause: false,
             range: (start..self.prev_end).into(),
         })))
     }
@@ -11356,6 +11363,7 @@ impl<'source> Parser<'source> {
             params: ClosureParameters::default(),
             body: vec![Statement::Expr { expr, range }],
             expr_body: true,
+            is_try_clause: false,
             range,
         }))
     }
@@ -11372,6 +11380,7 @@ impl<'source> Parser<'source> {
             params: ClosureParameters::fixed(vec![param]),
             body: vec![Statement::Expr { expr: body, range }],
             expr_body: true,
+            is_try_clause: false,
             range,
         }))
     }
@@ -13251,6 +13260,7 @@ impl<'source> Parser<'source> {
             params: ClosureParameters::default(),
             body,
             expr_body: false,
+            is_try_clause: false,
             range,
         })))
     }
@@ -13268,17 +13278,14 @@ impl<'source> Parser<'source> {
         })
     }
 
-    /// Wraps `expr` in a synthetic 0-parameter block whose single statement
-    /// is `expr`, spanning `expr`'s own range. Used to give a nested `if`
-    /// expression (the `else if` chain) the same block shape as an ordinary
-    /// `else { ... }` arm before it is passed as a sacred-selector block
-    /// argument.
+    /// Wraps a preceding handler send for the next clause of the same `try`.
     fn wrap_expr_as_block(expr: Expr) -> Expr {
         let range = expr.range();
         Expr::Block(Box::new(BlockExpr {
             params: ClosureParameters::default(),
             body: vec![Statement::Expr { expr, range }],
             expr_body: true,
+            is_try_clause: true,
             range,
         }))
     }
@@ -15324,6 +15331,136 @@ mod tests {
             assert!(error.to_string().contains("nest another try"));
         }
         only_statement("try { try {} catch inner {} } on Problem outer {} ensure {}");
+    }
+
+    #[test]
+    fn try_handler_requires_a_clause_and_final_cleanup() {
+        for bad in ["try {}", "try {} catch {}", "try {} catch a,b,c {}", "try {} on E a,b,c {}"] {
+            assert!(parse_source(bad, 0).is_err(), "{bad}");
+        }
+        for tail in ["on E e {}", "catch e {}", "ensure {}"] {
+            let prefix = "try {} ensure {}\n";
+            let error = parse_source(&format!("{prefix}{tail}"), 0).unwrap_err();
+            assert_eq!(error.range.start, prefix.len());
+            assert!(error.to_string().contains("after ensure"));
+        }
+        let Statement::Expr {
+            expr: Expr::MethodCall(call), ..
+        } = only_statement("try {} ensure {}")
+        else {
+            panic!("expected cleanup")
+        };
+        assert_eq!(call.method, "ensure");
+        assert!(matches!(&call.object, Expr::Block(body) if !body.expr_body));
+        for name in ["on", "catch", "ensure"] {
+            let program = parse_source(&format!("try {{}} ensure {{}}\n{name}()"), 0).unwrap();
+            assert_eq!(program.statements.len(), 2);
+            let Statement::Expr {
+                expr: Expr::MethodCall(call), ..
+            } = only_statement(&format!("client.{name}()"))
+            else {
+                panic!("expected ordinary send")
+            };
+            assert_eq!(call.method, name);
+            assert!(call.args.is_empty());
+        }
+    }
+
+    #[test]
+    fn try_handler_multiline_chain_preserves_eager_boundaries() {
+        let source = "try { work() }\n on Frame<Int> e { retry(e) }\n on IndexingError::Key(key: _) e, r { r.rethrow() }\n catch last { log(last) }\n ensure { close() }";
+        let Statement::Expr { expr, range } = only_statement(source) else {
+            panic!("expected tail expression")
+        };
+        assert_eq!(range.start..range.end, 0..source.len());
+        let mut current = &expr;
+        for (keyword, target, binders, body) in [
+            ("ensure", "", "", "{ close() }"),
+            ("catch", "catch", "last", "{ log(last) }"),
+            ("on", "IndexingError::Key(key: _)", "e, r", "{ r.rethrow() }"),
+            ("on", "Frame<Int>", "e", "{ retry(e) }"),
+        ] {
+            let Expr::MethodCall(call) = current else { panic!("expected {keyword} send") };
+            let span = call.method_range.unwrap();
+            assert_eq!(&source[span.start..span.end], keyword);
+            assert_eq!(call.range.start..call.range.end, 0..source.find(body).unwrap() + body.len());
+            let callback = positional_pack_expr(call.args.last().unwrap());
+            let Expr::Block(block) = callback else { panic!("expected callback") };
+            assert!(block.is_try_clause, "{keyword} must preserve its source return target");
+            assert_eq!(&source[block.range.start..block.range.end], body);
+            if keyword != "ensure" {
+                assert_eq!(call.method, "on");
+                let argument = positional_pack_expr(&call.args[0]);
+                assert_eq!(matches!(argument, Expr::CatchAllTarget { .. }), keyword == "catch");
+                let span = argument.range();
+                assert_eq!(&source[span.start..span.end], target);
+                let names = block.params.fixed.iter().map(|p| &source[p.range.start..p.range.end]).collect::<Vec<_>>();
+                assert_eq!(names.join(", "), binders);
+            }
+            let Expr::Block(receiver) = &call.object else {
+                panic!("expected protected block")
+            };
+            assert!(receiver.is_try_clause);
+            assert!(receiver.params.fixed.is_empty());
+            if target == "Frame<Int>" {
+                assert!(!receiver.expr_body);
+                assert_eq!(&source[receiver.range.start..receiver.range.end], "{ work() }");
+            } else {
+                assert!(receiver.expr_body);
+                let [Statement::Expr { expr, range }] = receiver.body.as_slice() else {
+                    panic!("expected previous send")
+                };
+                assert_eq!(*range, receiver.range);
+                current = expr;
+            }
+        }
+    }
+
+    #[test]
+    fn try_handler_does_not_mark_nested_closures_as_clauses() {
+        let Statement::Expr {
+            expr: Expr::MethodCall(call), ..
+        } = only_statement("try { work() } catch e { || { return 1 } }")
+        else {
+            panic!("expected handler send")
+        };
+        let Expr::Block(handler) = positional_pack_expr(call.args.last().unwrap()) else {
+            panic!("expected handler")
+        };
+        let [Statement::Expr { expr: Expr::Block(inner), .. }] = handler.body.as_slice() else {
+            panic!("expected a nested closure literal")
+        };
+        assert!(handler.is_try_clause);
+        assert!(!inner.is_try_clause);
+    }
+
+    #[test]
+    fn try_handler_keeps_selector_and_occurrence_ranges() {
+        for (head, target) in [
+            ("on Failure<Int>::Bad(_)", "Failure<Int>::Bad(_)"),
+            ("on any Group", "any Group"),
+            ("catch", "catch"),
+        ] {
+            let source = format!("try {{}} {head} problem, raised {{}}");
+            let Statement::Expr {
+                expr: Expr::MethodCall(call), ..
+            } = only_statement(&source)
+            else {
+                panic!("handler")
+            };
+            let keyword = call.method_range.unwrap();
+            assert_eq!(&source[keyword.start..keyword.end], head.split_whitespace().next().unwrap());
+            let target_range = positional_pack_expr(&call.args[0]).range();
+            assert_eq!(&source[target_range.start..target_range.end], target);
+            let Expr::Block(handler) = positional_pack_expr(&call.args[1]) else {
+                panic!("callback")
+            };
+            let [first, second] = handler.params.fixed.as_slice() else {
+                panic!("two binders")
+            };
+            assert_eq!(&source[first.range.start..first.range.end], "problem");
+            assert_eq!(&source[second.range.start..second.range.end], "raised");
+        }
     }
 
     #[test]

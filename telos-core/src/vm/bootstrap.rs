@@ -144,6 +144,7 @@ impl VM {
                 // The root fiber's `seq` is hardcoded to 1 (`FiberObject::root`); the
                 // first spawned fiber gets 2 (traceback implementation spec §6).
                 next_fiber_seq: 2,
+                fiber_spawn_line: Default::default(),
                 world_version: 0,
                 dispatch_world: std::sync::Arc::new(crate::vm::dispatch_world::DispatchWorld::empty(0)),
                 retired_dispatch_worlds: Vec::new(),
@@ -163,6 +164,7 @@ impl VM {
                 unit_kind: crate::compiler::lib::UnitKind::File,
                 product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled,
                 trace_core: false,
+                diagnostic_frame_limit: crate::error::DiagnosticOccurrence::MAX_FRAMES,
                 trace_format_json: false,
                 trace_fibers: false,
                 resources: crate::resource::ResourceTable::new(),
@@ -177,6 +179,8 @@ impl VM {
                 product_shapes: crate::product::ProductShapeRegistry::new(),
                 anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
                 metadata_element_cache: HashMap::new(),
+                observation_ids: HashMap::new(),
+                last_observation_id: 0,
                 dynamic_selector_cache: HashMap::new(),
                 rest_windows: Vec::new(),
                 execution_control: None,

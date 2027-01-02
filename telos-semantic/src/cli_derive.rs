@@ -25,6 +25,19 @@ use telos_common::range::SourceRange;
 use telos_modules::linker::{ImportBindingId, LinkedProgram, LinkedReadSpec};
 use telos_modules::source::ParsedModuleUnit;
 
+/// Generated impl ranges are disjoint even when several derivations
+/// elaborate the same unit before semantic indexing.
+pub(crate) fn next_impl_offset(unit: &ParsedModuleUnit) -> usize {
+    unit.program
+        .statements
+        .iter()
+        .fold(unit.text.len(), |end, stmt| match stmt {
+            telos_ast::ast::Statement::Impl(i) => end.max(i.range.end),
+            _ => end,
+        })
+        .saturating_add(1)
+}
+
 /// Synthetic `cli` root module alias injected for a module during elaboration.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CliDerivationAliasBinding {
@@ -65,7 +78,7 @@ pub fn elaborate_cli_derivations_into_workspace(
         let cli_alias = fresh_identifier("telosCli", &mut used_ids);
 
         let mut generated_stmts = Vec::new();
-        let mut synth_offset = unit.text.len().saturating_add(1);
+        let mut synth_offset = next_impl_offset(unit);
         for plan in module_plans {
             let impl_src = render_cli_arguments_impl(plan, &cli_alias, &mut used_ids);
             let parsed = telos_ast::parse(&impl_src, synth_offset);
@@ -93,7 +106,7 @@ pub fn elaborate_cli_derivations_into_workspace(
         // Inject synthetic `cli_alias -> LinkedReadSpec::Module(cli_root_module)` into
         // the linked read table only. Generated aliases have no source import site.
         if cli_root_module != module_id {
-            inject_synthetic_cli_module_binding(linked, &module_id, &cli_alias, &cli_root_module);
+            inject_synthetic_module_binding(linked, &module_id, &cli_alias, &cli_root_module);
             aliases.insert(
                 module_id,
                 CliDerivationAliasBinding {
@@ -108,10 +121,10 @@ pub fn elaborate_cli_derivations_into_workspace(
     aliases
 }
 
-fn inject_synthetic_cli_module_binding(linked: &mut Arc<LinkedProgram>, module_id: &ModuleId, cli_alias: &str, cli_root_module: &ModuleId) {
+pub(crate) fn inject_synthetic_module_binding(linked: &mut Arc<LinkedProgram>, module_id: &ModuleId, alias: &str, provider: &ModuleId) {
     let linked_mut = Arc::make_mut(linked);
     if let Some(linked_mod) = linked_mut.modules.get_mut(module_id) {
-        let target = LinkedReadSpec::Module(cli_root_module.clone());
+        let target = LinkedReadSpec::Module(provider.clone());
         let slot = linked_mod
             .linked_reads
             .iter()
@@ -122,9 +135,9 @@ fn inject_synthetic_cli_module_binding(linked: &mut Arc<LinkedProgram>, module_i
                 linked_mod.linked_reads.push(target);
                 id
             });
-        linked_mod.bindings.imports.insert(cli_alias.into(), slot);
-        if !linked_mod.runtime_dependencies.contains(cli_root_module) {
-            linked_mod.runtime_dependencies.push(cli_root_module.clone());
+        linked_mod.bindings.imports.insert(alias.into(), slot);
+        if !linked_mod.runtime_dependencies.contains(provider) {
+            linked_mod.runtime_dependencies.push(provider.clone());
         }
     }
 }

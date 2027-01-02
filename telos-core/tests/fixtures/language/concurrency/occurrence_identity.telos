@@ -1,0 +1,61 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.diagnostic.error import Raised, RaiseOrigin, TraceFrame
+from universe.diagnostic.protocol import MessageError
+
+fn startOf(_ location: RaiseOrigin) -> Int {
+  match location {
+    RaiseOrigin::Source(moduleName: _, file: _, start: start, end: _, line: _, column: _) => start
+    _ => -1
+  }
+}
+
+let shared = Error("same payload")
+let one = || { throw shared }
+let two = || { throw shared }
+let a = one.attemptRaised().unwrapErr
+let b = two.attemptRaised().unwrapErr
+/// @expect true
+a.error === shared and b.error === shared
+/// @expect false
+a.sameOccurrence(b)
+/// @expect true
+startOf(a.origin) >= 0 and startOf(a.origin) != startOf(b.origin)
+/// @expect true
+a.traceback.size > 0 and not a.traceback.truncated and a.traceback.unavailableReason.isNone
+let replay = || { a.rethrow() }
+let again = replay.attemptRaised().unwrapErr
+/// @expect true
+a.sameOccurrence(again)
+/// @expect true
+a.traceback.size == again.traceback.size and startOf(again.origin) == startOf(a.origin)
+/// @expect true
+Raised.current.isNone
+let ordinary: Result<Error, Raised> = Raised.capture(|| { shared })
+/// @expect true
+ordinary.unwrap === shared
+
+let mut outer: Option<Raised> = None
+let mut inner: Option<Raised> = None
+let mut restored = false
+try { throw shared } catch first {
+  outer = Raised.current
+  try { throw shared } catch second { inner = Raised.current }
+  System.gc
+  restored = outer.unwrap.sameOccurrence(Raised.current.unwrap)
+}
+/// @expect true
+restored and not outer.unwrap.sameOccurrence(inner.unwrap) and Raised.current.isNone
+
+let structured = MessageError("structured")
+let failed = Raised.capture<Int>(|| { throw structured }).unwrapErr
+/// @expect true
+failed.error is MessageError
+/// @expect true
+failed.witnessed.isSome
+let mut text = ""
+try { failed.rethrow() } on MessageError caught { text = caught.summary }
+/// @expect "structured"
+text

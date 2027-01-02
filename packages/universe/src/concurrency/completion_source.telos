@@ -2,43 +2,83 @@
 //!
 //! [`CompletionSource<T>`] manages a pending [`Future<T>`], allowing explicit
 //! asynchronous resolution or rejection by a producer.
+//!
+//! Use one source per operation. Give observers the stable observation
+//! before starting the producer. Competing completion paths can use the
+//! Boolean result to tell which one published the outcome. A late result
+//! cannot replace the winner or notify listeners a second time.
+//!
+//! ```telos
+//! from universe.concurrency import CompletionSource
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn publishReply() -> Unit {
+//!   let reply = CompletionSource<Int>()
+//!   let reader = reply.observation
+//!   reply.tryResolve(42)
+//!   print(reader.await)
+//! }
+//!
+//! @test
+//! fn lateFailureCannotReplaceReply() -> Unit {
+//!   let reply = CompletionSource<Int>()
+//!   if not reply.tryResolve(42) { throw Error("First settlement refused") }
+//!   if reply.tryReject(Error("Late failure")) { throw Error("Settled twice") }
+//!   if reply.observation.await != 42 { throw Error("Lost reply") }
+//! }
+//! ```
 
-from .future import Future
+from universe.diagnostic.protocol import AnyError
+from .future import Future, FutureView
 from universe.result import Result
 
-/// Producer-side controller for resolving or rejecting an asynchronous [`Future`].
+/// Gives a producer one opportunity to publish a value or rejection. Keep
+/// the source with the producer and share `observation` with readers.
 ///
-/// @typeparam T — Value type produced upon resolution.
+/// @typeparam T Value type on successful completion.
 export class CompletionSource<T> {
-  ///
-  mut _future
+  /// Single settlement target shared by both producer operations and readers.
+  _future: Future<T>
+
+  /// Cached view so repeated requests for an observation preserve its
+  /// identity.
+  _view: FutureView<T>
 
   /// Creates a new completion source and its underlying pending future.
   init Self() {
     let f: Future<T> = Future()
     _future = f
+    _view = f.observe
   }
 
-  /// Returns the underlying future managed by this completion source.
+  /// The same read-only view on every access, available even before
+  /// settlement.
+  observation -> FutureView<T> = _view
+
+  /// The underlying future, including its settlement methods. A caller that
+  /// settles this handle also settles the shared observation.
   future -> Future<T> {
     _future
   }
 
-  /// Attempts to resolve the underlying future with `value`.
+  /// Publishes the value before notifying listeners. Later attempts leave the
+  /// winning outcome unchanged.
   ///
-  /// @param value Fulfillment value.
-  /// @returns `true` if this call settled the future; `false` if already settled.
+  /// @param value Successful result to publish.
+  /// @returns `true` only if this call settled the future.
   tryResolve(_ value: T) -> Bool {
-    let res: Result<T, Error> = Result::Ok(value)
+    let res: Result<T, AnyError> = Result::Ok(value)
     _future.trySettle(res)
   }
 
-  /// Attempts to reject the underlying future with `error`.
+  /// Publishes a rejection as data without creating a throw site. Later
+  /// attempts cannot replace the winning outcome.
   ///
-  /// @param error Rejection error.
-  /// @returns `true` if this call settled the future; `false` if already settled.
-  tryReject(_ error: Error) -> Bool {
-    let res: Result<T, Error> = Result::Error(error)
+  /// @param error Failure that readers will encounter on await.
+  /// @returns `true` only if this call settled the future.
+  tryReject(_ error: AnyError) -> Bool {
+    let res: Result<T, AnyError> = Result::Error(error)
     _future.trySettle(res)
   }
 }

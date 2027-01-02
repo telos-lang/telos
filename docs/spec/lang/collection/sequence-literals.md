@@ -66,6 +66,20 @@ selected the result. It does not rank overload candidates or resolve an
 otherwise ambiguous call. When more than one collection family remains viable,
 the program must provide a family context or explicit literal head.
 
+Once the checker determines the family, element type and any required
+extent, a dynamic check on a different argument preserves that construction.
+The call still performs the dynamic check. The checker rejects the call if
+a required type argument remains unsolved or a constraint fails.
+
+For example, `[1, 2]` constructs an `Array<Int>` in the following call.
+The result of `enabled()` must satisfy the parameter's `Bool` contract.
+
+```telos
+fn keep<T>(_ input: T, enabled: Bool) -> T { input }
+let enabled = Fiber(|| { true })
+let values = keep([1, 2], enabled: enabled())
+```
+
 `List<T>` remains available through an explicit expected type or a named List
 constructor. A bare literal does not default to List.
 

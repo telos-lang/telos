@@ -4,6 +4,8 @@
 //! method dictionaries, and reflective calls. [`SelectorPattern`] enables pattern-matching
 //! and filtering over selector families.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 from universe.traits import Eq, Hash
 
 /// Returned when selector text is not valid exact-selector syntax.
@@ -126,3 +128,9 @@ impl SelectorPattern {
 
 impl Eq for Selector {}
 impl Hash for Selector {}
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for SelectorSyntaxError {}
+impl ErrorProtocol for SelectorSyntaxError {}
+impl Display for SelectorFormationError {}
+impl ErrorProtocol for SelectorFormationError {}

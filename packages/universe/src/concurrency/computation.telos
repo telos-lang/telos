@@ -1,0 +1,368 @@
+//! Typed requests, independent reply types, and a distinct terminal value.
+//!
+//! Use emit for a one-way request and ask when the producer needs an
+//! answer. In the latter case include the supplied Reply in the request.
+//! The consumer commits an answer with tryReply, then resumes the next
+//! turn. Committing the answer alone leaves the producer suspended.
+//!
+//! The request type Q can carry different reply types in different cases.
+//! The terminal type R is independent of every intermediate exchange.
+//!
+//! ```telos
+//! from universe.concurrency import Next, Step, Reply
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn reportProgress() -> Unit {
+//!   let start = Next<Int, String>.create(|port| {
+//!     port.emit(50)
+//!     "finished"
+//!   })
+//!   match start.resume().unwrap {
+//!     Step::Suspended(percent, next) => {
+//!       print(percent)
+//!       next.resume().unwrap
+//!       ()
+//!     }
+//!     _ => throw Error("Expected progress")
+//!   }
+//! }
+//!
+//! @test
+//! fn replyExactlyOnce() -> Unit {
+//!   let start = Next<Reply<Int>, Int>.create(|port| { port.ask<Int>(|reply| { reply }) })
+//!   match start.resume().unwrap {
+//!     Step::Suspended(reply, next) => {
+//!       if not next.resume().isErr { throw Error("Advanced without an answer") }
+//!       if not reply.tryReply(7) or reply.tryReply(8) { throw Error("Wrong reply state") }
+//!       match next.resume().unwrap {
+//!         Step::Returned(value) => { if value != 7 { throw Error("Answer changed") } }
+//!         _ => throw Error("Expected return")
+//!       }
+//!     }
+//!     _ => throw Error("Expected a request")
+//!   }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.diagnostic.error import Raised
+from .execution import Continuation, Execution, ExecutionStop, ResumeError
+from .fiber import Fiber
+
+/// A single-use answer to a request made by `Port.ask`. Copies share the
+/// same answer slot. Answering or revoking the request releases the
+/// receiving closure.
+///
+/// @typeparam A Type of answer accepted by this request.
+export class Reply<A> {
+  /// One remaining delivery action. Both commitment and revocation clear it.
+  mut _accept: Option<(A) -> Unit>
+
+  /// Creates an unanswered reply tied to the suspended request.
+  ///
+  /// @param accept Stores the answer and makes the producer eligible to resume.
+  internal init Self(_ accept: (A) -> Unit) { _accept = Some(accept) }
+
+  /// Stores an answer without entering the producer. Resume the accompanying
+  /// `Next` separately to deliver it.
+  ///
+  /// @param answer Value for the suspended call to `ask`.
+  /// @returns `true` only for the first answer to a live request.
+  tryReply(_ answer: A) -> Bool {
+    if _accept.isNone { return false }
+    let accept = _accept.unwrap
+    _accept = None
+    accept.call(answer)
+    true
+  }
+
+  /// Disables every alias of this reply without supplying an answer.
+  internal revoke() -> Unit { _accept = None }
+}
+
+/// The producer's end of a typed exchange. Only the fiber running the body
+/// may use this port, and the port closes when the body finishes.
+///
+/// @typeparam Q Request type the consumer receives at each exchange.
+export class Port<Q> {
+  /// Producer fiber allowed to publish requests, absent before entry and
+  /// after closure.
+  mut _owner: Option<Fiber>
+
+  /// Deferred request builder taken by the driver after the producer
+  /// suspends.
+  mut _install: Option<() -> Q>
+
+  /// Invalidates the current reply when the operation finishes or unwinds.
+  mut _revoke: Option<() -> Unit>
+
+  /// Whether the producer needs a reply before a normal resume can proceed.
+  mut _waiting: Bool
+
+  /// Creates an unbound port with no request or outstanding reply.
+  internal init Self() {
+    _owner = None
+    _install = None
+    _revoke = None
+    _waiting = false
+  }
+
+  /// Assigns the port to the producer fiber at body entry.
+  internal bind() -> Unit { _owner = Some(Fiber.current) }
+
+  /// Checks that the running fiber still owns this port.
+  ///
+  /// @raises Error If a different fiber calls the port or the port is inactive.
+  internal checkOwner() -> Unit {
+    if _owner.isNone or not (_owner.unwrap === Fiber.current) {
+      throw Error("Only the active computation can use this port")
+    }
+    ()
+  }
+
+  /// Whether the last suspension installed a request for the driver to take.
+  internal hasRequest -> Bool = _install.isSome
+
+  /// Whether an unanswered request currently prevents a normal resume.
+  internal waiting -> Bool = _waiting
+
+  /// Consumes the builder before invoking it so a failing builder cannot be
+  /// repeated.
+  ///
+  /// @returns The request for this suspension.
+  /// @raises AnyError If the request builder raises.
+  internal take() -> Q {
+    let install = _install.unwrap
+    _install = None
+    install.call()
+  }
+
+  /// Drops the builder, revokes the outstanding reply and clears the wait
+  /// without ending the producer's ownership.
+  internal clear() -> Unit {
+    _install = None
+    if _revoke.isSome { _revoke.unwrap.call() }
+    _revoke = None
+    _waiting = false
+  }
+
+  /// Releases the current exchange and prevents further use by the producer.
+  internal close() -> Unit {
+    clear()
+    _owner = None
+  }
+
+  /// Publishes a request and suspends until the consumer advances or
+  /// discontinues the computation. No reply is required.
+  ///
+  /// @param request Value to expose in the next `Step::Suspended`.
+  /// @raises Error If the port is closed or used outside its running producer.
+  emit(_ request: Q) -> Unit {
+    checkOwner()
+    _install = Some(|| { request })
+    try {
+      Execution.suspend()
+    } catch error {
+      clear()
+      throw error
+    }
+    ()
+  }
+
+  /// Suspends for an answer whose type is chosen by this call. The driver
+  /// builds the request after suspension. A builder failure is raised back at
+  /// the suspension site.
+  ///
+  /// @typeparam A Answer type for this request.
+  /// @param build Constructs the request with its single-use reply handle.
+  /// @returns The committed answer once the consumer resumes the producer.
+  /// @raises Error If the caller does not own the active port.
+  ask<A>(_ build: (Reply<A>) -> Q) -> A {
+    checkOwner()
+    let mut answer: Option<A> = None
+    _waiting = true
+    _install = Some(|| {
+      let reply = Reply<A>(|value| {
+        answer = Some(value)
+        _waiting = false
+        ()
+      })
+      _revoke = Some(|| { reply.revoke() })
+      build.call(reply)
+    })
+    try {
+      Execution.suspend()
+    } catch error {
+      clear()
+      throw error
+    }
+    clear()
+    answer.unwrap
+  }
+}
+
+/// The result of one accepted drive. Only `Suspended` and `Unrequested`
+/// carry a successor.
+///
+/// @typeparam Q Request published by the producer.
+/// @typeparam R Final return value of the body.
+export data Step<Q, R> {
+  /// The producer published a request and yielded control.
+  ///
+  /// @param request Value emitted or built by the producer.
+  /// @param next Right to continue or discontinue the suspended operation.
+  Suspended(_ request: Q, _ next: Next<Q, R>)
+
+  /// The computation finished and closed its port.
+  ///
+  /// @param value Final result of the producer.
+  Returned(_ value: R)
+
+  /// An uncaught failure closed the port and ended the exchange.
+  ///
+  /// @param cause Failure that escaped the producer.
+  Failed(_ cause: AnyError)
+
+  /// The body suspended directly without publishing a request.
+  ///
+  /// @param next Right to resume or unwind the suspended body.
+  Unrequested(_ next: Next<Q, R>)
+}
+
+/// Holds the request port and final result shared across successive turns
+/// of one computation.
+///
+/// @typeparam Q Request type published through the port.
+/// @typeparam R Result type stored after normal return.
+class Transfer<Q, R> {
+  /// Producer port shared by every successor of this computation.
+  _port: Port<Q>
+
+  /// Final body value, absent until normal completion.
+  mut _result: Option<R>
+
+  /// Creates the shared port and an empty result slot before the first drive.
+  init Self() {
+    _port = Port<Q>()
+    _result = None
+  }
+
+  /// The port used by the running producer and inspected by the driver.
+  port -> Port<Q> = _port
+
+  /// Stored return value. Read only after a normal terminal stop.
+  result -> R = _result.unwrap
+
+  /// Binds the port on the producer fiber and stores a normal return value.
+  /// Failures escape to the execution driver.
+  ///
+  /// @param body Computation that can suspend through the bound port.
+  run(_ body: (Port<Q>) -> R) -> Unit {
+    _port.bind()
+    _result = Some(body.call(_port))
+    ()
+  }
+}
+
+/// Gives the consumer one turn in a typed exchange. Copies share one entry
+/// right. After a suspension, continue with the successor from the step.
+///
+/// @typeparam Q Type of requests received from the producer.
+/// @typeparam R Result type of a normal return.
+export class Next<Q, R> {
+  mut _raised: Option<Raised> = None
+
+  /// Occurrence from the failed drive, retained even after the turn is spent.
+  raised -> Option<Raised> = _raised
+
+  /// Underlying single-use continuation for this turn.
+  _right: Continuation
+
+  /// Shared exchange retained until a drive successfully consumes this turn.
+  mut _transfer: Option<Transfer<Q, R>>
+
+  /// Pairs an entry right with the state carried between turns.
+  ///
+  /// @param right Fresh continuation for this entry.
+  /// @param transfer Port and result shared with the producer.
+  private init Self(_ right: Continuation, _ transfer: Transfer<Q, R>) {
+    _right = right
+    _transfer = Some(transfer)
+  }
+
+  /// Prepares a producer without entering it.
+  ///
+  /// @param body Receives its private port on the first successful resume.
+  /// @returns The initial right to run the producer.
+  Self.create(_ body: (Port<Q>) -> R) -> Next<Q, R> {
+    let transfer = Transfer<Q, R>()
+    let right = Execution.create(|| { transfer.run(body) })
+    Next<Q, R>(right, transfer)
+  }
+
+  /// Runs to the next request, raw suspension, return or failure. An
+  /// unanswered `ask` leaves this turn available for a later retry.
+  ///
+  /// @returns A step on entry, or a refusal such as `AwaitingReply` or `Consumed`.
+  resume() -> Result<Step<Q, R>, ResumeError> {
+    if _transfer.isNone { return Result::Error(ResumeError::Consumed) }
+    if _transfer.unwrap.port.waiting { return Result::Error(ResumeError::AwaitingReply) }
+    finish(_right.resume())
+  }
+
+  /// Raises at a suspension, revoking any outstanding reply. Cleanup may
+  /// issue further requests, so inspect the next step before dropping the
+  /// exchange.
+  ///
+  /// @param cause Failure to deliver to the producer.
+  /// @returns The next step, or a refusal if entry failed or the body never started.
+  discontinue(_ cause: AnyError) -> Result<Step<Q, R>, ResumeError> {
+    finish(_right.discontinue(cause))
+  }
+
+  /// Converts a drive into a typed step. Refusal keeps the exchange intact.
+  /// After suspension, a builder failure is injected through the successor. A
+  /// terminal stop closes the port.
+  ///
+  /// @param attempt Outcome of the underlying continuation drive.
+  /// @returns A typed step or the original entry refusal.
+  private finish(_ attempt: Result<ExecutionStop, ResumeError>) -> Result<Step<Q, R>, ResumeError> {
+    if attempt.isErr { return Result::Error(attempt.unwrapErr) }
+    let transfer = _transfer.unwrap
+    _transfer = None
+    let port = transfer.port
+    match attempt.unwrap {
+      ExecutionStop::Returned => {
+        port.close()
+        Result::Ok(Step<Q, R>::Returned(transfer.result))
+      }
+      ExecutionStop::Failed(error) => {
+        _raised = _right.raised
+        port.close()
+        Result::Ok(Step<Q, R>::Failed(error))
+      }
+      ExecutionStop::Suspended(right) => {
+        let next = Next<Q, R>(right, transfer)
+        if not port.hasRequest {
+          return Result::Ok(Step<Q, R>::Unrequested(next))
+        }
+        let mut request: Option<Q> = None
+        let mut failure: Option<AnyError> = None
+        try {
+          request = Some(port.take())
+        } catch error, captured {
+          failure = captured.witnessed
+          if failure.isNone { captured.rethrow() }
+        }
+        if failure.isSome {
+          let outcome = next.discontinue(failure.unwrap)
+          _raised = next.raised
+          return outcome
+        }
+        let step = Step<Q, R>::Suspended(request.unwrap, next)
+        Result::Ok(step)
+      }
+    }
+  }
+}

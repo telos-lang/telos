@@ -10,6 +10,7 @@
 
 expose .error
 expose .protocol
+expose .attributes
 expose .argument
 expose .iteration
 expose .indexing

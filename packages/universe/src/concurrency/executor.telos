@@ -1,0 +1,985 @@
+//! A programmable cooperative driver. A policy orders opaque reservations.
+//! Only the issuing executor can turn a reservation into a running stack.
+//!
+//! Submitting work queues its first turn. Drive from outside the job
+//! with runUntil for a particular result or runUntilIdle for immediately
+//! available work. Idle jobs can still be parked on an unresolved input.
+//! Inside a job, await the input directly to let the driver select a peer.
+//!
+//! A custom Scheduler orders tickets. Return one live ticket per decision.
+//! Withholding work or returning a stale ticket faults the policy. Calling
+//! recover on the inactive driver reissues tickets for remaining work.
+//!
+//! ```telos
+//! from universe.concurrency import Executor
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn driveToResult() -> Unit {
+//!   let driver = Executor.fifo()
+//!   let result = driver.spawn(|turn| { turn.yield(); 42 })
+//!   print(driver.runUntil(result))
+//! }
+//!
+//! @test
+//! fn submissionIsDeferred() -> Unit {
+//!   let driver = Executor.fifo()
+//!   let result = driver.spawn(|turn| { 7 })
+//!   if result.isReady { throw Error("Ran inline") }
+//!   if not driver.runOne() { throw Error("No turn ran") }
+//!   if result.value.unwrap != 7 { throw Error("Wrong result") }
+//!   if driver.runOne() { throw Error("Unexpected extra turn") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.collection.mutable_map import MutMap
+from universe.collection.queue import MutQueue, Queue
+from universe.diagnostic.argument import ArgumentError
+from universe.diagnostic.error import Raised
+from universe.system import System
+from .execution import Execution, ExecutionStop, Continuation
+from .fiber import Fiber
+from .observation import ExecutorInspection, WaitSurvey
+from .subscription import FutureSubscription
+from .turn import Turn
+from .future import Future, FutureView
+
+/// A single scheduling opportunity. A policy can retain and select the
+/// ticket, but only the executor can enter the job. Each resumption gets a
+/// fresh ticket.
+export class Runnable {
+  /// Local admission number assigned when this ticket was created.
+  _sequence: Int
+
+  /// Creates a ticket for one ready admission.
+  ///
+  /// @param sequence Next number in the executor's admission order.
+  internal init Self(_ sequence: Int) { _sequence = sequence }
+
+  /// Zero-based admission number local to the executor. Matching the number
+  /// alone does not establish ticket identity.
+  sequence -> Int = _sequence
+}
+
+/// Orders an executor's eligible tickets. Custom callbacks run on the
+/// driver without suspension. They cannot submit to or recursively drive
+/// that executor. Arrivals during a decision wait for the next decision.
+export class Scheduler {
+  /// Custom callback that accepts each newly issued ticket, absent for FIFO.
+  _enqueue: Option<(Runnable) -> Unit>
+
+  /// Policy callback selecting a ticket, absent for built-in FIFO order.
+  _next: Option<() -> Option<Runnable>>
+
+  /// Creates a scheduling policy backed by caller-managed state. Return a
+  /// live ticket exactly once. Withholding work, throwing or selecting a
+  /// foreign or spent ticket faults the executor.
+  ///
+  /// @param enqueue Receives each eligible ticket before selection.
+  /// @param next Chooses one of the outstanding tickets when work is available.
+  init Self(enqueue: (Runnable) -> Unit, next: () -> Option<Runnable>) {
+    _enqueue = Some(enqueue)
+    _next = Some(next)
+  }
+
+  /// Selects the executor's built-in queue by leaving both custom callbacks
+  /// absent.
+  private init Self.ordered() {
+    _enqueue = None
+    _next = None
+  }
+
+  /// Uses admission order, including a fresh position for every resumption.
+  ///
+  /// @returns A policy that selects the oldest ready ticket first.
+  Self.fifo() -> Scheduler = Scheduler.ordered()
+
+  /// This policy when it supplies callbacks, or `None` to use the executor's
+  /// own arrival queue.
+  internal custom -> Option<Scheduler> = if _next.isSome { Some(self) } else { None }
+
+  /// Hands one admission to the custom policy without entering its job.
+  ///
+  /// @param work Fresh ticket that can be selected once.
+  internal admit(_ work: Runnable) -> Unit = _enqueue.unwrap.call(work)
+
+  /// Invokes the custom policy's chooser. The executor validates the result
+  /// against its live admissions.
+  ///
+  /// @returns The chosen ticket, or `None` if the policy withholds work.
+  internal select() -> Option<Runnable> = _next.unwrap.call()
+}
+
+/// Keeps an executable action under executor control while a scheduling
+/// policy holds only its ticket.
+class Admission {
+  /// Stable identity of the job across resumptions.
+  _job: Int
+
+  /// Exact object the policy must return for this opportunity.
+  _ticket: Runnable
+
+  /// Driver operation that enters the job at the correct continuation.
+  _action: () -> Unit
+
+  /// Associates a single ticket with a job and its next action.
+  ///
+  /// @param job Stable job number.
+  /// @param ticket Newly issued admission ticket.
+  /// @param action Work to run when the driver redeems the ticket.
+  init Self(_ job: Int, _ ticket: Runnable, _ action: () -> Unit) {
+    _job = job
+    _ticket = ticket
+    _action = action
+  }
+
+  /// Job number used to correlate this admission with earlier turns.
+  job -> Int = _job
+
+  /// Live ticket checked by identity before entry.
+  ticket -> Runnable = _ticket
+
+  /// Operation reserved for the driver after it consumes the ticket.
+  action -> () -> Unit = _action
+}
+
+// Results stay private until the body and all its cleanup have returned.
+
+/// Keeps the scheduling context and result together for the lifetime of a
+/// computation. Publishes the outcome only after a terminal stop.
+///
+/// @typeparam T Value returned by the job body.
+class Job<T> {
+  /// First admission number, retained across every yield and wake.
+  _id: Int
+
+  /// Scheduling interface shared by all entries into this job.
+  _turn: Turn
+
+  /// Private future settled after the executor processes the terminal stop.
+  _result: Future<T>
+
+  /// Successful body value held until the driver publishes it.
+  mut _value: Option<T>
+
+  /// Creates a pending job and associates its result with a fresh turn.
+  ///
+  /// @param id First admission number reserved for this job.
+  /// @param budget Checkpoints allowed per turn.
+  /// @param task Linked task result identity, or zero for an independent job.
+  init Self(_ id: Int, _ budget: Int, _ task: Int) {
+    _id = id
+    _result = Future<T>()
+    _turn = Turn(budget, System.observationId(_result), task)
+    _value = None
+  }
+
+  /// Stable job number used for inspection and tracing.
+  id -> Int = _id
+
+  /// Scheduling context the driver binds each time it enters this job.
+  turn -> Turn = _turn
+
+  /// Read-only access to the result without permission to settle it.
+  observation -> FutureView<T> = _result.observe
+
+  /// Binds the body fiber to its turn and result, then retains any normal
+  /// return for publication by the driver.
+  ///
+  /// @param body Job computation receiving this job's turn.
+  run(_ body: (Turn) -> T) -> Unit {
+    _turn.enter()
+    _result.bindProducer(Fiber.current)
+    _value = Some(body.call(_turn))
+    ()
+  }
+
+  /// Revokes access to the turn, publishes the terminal outcome and releases
+  /// the temporary value.
+  ///
+  /// @param failure Escaping error, absent after normal return.
+  /// @param captured Occurrence associated with the escaping error, when available.
+  finish(_ failure: Option<AnyError>, _ captured: Option<Raised>) -> Unit {
+    _turn.leave()
+    if failure.isSome { _result.reject(failure.unwrap, captured) }
+    else { _result.settleValue(_value.unwrap) }
+    _value = None
+    ()
+  }
+}
+
+/// State of one job on either side of a trace event. A job can pass through
+/// ready, running and waiting many times.
+export data ExecutorState {
+  /// The job exists but has yet to receive its first ready ticket.
+  Created
+
+  /// An admission is available for selection.
+  Ready
+
+  /// The driver selected the job and is attempting or executing a turn.
+  Running
+
+  /// The job parked and needs a wake before it can be selected again.
+  Waiting
+
+  /// The body completed normally and no further turns are needed.
+  Returned
+
+  /// An uncaught guest failure ended the job.
+  Failed
+}
+
+/// Operation responsible for a recorded job transition. A yield immediately
+/// creates an admission, while a park requires a separate wake.
+export data ExecutorCause {
+  /// Initial submission created the job's first ready ticket.
+  Submit
+
+  /// The driver redeemed a ready ticket to attempt entry.
+  Select
+
+  /// The job suspended voluntarily or exhausted its checkpoint budget.
+  Yield
+
+  /// The driver stored a continuation pending a wake.
+  Park
+
+  /// A live wait was claimed and its continuation received a new ticket.
+  Wake
+
+  /// A normal terminal stop removed the job from active work.
+  Return
+
+  /// An escaping job error ended the computation.
+  Failure
+
+  /// Policy replacement issued a new ticket for existing ready work.
+  Recover
+
+  /// Entry was declined and the same continuation was made ready for retry.
+  Refusal
+}
+
+/// One recorded transition. The job retains its first admission number
+/// across later arrivals. All numbers are local to this executor and confer
+/// no scheduling authority.
+export data ExecutorEvent internal(
+  /// Monotonic event number that continues across tracing windows.
+  sequence: Int,
+
+  /// Stable job number shared by every event for this computation.
+  job: Int,
+
+  /// Operation responsible for this transition.
+  cause: ExecutorCause,
+
+  /// State immediately before the recorded operation.
+  before: ExecutorState,
+
+  /// State immediately after the recorded operation.
+  after: ExecutorState,
+
+  /// Ticket number issued or consumed by this event, when applicable.
+  arrival: Option<Int>,
+
+  /// Park number connecting a suspension to its wake, when applicable.
+  wait: Option<Int>
+)
+
+/// A frozen copy of one tracing window. It can outlive the executor without
+/// keeping the jobs alive.
+export data ExecutorTrace internal(
+  /// Retained transitions from oldest to newest.
+  events: Queue<ExecutorEvent>,
+
+  /// Number of older events evicted since this window began.
+  dropped: Int
+)
+
+/// Counts current work and cumulative activity without driving the
+/// executor. A single job can produce many turns and admissions.
+export data ExecutorSnapshot internal(
+  /// Admitted jobs that have yet to return or fail.
+  active: Int,
+
+  /// Outstanding tickets, including arrivals awaiting a policy decision.
+  ready: Int,
+
+  /// Parked jobs whose wake has yet to be claimed.
+  waiting: Int,
+
+  /// Successfully entered turns, including resumptions and terminal drives.
+  turns: Int,
+
+  /// Tickets issued since construction, including reissues after recovery.
+  admissions: Int,
+
+  /// Event polls performed by the driver, including unsuccessful polls.
+  polls: Int,
+
+  /// Whether shutdown has stopped new submissions.
+  closing: Bool,
+
+  /// Whether shutdown has begun and every admitted job has finished.
+  closed: Bool,
+
+  /// Retained scheduling policy failure, absent before a fault or after
+  /// recovery.
+  fault: Option<AnyError>
+)
+
+/// Owns cooperative jobs and delegates their order to a scheduling policy.
+/// Submitting work gives the caller a read-only result. Drive the executor
+/// to enter jobs, handle wakes and publish terminal outcomes.
+///
+/// A policy failure preserves accepted work for `recover`. Closing stops
+/// new submissions and retains accepted jobs through cleanup. A close that
+/// returns `false` can be retried after supplying missing input.
+export class Executor {
+  /// Active custom policy, absent for FIFO order or after final shutdown.
+  mut _scheduler: Option<Scheduler>
+
+  /// Outstanding admissions by ticket number, independent of policy order.
+  _ready: MutMap<Int, Admission>
+
+  /// Tickets awaiting delivery to the policy or direct FIFO selection.
+  _arrivals: MutQueue<Runnable>
+
+  /// Parked resumption actions indexed by their one-use wait numbers.
+  _waiting: MutMap<Int, () -> Unit>
+
+  /// Scheduling contexts of all unfinished jobs, including unentered jobs.
+  _live: MutMap<Int, Turn>
+
+  /// Number reserved for the next park, independent of ticket numbering.
+  mut _nextWait: Int
+
+  /// Checkpoint allowance copied into each new job.
+  _budget: Int
+
+  /// Next ticket number and total count of issued admissions.
+  mut _sequence: Int
+
+  /// Jobs still owed a terminal report, including running and parked jobs.
+  mut _active: Int
+
+  /// Count of successful entries, excluding refused transfers.
+  mut _turns: Int
+
+  /// Count of event polls made by the driver.
+  mut _polls: Int
+
+  /// Whether shutdown has permanently stopped new admissions from callers.
+  mut _closing: Bool
+
+  /// Lazily allocated notification for producers blocked on scope capacity.
+  mut _closeSignal: Option<Future<Unit>>
+
+  /// Gives a system producer the next opportunity when both queues stay busy.
+  mut _preferScheduled: Bool
+
+  /// Guard against nested entry into this driver during a step or
+  /// notification.
+  mut _driving: Bool
+
+  /// Guard against submission or recursive driving from a policy callback.
+  mut _deciding: Bool
+
+  /// First outstanding policy failure that prevents ordinary driving.
+  mut _fault: Option<AnyError>
+
+  /// Bounded FIFO of recorded job transitions.
+  _events: MutQueue<ExecutorEvent>
+
+  /// Event capacity of the current window, or zero while tracing is disabled.
+  mut _traceLimit: Int
+
+  /// Next event number, preserved across tracing windows.
+  mut _nextEvent: Int
+
+  /// Count of records evicted from the active window.
+  mut _dropped: Int
+
+  /// Creates an empty executor with an ordering policy and a cooperative
+  /// checkpoint budget. The budget counts explicit checkpoints independently
+  /// of elapsed time.
+  ///
+  /// @param scheduler Policy that chooses among ready tickets.
+  /// @param budget Positive number of checkpoints allowed per turn.
+  /// @raises ArgumentError If the budget is zero or negative.
+  init Self(_ scheduler: Scheduler, budget: Int) {
+    if budget <= 0 { throw ArgumentError("A checkpoint budget must be positive") }
+    _scheduler = scheduler.custom
+    _budget = budget
+    _ready = MutMap<Int, Admission>()
+    _arrivals = MutQueue<Runnable>()
+    _waiting = MutMap<Int, () -> Unit>()
+    _live = MutMap<Int, Turn>()
+    _nextWait = 0
+    _events = MutQueue<ExecutorEvent>()
+    _traceLimit = 0
+    _nextEvent = 0
+    _dropped = 0
+    _sequence = 0
+    _active = 0
+    _turns = 0
+    _polls = 0
+    _closing = false
+    _closeSignal = None
+    _preferScheduled = false
+    _driving = false
+    _deciding = false
+    _fault = None
+  }
+
+  /// Creates an executor that runs ready tickets in admission order.
+  ///
+  /// @returns An empty FIFO executor with 64 checkpoints per turn.
+  Self.fifo() -> Executor = Executor(Scheduler.fifo(), budget: 64)
+
+  /// Whether admission has closed and no active jobs remain.
+  isClosed -> Bool = _closing and _active == 0
+
+  /// Copies job counts, cumulative activity, shutdown state and the current
+  /// policy failure without driving any work.
+  snapshot -> ExecutorSnapshot {
+    ExecutorSnapshot(active: _active, ready: _ready.size, waiting: _waiting.size,
+      turns: _turns, admissions: _sequence, polls: _polls, closing: _closing,
+      closed: isClosed, fault: _fault)
+  }
+
+  /// Samples live jobs, dependencies and matching external interests without
+  /// advancing the executor. A reported cycle alone cannot establish
+  /// deadlock.
+  inspect -> ExecutorInspection {
+    let survey = WaitSurvey(System.observationId(self))
+    let mut i = 0
+    while i < _live.size {
+      let entry = _live.rawEntryAt(i)
+      entry.value.bind(survey, entry.key)
+      i = i + 1
+    }
+    i = 0
+    while i < _live.size {
+      let entry = _live.rawEntryAt(i)
+      let number = entry.value.waitNumber
+      if number >= 0 and _waiting.get(number).isSome {
+        entry.value.describe(survey, entry.key)
+      }
+      i = i + 1
+    }
+    survey.finish(_active, _ready.size, _arrivals.size,
+      _turns, _polls, _closing, _fault.isSome)
+  }
+
+  /// A copy of live park numbers without wake callbacks. Their order does not
+  /// imply scheduling priority.
+  pendingWaits -> Queue<Int> {
+    let ids = MutQueue<Int>()
+    let mut i = 0
+    while i < _waiting.size {
+      ids.enqueue(_waiting.rawEntryAt(i).key)
+      i = i + 1
+    }
+    ids.freeze
+  }
+
+  /// Starts a fresh bounded window. Overflow removes the oldest event and
+  /// increments the dropped count. Event numbers continue across windows.
+  ///
+  /// @param capacity Maximum number of events to retain.
+  /// @raises ArgumentError If the capacity is zero or negative.
+  enableTracing(_ capacity: Int) -> Unit {
+    if capacity <= 0 { throw ArgumentError("A trace capacity must be positive") }
+    _events.clear
+    _traceLimit = capacity
+    _dropped = 0
+    ()
+  }
+
+  /// Stops recording and releases the current window. Previously frozen
+  /// traces remain valid.
+  disableTracing() -> Unit {
+    _traceLimit = 0
+    _events.clear
+    _dropped = 0
+    ()
+  }
+
+  /// Frozen events and eviction count for the current window, empty while
+  /// tracing is disabled.
+  trace -> ExecutorTrace = ExecutorTrace(events: _events.freeze, dropped: _dropped)
+
+  /// Appends one event while tracing is enabled, evicting the oldest record
+  /// if the window is full.
+  ///
+  /// @param job Stable job number.
+  /// @param cause Reason for the transition.
+  /// @param before Previous job state.
+  /// @param after Resulting job state.
+  /// @param arrival Ticket number issued or consumed, when applicable.
+  /// @param wait Park number for a park or wake, when applicable.
+  private record(_ job: Int, _ cause: ExecutorCause, _ before: ExecutorState, _ after: ExecutorState, _ arrival: Option<Int>, _ wait: Option<Int>) -> Unit {
+    if _events.size == _traceLimit {
+      _events.dequeue
+      _dropped = _dropped + 1
+    }
+    _events.enqueue(ExecutorEvent(sequence: _nextEvent, job: job, cause: cause,
+      before: before, after: after, arrival: arrival, wait: wait))
+    _nextEvent = _nextEvent + 1
+    ()
+  }
+
+  /// Validates that this driver can be entered before it changes state.
+  ///
+  /// @raises Error If a drive or policy decision is already in progress.
+  /// @raises AnyError If an outstanding policy fault requires recovery.
+  private checkDriver() -> Unit {
+    if _driving or _deciding { throw Error("Recursive executor drive") }
+    if _fault.isSome { throw _fault.unwrap }
+    ()
+  }
+
+  /// Issues a fresh ticket and retains the action in the ready table. Defers
+  /// policy callbacks until selection so a wake can finish committing first.
+  ///
+  /// @param job Stable number of the job to make ready.
+  /// @param action Action to run after the driver redeems this ticket.
+  /// @returns The new ticket number.
+  private admit(_ job: Int, _ action: () -> Unit) -> Int {
+    let ticket = Runnable(_sequence)
+    _sequence = _sequence + 1
+    _ready.insert(Admission(job, ticket, action), for: ticket.sequence)
+    // Future settlement and channel handoff can both arrive here. Run
+    // application policy only on the driver, after those commits finish.
+    _arrivals.enqueue(ticket)
+    ticket.sequence
+  }
+
+  /// Replaces a failed policy while the executor is inactive. Reissues every
+  /// outstanding admission, invalidates old tickets and preserves the
+  /// original job bodies and parked waits.
+  ///
+  /// @param scheduler Replacement policy for ready and future admissions.
+  /// @raises Error If the executor is driving, deciding or has no policy fault.
+  recover(_ scheduler: Scheduler) -> Unit {
+    if _driving or _deciding or _fault.isNone { throw Error("No inactive failed policy to replace") }
+    let pending = _ready.clone
+    _ready.clear
+    _arrivals.clear
+    _scheduler = scheduler.custom
+    _fault = None
+    let mut i = 0
+    while i < pending.size {
+      let prior = pending.rawEntryAt(i).value
+      let arrival = admit(prior.job, prior.action)
+      if _traceLimit > 0 {
+        record(prior.job, ExecutorCause::Recover, ExecutorState::Ready, ExecutorState::Ready, Some(arrival), None)
+      }
+      i = i + 1
+    }
+    if _fault.isSome { throw _fault.unwrap }
+    ()
+  }
+
+  /// Supplies only the arrivals present at the start of this decision. Both
+  /// admission and selection callbacks run without suspension.
+  ///
+  /// @param policy Custom scheduler making this decision.
+  /// @returns The policy's choice before ticket validation.
+  private choose(_ policy: Scheduler) -> Option<Runnable> {
+    let mut choice: Option<Runnable> = None
+    System.withoutSuspension(|| {
+      // A policy may trigger a separate wake. That arrival belongs to
+      // the next decision, even when this is a custom priority queue.
+      let mut count = _arrivals.size
+      while count > 0 {
+        policy.admit(_arrivals.dequeue.unwrap)
+        count = count - 1
+      }
+      choice = policy.select()
+      ()
+    })
+    choice
+  }
+
+  /// Validates and consumes one ticket. On a policy failure the executor
+  /// retains the fault and outstanding admissions for recovery.
+  ///
+  /// @returns The admission matching the selected ticket by identity.
+  /// @raises Error If the policy withholds work or returns a foreign or spent ticket.
+  /// @raises AnyError If a policy callback fails.
+  private select() -> Admission {
+    _deciding = true
+    try {
+      let choice = if _scheduler.isSome { choose(_scheduler.unwrap) } else { _arrivals.dequeue }
+      if choice.isNone { throw Error("Scheduler withheld runnable work") }
+      let ticket = choice.unwrap
+      let entry = _ready.get(ticket.sequence)
+      if entry.isNone or not (entry.unwrap.ticket === ticket) {
+        throw Error("Foreign or already consumed runnable")
+      }
+      if _fault.isSome { throw _fault.unwrap }
+      _ready.remove(ticket.sequence)
+      if _traceLimit > 0 {
+        record(entry.unwrap.job, ExecutorCause::Select, ExecutorState::Ready, ExecutorState::Running, Some(ticket.sequence), None)
+      }
+      return entry.unwrap
+    } catch error, captured {
+      _fault = captured.witnessed
+      captured.rethrow()
+    } ensure {
+      _deciding = false
+    }
+  }
+
+  /// Admits a job without entering it inline. Its result settles after the
+  /// body and cleanup finish. A normal return can itself contain an error
+  /// value.
+  ///
+  /// @typeparam T Value returned by the job.
+  /// @param body Computation receiving its own scheduling turn.
+  /// @returns A read-only view of the job's terminal value or failure.
+  /// @raises Error If closing or called from the policy of this executor.
+  /// @raises AnyError If a policy fault is outstanding.
+  spawn<T>(_ body: (Turn) -> T) -> FutureView<T> {
+    if _closing { throw Error("Executor admission is closed") }
+    submit(body, 0)
+  }
+
+  /// Whether ordinary admission is open outside a policy decision and free of
+  /// an outstanding fault.
+  internal acceptsSubmissions -> Bool = not _closing and not _deciding and _fault.isNone
+
+  /// Registers a notification for the start of shutdown. An already closing
+  /// executor invokes the listener immediately.
+  ///
+  /// @param listener Action used to wake a producer waiting for capacity.
+  /// @returns A detachable registration on the close signal.
+  internal onClosing(_ listener: () -> Unit) -> FutureSubscription {
+    if _closeSignal.isNone { _closeSignal = Some(Future<Unit>()) }
+    if _closing { _closeSignal.unwrap.settleValue(()) }
+    _closeSignal.unwrap.subscribeReady(listener)
+  }
+
+  /// Submits a task body or promotes an already accepted pending child during
+  /// graceful shutdown.
+  ///
+  /// @param body Task entry including its owner's completion bookkeeping.
+  /// @param target Identity of the task's join result for inspection.
+  /// @param accepted Whether a live scope admitted this child before promotion.
+  /// @raises Error If this is a new admission during closure or draining has finished.
+  internal submitTask(_ body: () -> Unit, _ target: Int, _ accepted: Bool) -> Unit {
+    if _closing and not accepted { throw Error("Executor admission is closed") }
+    if isClosed { throw Error("Executor has finished draining") }
+    submit(|turn| { body.call() }, target)
+    ()
+  }
+
+  /// Creates a job and its initial continuation, tracks it as live and issues
+  /// its first admission without entering the body.
+  ///
+  /// @typeparam T Result type of the new job.
+  /// @param body Work to enter through the job's turn.
+  /// @param task Linked task result identity, or zero for a standalone job.
+  /// @returns The new job's read-only result.
+  /// @raises AnyError If a policy decision or outstanding fault bars submission.
+  private submit<T>(_ body: (Turn) -> T, _ task: Int) -> FutureView<T> {
+    if _deciding { throw Error("Cannot submit from a scheduling policy") }
+    if _fault.isSome { throw _fault.unwrap }
+    let job = Job<T>(_sequence, _budget, task)
+    let entry = Execution.create(|| { job.run(body) })
+    _live.insert(job.turn, for: job.id)
+    _active = _active + 1
+    let arrival = admit(job.id, || { advance(entry, job) })
+    if _traceLimit > 0 {
+      record(job.id, ExecutorCause::Submit, ExecutorState::Created, ExecutorState::Ready, Some(arrival), None)
+    }
+    job.observation
+  }
+
+  // Bind ownership before registration. The callback holds only the wait
+  // and job numbers and owner, so it cannot retain a consumed continuation.
+
+  /// Claims a parked resumption and issues one new ticket. Repeated or stale
+  /// notifications have no effect.
+  ///
+  /// @param job Job that owns the parked turn.
+  /// @param number Wait number assigned when the job parked.
+  private wake(_ job: Int, _ number: Int) -> Unit {
+    let ready = _waiting.remove(number)
+    if ready.isSome {
+      let arrival = admit(job, ready.unwrap)
+      if _traceLimit > 0 {
+        record(job, ExecutorCause::Wake, ExecutorState::Waiting, ExecutorState::Ready, Some(arrival), Some(number))
+      }
+    }
+    ()
+  }
+
+  /// Drives one continuation. Requeues a yield, installs a park before
+  /// registering its wake, or retires a terminal job before publishing the
+  /// outcome.
+  ///
+  /// @typeparam T Job result type.
+  /// @param right Current single-use right to enter the job.
+  /// @param job Live computation receiving this turn.
+  /// @raises Error On refused entry. The driver requeues the original right.
+  private advance<T>(_ right: Continuation, _ job: Job<T>) -> Unit {
+    let attempt = Turn.drive(job.turn, right)
+    if attempt.isErr {
+      let arrival = admit(job.id, || { advance(right, job) })
+      if _traceLimit > 0 {
+        record(job.id, ExecutorCause::Refusal, ExecutorState::Running, ExecutorState::Ready, Some(arrival), None)
+      }
+      throw Error("Execution could not enter from this driver")
+    }
+    _turns = _turns + 1
+    match attempt.unwrap {
+      ExecutionStop::Suspended(next) => {
+        let registration = job.turn.takeRegistration()
+        let resume = || { advance(next, job) }
+        if registration.isSome {
+          let number = _nextWait
+          _nextWait = _nextWait + 1
+          job.turn.parked(number)
+          _waiting.insert(resume, for: number)
+          let id = job.id
+          if _traceLimit > 0 {
+            record(id, ExecutorCause::Park, ExecutorState::Running, ExecutorState::Waiting, None, Some(number))
+          }
+          registration.unwrap.call(|| { wake(id, number) })
+        } else {
+          let arrival = admit(job.id, resume)
+          if _traceLimit > 0 {
+            record(job.id, ExecutorCause::Yield, ExecutorState::Running, ExecutorState::Ready, Some(arrival), None)
+          }
+        }
+        ()
+      }
+      ExecutionStop::Returned => {
+        _live.remove(job.id)
+        _active = _active - 1
+        if isClosed { _scheduler = None }
+        if _traceLimit > 0 {
+          record(job.id, ExecutorCause::Return, ExecutorState::Running, ExecutorState::Returned, None, None)
+        }
+        job.finish(None, None)
+      }
+      ExecutionStop::Failed(error) => {
+        _live.remove(job.id)
+        _active = _active - 1
+        if isClosed { _scheduler = None }
+        if _traceLimit > 0 {
+          record(job.id, ExecutorCause::Failure, ExecutorState::Running, ExecutorState::Failed, None, None)
+        }
+        job.finish(Some(error), right.raised)
+      }
+    }
+    ()
+  }
+
+  /// Polls without blocking and enters at most one executor turn. An entered
+  /// body keeps control until it cooperates or finishes.
+  ///
+  /// @returns Whether a turn ran.
+  /// @raises AnyError If the drive is recursive, the policy fails or entry is refused.
+  runOne() -> Bool = step(false)
+
+  /// Polls available events and selects at most one ready action under the
+  /// drive guard.
+  ///
+  /// @param untilIdle Whether to keep delivering events while no ticket is ready.
+  /// @returns Whether an executor turn ran.
+  private step(_ untilIdle: Bool) -> Bool {
+    checkDriver()
+    if isClosed { return false }
+    _driving = true
+    try {
+      _polls = _polls + 1
+      let mut delivered = System.deliverEvent()
+      while untilIdle and _ready.size == 0 and delivered {
+        _polls = _polls + 1
+        delivered = System.deliverEvent()
+      }
+      if _fault.isSome { throw _fault.unwrap }
+      if _ready.size == 0 { return false }
+      select().action.call()
+      if _fault.isSome { throw _fault.unwrap }
+      return true
+    } ensure {
+      _driving = false
+    }
+  }
+
+  /// Runs ready turns without waiting for external work. Stops at the first
+  /// unsuccessful step or the limit.
+  ///
+  /// @param limit Positive maximum number of turns, counting resumptions.
+  /// @returns Count of turns entered.
+  /// @raises ArgumentError If the limit is zero or negative.
+  /// @raises AnyError If the driver or policy fails.
+  runReady(_ limit: Int) -> Int {
+    if limit <= 0 { throw ArgumentError("A turn limit must be positive") }
+    let mut count = 0
+    while count < limit and runOne() { count = count + 1 }
+    count
+  }
+
+  /// Drains immediately available work and events. Parked jobs can remain. A
+  /// perpetually yielding job can prevent this call from returning.
+  ///
+  /// @raises AnyError If the driver or policy fails.
+  runUntilIdle() -> Unit {
+    while step(true) {}
+    ()
+  }
+
+  // Keep the drive guard through delivery and legacy helper turns. A
+  // completion may settle the target before a queued body gets a turn.
+
+  /// Advances events or one available turn. The root can wait for external
+  /// events and alternate with system work. A nested drive yields control
+  /// back to its parent when it cannot progress locally.
+  ///
+  /// @param done Stop condition checked after event delivery and before another turn.
+  /// @returns Whether driving can continue or the stop condition was reached.
+  private progress(_ done: () -> Bool) -> Bool {
+    checkDriver()
+    if isClosed { return false }
+    _driving = true
+    try {
+      // A nested driver must return to its parent when it cannot proceed.
+      // It may deliver an event, but never borrow the parent's run queue.
+      let root = Fiber.current.isRoot
+      _polls = _polls + 1
+      let possible = if root { System.pollEvents(wait: _ready.size == 0) } else { System.deliverEvent() }
+      if done.call() { return true }
+      // If both queues stay busy, alternate. A compatibility producer
+      // must still be able to wake a job behind a voluntary yield loop.
+      if root and (_preferScheduled or _ready.size == 0) {
+        let helper = System.nextScheduled
+        if helper.isSome {
+          _preferScheduled = false
+          helper.unwrap.resumeScheduled()
+          return true
+        }
+      }
+      if _ready.size == 0 { return possible }
+      select().action.call()
+      _preferScheduled = true
+      return true
+    } ensure {
+      _driving = false
+    }
+  }
+
+  /// Drives until one observation settles. Other jobs can remain active. A
+  /// ready target needs no further turns.
+  ///
+  /// @typeparam T Successful value of the observation.
+  /// @param target Read-only result that determines when to stop.
+  /// @returns The successful target value.
+  /// @raises Error If the target is pending and the driver cannot progress.
+  /// @raises AnyError If the target rejects or driving fails.
+  runUntil<T>(_ target: FutureView<T>) -> T {
+    checkDriver()
+    if target.isReady { return target.await }
+    let settled = || { target.isReady }
+    while not target.isReady {
+      if not progress(settled) and not target.isReady {
+        throw Error("No producer can settle the executor target")
+      }
+    }
+    target.await
+  }
+
+  /// Drives accepted jobs until they finish or progress stops. The root can
+  /// service system producers and external events. A nested driver may need
+  /// to return to its parent for more input.
+  ///
+  /// @returns `true` when no active jobs remain, or `false` to allow a later retry.
+  /// @raises AnyError If the driver or policy fails.
+  run() -> Bool {
+    checkDriver()
+    if _active == 0 { return true }
+    let done = || { _active == 0 }
+    while _active > 0 {
+      if not progress(done) { return false }
+    }
+    true
+  }
+
+  /// Stops new submissions and signals waiting producers once. Preserves
+  /// already accepted work and releases an idle executor's policy.
+  private beginClose() -> Unit {
+    checkDriver()
+    if _closing { return () }
+    _closing = true
+    if isClosed { _scheduler = None }
+    if _closeSignal.isSome {
+      _driving = true
+      try { _closeSignal.unwrap.settleValue(()) } ensure { _driving = false }
+    }
+    ()
+  }
+
+  /// Closes admission and runs a bounded number of ready turns without
+  /// waiting for external events. Unfinished jobs remain available for a
+  /// later drive.
+  ///
+  /// @param limit Positive maximum number of turns to enter.
+  /// @returns Whether shutdown has drained all accepted work.
+  /// @raises ArgumentError If the limit is zero or negative, before shutdown begins.
+  /// @raises AnyError If the driver or policy fails.
+  closeReady(_ limit: Int) -> Bool {
+    if limit <= 0 { throw ArgumentError("A turn limit must be positive") }
+    beginClose()
+    runReady(limit)
+    isClosed
+  }
+
+  /// Closes admission and stops starting turns once expiry is observed. Zero
+  /// closes admission without driving. A running turn cannot be preempted and
+  /// expiry leaves accepted jobs intact.
+  ///
+  /// @param duration Nonnegative interval for driving shutdown.
+  /// @returns Whether all jobs finished before driving stopped.
+  /// @raises ArgumentError If the interval is negative.
+  /// @raises AnyError If the driver or policy fails.
+  close(timeout duration: Duration) -> Bool {
+    if duration.isNegative { throw ArgumentError("A shutdown timeout must be nonnegative") }
+    checkDriver()
+    if isClosed { return true }
+    if duration.isZero {
+      beginClose()
+      return isClosed
+    }
+    // Establish the cutoff before changing admission. A nested driver
+    // still returns pending immediately if its parent must make progress.
+    let deadline = System.sleep(duration)
+    try {
+      beginClose()
+      let stopped = || { isClosed or deadline.isReady }
+      while not stopped.call() {
+        if not progress(stopped) { return isClosed }
+      }
+      return isClosed
+    } ensure {
+      System.cancelTimer(deadline)
+      ()
+    }
+  }
+
+  /// Closes admission and drives accepted jobs as in `run()`. If progress
+  /// stops, supply the missing input and retry without resubmitting the work.
+  ///
+  /// @returns Whether every accepted job has finished.
+  /// @raises AnyError If the driver or policy fails.
+  close() -> Bool {
+    beginClose()
+    run()
+  }
+}

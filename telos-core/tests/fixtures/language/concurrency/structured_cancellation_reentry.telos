@@ -1,0 +1,84 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, CancellationSource, Executor, Future, TaskScope
+
+// The first listener requests cancellation while the input is notifying
+// its second listener. The value is already committed at that point.
+let driver = Executor.fifo()
+let input = Future<Int>()
+let source = CancellationSource()
+input.subscribeReady(|| { source.requestCancellation(CancellationReason::Explicit); () })
+let mut deferred = false
+let value = driver.spawn(|turn| {
+  let answer = source.token.await(input)
+  try { source.token.checkpoint() } catch error { deferred = true }
+  answer
+})
+driver.runUntilIdle()
+/// @expect 1
+driver.snapshot.waiting
+input.settleValue(42)
+/// @expect 42
+driver.runUntil(value)
+/// @expect true
+deferred
+
+let rejection = Error("committed rejection")
+let rejected = Future<Int>()
+let second = CancellationSource()
+rejected.subscribeReady(|| { second.requestCancellation(CancellationReason::Explicit); () })
+let failure = driver.spawn(|turn| { second.token.awaitObservation(rejected.observe) })
+driver.runUntilIdle()
+rejected.settleError(rejection)
+driver.runUntilIdle()
+/// @expect true
+failure.outcome.unwrap.unwrapErr === rejection
+
+// Cancellation commits while the input is pending. A subsequent value
+// before the waiting turn runs cannot replace the cancellation condition.
+let late = Future<Int>()
+let third = CancellationSource()
+let cancelled = driver.spawn(|turn| { third.token.await(late) })
+driver.runUntilIdle()
+third.requestCancellation(CancellationReason::Explicit)
+late.settleValue(99)
+driver.runUntilIdle()
+let mut same = false
+try { third.token.checkpoint() } catch error {
+  same = cancelled.outcome.unwrap.unwrapErr === error
+}
+/// @expect true
+same
+/// @expect 99
+late.await
+
+// Reentry in the opposite direction. Cancelling the scope publishes a
+// pending task's outcome. Its observer settles the input before the next
+// cancellation listener gets its turn in the same notification batch.
+let linked = CancellationSource()
+let nested = Future<Int>()
+let scopeResult = TaskScope.submit(|scope| {
+  scope.spawn(|| { 1 })
+  let pending = scope.spawn(|| { 2 })
+  pending.observation.subscribeReady(|| { nested.settleValue(43); () })
+  ()
+}, on: driver, limit: 1, pending: 1, cancellation: linked.token)
+let observer = driver.spawn(|turn| { linked.token.awaitObservation(nested.observe) })
+/// @expect 2
+driver.runReady(2)
+linked.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+nested.isReady
+driver.runUntilIdle()
+/// @expect true
+scopeResult.outcome.unwrap.isErr
+/// @expect true
+observer.outcome.unwrap.unwrapErr === scopeResult.outcome.unwrap.unwrapErr
+/// @expect 43
+nested.await
+/// @expect 0
+driver.snapshot.waiting
+/// @expect true
+driver.close()

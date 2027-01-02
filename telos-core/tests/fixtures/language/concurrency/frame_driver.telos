@@ -1,0 +1,91 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Future
+
+// The host lends at most two admissions to each frame. Waking a frame
+// waiter after the first boundary puts it behind C and the yielded B.
+let frames = Executor.fifo()
+let frame = Future<Unit>()
+let order = List<Int>()
+let a = frames.spawn(|turn| {
+  order.append(1)
+  frame.await
+  order.append(5)
+  5
+})
+let b = frames.spawn(|turn| {
+  order.append(2)
+  turn.yield()
+  order.append(4)
+  4
+})
+let c = frames.spawn(|turn| { order.append(3); 3 })
+let mut outside = false
+System.schedule(|| { outside = true; () })
+/// @expect 2
+frames.runReady(2)
+/// @expect 2
+order.size
+/// @expect 1
+frames.snapshot.waiting
+frame.settleValue(())
+/// @expect 3
+frames.snapshot.ready
+/// @expect 2
+frames.runReady(2)
+/// @expect 3
+order.at(2)
+/// @expect 4
+order.at(3)
+/// @expect false
+a.isReady
+/// @expect 1
+frames.runReady(2)
+/// @expect 5
+order.at(4)
+/// @expect false
+outside
+/// @expect true
+frames.close()
+System.runUntilIdle()
+/// @expect true
+outside
+
+// A waiting drive may service compatibility producers. Even if that
+// producer calls back, the same driver cannot recursively select work.
+let driver = Executor.fifo()
+let input = Future<Int>()
+let mut denied = false
+let mut turns = 0
+let job = driver.spawn(|turn| {
+  while not input.isReady and turns < 8 {
+    turns = turns + 1
+    turn.yield()
+  }
+  input.await
+})
+System.schedule(|| {
+  try { driver.runOne() } catch error { denied = true }
+  input.settleValue(42)
+  ()
+})
+/// @expect 42
+driver.runUntil(job)
+/// @expect true
+denied
+/// @expect 1
+turns
+
+// A poll which fulfills the requested result must stop before selecting
+// an unrelated job. No waiting on a physical deadline is needed.
+let unrelated = driver.spawn(|turn| { 12 })
+let due = System.sleep(Duration.milliseconds(0))
+driver.runUntil(due.observe)
+/// @expect false
+unrelated.isReady
+/// @expect true
+driver.close()
+/// @expect 12
+unrelated.await

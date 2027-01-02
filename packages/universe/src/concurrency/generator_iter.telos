@@ -1,0 +1,81 @@
+//! Single-pass iteration over a generator's yielded elements.
+
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.iteration import Iter
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+from .execution import ResumeError
+from .fiber import Fiber
+from .generator import CoroutineStop, Generator
+
+/// A protocol violation is distinct from an escaping producer failure.
+export data GeneratorIterationError {
+  /// The drive was declined without producing an item.
+  Refused(_ reason: ResumeError)
+  /// The producer suspended outside its yield port.
+  Unrequested
+  /// The callback has returned and the cursor can no longer drive the body.
+  Expired
+  /// Only the fiber running the consumer can advance this cursor.
+  WrongFiber
+}
+
+impl Display for GeneratorIterationError {
+  format(_ writer: any TextWriter) -> Unit {
+    match self {
+      GeneratorIterationError::Refused(_) => writer.write("Generator entry refused")
+      GeneratorIterationError::Unrequested => writer.write("Generator suspended without an item")
+      GeneratorIterationError::Expired => writer.write("Generator iteration scope has ended")
+      GeneratorIterationError::WrongFiber => writer.write("Generator cursor belongs to another fiber")
+    }
+  }
+}
+
+impl ErrorProtocol for GeneratorIterationError {}
+
+/// The scope attempted closure but the producer remains live. Inspect the
+/// outcome and resume a suspension with next(), or retry a refused close.
+export data GeneratorCleanupPending<Y, R> internal(
+  _ generator: Generator<Y, R>,
+  _ outcome: Result<CoroutineStop<Y, R>, ResumeError>
+)
+
+impl<Y, R> Display for GeneratorCleanupPending<Y, R> {
+  format(_ writer: any TextWriter) -> Unit {
+    writer.write("Generator cleanup still needs a driver")
+  }
+}
+
+impl<Y, R> ErrorProtocol for GeneratorCleanupPending<Y, R> {}
+
+/// Borrowed cursor supplied by Generator.withItems. A completed cursor
+/// remains exhausted. An escaped live cursor loses its right to enter.
+export class GeneratorIter<Y, R> {
+  mut _owner: Option<Fiber>
+  mut _pull: Option<() -> Option<Y>>
+  mut _ended: Bool = false
+
+  internal init Self(_ pull: () -> Option<Y>) {
+    _owner = Some(Fiber.current)
+    _pull = Some(pull)
+  }
+
+  internal invalidate() -> Unit {
+    _pull = None
+    _owner = None
+  }
+
+  /// Advances to one yield or completion. Producer failures propagate.
+  next -> Option<Y> {
+    if _ended { return None }
+    if _owner.isNone { throw GeneratorIterationError::Expired }
+    if not (_owner.unwrap === Fiber.current) { throw GeneratorIterationError::WrongFiber }
+    let step = _pull.unwrap.call()
+    if step.isNone { _ended = true }
+    step
+  }
+}
+
+impl<Y, R> Iter for GeneratorIter<Y, R> {
+  type Item = Y
+}

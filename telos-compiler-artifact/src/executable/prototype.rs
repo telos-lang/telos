@@ -1303,7 +1303,7 @@ fn decode_inner(
     validate_shape(&row, caps, schema)?;
     Ok(row)
 }
-fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -> bool {
+fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1, schema: u32) -> bool {
     matches!(
         instruction,
         PortableInstructionV1::Invoke { .. }
@@ -1314,7 +1314,13 @@ fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -
             | PortableInstructionV1::InvokeAssociatedFamilyPack { .. }
             | PortableInstructionV1::InvokeSubscriptSetPack { .. }
             | PortableInstructionV1::TryInvokeExact { .. }
-    )
+    ) || (schema >= super::EXECUTABLE_SCHEMA_V53
+        && matches!(
+            instruction,
+            PortableInstructionV1::InvokeTraitSelected { .. }
+                | PortableInstructionV1::InvokeTraitRequirement { .. }
+                | PortableInstructionV1::InvokeExistentialRequirement { .. }
+        ))
 }
 
 fn instruction_is_case_trait_site(instruction: &PortableInstructionV1) -> bool {
@@ -1388,7 +1394,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
     if row
         .send_sites
         .iter()
-        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
+        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize], schema))
     {
         return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
     }
@@ -1484,7 +1490,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
     if row
         .proxy_creation_sites
         .iter()
-        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
+        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize], 0))
     {
         return Err(invalid("prototype proxy-creation site is attached to a non-send instruction"));
     }
@@ -1497,7 +1503,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
     if row
         .family_restriction_sites
         .iter()
-        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
+        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize], 0))
     {
         return Err(invalid("prototype Family restriction site is attached to a non-send instruction"));
     }

@@ -447,6 +447,9 @@ pub struct SemanticSnapshot {
     pub generated_runtime_requirements: Arc<[telos_modules::RuntimeDependencyRequirement]>,
     /// Validated `deriving CliArguments` plans keyed by canonical target declaration.
     pub cli_derivation_plans: Arc<BTreeMap<DeclarationId, crate::cli_derive_plan::CliDerivationPlan>>,
+    /// Fully checked ordinary witnesses and exact source recipe projections.
+    pub error_recipes: Arc<BTreeMap<DeclarationId, crate::error_recipe::ErrorRecipe>>,
+    pub recipe_aliases: Arc<BTreeMap<ModuleId, Vec<crate::error_recipe::RecipeAlias>>>,
     /// Synthetic `cli` root module alias bindings injected during `CliArguments` elaboration.
     pub cli_derivation_aliases: Arc<BTreeMap<ModuleId, crate::cli_derive::CliDerivationAliasBinding>>,
     pub status: SnapshotStatus,
@@ -593,6 +596,8 @@ impl SemanticSnapshot {
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
             cli_derivation_plans: Arc::new(BTreeMap::new()),
+            error_recipes: Arc::default(),
+            recipe_aliases: Arc::default(),
             cli_derivation_aliases: Arc::new(BTreeMap::new()),
             status: SnapshotStatus::Complete,
         }
@@ -715,6 +720,8 @@ impl SemanticSnapshot {
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
             cli_derivation_plans: Arc::new(BTreeMap::new()),
+            error_recipes: Arc::default(),
+            recipe_aliases: Arc::default(),
             cli_derivation_aliases: Arc::new(BTreeMap::new()),
             status: SnapshotStatus::Complete,
         }
@@ -947,6 +954,79 @@ impl SemanticSnapshot {
             ConformanceResolution::Proven(evidence) => Some(evidence),
             _ => None,
         }
+    }
+
+    /// A selected conditional implementation needs the proofs for its own
+    /// constraints. A raw witness head alone cannot authorize those slots.
+    pub fn checked_implementation_evidence(
+        &self,
+        head: &Arc<ConformanceEvidence>,
+        caller: Option<&crate::generic_evidence::GenericEvidenceEnvironment>,
+    ) -> Option<crate::generic_evidence::GenericConformanceEvidence> {
+        use crate::generic_evidence::{GenericConformanceEvidence, GenericConformanceProof, query_generic_conformance_proof};
+        let plan = self.conformance_witness_plans.get(&head.source_head)?;
+        if plan.generic_signature.as_ref().is_none_or(|sig| sig.constraints.is_empty()) {
+            return Some(GenericConformanceEvidence::Exact(Arc::clone(head)));
+        }
+        let mut store = self.store.fork_query_overlay();
+        let proof = query_generic_conformance_proof(
+            &crate::types::parameter::TypeTerm::Canonical(head.exact_target),
+            &head.exact_trait_ref,
+            caller,
+            Some(&self.conformance_index),
+            Some(&self.conformance_witness_plans),
+            Some(&self.trait_surfaces),
+            Some(&self.derived_conformance_rules),
+            Some(&self.declarations),
+            Some(self.hierarchy.as_ref()),
+            Some(&mut store),
+        );
+        match proof {
+            GenericConformanceProof::Proven(GenericConformanceEvidence::Derived(derived))
+                if derived.exact_source().is_some_and(|source| source.source_head == head.source_head) =>
+            {
+                Some(GenericConformanceEvidence::Derived(derived))
+            }
+            GenericConformanceProof::Proven(GenericConformanceEvidence::Exact(exact)) if exact.source_head == head.source_head => {
+                Some(GenericConformanceEvidence::Exact(exact))
+            }
+            _ => None,
+        }
+    }
+
+    /// A forwarding proxy can expose the registered final route of its
+    /// checked T::Surface. This grants no conformance to the surface itself.
+    pub fn proxy_final_route(&self, call: &crate::checker::analysis::CallSpecialization) -> Option<crate::identity::CallableId> {
+        use crate::types::store::StaticArgument;
+        let binding = |index| {
+            call.bindings.iter().find_map(|(parameter, argument)| match argument {
+                StaticArgument::Term(ty) if self.store.type_parameter(*parameter).index == index => Some(*ty),
+                _ => None,
+            })
+        };
+        let surface = binding(crate::core_surface::proxy_of_surface_parameter(&call.callable)?)?;
+        let target = binding(crate::core_surface::proxy_of_target_parameter(&call.callable)?)?;
+        if crate::types::projection::behavioral_surface_subject(&self.store, surface) != Some(target) {
+            return None;
+        }
+        let proof = self.conformance_evidence_for(target, &crate::core_surface::registered_error_trait())?;
+        let registered = crate::core_surface::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT).ok()?;
+        // Match ordinary send precedence. A nominal route (including an
+        // inherited one) already has a stub and must keep its own contract.
+        let owner = self.store.nominal_origin_declaration(target)?;
+        if self
+            .dispatch
+            .resolve_callable_id(self.hierarchy.as_ref(), owner, registered.side, &registered.selector)
+            .is_some()
+        {
+            return None;
+        }
+        proof.requirements.iter().find_map(|(requirement, selection)| match selection {
+            crate::impls::RequirementSelectionTemplate::TraitDefault { callable } if *callable == registered && requirement.source_callable() == registered => {
+                Some(callable.clone())
+            }
+            _ => None,
+        })
     }
 
     /// Normalizes a canonical type through exact published conformance

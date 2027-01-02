@@ -217,6 +217,24 @@ Setter assignment syntax may discard the callable result and produce `Unit` at t
 
 A real Closure creates a new callable activation.
 
+The braces of a source `try`, `on`, `catch` or `ensure` clause preserve
+the enclosing return destination. A compiler may lower a clause to a
+callback. That callback introduces no new source-level return target.
+An explicit return evaluates its operand once. Pending cleanup runs before
+the enclosing callable returns. A cleanup that raises supersedes the return.
+
+For example, `recover()` returns `21`.
+
+```telos
+fn recover() -> Int {
+  try { throw Error("missing") } catch e { return 21 }
+  0
+}
+```
+
+A closure written inside a handler, or passed explicitly to `.on` or
+`.ensure`, retains its own return destination.
+
 Lexical control-flow constructs inside that Closure cannot target loops or other lexical control scopes outside the Closure activation.
 
 For example, a `break` inside a nested Closure cannot break a loop executing in the creating Method.

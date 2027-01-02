@@ -1,3 +1,5 @@
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 from .failure import AssertionRelation
 from .identity import SourceIdentity
 from .value import TestValue
@@ -36,3 +38,7 @@ class AssertionRaised is Error {
 }
 
 export AssertionRaised
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for AssertionRaised {}
+impl ErrorProtocol for AssertionRaised {}

@@ -48,6 +48,8 @@ The retired historical corpus is not a second source of normative authority.
 | `then` control-flow forms | [lang/control-flow/then-forms.md](lang/control-flow/then-forms.md) |
 | Collection literal syntax and typing | [lang/collection/sequence-literals.md](lang/collection/sequence-literals.md) |
 | Universe collection families and APIs | [universe/collection/collection-families.md](universe/collection/collection-families.md) |
+| Cooperative execution, futures, tasks, channels and synchronization | [universe/concurrency.md](universe/concurrency.md) |
+| Generator, receiver and bounded concurrent traversal | [universe/concurrent-iteration.md](universe/concurrent-iteration.md) |
 | Universe iteration library and reusable cursors | [universe/iteration.md](universe/iteration.md) |
 | Numeric language specifications already promoted | [lang/numeric/](lang/numeric/) |
 | Portable compiler artifacts | [compiler/telosc.md](compiler/telosc.md) |

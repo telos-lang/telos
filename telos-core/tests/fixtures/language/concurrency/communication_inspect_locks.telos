@@ -1,0 +1,97 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+
+from universe.concurrency import (
+  Barrier, CancellationReason, CancellationSource, Executor, Future,
+  Mutex, Semaphore, WaitKind, WaitSnapshot
+)
+
+fn waiting(_ driver: Executor, _ kind: WaitKind) -> WaitSnapshot {
+  let all = driver.inspect.waits.iter
+  while let Option::Some(item) = all.next {
+    if item.kind === kind { return item }
+  }
+  throw Error("Expected a pending wait")
+}
+
+// The final contender stays queued across a handoff. Its dependency
+// changes only once the next body enters. Earlier snapshots stay frozen.
+let driver = Executor.fifo()
+let lock = Mutex<Int>(17)
+let releaseFirst = Future<Unit>()
+let releaseNext = Future<Unit>()
+let first = driver.spawn(|turn| { lock.withLock |value| { releaseFirst.await; value } })
+let next = driver.spawn(|turn| { lock.withLock |value| { releaseNext.await; value } })
+let last = driver.spawn(|turn| { lock.withLock |value| { value } })
+driver.runUntilIdle()
+let initial = waiting(driver, WaitKind::Mutex)
+let original = initial.owner.unwrap
+/// @expect true
+initial.dependencies.peek.unwrap == original
+releaseFirst.settleValue(())
+/// @expect true
+driver.runOne()
+/// @expect true
+waiting(driver, WaitKind::Mutex).owner.isNone
+/// @expect true
+driver.runOne()
+let changed = waiting(driver, WaitKind::Mutex)
+/// @expect true
+changed.owner.unwrap != original
+/// @expect true
+changed.resources.peek.unwrap == initial.resources.peek.unwrap
+releaseNext.settleValue(())
+driver.runUntilIdle()
+/// @expect 51
+first.await + next.await + last.await
+/// @expect true
+initial.owner.unwrap == original
+/// @expect true
+driver.inspect.waits.isEmpty
+
+let permits = Semaphore(3)
+let release = Future<Unit>()
+let cancel = CancellationSource()
+let holding = driver.spawn(|turn| { permits.withPermits(2, || { release.await; 4 }) })
+let blocked = driver.spawn(|turn| { permits.withPermits(3, || { 9 }, cancelling: cancel.token) })
+driver.runUntilIdle()
+let request = waiting(driver, WaitKind::Semaphore)
+/// @expect 3
+request.requested.unwrap
+/// @expect true
+request.cancellable
+/// @expect true
+request.owner.isNone
+cancel.requestCancellation(CancellationReason::Explicit)
+release.settleValue(())
+driver.runUntilIdle()
+/// @expect true
+blocked.outcome.unwrap.isErr
+/// @expect 4
+holding.await
+/// @expect 3
+permits.available
+
+let barrier = Barrier(2)
+let a = barrier.register()
+let b = barrier.register()
+driver.spawn(|turn| { a.arrive() })
+driver.runUntilIdle()
+let beginning = waiting(driver, WaitKind::Barrier)
+/// @expect 0
+beginning.generation.unwrap
+b.arrive()
+driver.runUntilIdle()
+driver.spawn(|turn| { b.arrive() })
+driver.runUntilIdle()
+let following = waiting(driver, WaitKind::Barrier)
+/// @expect 1
+following.generation.unwrap
+/// @expect true
+following.resources.peek.unwrap == beginning.resources.peek.unwrap
+a.arrive()
+/// @expect true
+driver.close()
+/// @expect true
+driver.inspect.waits.isEmpty

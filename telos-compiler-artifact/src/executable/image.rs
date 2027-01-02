@@ -210,6 +210,62 @@ impl ExecutableImageV1 {
             })
     }
 
+    /// Visit deferred requirements wherever a generic recipe can be nested.
+    /// Schema selection and package admission must see the same set of slots.
+    pub fn try_for_each_packed_requirement<E>(
+        &self,
+        mut visit: impl FnMut(usize, usize, &PortableExistentialRequirementInvocationV1) -> Result<(), E>,
+    ) -> Result<(), E> {
+        fn walk<E>(slot: &PortableConformanceSlotV1, visit: &mut impl FnMut(&PortableExistentialRequirementInvocationV1) -> Result<(), E>) -> Result<(), E> {
+            match slot {
+                PortableConformanceSlotV1::Packed { invocation } => visit(invocation),
+                PortableConformanceSlotV1::Forwarded { .. } => Ok(()),
+                PortableConformanceSlotV1::Selection { nested, .. } | PortableConformanceSlotV1::DerivedConditional { nested, .. } => {
+                    nested.iter().try_for_each(|entry| walk(&entry.recipe, visit))
+                }
+            }
+        }
+        for (index, pool) in self.semantic_pools.iter().enumerate() {
+            for (row, environment) in pool.call_environments.iter().enumerate() {
+                for slot in &environment.conformance_slots {
+                    walk(slot, &mut |invocation| visit(index, row, invocation))?;
+                }
+            }
+            for (row, pack) in pool.existential_packs.iter().enumerate() {
+                for slot in pack.alternatives.iter().flat_map(|alt| &alt.evidence.views).flat_map(|view| &view.slots) {
+                    walk(&slot.recipe, &mut |invocation| visit(index, row, invocation))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Schema 53 adds call-site selectors and checked send-site contracts on trait invocations.
+    pub fn requires_executable_schema_v53(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.trait_call_selectors.is_empty())
+            || self.prototypes.iter().any(|prototype| {
+                prototype.send_sites.iter().any(|site| {
+                    matches!(
+                        prototype.code.get(site.instruction as usize),
+                        Some(
+                            PortableInstructionV1::InvokeTraitSelected { .. }
+                                | PortableInstructionV1::InvokeTraitRequirement { .. }
+                                | PortableInstructionV1::InvokeExistentialRequirement { .. }
+                        )
+                    )
+                })
+            })
+    }
+
+    /// Schema 52 adds packed requirements and exposed final proxy routes.
+    pub fn requires_executable_schema_v52(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| {
+            pool.proxy_creation_specs
+                .iter()
+                .any(|spec| matches!(spec.delivery, PortableProxyDeliveryV1::FinalRoute { .. }))
+        }) || self.try_for_each_packed_requirement(|_, _, _| Err(())).is_err()
+    }
+
     /// Reports whether runtime-checked existential packs require schema 51.
     pub fn requires_executable_schema_v51(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.checked_existential_packs.is_empty())
@@ -737,6 +793,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreCheckedExistentialPacksV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V53 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreTraitCallSelectorsV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -830,7 +892,9 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V48
             | super::EXECUTABLE_SCHEMA_V49 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V50 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V22,
-            super::EXECUTABLE_SCHEMA_V51 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V23,
+            super::EXECUTABLE_SCHEMA_V51 | super::EXECUTABLE_SCHEMA_V52 | super::EXECUTABLE_SCHEMA_V53 => {
+                self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V23
+            }
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -884,6 +948,12 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V53 && self.requires_executable_schema_v53() {
+            return Err(invalid("trait call selectors require executable schema 53"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V52 && self.requires_executable_schema_v52() {
+            return Err(invalid("packed conformance slots or final proxy routes require executable schema 52"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V51 && self.requires_executable_schema_v51() {
             return Err(invalid("checked existential packs require executable schema 51 and portable bytecode ABI 23"));
@@ -1892,6 +1962,8 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V49
             | super::EXECUTABLE_SCHEMA_V50
             | super::EXECUTABLE_SCHEMA_V51
+            | super::EXECUTABLE_SCHEMA_V52
+            | super::EXECUTABLE_SCHEMA_V53
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -2023,6 +2095,11 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V51 {
         read_vec_with_cap::<PortableSemanticPoolPreCheckedExistentialPacksV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V53 {
+        read_vec_with_cap::<PortableSemanticPoolPreTraitCallSelectorsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -2425,6 +2502,7 @@ impl PortableSemanticPoolV1 {
             self.existential_requirement_invocations.len(),
             self.existential_packs.len(),
             self.checked_existential_packs.len(),
+            self.trait_call_selectors.len(),
             self.type_parameter_class_receivers.len(),
             self.type_tests.len(),
             self.runtime_test_carriers.len(),
@@ -2823,6 +2901,25 @@ impl PortableSemanticPoolV1 {
                 check_trait_selection_target(&slot.target, type_len)?;
             }
         }
+        let mut seen_call_selector_targets = BTreeSet::new();
+        for entry in &self.trait_call_selectors {
+            let (tag, index, len) = match &entry.target {
+                PortableTraitCallTargetV1::TraitInvocation { index } => (0u8, *index, self.trait_invocations.len()),
+                PortableTraitCallTargetV1::TraitRequirementInvocation { index } => (1u8, *index, self.trait_requirement_invocations.len()),
+                PortableTraitCallTargetV1::ExistentialRequirementInvocation { index } => (2u8, *index, self.existential_requirement_invocations.len()),
+            };
+            if (index as usize) >= len {
+                return Err(invalid("trait call selector target index out of bounds"));
+            }
+            if !seen_call_selector_targets.insert((tag, index)) {
+                return Err(invalid("duplicate trait call selector target"));
+            }
+            let decoded = telos_common::selector::Selector::try_decode_exact(&entry.call_selector)
+                .map_err(|_| invalid("invalid trait call selector"))?;
+            if decoded.encode() != entry.call_selector {
+                return Err(invalid("noncanonical trait call selector"));
+            }
+        }
         for pack in &self.existential_packs {
             for alt in &pack.alternatives {
                 for view in &alt.evidence.views {
@@ -2927,7 +3024,7 @@ fn check_conformance_slot(slot: &PortableConformanceSlotV1, type_len: usize) -> 
                 check_conformance_slot(&entry.recipe, type_len)?;
             }
         }
-        PortableConformanceSlotV1::Forwarded { .. } => {}
+        PortableConformanceSlotV1::Forwarded { .. } | PortableConformanceSlotV1::Packed { .. } => {}
         PortableConformanceSlotV1::DerivedConditional { bindings, nested, .. } => {
             for binding in bindings {
                 check_runtime_type_recipe(&binding.recipe, type_len)?;
@@ -2999,7 +3096,7 @@ fn check_conformance_slot_owner(slot: &PortableConformanceSlotV1, admitted: &BTr
                 check_conformance_slot_owner(&entry.recipe, admitted)?;
             }
         }
-        PortableConformanceSlotV1::Forwarded { .. } => {}
+        PortableConformanceSlotV1::Forwarded { .. } | PortableConformanceSlotV1::Packed { .. } => {}
     }
     Ok(())
 }
@@ -3039,7 +3136,7 @@ fn conformance_slot_rows(slot: &PortableConformanceSlotV1) -> Option<usize> {
         PortableConformanceSlotV1::Selection { nested, .. } => nested
             .iter()
             .try_fold(nested.len(), |sum, entry| sum.checked_add(conformance_slot_rows(&entry.recipe)?)),
-        PortableConformanceSlotV1::Forwarded { .. } => Some(0),
+        PortableConformanceSlotV1::Forwarded { .. } | PortableConformanceSlotV1::Packed { .. } => Some(0),
         PortableConformanceSlotV1::DerivedConditional { bindings, nested, .. } => {
             nested.iter().try_fold(bindings.len().checked_add(nested.len())?, |sum, entry| {
                 sum.checked_add(conformance_slot_rows(&entry.recipe)?)

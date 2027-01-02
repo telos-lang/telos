@@ -1,0 +1,7 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic, message: "the capture result type is determined by the callable") "type.call.shape_mismatch"
+
+let work = || { 42 }
+work.attempt<String>()

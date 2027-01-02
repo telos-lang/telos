@@ -1,0 +1,265 @@
+//! Fixed participation across repeated cooperative rendezvous.
+//!
+//! Register once per worker and reuse that registration across rounds.
+//! The last arrival leads the completed round. Its peers may already be
+//! running when it performs leader work. Add a second rendezvous if all
+//! workers must wait for that work to finish.
+//!
+//! Cancellation breaks the round for everyone. After reset, distribute
+//! fresh registrations before attempting another round.
+//!
+//! ```telos
+//! from universe.concurrency import Barrier, BarrierResult, CancellationSource, CancellationReason
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn leadRound() -> Unit {
+//!   let worker = Barrier(1).register()
+//!   match worker.arrive() {
+//!     BarrierResult::Released(round, leader) => { if leader { print(round) } }
+//!     BarrierResult::Broken(_, _) => throw Error("Incomplete round")
+//!   }
+//! }
+//!
+//! @test
+//! fn resetBrokenRound() -> Unit {
+//!   let gate = Barrier(2)
+//!   let worker = gate.register()
+//!   let stop = CancellationSource()
+//!   stop.requestCancellation(CancellationReason::Explicit)
+//!   worker.arrive(cancelling: stop.token)
+//!   if not gate.isBroken { throw Error("Expected a broken round") }
+//!   if not gate.reset() { throw Error("Reset refused") }
+//!   if gate.isBroken or gate.generation != 1 { throw Error("Wrong generation") }
+//! }
+//! ```
+
+from .cancellation import CancellationReason, CancellationToken
+from .completion_source import CompletionSource
+from .observation import WaitKind, WaitPlan
+from .subscription import FutureSubscription
+from .turn import Turn
+from universe.diagnostic.argument import ArgumentError
+
+/// The decision shared by arrivals in one barrier generation. A successful
+/// round designates its final arrival as leader.
+export data BarrierResult {
+  /// All required participants arrived.
+  ///
+  /// @param generation Number of the completed round, before the barrier advanced.
+  /// @param leader `true` only for the arrival that completed this round.
+  Released(_ generation: Int, _ leader: Bool)
+
+  /// The round ended without the required arrivals.
+  ///
+  /// @param generation Number of the interrupted round.
+  /// @param reason First cause of breakage, shared by every participant.
+  Broken(_ generation: Int, _ reason: CancellationReason)
+}
+
+/// A reusable registration for one place at a barrier. Copies share the
+/// same place and may have only one outstanding arrival. Reset invalidates
+/// the registration.
+export class BarrierParticipant {
+  /// Barrier at which this registration can arrive.
+  _barrier: Barrier
+
+  /// Round this registration can enter next. Advances only after release.
+  mut _generation: Int
+
+  /// Guards against overlapping arrivals through the same registration.
+  mut _waiting: Bool = false
+
+  /// Binds a registration to the current round of its barrier.
+  ///
+  /// @param barrier Owner of this participant's place.
+  /// @param generation First eligible round.
+  internal init Self(_ barrier: Barrier, _ generation: Int) {
+    _barrier = barrier
+    _generation = generation
+  }
+
+  /// Records an arrival and waits for the round to finish. A successful
+  /// release advances this registration to the next round.
+  ///
+  /// @returns The completed generation and leadership flag, or the first break reason.
+  /// @raises Error If already waiting, using an expired registration or unable to
+  ///   progress.
+  arrive() -> BarrierResult = enter(Option::None)
+
+  /// Arrives with a cancellation point. An unmasked request before release
+  /// breaks the round for every participant. A completed release stands.
+  ///
+  /// @param token Token whose request can break this generation.
+  /// @returns The shared release or break decision, including cancellation as `Broken`.
+  /// @raises Error If already waiting, using an expired registration or unable to
+  ///   progress.
+  arrive(cancelling token: CancellationToken) -> BarrierResult = enter(Option::Some(token))
+
+  /// Guards one outstanding arrival and clears the guard on every exit.
+  ///
+  /// @param cancellation Optional token that can break the round.
+  /// @returns The result for the registration's current generation.
+  /// @raises Error If another arrival is outstanding or the registration has expired.
+  private enter(_ cancellation: Option<CancellationToken>) -> BarrierResult {
+    if _waiting { throw Error("Participant already arrived in this barrier generation") }
+    _waiting = true
+    try {
+      let result = _barrier.arrive(_generation, cancellation)
+      match result {
+        BarrierResult::Released(_, _) => { _generation = _generation + 1 }
+        BarrierResult::Broken(_, _) => ()
+      }
+      return result
+    } ensure { _waiting = false }
+  }
+}
+
+/// Synchronizes a fixed number of registered participants across repeated
+/// rounds. The last arrival advances the generation. A broken round retains
+/// its first reason until reset, which requires fresh registrations.
+export class Barrier {
+  /// Required number of arrivals for a successful round.
+  _parties: Int
+
+  /// Places assigned since construction or the most recent reset.
+  mut _registered: Int = 0
+
+  /// Zero-based round number advanced by release or reset.
+  mut _generation: Int = 0
+
+  /// Permanent closure flag preventing reset and registration.
+  mut _closed: Bool = false
+
+  /// First break reason for this generation, absent while intact.
+  mut _broken: Option<CancellationReason>
+
+  /// Per-arrival completions awaiting the current round's decision.
+  mut _pending: List<CompletionSource<BarrierResult>>
+
+  /// Opens generation zero with no registered participants.
+  ///
+  /// @param parties Fixed number of places required in every generation.
+  /// @raises ArgumentError If fewer than one participant is required.
+  init Self(_ parties: Int) {
+    if parties < 1 { throw ArgumentError("A barrier requires at least one participant") }
+    _parties = parties
+    _broken = Option::None
+    _pending = List<CompletionSource<BarrierResult>>()
+  }
+
+  /// Number of the current round, including a broken round awaiting reset.
+  generation -> Int = _generation
+
+  /// Whether this generation has a recorded break reason.
+  isBroken -> Bool = _broken.isSome
+
+  /// Claims one of the fixed places. Reuse the registration after a
+  /// successful release and replace it after reset.
+  ///
+  /// @returns A participant bound to the current generation.
+  /// @raises Error If the barrier is closed or all places have been claimed.
+  register() -> BarrierParticipant {
+    if _closed or _registered == _parties { throw Error("Barrier registration is closed") }
+    _registered = _registered + 1
+    BarrierParticipant(self, _generation)
+  }
+
+  /// Starts a fresh generation only when the barrier is broken and open. All
+  /// existing registrations expire.
+  ///
+  /// @returns `true` if the generation advanced and registration reopened.
+  reset() -> Bool {
+    if _closed or not isBroken { return false }
+    _generation = _generation + 1
+    _registered = 0
+    _broken = Option::None
+    true
+  }
+
+  /// Permanently ends registration and reset. Breaks the current round while
+  /// preserving any earlier break reason.
+  ///
+  /// @returns `true` on the first close.
+  close() -> Bool {
+    if _closed { return false }
+    _closed = true
+    fail(_generation, CancellationReason::Custom("Barrier closed"))
+    true
+  }
+
+  // No participant can observe a partial reset. Each private completion
+  // carries its own result even if the leader immediately starts a new round.
+
+  /// Replaces the pending list before resolving the previous round's waiters.
+  /// Each waiter keeps the decision for its own round.
+  ///
+  /// @param result Outcome to publish to waiting participants.
+  private publish(_ result: BarrierResult) -> Unit {
+    let previous = _pending
+    _pending = List<CompletionSource<BarrierResult>>()
+    let mut i = 0
+    while i < previous.size {
+      previous.at(i).tryResolve(result)
+      i = i + 1
+    }
+  }
+
+  /// Breaks an intact current generation. Ignores late signals for a
+  /// completed or already broken round.
+  ///
+  /// @param generation Round that owns the failed or abandoned arrival.
+  /// @param reason First cause to retain and report.
+  private fail(_ generation: Int, _ reason: CancellationReason) -> Unit {
+    if generation == _generation and not isBroken {
+      _broken = Option::Some(reason)
+      publish(BarrierResult::Broken(generation, reason))
+    }
+    ()
+  }
+
+  /// Commits the last arrival as leader or waits for a decision. Unmasked
+  /// cancellation and abandonment break an unreleased round. The cancellation
+  /// listener is detached on exit.
+  ///
+  /// @param generation Round expected by the registration.
+  /// @param cancellation Optional request that can break this round.
+  /// @returns Release with the leader flag or the recorded break reason.
+  /// @raises Error If the registration is stale or the wait cannot progress.
+  internal arrive(_ generation: Int, _ cancellation: Option<CancellationToken>) -> BarrierResult {
+    if generation != _generation { throw Error("Expired barrier registration") }
+    if cancellation.isSome and cancellation.unwrap.isRequested and not cancellation.unwrap.isMasked {
+      fail(generation, cancellation.unwrap.reason.unwrap)
+    }
+    if isBroken { return BarrierResult::Broken(generation, _broken.unwrap) }
+    if _pending.size + 1 == _parties {
+      _generation = _generation + 1
+      publish(BarrierResult::Released(generation, false))
+      return BarrierResult::Released(generation, true)
+    }
+    let ready = CompletionSource<BarrierResult>()
+    let mut listener: Option<FutureSubscription> = Option::None
+    _pending.rawPush(ready)
+    try {
+      if cancellation.isSome and not cancellation.unwrap.isMasked {
+        let token = cancellation.unwrap
+        let interest = token.subscribeReady || { fail(generation, token.reason.unwrap) }
+        listener = Option::Some(interest)
+      }
+      if Turn.current.isSome and not ready.future.isReady {
+        let plan = WaitPlan(WaitKind::Barrier)
+        plan.resource(self)
+        plan.generation(generation)
+        if listener.isSome { cancellation.unwrap.describeCancellation(plan) }
+        ready.future.describeWait(plan)
+      }
+      return ready.future.await
+    } ensure {
+      if listener.isSome { listener.unwrap.detach() }
+      if not ready.future.isReady {
+        fail(generation, CancellationReason::Custom("Barrier wait abandoned"))
+      }
+      ()
+    }
+  }
+}

@@ -1,0 +1,171 @@
+//! Non-recursive mutual exclusion for cooperating fibers.
+//!
+//! Use the same mutex for every access to shared mutable state. The
+//! callback receives the protected value and can return a separate result.
+//! Ownership survives suspension and ends on return or failure. Avoid
+//! waiting inside the callback for work that needs this same lock.
+//!
+//! A competing fiber can probe with tryWithLock. Recursive acquisition by
+//! the owner raises even on the nonblocking path.
+//!
+//! ```telos
+//! from universe.concurrency import Mutex, LockResult
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn readUnderLock() -> Unit {
+//!   let values = Mutex<List<Int>>(List<Int>())
+//!   values.withLock(|items| { items.append(7); () })
+//!   let count = values.withLock(|items| { items.size })
+//!   print(count)
+//! }
+//!
+//! @test
+//! fn unlockAfterFailure() -> Unit {
+//!   let gate = Mutex<Int>(7)
+//!   try {
+//!     gate.withLock(|value| { if value == 7 { throw Error("Interrupted") }; () })
+//!   } catch error { () }
+//!   match gate.tryWithLock(|value| { value }) {
+//!     LockResult::Acquired(value) => { if value != 7 { throw Error("Value changed") } }
+//!     LockResult::Busy => throw Error("Lock leaked")
+//!   }
+//! }
+//! ```
+
+from .cancellation import CancellationToken
+from .fiber import Fiber
+from .observation import WaitKind, WaitPlan
+from .semaphore import Semaphore, PermitResult
+from .turn import Turn
+
+/// Outcome of trying to enter a mutex without waiting for ownership.
+///
+/// @typeparam R Value produced by the protected callback.
+export data LockResult<R> {
+  /// The callback ran and the mutex was released.
+  ///
+  /// @param result Value returned by the callback.
+  Acquired(_ result: R)
+
+  /// Another reservation prevented immediate entry. The callback did not run.
+  Busy
+}
+
+/// Serializes callbacks that access a shared value through this mutex.
+/// Ownership follows the fiber across suspension. Other aliases of the
+/// value remain outside the lock protocol.
+///
+/// @typeparam T Type of the protected value.
+export class Mutex<T> {
+  /// Value passed to each callback after it acquires ownership.
+  _value: T
+
+  /// Single-permit semaphore providing FIFO admission and release.
+  _gate: Semaphore
+
+  /// Fiber currently executing the protected callback, including while
+  /// suspended.
+  mut _owner: Option<Fiber>
+
+  /// Shared owner information followed by parked waiters during inspection.
+  mut _ownership: Option<WaitPlan>
+
+  /// Creates an unlocked mutex around an existing value.
+  ///
+  /// @param value Object or value to pass to each lock holder.
+  init Self(_ value: T) {
+    _value = value
+    _gate = Semaphore(1)
+    _owner = Option::None
+    _ownership = None
+  }
+
+  /// Rejects recursive entry before attempting a reservation.
+  ///
+  /// @raises Error If this fiber already holds the mutex.
+  private checkOwner() -> Unit {
+    if _owner.isSome and _owner.unwrap === Fiber.current {
+      throw Error("Cannot reacquire a mutex held by the current fiber")
+    }
+    ()
+  }
+
+  /// Publishes the current fiber as owner for the callback and clears
+  /// ownership on every exit. The caller holds the gate reservation.
+  ///
+  /// @typeparam R Return type of the protected operation.
+  /// @param body Operation to invoke with the protected value.
+  /// @returns The callback result.
+  private enter<R>(_ body: (T) -> R) -> R {
+    _owner = Option::Some(Fiber.current)
+    if _ownership.isSome { _ownership.unwrap.owner(_owner.unwrap) }
+    try { return body.call(_value) } ensure {
+      if _ownership.isSome { _ownership.unwrap.clearOwner() }
+      _owner = Option::None
+    }
+  }
+
+  // Waiters follow the current owner across FIFO handoffs. A committed
+  // reservation has no executing owner until the selected body enters.
+
+  /// Describes a contended executor wait using the mutex identity and a live
+  /// link to its current holder. Uncontended entry needs no description.
+  private pendingLock -> Option<WaitPlan> {
+    if _gate.available > 0 or Turn.current.isNone { return None }
+    if _ownership.isNone {
+      let current = WaitPlan(WaitKind::Mutex)
+      if _owner.isSome { current.owner(_owner.unwrap) }
+      _ownership = Some(current)
+    }
+    let plan = WaitPlan(WaitKind::Mutex)
+    plan.resource(self)
+    plan.followOwner(_ownership.unwrap)
+    Some(plan)
+  }
+
+  /// Waits for exclusive access and retains ownership through suspension.
+  /// Releases the lock on normal return or failure.
+  ///
+  /// @typeparam R Return type of the protected operation.
+  /// @param body Callback to run with the protected value.
+  /// @returns The callback result after release.
+  /// @raises Error If the current fiber already owns the mutex.
+  /// @raises AnyError If the callback fails.
+  withLock<R>(_ body: (T) -> R) -> R {
+    checkOwner()
+    _gate.run(1, || { enter(body) }, None, pendingLock)
+  }
+
+  /// Checks the token before acquisition and again after a queued grant.
+  /// Cancellation before entry releases any reservation. Once entered, the
+  /// callback retains the lock through cleanup.
+  ///
+  /// @typeparam R Return type of the protected operation.
+  /// @param body Callback to run with the protected value.
+  /// @param token Controls cancellation of acquisition.
+  /// @returns The callback result after release.
+  /// @raises Error If entry is recursive or unmasked cancellation wins.
+  /// @raises AnyError If the callback fails.
+  withLock<R>(_ body: (T) -> R, cancelling token: CancellationToken) -> R {
+    checkOwner()
+    token.checkpoint()
+    _gate.run(1, || { enter(body) }, Some(token), pendingLock)
+  }
+
+  /// Attempts immediate acquisition. A successful callback may still suspend
+  /// and holds the lock until it exits.
+  ///
+  /// @typeparam R Return type of the protected operation.
+  /// @param body Callback to run only on immediate acquisition.
+  /// @returns `Acquired(result)` or `Busy` without invoking the callback.
+  /// @raises Error If the current fiber already owns the mutex.
+  /// @raises AnyError If the callback fails.
+  tryWithLock<R>(_ body: (T) -> R) -> LockResult<R> {
+    checkOwner()
+    match _gate.tryWithPermits(1, || { enter(body) }) {
+      PermitResult::Granted(result) => LockResult::Acquired(result)
+      PermitResult::Busy => LockResult::Busy
+    }
+  }
+}

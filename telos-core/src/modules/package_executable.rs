@@ -1406,7 +1406,9 @@ fn admit_package_set_with_target(
                 // complete signature/trait layout authority. Compose only the
                 // already authenticated semantic prefix through this package,
                 // never a later dependent or host source snapshot.
-                let proof_snapshot = if image.requires_executable_schema_v33()
+                let proof_snapshot = if image.requires_executable_schema_v53()
+                    || image.requires_executable_schema_v52()
+                    || image.requires_executable_schema_v33()
                     || image.requires_executable_schema_v41()
                     || image.requires_executable_schema_v42()
                     || image.requires_executable_schema_v43()

@@ -84,7 +84,13 @@ impl CheckingContext<'_> {
         };
         for subject in subjects {
             let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
-            let proof = self.prove_existential_pack_conformance(&key);
+            let mut proof = self.prove_existential_pack_conformance(&key);
+            if matches!(proof, GenericConformanceProof::Missing)
+                && let TypeData::ExactCase { enum_type, .. } = *self.store.get(subject)
+            {
+                let widened_key = GenericConformanceKey::new(TypeTerm::Canonical(enum_type), trait_ref.clone());
+                proof = self.prove_existential_pack_conformance(&widened_key);
+            }
             if let Some(terminal) = proof_terminal(&proof) {
                 return Some(terminal);
             }
@@ -124,28 +130,55 @@ impl CheckingContext<'_> {
             TypeData::Never => return,
             _ => ExistentialCoercionKind::Pack,
         };
+        let mut recorded_subject = actual;
         if kind == ExistentialCoercionKind::Pack {
             // A union is packed member by member, so each member's conformance
-            // is its own dependency.
+            // is its own dependency. An exact enum case packing into a trait
+            // implemented on its sum root (including `Self`-returning traits
+            // whose `Self` is erased by `any Tr`) widens to the enclosing sum
+            // when the case itself does not directly conform.
+            let is_union = matches!(self.store.get(actual), TypeData::Union(_));
             let subjects = match self.store.get(actual) {
                 TypeData::Union(members) => members.to_vec(),
                 _ => vec![actual],
             };
+            let mut rewritten_union = Vec::with_capacity(subjects.len());
+            let mut any_widened = false;
             for subject in subjects {
-                let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
-                let proof = self.prove_existential_pack_conformance(&key);
+                let mut key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+                let mut proof = self.prove_existential_pack_conformance(&key);
+                let mut effective_subject = subject;
+                if matches!(proof, GenericConformanceProof::Missing)
+                    && let TypeData::ExactCase { enum_type, .. } = *self.store.get(subject)
+                {
+                    self.record_exact_conformance_query_dependency(&key, &proof);
+                    key = GenericConformanceKey::new(TypeTerm::Canonical(enum_type), trait_ref.clone());
+                    proof = self.prove_existential_pack_conformance(&key);
+                    if proof.is_proven() {
+                        effective_subject = enum_type;
+                        any_widened = true;
+                    }
+                }
                 if let Some(terminal) = proof_terminal(&proof) {
                     self.record_relation_terminal(&terminal);
                     return;
                 }
                 self.record_exact_conformance_query_dependency(&key, &proof);
+                rewritten_union.push(effective_subject);
+            }
+            if any_widened {
+                recorded_subject = if is_union {
+                    self.store.union(&rewritten_union)
+                } else {
+                    rewritten_union[0]
+                };
             }
         }
         let _ = self.existential_coercions.insert_source(
             range,
             ExistentialCoercionAnalysis {
                 source_range: range,
-                subject_type: actual,
+                subject_type: recorded_subject,
                 target_type: expected,
                 kind,
             },
@@ -228,6 +261,20 @@ impl CheckingContext<'_> {
         if let (true, Some(actual)) = (relation.is_proven(), actual.ty()) {
             self.record_existential_coercion(actual, expected, range);
         }
+    }
+
+    /// Observe a concrete target's conformance without introducing a
+    /// conversion at the type expression. A rejected target must also
+    /// be reconsidered when its witness is added by a later edit.
+    pub(super) fn observe_handler_conformance(&mut self, subject: TypeId, trait_ref: TraitRef) -> Option<bool> {
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref);
+        let proof = self.prove_existential_pack_conformance(&key);
+        if let Some(terminal) = proof_terminal(&proof) {
+            self.record_relation_terminal(&terminal);
+            return None;
+        }
+        self.record_exact_conformance_query_dependency(&key, &proof);
+        Some(proof.is_proven())
     }
 
     fn prove_existential_pack_conformance(&mut self, key: &GenericConformanceKey) -> GenericConformanceProof {

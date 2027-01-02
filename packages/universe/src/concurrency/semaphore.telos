@@ -1,0 +1,303 @@
+//! FIFO admission to a bounded resource. Reservations survive suspension.
+//!
+//! Choose a positive capacity and request between one and that many
+//! permits in a single call. The body holds the whole reservation across
+//! waits. Returning or throwing releases it, even after suspension.
+//!
+//! The available count is a snapshot. A queued request for several permits
+//! can prevent a smaller probe from taking an otherwise free permit.
+//!
+//! ```telos
+//! from universe.concurrency import Semaphore, PermitResult
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn reserveBatch() -> Unit {
+//!   let slots = Semaphore(3)
+//!   let free = slots.withPermits(2, || { slots.available })
+//!   print(free)
+//! }
+//!
+//! @test
+//! fn noPartialGrant() -> Unit {
+//!   let slots = Semaphore(2)
+//!   slots.withPermits(1, || {
+//!     match slots.tryWithPermits(2, || { 42 }) {
+//!       PermitResult::Busy => ()
+//!       _ => throw Error("Granted more than available")
+//!     }
+//!   })
+//!   if slots.available != 2 { throw Error("Permit leak") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from .cancellation import CancellationToken
+from .completion_source import CompletionSource
+from .observation import WaitKind, WaitPlan
+from .subscription import FutureSubscription
+from .turn import Turn
+from universe.collection.queue import MutQueue
+from universe.diagnostic.argument import ArgumentError
+
+/// Outcome of requesting a complete permit reservation without waiting.
+///
+/// @typeparam R Result type of the operation requiring permits.
+export data PermitResult<R> {
+  /// The operation ran and released its permits.
+  ///
+  /// @param result Value returned by the operation.
+  Granted(_ result: R)
+
+  /// The full reservation was unavailable in FIFO order. The body did not
+  /// run.
+  Busy
+}
+
+/// One queued reservation. Tracks a grant separately from notification so
+/// cleanup can release permits even when cancellation follows a grant.
+class PermitRequest {
+  /// Number of permits that must be reserved together.
+  _count: Int
+
+  /// Signals successful reservation or a rejected wait.
+  _ready: CompletionSource<Unit>
+
+  /// Whether the semaphore has deducted the requested count for this waiter.
+  mut _granted: Bool = false
+
+  /// Creates a pending request without reserving any permits yet.
+  ///
+  /// @param count Validated number of permits required.
+  init Self(_ count: Int) {
+    _count = count
+    _ready = CompletionSource<Unit>()
+  }
+
+  /// Full reservation required before this request can leave the queue.
+  count -> Int = _count
+
+  /// Whether the waiter can still be granted or rejected.
+  isOpen -> Bool = not _ready.future.isReady
+
+  /// Whether cleanup must return a reservation to the semaphore.
+  isGranted -> Bool = _granted
+
+  /// Attaches resource and cancellation information to the pending wait.
+  ///
+  /// @param plan Description used when the waiter parks on an executor.
+  describe(_ plan: WaitPlan) -> Unit = _ready.future.describeWait(plan)
+
+  /// Waits for a committed reservation.
+  ///
+  /// @raises AnyError If the request was rejected or the wait cannot progress.
+  wait() -> Unit = _ready.future.await
+
+  /// Records the reservation before signalling the waiter so cleanup sees it
+  /// even if cancellation follows immediately.
+  grant() -> Unit {
+    _granted = true
+    _ready.tryResolve(())
+    ()
+  }
+
+  /// Ends a withdrawn wait without granting permits.
+  ///
+  /// @param error Cancellation condition to deliver to the waiter.
+  reject(_ error: AnyError) -> Unit {
+    _ready.tryReject(error)
+    ()
+  }
+}
+
+/// Reserves permits in whole groups and in FIFO order. A smaller request
+/// cannot bypass a waiting predecessor. Reservations survive suspension and
+/// are released on every exit from the body.
+export class Semaphore {
+  /// Fixed upper bound for both available permits and any single request.
+  _capacity: Int
+
+  /// Permits left after deducting every outstanding grant.
+  mut _available: Int
+
+  /// Waiting requests in admission order.
+  _pending: MutQueue<PermitRequest>
+
+  /// Creates a semaphore with every permit available.
+  ///
+  /// @param capacity Total number of permits to manage.
+  /// @raises ArgumentError If capacity is below one.
+  init Self(_ capacity: Int) {
+    if capacity < 1 { throw ArgumentError("Semaphore capacity must be positive") }
+    _capacity = capacity
+    _available = capacity
+    _pending = MutQueue<PermitRequest>()
+  }
+
+  /// Total number of permits managed by this semaphore.
+  capacity -> Int = _capacity
+
+  /// Currently unreserved permits. A queued predecessor may prevent immediate
+  /// acquisition even when this count appears sufficient.
+  available -> Int = _available
+
+  /// Validates the request and deducts the full count only when no earlier
+  /// request has priority.
+  ///
+  /// @param count Number of permits requested together.
+  /// @returns Whether the reservation was made.
+  /// @raises ArgumentError If the count is outside one through capacity.
+  private reserve(_ count: Int) -> Bool {
+    if count < 1 or count > _capacity {
+      throw ArgumentError("Permit count must be between one and the semaphore capacity")
+    }
+    if not _pending.isEmpty or _available < count { return false }
+    _available = _available - count
+    true
+  }
+
+  /// Grants the longest FIFO prefix that fits. Each grant deducts the full
+  /// count before notifying its waiter.
+  private admit() -> Unit {
+    while not _pending.isEmpty {
+      let request = _pending.peek.unwrap
+      if request.count > _available { break }
+      _pending.dequeue
+      _available = _available - request.count
+      request.grant()
+    }
+  }
+
+  /// Restores a reservation and retries queued requests in order.
+  ///
+  /// @param count Number of previously reserved permits to return.
+  private release(_ count: Int) -> Unit {
+    _available = _available + count
+    admit()
+  }
+
+  /// Runs the callback under an existing reservation and returns all permits
+  /// even when the callback raises.
+  ///
+  /// @typeparam R Callback result type.
+  /// @param count Size of the reservation to release.
+  /// @param body Work protected by the reservation.
+  /// @returns The callback result on normal exit.
+  private withReservation<R>(_ count: Int, _ body: () -> R) -> R {
+    try { body.call() } ensure { release(count) }
+  }
+
+  // Cancellation is the only non-FIFO removal. Rotate one full queue so
+  // cancelled requests retain no waiter and survivors keep their order.
+
+  /// Removes one pending request and rechecks admission in case the next
+  /// request now fits.
+  ///
+  /// @param request Queue entry whose wait ended before a grant.
+  private withdraw(_ request: PermitRequest) -> Unit {
+    let mut remaining = _pending.size
+    while remaining > 0 {
+      let next = _pending.dequeue.unwrap
+      if not (request === next) { _pending.enqueue(next) }
+      remaining = remaining - 1
+    }
+    admit()
+  }
+
+  /// Attempts immediate reservation without bypassing earlier requests. The
+  /// callback can suspend once admitted.
+  ///
+  /// @typeparam R Callback result type.
+  /// @param count Number of permits from one through capacity.
+  /// @param body Work to run only if all requested permits are granted.
+  /// @returns `Granted(result)` after release or `Busy` without running the body.
+  /// @raises ArgumentError If the count is out of range.
+  /// @raises AnyError If the callback fails.
+  tryWithPermits<R>(_ count: Int, _ body: () -> R) -> PermitResult<R> {
+    if not reserve(count) { return PermitResult::Busy }
+    PermitResult::Granted(withReservation(count, body))
+  }
+
+  /// Waits for all requested permits, then holds them across waits and
+  /// releases them on return or failure.
+  ///
+  /// @typeparam R Callback result type.
+  /// @param count Number of permits from one through capacity.
+  /// @param body Work to run while the full reservation is held.
+  /// @returns The callback result after release.
+  /// @raises ArgumentError If the count is out of range.
+  /// @raises AnyError If the callback fails.
+  withPermits<R>(_ count: Int, _ body: () -> R) -> R {
+    run(count, body, None, None)
+  }
+
+  /// Checks cancellation before reservation and after a queued grant. A
+  /// winning request withdraws the waiter or releases the grant before entry.
+  /// Once entered, the callback retains the permits through cleanup.
+  ///
+  /// @typeparam R Callback result type.
+  /// @param count Number of permits from one through capacity.
+  /// @param body Work to run with the entire reservation.
+  /// @param token Controls cancellation of acquisition.
+  /// @returns The callback result after release.
+  /// @raises ArgumentError If the count is out of range.
+  /// @raises Error If unmasked cancellation wins before callback entry.
+  /// @raises AnyError If the callback fails.
+  withPermits<R>(_ count: Int, _ body: () -> R, cancelling token: CancellationToken) -> R {
+    token.checkpoint()
+    run(count, body, Some(token), None)
+  }
+
+  // A mutex supplies its public identity in place of its private gate.
+
+  /// Tries immediate reservation before queuing. For queued waits, attaches
+  /// inspection data and optional cancellation. Cleanup withdraws an open
+  /// request or releases a grant, including after a failed checkpoint.
+  ///
+  /// @typeparam R Result type of the protected operation.
+  /// @param count Number of permits required together.
+  /// @param body Work to run after admission.
+  /// @param cancellation Optional token checked by the caller before entry.
+  /// @param description Alternate wait description when a mutex owns the gate.
+  /// @returns The callback result after release.
+  /// @raises ArgumentError If the count is outside one through capacity.
+  /// @raises AnyError If a wait, cancellation check or callback raises.
+  internal run<R>(_ count: Int, _ body: () -> R, _ cancellation: Option<CancellationToken>,
+                  _ description: Option<WaitPlan>) -> R {
+    if reserve(count) { return withReservation(count, body) }
+    let request = PermitRequest(count)
+    let mut interest: Option<FutureSubscription> = Option::None
+    _pending.enqueue(request)
+    try {
+      if cancellation.isSome and not cancellation.unwrap.isMasked {
+        let token = cancellation.unwrap
+        let listener = token.subscribeReady || {
+          if request.isOpen {
+            withdraw(request)
+            request.reject(token.condition.unwrap)
+          }
+          ()
+        }
+        interest = Option::Some(listener)
+      }
+      if request.isOpen and Turn.current.isSome {
+        let plan = if description.isSome { description.unwrap } else {
+          let permits = WaitPlan(WaitKind::Semaphore)
+          permits.resource(self)
+          permits.amount(count)
+          permits
+        }
+        if interest.isSome { cancellation.unwrap.describeCancellation(plan) }
+        request.describe(plan)
+      }
+      request.wait()
+      if cancellation.isSome { cancellation.unwrap.checkpoint() }
+      return body.call()
+    } ensure {
+      if interest.isSome { interest.unwrap.detach() }
+      if request.isGranted { release(count) }
+      else if request.isOpen { withdraw(request) }
+      ()
+    }
+  }
+}

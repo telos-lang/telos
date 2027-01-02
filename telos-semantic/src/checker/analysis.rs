@@ -340,6 +340,8 @@ pub enum GenericCallConformanceSource {
     Exact {
         evidence: Arc<crate::impls::ConformanceEvidence>,
     },
+    /// The exact caller proposition is forwarded from a lexical slot or,
+    /// for existential self-conformance, from the eventual receiver.
     Forwarded {
         caller_conformance: crate::generic_evidence::GenericConformanceKey,
     },

@@ -1,0 +1,111 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Future, Turn
+
+let driver = Executor.fifo()
+let release = Future<Unit>()
+let mut saved: Option<Turn> = None
+let mut started = 0
+let mut finished = 0
+let result = driver.spawn(|turn| {
+  saved = Some(turn)
+  try {
+    turn.yield()
+  } ensure {
+    started = started + 1
+    release.await
+    finished = finished + 1
+  }
+  42
+})
+
+// An invalid turn limit must leave admission open.
+let mut refused = false
+try { driver.closeReady(0) } catch error { refused = true }
+/// @expect true
+refused
+/// @expect false
+driver.snapshot.closing
+refused = false
+try { driver.close(timeout: Duration.milliseconds(-1)) } catch error { refused = true }
+/// @expect true
+refused
+/// @expect false
+driver.snapshot.closing
+/// @expect false
+driver.close(timeout: Duration.milliseconds(0))
+/// @expect 0
+driver.snapshot.turns
+/// @expect true
+driver.snapshot.closing
+/// @expect false
+driver.closeReady(1)
+/// @expect 1
+driver.snapshot.ready
+/// @expect 0
+started
+/// @expect false
+driver.closeReady(1)
+/// @expect 1
+started
+/// @expect 1
+driver.snapshot.waiting
+let waits = driver.pendingWaits
+/// @expect 0
+waits.peek.unwrap
+/// @expect false
+driver.close(timeout: Duration.milliseconds(1))
+/// @expect 1
+driver.snapshot.waiting
+/// @expect false
+driver.close()
+/// @expect false
+driver.close()
+/// @expect false
+result.isReady
+/// @expect false
+driver.snapshot.closed
+refused = false
+try { driver.spawn(|turn| { 0 }) } catch error { refused = true }
+/// @expect true
+refused
+System.gc
+release.settleValue(())
+/// @expect true
+driver.pendingWaits.isEmpty
+/// @expect 1
+waits.size
+/// @expect true
+driver.closeReady(1)
+/// @expect 42
+result.await
+/// @expect 1
+finished
+/// @expect 3
+driver.snapshot.admissions
+/// @expect 3
+driver.snapshot.turns
+/// @expect true
+driver.snapshot.closed
+refused = false
+try { saved.unwrap.checkpoint() } catch error { refused = true }
+/// @expect true
+refused
+
+// A closed driver leaves later externally owned work alone.
+let polls = driver.snapshot.polls
+let later = System.sleep(Duration.milliseconds(0))
+/// @expect true
+driver.close()
+/// @expect false
+driver.runOne()
+driver.runUntilIdle()
+/// @expect true
+driver.snapshot.polls == polls
+/// @expect false
+later.isReady
+System.runUntilIdle()
+/// @expect true
+later.isReady

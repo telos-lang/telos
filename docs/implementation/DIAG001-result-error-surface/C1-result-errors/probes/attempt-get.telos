@@ -1,0 +1,9 @@
+from universe.diagnostic.protocol import MessageError, AnyError
+let original = MessageError("typed failure")
+let fail: () -> Int = || { throw original }
+let attempt: Result<Int, AnyError> = fail.attempt()
+let mut caught = false
+try { attempt.get() } on MessageError failure {
+  caught = failure === original
+}
+print(caught)

@@ -939,6 +939,44 @@ class Unrelated {
 }
 
 #[test]
+fn suspension_capture_edit_and_undo_match_cold_diagnostics() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(59),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("suspension_capture").unwrap()]),
+    );
+    let passive = r#"
+class Probe {
+  Self.run(_ input: Int | String, _ flag: Bool) -> Unit {
+    let mut current: Int | String = input
+    if current is Int and flag {
+      let verified: Int = current
+    }
+  }
+}
+"#;
+    let writer = passive.replace(
+        "if current is Int and flag",
+        "let writer = || { current = \"changed\"; flag }\n    if current is Int and writer()",
+    );
+    let mut session = SemanticWorkspaceSession::new();
+    for (generation, source) in [(1, passive), (2, writer.as_str()), (3, passive)] {
+        let incremental = session.update(input(module.clone(), source, generation)).unwrap();
+        let cold = SemanticWorkspaceSession::new().update(input(module.clone(), source, generation)).unwrap();
+        assert_eq!(incremental.snapshot.diagnostics, cold.snapshot.diagnostics);
+        if generation == 2 {
+            assert!(incremental.snapshot.all_diagnostics().any(|diagnostic| {
+                diagnostic.code == DiagnosticCode::BindingInitializerMismatch
+                    && source[diagnostic.primary_range.start..diagnostic.primary_range.end].contains("current")
+            }));
+        } else {
+            assert!(!incremental.snapshot.has_errors(), "{:?}", incremental.snapshot.diagnostics);
+        }
+    }
+}
+
+#[test]
 fn field_mutability_edit_invalidates_field_and_write_products() {
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(60),

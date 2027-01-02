@@ -1,0 +1,84 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Scheduler, Runnable
+
+let mut stolen: Option<Runnable> = None
+let faulty = Scheduler(
+  enqueue: |ticket| {
+    if stolen.isNone { stolen = Some(ticket) }
+    ()
+  },
+  next: || { stolen }
+)
+let executor = Executor(faulty, budget: 1)
+let mut count = 0
+let value = executor.spawn(|turn| {
+  count = count + 1
+  turn.checkpoint()
+  count = count + 1
+  42
+})
+/// @expect true
+executor.runOne()
+let mut refused = false
+try { executor.runOne() } catch error { refused = true }
+/// @expect true
+refused
+/// @expect 1
+count
+/// @expect 1
+executor.snapshot.ready
+/// @expect true
+executor.snapshot.fault.isSome
+executor.recover(Scheduler.fifo())
+/// @expect 42
+executor.runUntil(value)
+/// @expect 2
+count
+/// @expect true
+executor.close()
+
+let other = Executor(faulty, budget: 1)
+let pending = other.spawn(|turn| { 7 })
+try { other.runOne() } catch error { () }
+/// @expect true
+other.snapshot.fault.isSome
+/// @expect false
+pending.isReady
+other.recover(Scheduler.fifo())
+/// @expect 7
+other.runUntil(pending)
+/// @expect true
+other.close()
+
+// An enqueue failure after retaining a ticket leaves the ledger intact.
+// No user policy runs on the producer's stack.
+let mut published: Option<Runnable> = None
+let mut executions = 0
+let broken = Scheduler(
+  enqueue: |ticket| {
+    published = Some(ticket)
+    throw Error("admission failed")
+  },
+  next: || { published }
+)
+let recoverable = Executor(broken, budget: 1)
+let accepted = recoverable.spawn(|turn| { executions = executions + 1; 17 })
+/// @expect true
+published.isNone
+try { recoverable.runOne() } catch error { () }
+/// @expect true
+published.isSome
+/// @expect true
+recoverable.snapshot.fault.isSome
+/// @expect 0
+executions
+recoverable.recover(Scheduler.fifo())
+/// @expect 17
+recoverable.runUntil(accepted)
+/// @expect 1
+executions
+/// @expect true
+recoverable.close()

@@ -1398,6 +1398,8 @@ pub struct Attribute {
     /// expansion items with ordinary call line-breaking. Empty for a bare
     /// `@name` and for `@name()`.
     pub arguments: Vec<PackItem>,
+    /// Written parentheses, including an empty call. Absent on a bare attribute.
+    pub argument_list_range: Option<SourceRange>,
     /// Source span of the whole attribute, from `@` through the closing `)`.
     pub range: SourceRange,
 }
@@ -4640,6 +4642,9 @@ pub struct BlockExpr {
     pub params: ClosureParameters,
     pub body: Vec<Statement>,
     pub expr_body: bool,
+    /// A compiler-generated block implementing a source `try` clause. Its
+    /// explicit returns belong to the enclosing source callable.
+    pub is_try_clause: bool,
     pub range: SourceRange,
 }
 

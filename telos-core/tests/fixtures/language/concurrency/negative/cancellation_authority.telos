@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, CancellationToken
+
+fn withdraw(_ token: CancellationToken) -> Bool {
+  /// @expect.diagnostic(phase: semantic) "member.inaccessible"
+  token.request(CancellationReason::Explicit)
+}

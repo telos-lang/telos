@@ -202,7 +202,7 @@ pub fn bind_registered_unary(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
         let callable = match &slot.slot_recipe {
             crate::typing::RuntimeConformanceSlotRecipe::Selection { callable, .. }
             | crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { callable, .. } => callable,
-            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(_) => {
+            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(_) | crate::typing::RuntimeConformanceSlotRecipe::Packed(_) => {
                 return Err(RuntimeError::NotAllowed("registration witness depends on forwarded authority".into()).into());
             }
         };
@@ -298,7 +298,7 @@ fn validate_registration_slot_recipe(recipe: &crate::typing::RuntimeConformanceS
     use crate::typing::RuntimeConformanceSlotRecipe as Slot;
     use crate::typing::RuntimeTypeRecipe;
     match recipe {
-        Slot::Forwarded(_) => Some("registration witness depends on forwarded authority"),
+        Slot::Packed(_) | Slot::Forwarded(_) => Some("registration witness depends on forwarded authority"),
         Slot::Selection { nested_slots, .. } => nested_slots.iter().find_map(|(_, nested)| validate_registration_slot_recipe(nested)),
         Slot::DerivedConditional {
             type_bindings, nested_slots, ..

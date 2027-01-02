@@ -1,0 +1,406 @@
+//! Uniform bidirectional coroutines and their input-free generator projection.
+//!
+//! Choose Coroutine when the consumer supplies a value at each yield.
+//! Call start once, then pass the next input to resume. A raw suspension
+//! has no reply slot and needs the zero-argument resume instead.
+//!
+//! Choose Generator for pull iteration. Each next starts or advances the
+//! body. A yielded element and the final return have separate types.
+//! Inspect terminal after completion rather than advancing again.
+//!
+//! ```telos
+//! from universe.concurrency import Generator, CoroutineStop
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn readElement() -> Unit {
+//!   let stream = Generator<Int, String>(|out| {
+//!     out.yield(3)
+//!     "done"
+//!   })
+//!   match stream.next().unwrap {
+//!     CoroutineStop::Yielded(item) => print(item)
+//!     _ => throw Error("Expected an element")
+//!   }
+//!   stream.next().unwrap
+//!   ()
+//! }
+//!
+//! @test
+//! fn closeBeforeFirstPull() -> Unit {
+//!   let mut entered = false
+//!   let stream = Generator<Int, Int>(|out| { entered = true; 1 })
+//!   stream.close().unwrap
+//!   if entered or not stream.isDone { throw Error("Unexpected execution") }
+//!   match stream.terminal.unwrap {
+//!     CoroutineStop::Closed => ()
+//!     _ => throw Error("Expected closed generator")
+//!   }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.diagnostic.error import Raised
+from universe.iteration import Iter, Iterate
+from .computation import Next, Port, Reply, Step
+from .execution import ResumeError
+from .generator_iter import GeneratorIter, GeneratorIterationError, GeneratorCleanupPending
+
+/// Pairs a yielded element with the single reply that supplies its next
+/// input.
+///
+/// @typeparam Y Type delivered to the consumer.
+/// @typeparam S Type of the answer returned to the yielding body.
+data YieldRequest<Y, S>(
+  /// Element exposed in the consumer's `Yielded` stop.
+  _ element: Y,
+
+  /// Answer slot retained by the coroutine until the next input or close.
+  _ reply: Reply<S>
+)
+
+/// Lets a running coroutine exchange an element for its consumer's next
+/// input.
+///
+/// @typeparam Y Element type delivered to the consumer.
+/// @typeparam S Input type supplied on resumption.
+export class YieldPort<Y, S> {
+  /// Request port that transports each element together with its reply.
+  _port: Port<YieldRequest<Y, S>>
+
+  /// Adapts the producer's request port to the yield protocol.
+  ///
+  /// @param port Port bound to the running coroutine.
+  internal init Self(_ port: Port<YieldRequest<Y, S>>) { _port = port }
+
+  /// Publishes one element and suspends the body. Closing the coroutine can
+  /// raise at this call.
+  ///
+  /// @param element Value carried by the next `Yielded` stop.
+  /// @returns The input sent by the consumer on resumption.
+  /// @raises Error If the port is used outside the active body.
+  yield(_ element: Y) -> S {
+    _port.ask<S>(|reply| { YieldRequest<Y, S>(element, reply) })
+  }
+
+  /// Delegates one traversal. The next item is requested only after the
+  /// previous yield resumes. The caller retains ownership of the source.
+  yieldAll<I>(_ source: I) -> Unit
+    where S == Unit, I |= Iterate, <I as Iterate>::Item == Y
+  {
+    _port.checkOwner()
+    let cursor = source.iter
+    while let Option::Some(item) = cursor.next { self.yield(item) }
+    ()
+  }
+}
+
+/// The outcome of an accepted coroutine turn. `Yielded` and `Unrequested`
+/// allow another turn. Entry refusals are reported separately as
+/// `ResumeError`.
+///
+/// @typeparam Y Type of each yielded element.
+/// @typeparam R Type of the final result.
+export data CoroutineStop<Y, R> {
+  /// The body is waiting for the next input.
+  ///
+  /// @param element Value supplied by the suspended call to `yield`.
+  Yielded(_ element: Y)
+
+  /// The body finished normally, possibly after handling a close request.
+  ///
+  /// @param result Final value returned by the body.
+  Returned(_ result: R)
+
+  /// An uncaught failure ended the coroutine.
+  ///
+  /// @param cause Error that escaped the body or its cleanup.
+  Failed(_ cause: AnyError)
+
+  /// The owner closed the coroutine before entry, or the close signal escaped
+  /// the suspended body.
+  Closed
+
+  /// The body suspended without yielding an element. Use `resume()` or
+  /// `close()` to continue without supplying input.
+  Unrequested
+}
+
+/// Exchanges yielded elements for inputs while retaining the body's final
+/// outcome. Only one turn can run at a time.
+///
+/// @typeparam Y Element sent to the consumer.
+/// @typeparam S Input returned to the body by each yield.
+/// @typeparam R Final result of the body.
+export class Coroutine<Y, S, R> {
+  /// Single-use turn available for entry, cleared at a terminal stop.
+  mut _next: Option<Next<YieldRequest<Y, S>, R>>
+
+  /// Outstanding answer slot for the most recent yield, absent for a raw
+  /// suspension.
+  mut _reply: Option<Reply<S>>
+
+  /// Retained final stop used for inspection and repeated close calls.
+  mut _terminal: Option<CoroutineStop<Y, R>>
+
+  /// Identity of the private close signal, reused across suspensions during
+  /// cleanup.
+  mut _closing: Option<AnyError>
+
+  /// Whether any drive has successfully entered the body.
+  mut _started: Bool
+
+  /// Guards against another drive while guest code is already running.
+  mut _busy: Bool
+
+  mut _raised: Option<Raised> = None
+
+  /// The escaping producer failure, excluding the private close signal.
+  raised -> Option<Raised> = _raised
+
+  internal isBusy -> Bool = _busy
+
+  /// Creates an unstarted coroutine. Call `start()` to enter it.
+  ///
+  /// @param body Computation that exchanges values through its private yield port.
+  init Self(_ body: (YieldPort<Y, S>) -> R) {
+    let entry = Next<YieldRequest<Y, S>, R>.create(|port| {
+      body.call(YieldPort<Y, S>(port))
+    })
+    _next = Some(entry)
+    _reply = None
+    _terminal = None
+    _closing = None
+    _started = false
+    _busy = false
+  }
+
+  /// Whether the body has ever been entered. Closing before entry leaves this
+  /// false.
+  isStarted -> Bool = _started
+
+  /// Whether a return, failure or closure has ended the coroutine.
+  isDone -> Bool = _terminal.isSome
+
+  /// The retained terminal stop, or `None` before completion. A yield during
+  /// cleanup still leaves the coroutine live.
+  terminal -> Option<CoroutineStop<Y, R>> = _terminal
+
+  /// Enters the body without supplying an initial input.
+  ///
+  /// @returns The first stop, or a refusal if already started, busy or finished.
+  start() -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if _started or _busy or isDone { return Result::Error(ResumeError::Consumed) }
+    drive(false)
+  }
+
+  /// Answers the most recent yield and drives the body. If entry is refused
+  /// after commitment, retry with `resume()` to avoid sending a second input.
+  ///
+  /// @param input Value returned by the suspended call to `yield`.
+  /// @returns The next stop or a refusal if this turn cannot accept the input.
+  resume(_ input: S) -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if _busy or isDone { return Result::Error(ResumeError::Consumed) }
+    if not _started { return Result::Error(ResumeError::NotStarted) }
+    if _reply.isNone or not _reply.unwrap.tryReply(input) {
+      return Result::Error(ResumeError::Consumed)
+    }
+    _reply = None
+    drive(false)
+  }
+
+  /// Advances a raw suspension or retries entry after an answer was
+  /// committed.
+  ///
+  /// @returns The next stop or a refusal, including `AwaitingReply` for an open yield.
+  resume() -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if _busy or isDone { return Result::Error(ResumeError::Consumed) }
+    if not _started { return Result::Error(ResumeError::NotStarted) }
+    if _reply.isSome { return Result::Error(ResumeError::AwaitingReply) }
+    drive(false)
+  }
+
+  /// Drops an unstarted entry or raises a private close signal at a
+  /// suspension. The body can handle it, fail or yield during cleanup.
+  /// Repeated calls after termination return the retained stop.
+  ///
+  /// @returns The resulting stop, or a refusal if the coroutine cannot be entered.
+  close() -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if _busy { return Result::Error(ResumeError::Consumed) }
+    if isDone { return Result::Ok(_terminal.unwrap) }
+    if not _started { return complete(CoroutineStop<Y, R>::Closed) }
+    if _closing.isNone { _closing = Some(Error("Coroutine closed")) }
+    drive(true)
+  }
+
+  /// Releases the remaining turn, reply and close signal while retaining the
+  /// final stop.
+  ///
+  /// @param stop Return, failure or closure that ends this coroutine.
+  /// @returns The retained stop wrapped as an accepted drive.
+  private complete(_ stop: CoroutineStop<Y, R>) -> Result<CoroutineStop<Y, R>, ResumeError> {
+    _next = None
+    _reply = None
+    _terminal = Some(stop)
+    _closing = None
+    Result::Ok(stop)
+  }
+
+  /// Enters the outstanding turn and translates its step. A refusal keeps the
+  /// turn usable. Only the original close signal is classified as closure if
+  /// it escapes.
+  ///
+  /// @param closing Whether to inject the retained close signal instead of resuming.
+  /// @returns The resulting coroutine stop or the underlying refusal.
+  private drive(_ closing: Bool) -> Result<CoroutineStop<Y, R>, ResumeError> {
+    let next = _next.unwrap
+    let attempt = enter(next, closing)
+    if attempt.isErr { return Result::Error(attempt.unwrapErr) }
+    _started = true
+    _reply = None
+    match attempt.unwrap {
+      Step::Suspended(request, following) => {
+        _next = Some(following)
+        _reply = Some(request.reply)
+        Result::Ok(CoroutineStop<Y, R>::Yielded(request.element))
+      }
+      Step::Unrequested(following) => {
+        _next = Some(following)
+        Result::Ok(CoroutineStop<Y, R>::Unrequested)
+      }
+      Step::Returned(result) => complete(CoroutineStop<Y, R>::Returned(result))
+      Step::Failed(error) => {
+        if _closing.isSome and _closing.unwrap === error {
+          return complete(CoroutineStop<Y, R>::Closed)
+        }
+        _raised = next.raised
+        complete(CoroutineStop<Y, R>::Failed(error))
+      }
+    }
+  }
+
+  private enter(_ next: Next<YieldRequest<Y, S>, R>, _ closing: Bool)
+    -> Result<Step<YieldRequest<Y, S>, R>, ResumeError>
+  {
+    _busy = true
+    try {
+      if closing { return next.discontinue(_closing.unwrap) }
+      return next.resume()
+    } ensure {
+      _busy = false
+    }
+  }
+
+  /// Whether the next advance must supply an input to a pending yield.
+  internal awaitingReply -> Bool = _reply.isSome
+}
+
+/// A pull-based coroutine that needs no input from its consumer. Each pull
+/// advances to one stop. The final result remains available after closure.
+///
+/// @typeparam Y Element type supplied by each yield.
+/// @typeparam R Result type returned at the end of the sequence.
+export class Generator<Y, R> {
+  /// Backing exchange whose yields always receive `Unit` on the next pull.
+  _coroutine: Coroutine<Y, Unit, R>
+
+  // Hold the reservation through cleanup, including suspension in ensure.
+  mut _scoped: Bool = false
+
+  /// Creates a generator whose body starts on the first pull.
+  ///
+  /// @param body Produces elements through its port and returns the final result.
+  init Self(_ body: (YieldPort<Y, Unit>) -> R) {
+    _coroutine = Coroutine<Y, Unit, R>(body)
+  }
+
+  /// Whether the generator has returned, failed or closed.
+  isDone -> Bool = _coroutine.isDone
+
+  /// The retained return, failure or closure, or `None` while still live.
+  terminal -> Option<CoroutineStop<Y, R>> = _coroutine.terminal
+
+  /// Captured failure of the producer, if any.
+  raised -> Option<Raised> = _coroutine.raised
+
+  /// Starts the body or resumes it, answering a pending yield with `Unit`.
+  /// Once it finishes, read `terminal` to retrieve the last stop.
+  ///
+  /// @returns The next stop, or a refusal if the generator is busy or finished.
+  next() -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if _scoped { return Result::Error(ResumeError::Consumed) }
+    advance()
+  }
+
+  private advance() -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if not _coroutine.isStarted { return _coroutine.start() }
+    if _coroutine.awaitingReply { return _coroutine.resume(()) }
+    _coroutine.resume()
+  }
+
+  /// Closes without starting an unused generator. A suspended body can yield
+  /// during cleanup, so check the returned stop before assuming it is done.
+  ///
+  /// @returns The new or retained stop, or a refusal if entry failed.
+  close() -> Result<CoroutineStop<Y, R>, ResumeError> {
+    if _scoped { return Result::Error(ResumeError::Consumed) }
+    _coroutine.close()
+  }
+
+  /// Gives the consumer exclusive access to a fresh generator. Leaving the
+  /// callback closes an unfinished producer, even on break or failure.
+  /// A suspended cleanup transfers the live generator to the caller in
+  /// GeneratorCleanupPending. Resume it explicitly with next().
+  withItems<A>(_ consume: (GeneratorIter<Y, R>) -> A) -> A {
+    if _scoped or _coroutine.isBusy or _coroutine.isStarted or isDone {
+      throw GeneratorIterationError::Refused(ResumeError::Consumed)
+    }
+    let cursor = GeneratorIter<Y, R>(|| { pullItem() })
+    _scoped = true
+    try {
+      return consume.call(cursor)
+    } ensure {
+      cursor.invalidate()
+      try {
+        if not isDone { finishIteration() }
+      } ensure {
+        _scoped = false
+      }
+      ()
+    }
+  }
+
+  private propagate(_ cause: AnyError) -> Never {
+    if raised.isSome { raised.unwrap.rethrow() }
+    cause.raise()
+  }
+
+  private pullItem() -> Option<Y> {
+    // Reading again after a caught failure must reproduce that failure,
+    // without attempting to enter the terminated coroutine.
+    if isDone {
+      if let CoroutineStop::Failed(cause) = terminal.unwrap { propagate(cause) }
+      return None
+    }
+    let attempt = advance()
+    if attempt.isErr { throw GeneratorIterationError::Refused(attempt.unwrapErr) }
+    match attempt.unwrap {
+      CoroutineStop::Yielded(item) => Some(item)
+      CoroutineStop::Returned(_) => None
+      CoroutineStop::Closed => None
+      CoroutineStop::Failed(cause) => propagate(cause)
+      CoroutineStop::Unrequested => throw GeneratorIterationError::Unrequested
+    }
+  }
+
+  private finishIteration() -> Unit {
+    let attempt = _coroutine.close()
+    if not isDone {
+      throw GeneratorCleanupPending<Y, R>(self, attempt)
+    }
+    match attempt.unwrap {
+      CoroutineStop::Failed(cause) => propagate(cause)
+      _ => ()
+    }
+  }
+}

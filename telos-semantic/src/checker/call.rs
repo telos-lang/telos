@@ -72,7 +72,7 @@ pub(crate) struct CallableApplicationTarget {
     pub target: Option<crate::identity::InvocationTargetId>,
     pub authority: CallTargetAuthority,
     pub specialization: Option<DispatchSignatureSpecialization>,
-    pub fixed_generics: Vec<(TypeParameterId, TypeId)>,
+    pub fixed_generics: Vec<(TypeParameterId, StaticArgument)>,
     /// Declaration-owned generic domain needed by constructor/variant
     /// application. It is intentionally kept separate from the callable's
     /// canonical local signature.
@@ -572,7 +572,7 @@ impl CallableApplicationTarget {
     }
 
     pub(crate) fn with_fixed_generics(mut self, fixed_generics: Vec<(TypeParameterId, TypeId)>) -> Self {
-        self.fixed_generics = fixed_generics;
+        self.fixed_generics = fixed_generics.into_iter().map(|(id, ty)| (id, StaticArgument::Term(ty))).collect();
         self
     }
 
@@ -2721,7 +2721,7 @@ fn apply_generic_callable_inner(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
     signature: &CallableSignature,
-    callable: Option<CallableId>,
+    premise: &CallPremise,
     domains: GenericApplicationDomains<'_>,
     fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     args: &[ApplicationArgument<'_>],
@@ -2759,7 +2759,7 @@ fn apply_generic_callable_inner(
         ctx,
         target,
         signature,
-        callable,
+        premise,
         domains,
         fixed_arguments,
         args,
@@ -2780,7 +2780,7 @@ fn apply_generic_callable_in_context(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
     signature: &CallableSignature,
-    callable: Option<CallableId>,
+    premise: &CallPremise,
     domains: GenericApplicationDomains<'_>,
     fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     args: &[ApplicationArgument<'_>],
@@ -2794,6 +2794,7 @@ fn apply_generic_callable_in_context(
         return TypeKnowledge::Unknown(UnknownReason::InferenceBlocked);
     };
 
+    let callable = target.callable.clone();
     let publication_owner = super::sequence_publication::PublicationOwner(context, frame);
     let has_unfixed_row_generics = domains
         .signatures()
@@ -2941,7 +2942,6 @@ fn apply_generic_callable_in_context(
             return fixed_return.unwrap_or(TypeKnowledge::Unknown(UnknownReason::InferenceBlocked));
         }
     };
-    let mut exact_argument_bindings = std::collections::BTreeMap::new();
     let mut expansion_terms = DataConstructorExpansionTerms {
         complete: true,
         ..DataConstructorExpansionTerms::default()
@@ -3072,6 +3072,7 @@ fn apply_generic_callable_in_context(
     let mandatory_constraints = mandatory_start..session_handle.borrow().constraint_count();
     let mut lane_args_by_param: Vec<Vec<(usize, ApplicationArgument<'_>, TypedExpression)>> = vec![Vec::new(); signature.parameters.len()];
     let mut propagation_failure = None;
+    let mut coercion_candidates = Vec::new();
 
     for (argument_index, argument) in args.iter().copied().enumerate() {
         let Some(role) = argument_roles.get(argument_index).cloned().flatten() else {
@@ -3363,13 +3364,6 @@ fn apply_generic_callable_in_context(
         }
         let mut stable_constraint_explanation = explanation;
         if let Some(argument_ty) = argument_typed.knowledge.ty() {
-            let preserve_exact = !argument_typed.fresh_exact_case || super::typed_expr::expected_preserves_exact_case(ctx.store, &argument_expected);
-            if preserve_exact
-                && matches!(ctx.store.get(argument_ty), crate::types::store::TypeData::ExactCase { .. })
-                && let crate::types::store::TypeData::Parameter(parameter) = ctx.store.get(parameter_ty)
-            {
-                exact_argument_bindings.insert(*parameter, argument_ty);
-            }
             for parameter in session_handle.borrow().projected_parameters_for_term(ctx.store, &parameter_term, &var_map) {
                 let constraint = ctx.record_derivation(
                     crate::explain::ExplanationStep::GenericConstraint {
@@ -3460,6 +3454,15 @@ fn apply_generic_callable_in_context(
                             } else {
                                 argument_term
                             };
+                        // A generic formal can become an existential only once
+                        // the call is solved. Keep the argument's own span for
+                        // lowering, excluding synthetic arguments without a site.
+                        if let Some(source) = argument.checked_source_expression()
+                            && (matches!(parameter_term, InferenceTerm::Var(_))
+                                || matches!(parameter_term, InferenceTerm::Canonical(ty) if matches!(ctx.store.get(ty), TypeData::Existential { .. })))
+                        {
+                            coercion_candidates.push((evidence.ty(), parameter_term.clone(), source.range()));
+                        }
                         session_handle.borrow_mut().add_constraint_with_support(
                             InferenceRelation::Subtype(argument_term, parameter_term),
                             origin,
@@ -4097,7 +4100,20 @@ fn apply_generic_callable_in_context(
         ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint));
     }
 
+    // Structural variant construction has no behavioral send target, but
+    // its constructor still owns the checked generic bindings and proofs.
+    let specialization_owner = callable.or_else(|| match &target.target {
+        Some(crate::identity::InvocationTargetId::VariantConstructor(constructor)) => Some(CallableId::variant_constructor(constructor.variant.clone())),
+        _ => None,
+    });
     if let crate::checker::inference::InferenceOutcome::Solved(_) = &outcome {
+        // The solved argument subtyping constraint supplies the same proof
+        // as ordinary assignability. Publish its pack or upcast once.
+        for (actual, formal, range) in coercion_candidates {
+            if let Ok(expected) = session_handle.borrow().materialize(&formal, ctx.store) {
+                ctx.record_existential_coercion(actual, expected, range);
+            }
+        }
         for parameter in domains.signatures().flat_map(|signature| signature.parameters.iter()).copied() {
             let projected_solution = {
                 let mut session = session_handle.borrow_mut();
@@ -4123,18 +4139,11 @@ fn apply_generic_callable_in_context(
                 ctx.record_call_dependency(CausalInvalidity::Clean, Some(explanation));
             }
         }
-        // Structural variant construction has no behavioral send target, but
-        // its constructor still owns the checked generic bindings and proofs.
-        let specialization_owner = callable.or_else(|| match &target.target {
-            Some(crate::identity::InvocationTargetId::VariantConstructor(constructor)) => Some(CallableId::variant_constructor(constructor.variant.clone())),
-            _ => None,
-        });
         publish_call_specialization(
             ctx,
-            specialization_owner,
+            specialization_owner.clone(),
             &domains,
             fixed_arguments,
-            &exact_argument_bindings,
             &var_map,
             &session_handle,
             call_range,
@@ -4288,9 +4297,15 @@ fn apply_generic_callable_in_context(
                 signature_return: signature.return_type.clone(),
                 rows: row_session.as_ref().and_then(GenericApplicationSession::query_requirements),
                 mandatory_constraints,
-                signatures: domains.signatures().cloned().collect(),
-                exact_arguments: exact_argument_bindings.clone(),
-                deferred,
+                deferred: deferred.then(|| {
+                    Box::new(DeferredCall {
+                        target: target.clone(),
+                        owner: specialization_owner,
+                        premise: premise.clone(),
+                        declaration: domains.declaration.cloned(),
+                        fixed: fixed_arguments.clone(),
+                    })
+                }),
             },
         );
     }
@@ -4417,17 +4432,21 @@ fn publish_generic_return(
                 ctx.record_call_status(AnalysisStatus::InternalFailure(incident));
                 return TypeKnowledge::Unknown(UnknownReason::InferenceBlocked);
             };
-            let ty = ctx.normalize_static_type_applications_deep(ty);
-            match proof {
-                crate::checker::inference::InferenceProofState::Established => {
-                    TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
-                }
-                crate::checker::inference::InferenceProofState::Assumed => TypeKnowledge::assumed(ty, EvidenceOrigin::GenericInference).with_range(call_range),
-                crate::checker::inference::InferenceProofState::Unknown(_) | crate::checker::inference::InferenceProofState::Dynamic(_) => {
-                    unreachable!("proof state matched above")
-                }
-            }
+            materialized_generic_return(ctx, ty, proof, call_range)
         }
+    }
+}
+
+/// Both eager and deferred calls publish the proof strength of the solved
+/// return term. A completed substitution alone cannot establish the result.
+fn materialized_generic_return(ctx: &mut CheckingContext<'_>, ty: TypeId, proof: super::inference::InferenceProofState, range: SourceRange) -> TypeKnowledge {
+    use super::inference::InferenceProofState;
+    let ty = ctx.normalize_static_type_applications_deep(ty);
+    match proof {
+        InferenceProofState::Established => TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(range),
+        InferenceProofState::Assumed => TypeKnowledge::assumed(ty, EvidenceOrigin::GenericInference).with_range(range),
+        InferenceProofState::Unknown(reason) => TypeKnowledge::Unknown(reason),
+        InferenceProofState::Dynamic(reason) => TypeKnowledge::Dynamic(reason),
     }
 }
 
@@ -4494,14 +4513,7 @@ fn publish_generic_return_with_rows(
             // is concrete once `K` and `R` are; publish the normalized type so
             // later dispatch and conformance proofs see `Quantity<Length, N>`.
             let ty = crate::checker::iteration::normalize_projection(ctx, ty).type_id().unwrap_or(ty);
-            let ty = ctx.normalize_static_type_applications_deep(ty);
-            match proof {
-                crate::checker::inference::InferenceProofState::Established => {
-                    TypeKnowledge::established(ty, EvidenceOrigin::GenericInference).with_range(call_range)
-                }
-                crate::checker::inference::InferenceProofState::Assumed => TypeKnowledge::assumed(ty, EvidenceOrigin::GenericInference).with_range(call_range),
-                crate::checker::inference::InferenceProofState::Unknown(_) | crate::checker::inference::InferenceProofState::Dynamic(_) => unreachable!(),
-            }
+            materialized_generic_return(ctx, ty, proof, call_range)
         }
     }
 }
@@ -5384,7 +5396,7 @@ fn resolve_explicit_callable_generic_bindings(
 fn apply_generic_callable(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
-    _premise: &CallPremise,
+    premise: &CallPremise,
     arguments: &[ApplicationArgument<'_>],
     expected: &ExpectedType,
     call_range: SourceRange,
@@ -5396,7 +5408,6 @@ fn apply_generic_callable(
     };
     let mut fixed_arguments = fixed_generics_with_impl_parameters(ctx, target)
         .into_iter()
-        .map(|(parameter, ty)| (parameter, crate::types::store::StaticArgument::Term(ty)))
         .collect::<std::collections::BTreeMap<_, _>>();
     let mut explicit_target: Option<CallableApplicationTarget> = None;
     if let Some(explicit) = ctx.explicit_method_type_arguments.get(&call_range).cloned()
@@ -5411,12 +5422,7 @@ fn apply_generic_callable(
                 continue;
             }
             fixed_arguments.insert(parameter, argument);
-            match argument {
-                crate::types::store::StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
-                crate::types::store::StaticArgument::RecordRow(row) => instantiation.bind_row(parameter, row),
-                crate::types::store::StaticArgument::Value(value) => instantiation.bind_value(parameter, value),
-                crate::types::store::StaticArgument::DynamicType => instantiation.bind_dynamic(parameter),
-            }
+            instantiation.bind_argument(parameter, argument);
         }
         // Fixed parameters are excluded from inference, so the signature's
         // own types must already mention the explicit arguments.
@@ -5429,7 +5435,7 @@ fn apply_generic_callable(
         ctx,
         target,
         &target.signature,
-        target.callable.clone(),
+        premise,
         domains,
         &fixed_arguments,
         arguments,
@@ -5446,12 +5452,7 @@ fn discharge_generic_conformance_obligations(
 ) -> Option<Box<[crate::checker::analysis::GenericCallConformanceBinding]>> {
     let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
     for (&param, &argument) in bindings {
-        match argument {
-            crate::types::store::StaticArgument::Term(ty) => instantiation.bind_type(param, ty),
-            crate::types::store::StaticArgument::RecordRow(row) => instantiation.bind_row(param, row),
-            crate::types::store::StaticArgument::Value(value) => instantiation.bind_value(param, value),
-            crate::types::store::StaticArgument::DynamicType => instantiation.bind_dynamic(param),
-        }
+        instantiation.bind_argument(param, argument);
     }
 
     discharge_generic_obligations_with_instantiation(ctx, domains, &instantiation, call_range)
@@ -5625,7 +5626,8 @@ fn discharge_generic_obligations_with_instantiation(
                         }
                         crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)) => {
                             match assumed.origin {
-                                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { .. } => {
+                                crate::generic_evidence::AssumedConformanceOrigin::Packed
+                                | crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { .. } => {
                                     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(
                                         instantiated_trait_ref.declaration.clone(),
                                     ));
@@ -5750,6 +5752,7 @@ fn discharge_generic_obligations_with_instantiation(
                         }
                         true
                     } else {
+                        let mut consulted = std::collections::BTreeSet::new();
                         let (norm_left_res, norm_right_res) = {
                             let empty_surfaces = crate::traits::TraitSurfaceTable::new();
                             let mut budget = ctx.control.budget.borrow_mut();
@@ -5767,11 +5770,13 @@ fn discharge_generic_obligations_with_instantiation(
                                 &ctx.control.cancellation,
                             )
                             .with_inhabitance_resolver(&ctx.resolver)
-                            .with_used_proof_goals(&mut used_goals);
+                            .with_used_proof_goals(&mut used_goals)
+                            .with_consulted_conformances(&mut consulted);
                             let left = crate::types::normalize_type(ctx.store, instantiated_left, &mut norm_context);
                             let right = crate::types::normalize_type(ctx.store, instantiated_right, &mut norm_context);
                             (left, right)
                         };
+                        ctx.record_consulted_conformances(consulted);
                         let mut operational_stop = false;
                         for res in [&norm_left_res, &norm_right_res] {
                             match res {
@@ -5874,6 +5879,7 @@ fn discharge_generic_obligations_with_instantiation(
                     // The relation can then prove nominal behavioral surfaces without losing
                     // the proof dependencies needed by call specialization.
                     let mut used_goals = std::collections::BTreeSet::new();
+                    let mut consulted = std::collections::BTreeSet::new();
                     let (norm_lower_res, norm_upper_res) = {
                         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
                         let mut budget = ctx.control.budget.borrow_mut();
@@ -5891,11 +5897,13 @@ fn discharge_generic_obligations_with_instantiation(
                             &ctx.control.cancellation,
                         )
                         .with_inhabitance_resolver(&ctx.resolver)
-                        .with_used_proof_goals(&mut used_goals);
+                        .with_used_proof_goals(&mut used_goals)
+                        .with_consulted_conformances(&mut consulted);
                         let norm_lower = crate::types::normalize_type(ctx.store, lower, &mut norm_context);
                         let norm_upper = crate::types::normalize_type(ctx.store, upper, &mut norm_context);
                         (norm_lower, norm_upper)
                     };
+                    ctx.record_consulted_conformances(consulted);
                     for key in used_goals {
                         ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
                     }
@@ -6034,46 +6042,72 @@ fn derived_contains_untransported_assumption(derived: &crate::generic_evidence::
     false
 }
 
-fn exact_conformance_arguments(
-    store: &crate::types::store::TypeStore,
-    domains: &GenericApplicationDomains<'_>,
-    exact_arguments: &std::collections::BTreeMap<TypeParameterId, TypeId>,
-) -> Vec<(TypeParameterId, TypeId)> {
-    exact_arguments.iter().filter_map(|(&parameter, &exact_case)| {
-        domains.signatures().any(|signature| signature.constraints.iter().any(|constraint| {
-            matches!(constraint, GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), .. } if store.contains_type_parameter(*subject, parameter))
-        })).then_some((parameter, exact_case))
-    }).collect()
+/// Query-local inputs needed to finish a child after its parent solves.
+/// A concrete argument is not a second substitution: only the solver's
+/// parameter bindings can authorize a witness for the call.
+#[derive(Clone)]
+pub(crate) struct DeferredCall {
+    premise: CallPremise,
+    target: CallableApplicationTarget,
+    owner: Option<CallableId>,
+    declaration: Option<GenericSignature>,
+    fixed: std::collections::BTreeMap<TypeParameterId, StaticArgument>,
 }
 
-/// Reuses mandatory declaration proof rules after ancestor evidence arrives.
-pub(crate) fn validate_deferred_application_obligations(
-    ctx: &mut CheckingContext<'_>,
-    signatures: &[GenericSignature],
-    instantiation: &crate::types::instantiation::GenericInstantiation,
-    exact_arguments: &std::collections::BTreeMap<TypeParameterId, TypeId>,
-    range: SourceRange,
-) -> bool {
-    signatures.iter().all(|signature| {
-        // Scalar equalities/subtyping already have exact registered residual
-        // identities. Exact-case refinement supplies only conformance authority.
-        let mut conformances = signature.clone();
-        conformances.constraints = signature
-            .constraints
-            .iter()
-            .filter(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
-            .cloned()
-            .collect();
+impl DeferredCall {
+    pub(super) fn result_knowledge(
+        &self,
+        ctx: &mut CheckingContext<'_>,
+        ty: TypeId,
+        proof: super::inference::InferenceProofState,
+        range: SourceRange,
+    ) -> TypeKnowledge {
+        let result = materialized_generic_return(ctx, ty, proof, range);
+        cap_result_to_premise_authority(&self.target, &self.premise, result, range)
+    }
+
+    pub(super) fn complete(
+        &self,
+        ctx: &mut CheckingContext<'_>,
+        expression: crate::identity::ExpressionId,
+        instantiation: &crate::types::instantiation::GenericInstantiation,
+        range: SourceRange,
+    ) -> Result<Option<super::analysis::CallSpecialization>, AnalysisStatus> {
         let domains = GenericApplicationDomains {
-            declaration: None,
-            callable: Some(&conformances),
+            declaration: self.declaration.as_ref(),
+            callable: self.target.signature.generics.as_ref(),
         };
-        let mut conformance_instantiation = instantiation.clone();
-        for (parameter, exact_case) in exact_conformance_arguments(ctx.store, &domains, exact_arguments) {
-            conformance_instantiation.bind_type(parameter, exact_case);
+        let mut bindings = self.fixed.clone();
+        for parameter in domains.signatures().flat_map(|signature| signature.parameters.iter().copied()) {
+            if let std::collections::btree_map::Entry::Vacant(entry) = bindings.entry(parameter) {
+                let argument = instantiation
+                    .argument(parameter)
+                    .ok_or(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint))?;
+                entry.insert(argument);
+            }
         }
-        discharge_generic_obligations_with_instantiation(ctx, &domains, &conformance_instantiation, range).is_some()
-    })
+
+        // The child's expression has already been recorded. Capture its own
+        // status and stage its specialization until all siblings validate.
+        ctx.push_expression_owner(expression);
+        ctx.begin_call_causal_capture();
+        if let Some(callable) = &self.owner {
+            publish_materialized_specialization(ctx, expression, callable.clone(), &domains, bindings, range);
+            finalize_owner_call_specialization(ctx, &self.target, range);
+        } else {
+            discharge_generic_conformance_obligations(ctx, &domains, &bindings, range);
+        }
+        let (_, _, status, _) = ctx.end_call_causal_capture();
+        let cause = ctx.pop_expression_owner(expression);
+        let specialization = ctx.take_call_specialization(expression);
+        if let Some(status) = status.or_else(|| cause.map(AnalysisStatus::Invalid)) {
+            return Err(status);
+        }
+        if self.owner.is_some() && specialization.is_none() {
+            return Err(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint));
+        }
+        Ok(specialization)
+    }
 }
 
 fn publish_call_specialization(
@@ -6081,7 +6115,6 @@ fn publish_call_specialization(
     callable: Option<CallableId>,
     domains: &GenericApplicationDomains<'_>,
     fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
-    exact_argument_bindings: &std::collections::BTreeMap<TypeParameterId, TypeId>,
     type_terms: &std::collections::HashMap<TypeParameterId, InferenceTerm>,
     session_handle: &std::rc::Rc<std::cell::RefCell<crate::checker::inference::InferenceCoordinator>>,
     call_range: SourceRange,
@@ -6100,10 +6133,7 @@ fn publish_call_specialization(
         if ctx.store.type_parameter(parameter).kind == crate::types::id::KindId::RECORD_ROW {
             return;
         }
-        let argument = {
-            let mut session = session_handle.borrow_mut();
-            session.projected_static_argument(parameter, type_terms, ctx.store)
-        };
+        let argument = session_handle.borrow().projected_static_argument(parameter, type_terms, ctx.store);
         let Some(argument) = argument else {
             if std::env::var_os("TELOS_DEBUG_TY").is_some() {
                 eprintln!(
@@ -6115,12 +6145,17 @@ fn publish_call_specialization(
         };
         bindings.insert(parameter, argument);
     }
-    bindings.extend(
-        exact_conformance_arguments(ctx.store, domains, exact_argument_bindings)
-            .into_iter()
-            .map(|(parameter, ty)| (parameter, crate::types::store::StaticArgument::Term(ty))),
-    );
+    publish_materialized_specialization(ctx, expression, callable, domains, bindings, call_range);
+}
 
+fn publish_materialized_specialization(
+    ctx: &mut CheckingContext<'_>,
+    expression: crate::identity::ExpressionId,
+    callable: CallableId,
+    domains: &GenericApplicationDomains<'_>,
+    mut bindings: std::collections::BTreeMap<TypeParameterId, StaticArgument>,
+    call_range: SourceRange,
+) {
     if let Some(index) = crate::core_surface::proxy_argument_map_parameter(&callable) {
         let argument_map = bindings
             .iter()
@@ -6325,7 +6360,7 @@ fn bind_impl_parameters_to_owner(
 }
 
 /// Receiver-fixed generics extended with the impl-block parameters they determine.
-fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> Vec<(TypeParameterId, TypeId)> {
+fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> Vec<(TypeParameterId, StaticArgument)> {
     let mut fixed = target.fixed_generics.clone();
     let owner = target
         .callable
@@ -6346,7 +6381,7 @@ fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &Calla
                 if !fixed.iter().any(|(existing, _)| *existing == parameter)
                     && let Some(crate::types::store::StaticArgument::Term(ty)) = dispatch.environment.argument(parameter)
                 {
-                    fixed.push((parameter, ty));
+                    fixed.push((parameter, StaticArgument::Term(ty)));
                 }
             }
         }
@@ -6357,7 +6392,10 @@ fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &Calla
             let receiver = fixed
                 .iter()
                 .find(|(fixed_parameter, _)| *fixed_parameter == owner_parameter)
-                .map(|&(_, ty)| ty)
+                .and_then(|&(_, arg)| match arg {
+                    StaticArgument::Term(ty) => Some(ty),
+                    _ => None,
+                })
                 .or_else(|| {
                     match target
                         .specialization
@@ -6369,7 +6407,7 @@ fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &Calla
                     }
                 });
             if let Some(ty) = receiver {
-                fixed.push((parameter, ty));
+                fixed.push((parameter, StaticArgument::Term(ty)));
             }
         }
     }
@@ -6591,7 +6629,7 @@ fn checked_case_call_result_remains_exact(ctx: &CheckingContext<'_>, expression:
 
 /// Reports whether `ty` is, or structurally contains, an associated projection
 /// that normalization may resolve.
-fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
+pub(super) fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
     use crate::types::store::AnonymousTupleRemainder;
     match store.get(ty) {
         crate::types::TypeData::AssociatedProjection(_) | crate::types::TypeData::TypeMemberProjection(_) => true,
@@ -7318,6 +7356,9 @@ fn apply_resolved_callable_unnormalized_inner(
         });
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
+    if let AnalysisStatus::Invalid(cause) = status {
+        causal_invalidity = causal_invalidity.join(CausalInvalidity::One(cause));
+    }
     let current_expression = ctx.current_expression_id();
     let case_call_transfer_context_active = ctx.active_case_witness.as_ref().is_some_and(|case| case.has_case_transfer_context());
     let can_transfer_case_result = current_expression.is_some_and(|expression| {
@@ -8022,9 +8063,6 @@ pub(crate) fn apply_union_resolved_call(
         TypeKnowledge::Dynamic(reason) => AnalysisStatus::DynamicBoundary(reason.clone()),
         _ => AnalysisStatus::Ready,
     });
-    if let AnalysisStatus::Invalid(cause) = status {
-        causal_invalidity = causal_invalidity.join(CausalInvalidity::One(cause));
-    }
     let mut status = status;
     if let Some(scope) = shared_scope {
         scope.finish(ctx, &mut status, causal_invalidity, all_found);
@@ -8038,6 +8076,9 @@ pub(crate) fn apply_union_resolved_call(
             ctx.reject_sequence_owner(owner);
         }
         ctx.finish_inference_context(owner.0);
+    }
+    if let AnalysisStatus::Invalid(cause) = status {
+        causal_invalidity = causal_invalidity.join(CausalInvalidity::One(cause));
     }
     // Safe Option results are constructed against the aggregate recipe, not
     // an invariant union of per-arm Option instances. Retain ordinary union

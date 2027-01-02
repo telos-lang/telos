@@ -1,0 +1,61 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import Executor, Future, TaskScope, WaitKind, WaitProgress
+
+let driver = Executor.fifo()
+let input = Future<Int>()
+let run = TaskScope.submit(|scope| {
+  let child = scope.spawn(|| { input.await })
+  child.await + 1
+}, on: driver)
+// The parent's join already points at the child before its entry binds
+// a running fiber. A later parked turn keeps the same result identity.
+driver.runOne()
+let waiting = driver.inspect
+/// @expect 1
+waiting.ready
+/// @expect 1
+waiting.waits.size
+/// @expect true
+waiting.waits.peek.unwrap.kind === WaitKind::Task
+/// @expect 1
+waiting.dependencies.peek.unwrap.producer.unwrap
+/// @expect true
+waiting.dependencies.peek.unwrap.progress === WaitProgress::Runnable
+driver.runOne()
+/// @expect true
+driver.inspect.waits.peek.unwrap.target == waiting.waits.peek.unwrap.target
+/// @expect true
+driver.inspect.progress === WaitProgress::Unknown
+input.settleValue(41)
+/// @expect 42
+driver.runUntil(run)
+
+// An owner draining two live children exposes both prerequisites. The
+// previous snapshot must not shrink as the live set changes.
+let a = Future<Unit>()
+let b = Future<Unit>()
+let owner = TaskScope.submit(|scope| {
+  scope.spawn(|| { a.await })
+  scope.spawn(|| { b.await })
+  7
+}, on: driver)
+driver.runUntilIdle()
+let all = driver.inspect
+/// @expect true
+all.waits.peek.unwrap.kind === WaitKind::Scope
+/// @expect 2
+all.waits.peek.unwrap.dependencies.size
+a.settleValue(())
+driver.runUntilIdle()
+/// @expect 1
+driver.inspect.waits.peek.unwrap.dependencies.size
+/// @expect 2
+all.waits.peek.unwrap.dependencies.size
+b.settleValue(())
+/// @expect 7
+driver.runUntil(owner)
+/// @expect true
+driver.close()

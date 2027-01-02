@@ -57,6 +57,10 @@ mod data_runtime;
 mod derived_conformance;
 #[path = "field_lifecycle.rs"]
 mod field_lifecycle;
+#[path = "rest_activation.rs"]
+mod rest_activation;
+#[path = "sum_trait_defaults.rs"]
+mod sum_trait_defaults;
 #[path = "generic_conformance.rs"]
 mod generic_conformance;
 #[path = "inherent_impl.rs"]
@@ -79,6 +83,8 @@ mod range_last_option;
 mod specialization_conformance;
 #[path = "strings_text_model.rs"]
 mod strings_text_model;
+#[path = "error_recipes.rs"]
+mod error_recipes;
 #[path = "traits.rs"]
 mod traits;
 #[path = "type_form_runtime.rs"]

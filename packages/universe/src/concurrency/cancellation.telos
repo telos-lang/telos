@@ -1,0 +1,370 @@
+//! Cooperative cancellation. The source owns the request and the token
+//! lets independent waiters withdraw their own interests.
+//!
+//! Pass a token into work and keep its source with the owner. A request
+//! records a reason immediately. Running code observes it at a checkpoint
+//! or a cancellable wait. CPU loops need explicit checkpoints.
+//!
+//! Masking applies to the calling fiber for the duration of cleanup.
+//! It leaves the recorded reason visible to all observers.
+//!
+//! ```telos
+//! from universe.concurrency import CancellationSource, CancellationReason
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn finishCleanup() -> Unit {
+//!   let stop = CancellationSource()
+//!   let token = stop.token
+//!   stop.requestCancellation(CancellationReason::Explicit)
+//!   token.masked(|| {
+//!     token.checkpoint()
+//!     print("Cleanup completed")
+//!   })
+//! }
+//!
+//! @test
+//! fn firstRequestWins() -> Unit {
+//!   let stop = CancellationSource()
+//!   stop.requestCancellation(CancellationReason::Explicit)
+//!   if stop.requestCancellation(CancellationReason::ScopeClosed) { throw Error("Repeated request") }
+//!   match stop.token.reason.unwrap {
+//!     CancellationReason::Explicit => ()
+//!     _ => throw Error("Original reason lost")
+//!   }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.system import System
+from .fiber import Fiber
+from .future import Future, FutureView
+from .observation import WaitKind, WaitPlan
+from .subscription import FutureSubscription
+from .turn import Turn
+
+/// Describes why cancellation was requested. The first accepted reason
+/// remains visible even if an operation catches the request and returns
+/// normally.
+export data CancellationReason {
+  /// The caller explicitly asked the operation to stop.
+  Explicit
+
+  /// The owning scope is shutting down, for example after its body raised.
+  ScopeClosed
+
+  /// A child failed and the owner asked its siblings to stop.
+  SiblingFailed
+
+  /// The time allowed for the operation expired. Cleanup can still be
+  /// running.
+  DeadlineExceeded
+
+  /// An application supplied its own reason.
+  ///
+  /// @param description Human-readable explanation for the request.
+  Custom(_ description: String)
+}
+
+/// Observes a cooperative cancellation request. Only the source can issue
+/// it. Linked children inherit the original condition, and catching it does
+/// not clear the request.
+export class CancellationToken {
+  /// Lazily allocated signal that settles once to notify request listeners.
+  mut _changed: Option<Future<Unit>>
+
+  /// First accepted reason, retained independently of delivery or masking.
+  mut _reason: Option<CancellationReason>
+
+  /// Error object whose identity distinguishes this request from unrelated
+  /// failures.
+  mut _condition: Option<AnyError>
+
+  /// Fibers currently deferring this token's cancellation points.
+  mut _masks: Option<List<Fiber>>
+
+  /// Optional dependency path to a timer that can request cancellation.
+  mut _deadline: Option<WaitPlan> = None
+
+  /// Starts with no request, listeners, deadline or masked fibers.
+  internal init Self() {
+    _changed = None
+    _reason = None
+    _condition = None
+    _masks = None
+  }
+
+  /// Whether a request has been accepted, even during masked cleanup.
+  isRequested -> Bool = _reason.isSome
+
+  /// The first accepted reason, or `None` before a request.
+  reason -> Option<CancellationReason> = _reason
+
+  /// Timer dependencies available for a linked child to follow.
+  private deadline -> Option<WaitPlan> = _deadline
+
+  /// Describes the timer that can trigger this token's request.
+  ///
+  /// @param timer Pending timer associated with the scope deadline.
+  internal observeDeadline(_ timer: Future<Unit>) -> Unit {
+    let route = WaitPlan(WaitKind::Timer)
+    route.add(timer)
+    _deadline = Some(route)
+  }
+
+  /// Links inspection to a parent's deadline while allowing this child to
+  /// detach its own link independently.
+  ///
+  /// @param parent Token providing the current deadline path.
+  internal followDeadline(_ parent: CancellationToken) -> Unit {
+    if parent.deadline.isSome {
+      let route = WaitPlan(WaitKind::Timer)
+      route.followChildren(parent.deadline.unwrap)
+      _deadline = Some(route)
+    }
+    ()
+  }
+
+  // A token may escape the lifetime of its parent subscription. Already
+  // parked consumers must stop reporting that parent's timer as well.
+
+  /// Disconnects this token and existing wait descriptions from an expired
+  /// parent relationship.
+  internal detachDeadline() -> Unit {
+    if _deadline.isSome { _deadline.unwrap.detachChildren() }
+    _deadline = None
+    ()
+  }
+
+  /// Marks a wait as cancellable and includes any active deadline in its
+  /// dependencies.
+  ///
+  /// @param plan Wait description to extend.
+  internal describeCancellation(_ plan: WaitPlan) -> Unit {
+    plan.cancellable()
+    if _deadline.isSome { plan.followDeadline(_deadline.unwrap) }
+    ()
+  }
+
+  /// Records the reason and condition before signalling listeners, so all
+  /// observers see the same pair even during reentrant delivery.
+  ///
+  /// @param reason First reason offered by the source or parent.
+  /// @param condition Error identifying this particular cancellation request.
+  /// @returns `true` if the pair was accepted.
+  private accept(_ reason: CancellationReason, _ condition: AnyError) -> Bool {
+    if isRequested { return false }
+    _condition = Some(condition)
+    _reason = Some(reason)
+    if _changed.isSome { _changed.unwrap.settleValue(()) }
+    true
+  }
+
+  /// Issues a fresh cancellation condition unless a request already exists.
+  ///
+  /// @param reason Explanation supplied by the requesting owner.
+  /// @returns `true` for the first accepted request.
+  internal request(_ reason: CancellationReason) -> Bool {
+    if isRequested { return false }
+    accept(reason, Error("Cancellation requested"))
+  }
+
+  /// Adopts an already requested parent's reason and exact error identity.
+  ///
+  /// @param parent Requested token to follow.
+  /// @returns Whether the inherited request was the first on this token.
+  internal inherit(_ parent: CancellationToken) -> Bool {
+    accept(parent.reason.unwrap, parent.condition.unwrap)
+  }
+
+  /// The original cancellation error, absent until a request is accepted.
+  internal condition -> Option<AnyError> = _condition
+
+  /// Compares an escaping error with this token's cancellation condition by
+  /// identity.
+  ///
+  /// @param error Error caught while running linked work.
+  /// @returns `true` only for this token's actual request.
+  internal matches(_ error: AnyError) -> Bool {
+    _condition.isSome and _condition.unwrap === error
+  }
+
+  /// Checks this token on the current fiber. Repeated unmasked checks raise
+  /// the same condition, even if an earlier check was caught.
+  ///
+  /// @raises Error If cancellation was requested and is currently unmasked.
+  checkpoint() -> Unit {
+    if isRequested and not isMasked { throw _condition.unwrap }
+    ()
+  }
+
+  // The same token can have multiple observers. Only the fiber currently
+  // performing cleanup can defer its own delivery.
+
+  /// Whether the current fiber is deferring delivery of this token's request.
+  internal isMasked -> Bool {
+    if _masks.isNone { return false }
+    let masks = _masks.unwrap
+    let current = Fiber.current
+    let mut i = masks.size
+    while i > 0 {
+      i = i - 1
+      if masks.at(i) === current { return true }
+    }
+    false
+  }
+
+  /// Defers this token's cancellation points on the current fiber. Nested
+  /// masks restore the previous state on every exit. Requests remain visible
+  /// and the next unmasked checkpoint observes them.
+  ///
+  /// @typeparam R Result type of the protected operation.
+  /// @param cleanup Work to run with cancellation delivery deferred.
+  /// @returns The operation's result if it completes normally.
+  masked<R>(_ cleanup: () -> R) -> R {
+    if isMasked { return cleanup.call() }
+    if _masks.isNone { _masks = Some(List<Fiber>()) }
+    let masks = _masks.unwrap
+    let owner = Fiber.current
+    masks.rawPush(owner)
+    try { cleanup.call() } ensure {
+      // Different fibers may finish their masked bodies in any order.
+      let mut i = masks.size
+      while i > 0 {
+        i = i - 1
+        if masks.at(i) === owner {
+          masks.remove(at: i)
+          break
+        }
+      }
+      if masks.isEmpty { _masks = None }
+      ()
+    }
+  }
+
+  /// Schedules a callback once cancellation is requested, including for an
+  /// already requested token. Its failure cannot interrupt delivery to other
+  /// waiters.
+  ///
+  /// @param callback Work to run in its own scheduled turn.
+  /// @returns A subscription that can be detached until the callback is scheduled.
+  subscribe(_ callback: () -> Unit) -> FutureSubscription {
+    subscribeReady(|| { System.schedule(callback); () })
+  }
+
+  /// Installs an inline listener for committing a wait or propagating a
+  /// request. An existing request invokes the listener before return.
+  ///
+  /// @param callback Internal action to run during notification.
+  /// @returns The request registration, already delivered for an existing request.
+  internal subscribeReady(_ callback: () -> Unit) -> FutureSubscription {
+    if _changed.isNone {
+      let signal = Future<Unit>()
+      _changed = Some(signal)
+      if isRequested { signal.settleValue(()) }
+    }
+    _changed.unwrap.subscribeReady(callback)
+  }
+
+  /// Checks cancellation before reading the input, even if it is ready. For a
+  /// pending wait the first committed event wins. Cancellation withdraws only
+  /// this wait. A masked fiber waits for the input alone.
+  ///
+  /// @typeparam T Successful result of the producer.
+  /// @param input Future to await without taking control of its producer.
+  /// @returns The fulfilled value if settlement wins.
+  /// @raises AnyError If the winning event is cancellation or rejection.
+  /// @raises Error If the producer tries to wait on itself or no progress is possible.
+  await<T>(_ input: Future<T>) -> T {
+    checkpoint()
+    if input.isReady or isMasked { return input.await }
+    awaitPending(input.observe)
+  }
+
+  /// Waits through a read-only view. An existing unmasked request wins at
+  /// entry. After that the first committed event wins, even if the waiter
+  /// resumes later. Masking defers cancellation of this wait.
+  ///
+  /// @typeparam T Successful value observed through the view.
+  /// @param input View to await independently of its other readers.
+  /// @returns The fulfilled value if settlement wins.
+  /// @raises AnyError If the winning event is cancellation or rejection.
+  /// @raises Error If the producer tries to wait on itself or no progress is possible.
+  awaitObservation<T>(_ input: FutureView<T>) -> T {
+    checkpoint()
+    if input.isReady or isMasked { return input.await }
+    awaitPending(input)
+  }
+
+  /// Races two registrations and releases both on exit. Each callback checks
+  /// the other source to preserve an earlier commitment during reentrant
+  /// notification.
+  ///
+  /// @typeparam T Value supplied by the winning input.
+  /// @param input Pending observation whose producer must differ from the waiter.
+  /// @returns The observed value if the input succeeds first.
+  /// @raises AnyError If cancellation or a rejected input wins.
+  private awaitPending<T>(_ input: FutureView<T>) -> T {
+    input.checkWait()
+    let ready = Future<Unit>()
+    if Turn.current.isSome {
+      let plan = WaitPlan(WaitKind::Observation)
+      plan.observeId(input.waitTarget, input.waitPlan)
+      describeCancellation(plan)
+      ready.describeWait(plan)
+    }
+    let mut cancellationInterest: Option<FutureSubscription> = None
+    let valueInterest = input.subscribeReady(|| {
+      if cancellationInterest.isSome { cancellationInterest.unwrap.detach() }
+      // An earlier cancellation listener may have settled this input.
+      if isRequested {
+        ready.settleError(_condition.unwrap)
+      } else {
+        ready.settleValue(())
+      }
+      ()
+    })
+    cancellationInterest = Some(subscribeReady(|| {
+      valueInterest.detach()
+      // An earlier listener in the input's notification batch may have
+      // requested cancellation after the value or rejection was committed.
+      if input.isReady {
+        ready.settleValue(())
+      } else {
+        ready.settleError(_condition.unwrap)
+      }
+      ()
+    }))
+    try {
+      ready.await
+    } ensure {
+      valueInterest.detach()
+      cancellationInterest.unwrap.detach()
+      ()
+    }
+    input.await
+  }
+}
+
+/// Owns the right to request cancellation. Share `token` with operations
+/// that should observe the request without controlling it.
+export class CancellationSource {
+  /// Sole token on which this source can publish a request.
+  _token: CancellationToken
+
+  /// Creates an independent source with no outstanding request.
+  init Self() { _token = CancellationToken() }
+
+  /// The shared token for this source. Every reader sees the same first
+  /// request.
+  token -> CancellationToken = _token
+
+  /// Records the first reason and signals listeners. Acceptance means the
+  /// request is visible. Operations may still be running or cleaning up.
+  ///
+  /// @param reason Explanation to publish to this token and linked children.
+  /// @returns `true` on the first request and `false` on every later attempt.
+  requestCancellation(_ reason: CancellationReason) -> Bool {
+    _token.request(reason)
+  }
+}

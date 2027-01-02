@@ -2,6 +2,8 @@
 //!
 //! Defines [`Utf8Error`], [`IntParseError`], [`FloatParseError`], and [`BoolParseError`].
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 /// Error raised when a byte sequence does not contain valid UTF-8.
 class Utf8Error is Error {
   _validUpTo: Int
@@ -135,3 +137,13 @@ export (
   FloatParseError,
   BoolParseError
 )
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for Utf8Error {}
+impl ErrorProtocol for Utf8Error {}
+impl Display for IntParseError {}
+impl ErrorProtocol for IntParseError {}
+impl Display for FloatParseError {}
+impl ErrorProtocol for FloatParseError {}
+impl Display for BoolParseError {}
+impl ErrorProtocol for BoolParseError {}

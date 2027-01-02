@@ -1,0 +1,81 @@
+@!test
+@!phase.run
+@!group("concurrency.scheduling")
+
+from universe.concurrency import Future, CompletionSource
+
+let order = List<Int>()
+System.schedule(|| {
+  order.append(1)
+  System.yield()
+  order.append(4)
+  ()
+})
+System.schedule(|| { order.append(2); () })
+System.schedule(|| { order.append(3); () })
+/// @expect 2
+System.runReady(2)
+/// @expect 2
+order.size
+/// @expect 2
+order.at(1)
+System.runUntilIdle()
+/// @expect 3
+order.at(2)
+/// @expect 4
+order.at(3)
+
+let promise = CompletionSource<Int>()
+let observer = promise.observation
+/// @expect true
+observer === promise.observation
+let mut notified = false
+observer.subscribeReady(|| { throw Error("bad observer") })
+observer.subscribeReady(|| { System.gc; notified = true; () })
+/// @expect true
+promise.tryResolve(12)
+/// @expect true
+notified
+/// @expect 12
+observer.await
+System.runScheduled()
+
+// A manual wait must resume back into its own handler after unrelated
+// scheduled work completes or fails, even if that work also parked.
+let pending = Future<Int>()
+let leaf = Fiber(|| { pending.await })
+System.schedule(|| { order.append(5); () })
+leaf.try()
+/// @expect true
+leaf.error.isSome
+/// @expect 5
+order.size
+
+let errorLeaf = Fiber(|| { pending.await })
+System.schedule(|| { throw Error("unrelated") })
+errorLeaf.try()
+/// @expect true
+errorLeaf.error.isSome
+System.runScheduled()
+let third = Fiber(|| { pending.await })
+let sibling = Fiber(|| { pending.await })
+System.schedule(sibling)
+third.try()
+/// @expect true
+third.error.isSome
+/// @expect false
+sibling.isDone
+pending.settleValue(13)
+System.runScheduled()
+/// @expect true
+sibling.isDone
+
+// A losing private timer cannot keep the scheduler alive.
+let fast = Future<Int>()
+let bounded = fast.timeout(Duration.seconds(30))
+fast.settleValue(6)
+/// @expect 6
+bounded.await
+System.runScheduled()
+/// @expect false
+System.pollEvents(wait: false)

@@ -3,6 +3,7 @@ use crate::modules::ProgramCompileError;
 use crate::value::Value;
 use std::fmt::Display;
 use std::io;
+use std::sync::Arc;
 use telos_ast::error::SyntaxError;
 use telos_common::selector::{Selector, SelectorPattern};
 // use std::io::Error as IoError;
@@ -323,6 +324,21 @@ impl PhError {
         current
     }
 
+    pub(crate) fn occurrence(&self) -> Option<&Arc<DiagnosticOccurrence>> {
+        match self.underlying() {
+            Self::Runtime(RuntimeError::Raise { traceback, .. }) => traceback.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn trace_raise(&self, push: &mut impl FnMut(crate::heap::ObjRef)) {
+        if let Some(occurrence) = self.occurrence() {
+            occurrence.trace_roots(push);
+        } else if let Some(obj) = self.raised_value().and_then(|value| value.as_obj()) {
+            push(obj);
+        }
+    }
+
     /// A saved transfer can be the sole owner of a guest value during cleanup.
     pub(crate) fn raised_value(&self) -> Option<crate::value::Value> {
         match self.underlying() {
@@ -529,6 +545,14 @@ pub enum FrameRecord {
         module: crate::interner::Symbol,
         method: crate::interner::Symbol,
         line: u32,
+        source_id: u32,
+        span: telos_common::range::SourceRange,
+    },
+    AwaitBoundary {
+        observer: u32,
+        module: Option<crate::interner::Symbol>,
+        line: u32,
+        span: telos_common::range::SourceRange,
     },
     FiberBoundary {
         seq: u32,
@@ -539,6 +563,125 @@ pub enum FrameRecord {
         class: crate::interner::Symbol,
         selector: crate::interner::Symbol,
     },
+}
+
+/// Stable producer identity. Only the original guest value is a GC edge.
+/// The allocation, never a payload key or a frame address, identifies a raise.
+#[derive(Debug)]
+pub(crate) struct RaiseSite {
+    pub error: Value,
+    pub rendered: String,
+    pub help: Option<String>,
+    pub origin: Option<FrameRecord>,
+    /// Optional label for a checked Result or Option extraction. Like the
+    /// origin, this contains only source coordinates and interned symbols.
+    pub extraction_caller: Option<Box<FrameRecord>>,
+    pub fiber: u32,
+}
+
+/// Captured once before a destructive unwind. Handoffs share the producer.
+/// Appending a boundary forks a private view if another observer owns one.
+#[derive(Debug, Clone)]
+pub struct DiagnosticOccurrence {
+    pub(crate) site: Arc<RaiseSite>,
+    pub(crate) frames: Arc<Vec<FrameRecord>>,
+    pub(crate) displaced: Option<crate::heap::ObjRef>,
+    pub(crate) displaced_cut: bool,
+    pub(crate) truncated: bool,
+    pub(crate) limit: usize,
+}
+
+impl DiagnosticOccurrence {
+    pub(crate) const MAX_FRAMES: usize = 64;
+    const MAX_DISPLACED: usize = 8;
+
+    /// A rethrown cleanup failure may already have a history. Preserve
+    /// that prefix, then append the pending body history without loops.
+    /// Copy only changed links. Frames and payload identities stay shared.
+    pub(crate) fn displace(winner: &mut Arc<Self>, pending: &Arc<Self>, heap: &mut crate::heap::Heap) {
+        use crate::heap::Object;
+        if Arc::ptr_eq(&winner.site, &pending.site) {
+            return;
+        }
+        if winner.displaced.is_none() && !winner.displaced_cut && pending.displaced.is_none() {
+            Arc::make_mut(winner).displaced = Some(heap.alloc(Object::Raised(pending.clone())));
+            return;
+        }
+
+        let mut path: Vec<(Option<crate::heap::ObjRef>, Arc<Self>)> = Vec::with_capacity(Self::MAX_DISPLACED + 1);
+        let mut cut = false;
+        'history: for head in [&*winner, pending] {
+            let mut cursor = (None, head.clone());
+            loop {
+                if !path.iter().any(|(_, view)| Arc::ptr_eq(&view.site, &cursor.1.site)) {
+                    if path.len() == Self::MAX_DISPLACED + 1 {
+                        cut = true;
+                        break 'history;
+                    }
+                    path.push(cursor.clone());
+                }
+                if cursor.1.displaced_cut {
+                    cut = true;
+                    break 'history;
+                }
+                let Some(id) = cursor.1.displaced else { break };
+                let Object::Raised(next) = heap.get(id) else {
+                    unreachable!("displacement must reference an occurrence")
+                };
+                cursor = (Some(id), next.clone());
+            }
+        }
+
+        let mut tail = None;
+        for (handle, mut view) in path.into_iter().skip(1).rev() {
+            let terminal_cut = tail.is_none() && cut;
+            if view.displaced == tail && view.displaced_cut == terminal_cut && handle.is_some() {
+                tail = handle;
+            } else {
+                let changed = Arc::make_mut(&mut view);
+                changed.displaced = tail;
+                changed.displaced_cut = terminal_cut;
+                tail = Some(heap.alloc(Object::Raised(view)));
+            }
+        }
+        let current = Arc::make_mut(winner);
+        current.displaced = tail;
+        current.displaced_cut = tail.is_none() && cut;
+    }
+
+    pub(crate) fn append(&mut self, frame: FrameRecord) {
+        if self.frames.len() < self.limit {
+            Arc::make_mut(&mut self.frames).push(frame);
+        } else {
+            self.truncated = true;
+        }
+    }
+
+    pub(crate) fn trace_roots(&self, push: &mut impl FnMut(crate::heap::ObjRef)) {
+        if let Some(obj) = self.site.error.as_obj() {
+            push(obj);
+        }
+        if let Some(previous) = self.displaced {
+            push(previous);
+        }
+    }
+
+    pub(crate) fn rethrow(self: Arc<Self>) -> RuntimeError {
+        RuntimeError::Raise {
+            error: self.site.error,
+            rendered: self.site.rendered.clone(),
+            help: self.site.help.clone(),
+            traceback: Some(self),
+        }
+    }
+}
+
+impl std::ops::Deref for DiagnosticOccurrence {
+    type Target = [FrameRecord];
+
+    fn deref(&self) -> &Self::Target {
+        &self.frames
+    }
 }
 
 #[derive(Error, Debug, Clone)]
@@ -635,7 +778,7 @@ pub enum RuntimeError {
         /// to render the uncaught-error trace; never itself catchable.
         rendered: String,
         /// Traceback frames captured at the catch/unwind boundary.
-        traceback: Option<Vec<FrameRecord>>,
+        traceback: Option<Arc<DiagnosticOccurrence>>,
         /// Optional suggestion or help message.
         help: Option<String>,
     },

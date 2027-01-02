@@ -1,8 +1,12 @@
 expose .plugin
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 
 export class LegacyFailure is Error {
   init Self(_ message: String) { super(message) }
 }
+impl Display for LegacyFailure {}
+impl ErrorProtocol for LegacyFailure {}
 
 class RouteLeft {}
 class RouteRight {}
@@ -19,4 +23,8 @@ export class Operations {
   Self.fail() -> Int { throw LegacyFailure("original") }
   Self.read() -> Int { Receiver().read(Opaque.pass(WrongArgument())) }
   Self.returnFailure() -> Result<Int, String> { Result::Error("returned") }
+}
+
+export class ImportedJob() {
+  result() -> Int { 23 }
 }

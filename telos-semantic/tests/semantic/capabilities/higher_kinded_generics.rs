@@ -48,7 +48,7 @@ fn nested_generic_result_uses_outer_expected_context() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.make<T>() -> T { 0 }
+  Self.make<T>() -> T { throw Error("signature only") }
 
   Self.apply<T, U>(_ value: T, _ transform: (T) -> U) -> U { transform(value) }
 

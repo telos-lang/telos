@@ -557,3 +557,74 @@ pub fn export_effect_kind(kind: AttributeEffectKind) -> PortableAttributeEffectK
         AttributeEffectKind::RuntimeMediation => PortableAttributeEffectKindV1::RuntimeMediation,
     }
 }
+
+/// Implementation and requirement selections are owned by the two existing
+/// witness plans. A recipe only refers to those plans by stable head.
+pub fn export_error_recipes(
+    snapshot: &SemanticSnapshot,
+    scope: &ArtifactProjectionScope,
+    types: &TypeExportContext<'_>,
+) -> Vec<telos_compiler_artifact::attribute::PortableErrorRecipeV1> {
+    use super::identity::to_stable_conformance_head_with_context;
+    use crate::error_recipe::Segment;
+    use telos_compiler_artifact::attribute::{PortableErrorCauseV1, PortableErrorRecipeV1, PortableErrorSegmentV1, PortableErrorSiteV1};
+    use telos_compiler_artifact::module_world::SpanV1;
+    let identity = types.identity_context();
+    let span = |range: telos_common::range::SourceRange| SpanV1 {
+        start: range.start as u64,
+        end: range.end as u64,
+    };
+    let segments = |items: &[Segment]| {
+        items
+            .iter()
+            .map(|item| match item {
+                Segment::Literal(text) => PortableErrorSegmentV1::Literal { text: text.clone() },
+                Segment::Field {
+                    component,
+                    name_range,
+                    spec,
+                    spec_range,
+                    formatter,
+                } => PortableErrorSegmentV1::Field {
+                    component: component.index() as u32,
+                    range: span(*name_range),
+                    spec: spec.as_deref().map(str::to_owned),
+                    spec_range: spec_range.map(span),
+                    formatter: to_stable_declaration_with_context(formatter, identity),
+                },
+            })
+            .collect()
+    };
+    let mut rows = snapshot
+        .error_recipes
+        .iter()
+        .filter(|(id, _)| scope.owns_module(&id.module))
+        .map(|(id, recipe)| PortableErrorRecipeV1 {
+            owner: to_stable_declaration_with_context(id, identity),
+            display: to_stable_conformance_head_with_context(&recipe.display, identity),
+            error: to_stable_conformance_head_with_context(&recipe.error, identity),
+            sites: recipe
+                .sites
+                .iter()
+                .map(|site| PortableErrorSiteV1 {
+                    constructor: to_stable_callable_with_context(&site.constructor, identity),
+                    variant: site.variant.as_ref().map(|id| to_stable_variant_with_context(id, identity)),
+                    range: span(site.range),
+                    message: segments(&site.message),
+                    help: segments(&site.help),
+                    code: site.code.as_ref().map(|(code, _)| code.clone()),
+                    code_range: site.code.as_ref().map(|(_, range)| span(*range)),
+                    cause: site.cause.as_ref().map(|cause| PortableErrorCauseV1 {
+                        component: cause.component.index() as u32,
+                        range: span(cause.range),
+                        optional: cause.optional,
+                        conversion: cause.conversion,
+                    }),
+                    forward: site.forward,
+                })
+                .collect(),
+        })
+        .collect::<Vec<_>>();
+    rows.sort_by(|a, b| a.owner.cmp(&b.owner));
+    rows
+}

@@ -257,6 +257,22 @@ pub enum FormatType {
     UpperExp,
 }
 
+impl FormatType {
+    /// Canonical formatter obligation shared by interpolation and checked templates.
+    pub const fn trait_name(self) -> &'static str {
+        match self {
+            Self::Default => "Display",
+            Self::Debug => "Debug",
+            Self::LowerHex => "LowerHex",
+            Self::UpperHex => "UpperHex",
+            Self::Binary => "Binary",
+            Self::Octal => "Octal",
+            Self::LowerExp => "LowerExp",
+            Self::UpperExp => "UpperExp",
+        }
+    }
+}
+
 /// Parsed compile-time format specifier (`[[fill]align][sign][#][0][width][.precision][type]`).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct FormatSpec {

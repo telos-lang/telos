@@ -1,0 +1,115 @@
+@!test
+@!phase.run
+@!group("concurrency.generators")
+
+from universe.concurrency import Coroutine, CoroutineStop, Generator, Future
+
+let empty = Generator<Int, Int>(|port| { 0 })
+/// @expect 0
+match empty.next().unwrap {
+  CoroutineStop::Returned(value) => value
+  _ => -1
+}
+/// @expect true
+empty.next().isErr
+/// @expect true
+empty.terminal.isSome
+
+let mut entered = false
+let unopened = Generator<Int, Int>(|port| { entered = true; 1 })
+/// @expect true
+match unopened.close().unwrap {
+  CoroutineStop::Closed => true
+  _ => false
+}
+/// @expect true
+unopened.close().isOk
+/// @expect false
+entered
+/// @expect true
+unopened.next().isErr
+
+let input = Future<Int>()
+let parser = Coroutine<Int, Bool, Int>(|port| {
+  if port.yield(6) {
+    let number = input.await
+    if port.yield(number) { 0 } else { number }
+  } else { -1 }
+})
+/// @expect true
+parser.resume(true).isErr
+/// @expect 6
+match parser.start().unwrap {
+  CoroutineStop::Yielded(value) => value
+  _ => -1
+}
+/// @expect true
+parser.start().isErr
+/// @expect true
+parser.resume().isErr
+System.schedule(|| { input.settleValue(8); () })
+/// @expect 8
+match parser.resume(true).unwrap {
+  CoroutineStop::Yielded(value) => value
+  _ => -1
+}
+/// @expect 8
+match parser.resume(false).unwrap {
+  CoroutineStop::Returned(value) => value
+  _ => -1
+}
+/// @expect true
+parser.resume(true).isErr
+
+let payload = Error("returned value")
+let returned = Generator<String, Error>(|port| { payload })
+/// @expect true
+match returned.next().unwrap {
+  CoroutineStop::Returned(value) => value === payload
+  _ => false
+}
+let raised = Generator<String, Int>(|port| { throw payload })
+/// @expect true
+match raised.next().unwrap {
+  CoroutineStop::Failed(error) => error === payload
+  _ => false
+}
+
+let mut finished = false
+let generator = Generator<Int, Int>(|port| {
+  try {
+    port.yield(1)
+  } ensure {
+    port.yield(2)
+    finished = true
+  }
+  3
+})
+/// @expect 1
+match generator.next().unwrap {
+  CoroutineStop::Yielded(value) => value
+  _ => -1
+}
+/// @expect 2
+match generator.close().unwrap {
+  CoroutineStop::Yielded(value) => value
+  _ => -1
+}
+/// @expect false
+generator.isDone
+/// @expect false
+finished
+/// @expect true
+match generator.next().unwrap {
+  CoroutineStop::Closed => true
+  _ => false
+}
+/// @expect true
+finished
+/// @expect true
+generator.isDone
+/// @expect true
+match generator.close().unwrap {
+  CoroutineStop::Closed => true
+  _ => false
+}

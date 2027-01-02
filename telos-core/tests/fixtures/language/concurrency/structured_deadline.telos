@@ -1,0 +1,68 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, Future, Task, TaskScope
+
+let mut entered = false
+let mut refused = false
+try {
+  TaskScope.run(|scope| { entered = true; () }, timeout: Duration.milliseconds(0))
+} catch error {
+  refused = true
+}
+/// @expect false
+entered
+/// @expect true
+refused
+
+let mut order = 0
+let completed = TaskScope.run(|scope| {
+  scope.spawn(|| {
+    order = 1
+    Task.yield()
+    order = order * 10 + 3
+    ()
+  })
+  scope.spawn(|| { order = order * 10 + 2; () })
+  9
+}, timeout: Duration.seconds(30))
+/// @expect 9
+completed
+/// @expect 123
+order
+/// @expect false
+System.pollEvents(wait: false)
+
+let cause = Error("body failure")
+let mut preserved = false
+try {
+  TaskScope.run<Unit>(|scope| { throw cause }, timeout: Duration.seconds(30))
+} catch error {
+  preserved = cause === error
+}
+/// @expect true
+preserved
+/// @expect false
+System.pollEvents(wait: false)
+
+let mut timedOut = false
+let mut observed: Option<TaskScope> = None
+try {
+  TaskScope.run(|scope| {
+    observed = Some(scope)
+    let pending = Future<Int>()
+    scope.spawnCancellable |token| { token.await(pending) }
+    ()
+  }, timeout: Duration.milliseconds(5))
+} catch error {
+  timedOut = true
+}
+/// @expect true
+timedOut
+/// @expect true
+observed.unwrap.token.reason.unwrap === CancellationReason::DeadlineExceeded
+/// @expect 0
+observed.unwrap.liveCount
+/// @expect false
+System.pollEvents(wait: false)

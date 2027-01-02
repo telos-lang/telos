@@ -595,3 +595,16 @@ fn adjacent_lexical_failure_is_not_an_independent_body_failure() {
     assert!(header.errors.is_empty());
     assert_eq!(header.metadata.len(), 1);
 }
+
+#[test]
+fn attribute_delimiters_distinguish_bare_and_empty_calls_for_both_paths() {
+    for path in ["issue", "issue.forward"] {
+        for suffix in ["", "()", "(convert: true)"] {
+            let source = format!("@{path}{suffix} data Failure()");
+            let declaration = data(&source);
+            let attr = &declaration.attributes[0];
+            let written = attr.argument_list_range.map(|range| &source[range.start..range.end]);
+            assert_eq!(written, (!suffix.is_empty()).then_some(suffix));
+        }
+    }
+}

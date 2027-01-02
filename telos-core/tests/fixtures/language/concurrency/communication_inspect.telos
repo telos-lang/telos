@@ -1,0 +1,108 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+
+from universe.concurrency import (
+  CancellationReason, CancellationSource, Channel, ChannelSelector,
+  Executor, Future, ReceiveResult, WaitKind
+)
+
+let driver = Executor.fifo()
+let lane = Channel<Int>(capacity: 0)
+let reader = driver.spawn(|turn| {
+  match lane.receiver.receive() {
+    ReceiveResult::Received(value) => value
+    _ => -1
+  }
+})
+driver.runUntilIdle()
+let reading = driver.inspect.waits.peek.unwrap
+let channelId = reading.resources.peek.unwrap
+/// @expect true
+reading.dependencies.peek.unwrap == channelId
+/// @expect true
+reading.kind === WaitKind::Receive
+/// @expect false
+reading.cancellable
+lane.sender.trySend(11)
+/// @expect true
+driver.inspect.waits.isEmpty
+/// @expect 11
+driver.runUntil(reader)
+
+let source = CancellationSource()
+let writer = driver.spawn(|turn| { lane.sender.send(12, cancelling: source.token) })
+driver.runUntilIdle()
+let sending = driver.inspect.waits.peek.unwrap
+/// @expect true
+sending.kind === WaitKind::Send
+/// @expect true
+sending.resources.peek.unwrap == channelId
+/// @expect true
+sending.dependencies.peek.unwrap == channelId
+/// @expect true
+sending.cancellable
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+driver.inspect.waits.isEmpty
+driver.runUntilIdle()
+/// @expect true
+writer.outcome.unwrap.isErr
+
+// A repeated channel has distinct alternatives. A view names its original
+// future, independent of the private wake used to park the selector.
+let alarm = Future<Int>()
+let choice = ChannelSelector<Int>()
+choice.onReceive(lane.receiver) |result| { 1 }
+choice.onSend(lane.sender, 13) |result| { 2 }
+choice.onObservation(alarm.observe) |outcome| { outcome.unwrap }
+let selection = driver.spawn(|turn| { choice.select() })
+driver.runUntilIdle()
+let choosing = driver.inspect.waits.peek.unwrap
+/// @expect true
+choosing.kind === WaitKind::Selection
+/// @expect 3
+choosing.resources.size
+let ids = choosing.resources.iter
+let operations = choosing.operations.iter
+/// @expect true
+ids.next.unwrap == channelId and operations.next.unwrap === WaitKind::Receive
+/// @expect true
+ids.next.unwrap == channelId and operations.next.unwrap === WaitKind::Send
+let alarmId = ids.next.unwrap
+/// @expect true
+alarmId != channelId and operations.next.unwrap === WaitKind::Observation
+/// @expect 2
+choosing.dependencies.size
+let inputs = choosing.dependencies.iter
+let one = inputs.next.unwrap
+let two = inputs.next.unwrap
+/// @expect true
+(one == channelId and two == alarmId) or (two == channelId and one == alarmId)
+alarm.settleValue(14)
+/// @expect 14
+driver.runUntil(selection)
+/// @expect true
+driver.inspect.waits.isEmpty
+System.gc
+/// @expect 3
+choosing.operations.size
+
+let masked = CancellationSource()
+let last = driver.spawn(|turn| {
+  masked.token.masked(|| { lane.receiver.receive(cancelling: masked.token) })
+})
+driver.runUntilIdle()
+/// @expect false
+driver.inspect.waits.peek.unwrap.cancellable
+masked.requestCancellation(CancellationReason::Explicit)
+/// @expect 1
+driver.inspect.waits.size
+lane.close()
+/// @expect true
+match driver.runUntil(last) {
+  ReceiveResult::Closed => true
+  _ => false
+}
+/// @expect true
+driver.inspect.waits.isEmpty

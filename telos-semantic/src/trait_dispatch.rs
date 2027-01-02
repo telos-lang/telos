@@ -118,6 +118,7 @@ pub struct DerivedDispatchCandidateAuthority<'a> {
     surfaces: &'a TraitSurfaceTable,
     rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex,
     fingerprints: BTreeMap<Selector, BTreeMap<DispatchSide, ProductFingerprint>>,
+    rest_selector_bases: std::collections::BTreeSet<(telos_common::selector::SelectorBase, DispatchSide)>,
 }
 
 fn derived_candidate_hasher(selector: &Selector, side: DispatchSide) -> telos_type_meta::stable_hash::StableHasher {
@@ -168,10 +169,21 @@ impl<'a> DerivedDispatchCandidateAuthority<'a> {
         let guarded_traits = rules.iter().map(|rule| &rule.trait_ref.declaration).collect::<std::collections::BTreeSet<_>>();
         let mut surface_fingerprints = BTreeMap::new();
         let mut selectors = std::collections::BTreeSet::new();
+        let mut rest_selector_bases = std::collections::BTreeSet::new();
         for declaration in guarded_traits {
             if let Some(surface) = surfaces.get(declaration) {
                 surface_fingerprints.insert(declaration, crate::db::fingerprint::trait_surface_product_fingerprint(surface, store));
-                selectors.extend(surface.iter().map(|(_, member)| (member.requirement.selector.clone(), member.requirement.side)));
+                for (_, member) in surface.iter() {
+                    selectors.insert((member.requirement.selector.clone(), member.requirement.side));
+                    if member
+                        .signature
+                        .parameters
+                        .iter()
+                        .any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+                    {
+                        rest_selector_bases.insert((member.requirement.selector.base.clone(), member.requirement.side));
+                    }
+                }
             }
         }
         #[cfg(feature = "perf-observability")]
@@ -207,7 +219,16 @@ impl<'a> DerivedDispatchCandidateAuthority<'a> {
             perf.record_distribution_sample("derived_dispatch.authority_populated_buckets", selector_count as u64);
             perf.record_distribution_sample("derived_dispatch.authority_surface_hashes", surface_fingerprints.len() as u64);
         }
-        Self { surfaces, rules, fingerprints }
+        Self {
+            surfaces,
+            rules,
+            fingerprints,
+            rest_selector_bases,
+        }
+    }
+
+    fn has_rest_candidates(&self, selector: &Selector, side: DispatchSide) -> bool {
+        self.rest_selector_bases.contains(&(selector.base.clone(), side))
     }
 
     fn fingerprint(&self, selector: &Selector, side: DispatchSide) -> ProductFingerprint {
@@ -236,7 +257,9 @@ impl ConformanceSemanticView<'_> {
                 std::ptr::eq(authority.surfaces, self.trait_surfaces) && std::ptr::eq(authority.rules, self.derived_conformance_rules),
                 "derived discovery authority belongs to different tables"
             );
-            return authority.fingerprint(selector, side);
+            if !authority.has_rest_candidates(selector, side) {
+                return authority.fingerprint(selector, side);
+            }
         }
         derived_candidate_fingerprint_uncached(self.trait_surfaces, self.derived_conformance_rules, selector, side, store)
     }
@@ -721,33 +744,46 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
                 families.push(TraitDispatchTargetFamily::Declaration(variant.owner.clone()));
             }
             for family in &families {
-                for contribution in index.candidates_for(family, selector, side) {
-                    if contribution.trait_declaration != trait_declaration {
-                        continue;
-                    }
-                    let Some(source) = conformance_index.get(&contribution.head_id) else {
-                        continue;
-                    };
-                    // An impl-generic trait reference such as `Tr<A>` in
-                    // `impl<A> Tr<A> for D<A>` names the impl's own parameters.
-                    // Instantiate them from the receiver so the proof goal is
-                    // `D<Int> |= Tr<Int>` rather than an unsatisfiable `Tr<A>`.
-                    let mut bindings = std::collections::HashMap::new();
-                    let goal_trait_ref = if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings)
-                        && !bindings.is_empty()
-                    {
-                        let substitution = bindings
-                            .iter()
-                            .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                                substitution.bind(parameter, ty);
-                                substitution
-                            });
-                        crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
-                    } else {
-                        source.trait_ref.clone()
-                    };
-                    for requirement in &requirements {
-                        candidate_goals.insert((goal_trait_ref.clone(), requirement.clone()));
+                let mut requirement_selectors = std::collections::BTreeSet::new();
+                for requirement in &requirements {
+                    requirement_selectors.insert(&requirement.selector);
+                }
+                for req_selector in requirement_selectors {
+                    for contribution in index.candidates_for(family, req_selector, side) {
+                        if contribution.trait_declaration != trait_declaration {
+                            continue;
+                        }
+                        let Some(source) = conformance_index.get(&contribution.head_id) else {
+                            continue;
+                        };
+                        // An impl-generic trait reference such as `Tr<A>` in
+                        // `impl<A> Tr<A> for D<A>` names the impl's own parameters.
+                        // Instantiate them from the receiver so the proof goal is
+                        // `D<Int> |= Tr<Int>` rather than an unsatisfiable `Tr<A>`.
+                        let mut bindings = std::collections::HashMap::new();
+                        let goal_trait_ref = if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings)
+                            && !bindings.is_empty()
+                        {
+                            let substitution = bindings
+                                .iter()
+                                .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
+                                    substitution.bind(parameter, ty);
+                                    substitution
+                                });
+                            crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
+                        } else {
+                            source.trait_ref.clone()
+                        };
+                        // Direct member dispatch on an exact enum case through a
+                        // sum-root conformance evaluates `Self` at the conforming
+                        // sum root (matching inherent root behavior and runtime
+                        // `Self`), while case-specific conformances keep the case.
+                        let proof_subject = crate::impls::impl_head_receiver_view(store, source.target_head, receiver);
+                        for requirement in &requirements {
+                            if &requirement.selector == req_selector {
+                                candidate_goals.insert((proof_subject, goal_trait_ref.clone(), requirement.clone()));
+                            }
+                        }
                     }
                 }
             }
@@ -758,14 +794,14 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
             substitution.bind(rule.target_parameter, receiver);
             let trait_ref = crate::generic_evidence::substitute_trait_ref(&rule.trait_ref, &substitution, store);
             for requirement in &requirements {
-                candidate_goals.insert((trait_ref.clone(), requirement.clone()));
+                candidate_goals.insert((receiver, trait_ref.clone(), requirement.clone()));
             }
         }
     }
 
     let mut proven = Vec::new();
     let mut terminal = None;
-    for (trait_ref, requirement) in candidate_goals {
+    for (proof_subject, trait_ref, requirement) in candidate_goals {
         // Same proof evaluator as the public pure query; controlled checker
         // callers additionally share their query budget, cancellation token,
         // and contextual read inventory across all examined candidates.
@@ -790,7 +826,7 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
                 // allocating a second set and merging for every candidate.
                 context.contextual_reads = Some(std::mem::take(reads));
             }
-            let key = GenericConformanceKey::new(crate::types::parameter::TypeTerm::Canonical(receiver), trait_ref.clone());
+            let key = GenericConformanceKey::new(crate::types::parameter::TypeTerm::Canonical(proof_subject), trait_ref.clone());
             let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut context);
             if let Some((budget, _)) = control.as_mut() {
                 **budget = context.budget;
@@ -801,7 +837,7 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
             proof
         } else {
             crate::generic_evidence::query_generic_conformance_proof(
-                &crate::types::parameter::TypeTerm::Canonical(receiver),
+                &crate::types::parameter::TypeTerm::Canonical(proof_subject),
                 &trait_ref,
                 lexical_evidence,
                 Some(conformance_index),
@@ -815,13 +851,13 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
         };
         match proof {
             GenericConformanceProof::Proven(evidence) => {
-                if let Some(candidate) = candidate_from_proof(evidence, receiver, &requirement, store) {
+                if let Some(candidate) = candidate_from_proof(evidence, proof_subject, &requirement, store) {
                     proven.push(candidate);
                 }
             }
             GenericConformanceProof::Ambiguous(evidences) => {
                 for evidence in evidences.into_vec() {
-                    if let Some(candidate) = candidate_from_proof(evidence, receiver, &requirement, store) {
+                    if let Some(candidate) = candidate_from_proof(evidence, proof_subject, &requirement, store) {
                         proven.push(candidate);
                     }
                 }
@@ -853,7 +889,7 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
         return TraitDispatchResolution::Found(TraitDispatchSelection {
             source_impl: candidate.source_impl,
             source_head: candidate.source_head,
-            exact_target: receiver,
+            exact_target: candidate.exact_target,
             exact_trait_ref: candidate.exact_trait_ref,
             requirement: candidate.requirement,
             callable: selected_callable(&candidate.selection),

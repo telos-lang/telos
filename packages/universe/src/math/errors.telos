@@ -3,8 +3,16 @@
 //! Provides error types raised when mathematical operations exceed representable
 //! ranges or fail to converge.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 /// Reports a valid argument or result outside the supported numeric range.
 export class NumericalRangeError is Error {}
 
 /// Reports failure of a bounded numerical evaluation to converge.
 export class NumericalEvaluationError is Error {}
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for NumericalRangeError {}
+impl ErrorProtocol for NumericalRangeError {}
+impl Display for NumericalEvaluationError {}
+impl ErrorProtocol for NumericalEvaluationError {}

@@ -837,15 +837,6 @@ fn row_proof_state(
     proof
 }
 
-fn bind_fixed_argument(instantiation: &mut GenericInstantiation, parameter: TypeParameterId, argument: StaticArgument) {
-    match argument {
-        StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
-        StaticArgument::RecordRow(row) => instantiation.bind_row(parameter, row),
-        StaticArgument::DynamicType => instantiation.bind_dynamic(parameter),
-        StaticArgument::Value(value) => instantiation.bind_value(parameter, value),
-    }
-}
-
 fn query_instantiation(
     bindings: &std::collections::HashMap<TypeParameterId, GenericInferenceBinding>,
     session: &super::inference::InferenceSession,
@@ -871,7 +862,7 @@ fn query_instantiation(
                     result.bind_type(parameter, ty);
                 }
             }
-            GenericInferenceBinding::FixedArgument(argument) => bind_fixed_argument(&mut result, parameter, *argument),
+            GenericInferenceBinding::FixedArgument(argument) => result.bind_argument(parameter, *argument),
             GenericInferenceBinding::RecordRow(variable) => {
                 let Some(term) = row_solution.term_for(*variable) else {
                     return Err(CombinedInferenceFailure::UnderconstrainedRow(parameter));
@@ -1345,7 +1336,7 @@ impl GenericApplicationSession {
                         result.bind_type(parameter, ty);
                     }
                 }
-                GenericInferenceBinding::FixedArgument(argument) => bind_fixed_argument(&mut result, parameter, *argument),
+                GenericInferenceBinding::FixedArgument(argument) => result.bind_argument(parameter, *argument),
                 GenericInferenceBinding::RecordRow(variable) => {
                     let Some(_) = row_solution.term_for(*variable) else {
                         return Err(CombinedInferenceFailure::UnderconstrainedRow(parameter));
@@ -1389,7 +1380,7 @@ impl GenericApplicationSession {
                         return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
                     }
                 }
-                GenericInferenceBinding::FixedArgument(argument) => bind_fixed_argument(&mut result, parameter, *argument),
+                GenericInferenceBinding::FixedArgument(argument) => result.bind_argument(parameter, *argument),
                 GenericInferenceBinding::UntrackedType => return Err(CombinedInferenceFailure::UnderconstrainedType(parameter)),
                 GenericInferenceBinding::RecordRow(variable) => {
                     let Some(_) = row_solution.term_for(*variable) else {

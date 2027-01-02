@@ -510,6 +510,22 @@ class Probe {
 }
 
 #[test]
+fn generic_arguments_pack_and_upcast_at_the_solved_formal() {
+    use telos_semantic::checker::existential_coercion::ExistentialCoercionKind::{Pack, Upcast};
+    let kinds = coercion_kinds(
+        r#"
+class Probe {
+    Self.keep<T>(_ value: T) -> T { value }
+    Self.pack(_ value: Impl) -> any Parent { Self.keep<any Parent>(value) }
+    Self.upcast(_ value: any Child) -> any Parent { Self.keep<any Parent>(value) }
+    Self.same(_ value: any Parent) -> any Parent { Self.keep<any Parent>(value) }
+}
+"#,
+    );
+    assert_eq!(kinds, [Pack, Upcast]);
+}
+
+#[test]
 fn identical_existential_flow_records_no_coercion() {
     let kinds = coercion_kinds(
         r#"

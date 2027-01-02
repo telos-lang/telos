@@ -1391,7 +1391,7 @@ impl InferenceSession {
     }
 
     pub fn projected_static_argument(
-        &mut self,
+        &self,
         parameter: TypeParameterId,
         parameters: &HashMap<TypeParameterId, InferenceTerm>,
         store: &mut TypeStore,

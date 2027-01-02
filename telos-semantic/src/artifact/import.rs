@@ -2020,6 +2020,7 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
                 trait_ref: evidence.key.trait_ref.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             },
             origin: match &evidence.origin {
+                crate::generic_evidence::AssumedConformanceOrigin::Packed => crate::generic_evidence::AssumedConformanceOrigin::Packed,
                 crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } => {
                     crate::generic_evidence::AssumedConformanceOrigin::GenericParameter {
                         owner: owner.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
@@ -5683,6 +5684,15 @@ fn import_callable_flow_state_summary(
     use crate::checker::flow::{FieldContractValidity, InitializationState};
     use telos_compiler_artifact::semantic::world::{CallableCausalInvalidityV1, CallableFieldContractValidityV1, CallableInitializationStateV1};
 
+    // Validate the portable key before relocation. The wire groups fields by
+    // dispatch side, whereas native FieldId orders by name before side.
+    if flow.fields.windows(2).any(|pair| {
+        let (left, right) = (&pair[0].field, &pair[1].field);
+        (&left.owner, left.side, &left.name) >= (&right.owner, right.side, &right.name)
+    }) {
+        return Err(referential("callable flow fields are not canonical"));
+    }
+
     let mut bindings = allocations.vector(flow.bindings.len()).map_err(allocation_error)?;
     for binding in &flow.bindings {
         bindings.push((
@@ -5779,6 +5789,9 @@ fn import_callable_flow_state_summary(
             },
         ));
     }
+    // Reorder the charged buffer in place. The frozen map still rejects
+    // duplicate native identities, including collisions during relocation.
+    fields.sort_unstable_by(|left, right| left.0.cmp(&right.0));
     Ok(FlowStateSummary {
         bindings,
         fields: import_analysis_map(fields, allocations, "callable flow fields are not canonical")?,
@@ -10268,7 +10281,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     let snap_generated_runtime_requirements = allocations.arc_slice(generated_runtime_requirements).map_err(allocation_error)?;
     let snap_documentation = allocations.arc(crate::documentation::DocumentationIndex::new()).map_err(allocation_error)?;
 
-    let snapshot = crate::snapshot::SemanticSnapshot {
+    let mut snapshot = crate::snapshot::SemanticSnapshot {
         id: crate::identity::SnapshotId::new(crate::identity::WorkspaceId(1), crate::identity::SemanticRevision(1), type_store.id()),
         generation: 1,
         store: Arc::clone(&type_store),
@@ -10330,11 +10343,24 @@ fn validate_and_import_semantic_world_inner_scoped(
         import_phase_products: snap_import_phase_products,
         generated_runtime_requirements: snap_generated_runtime_requirements,
         cli_derivation_plans: Arc::new(BTreeMap::new()),
+        error_recipes: Arc::default(),
+        recipe_aliases: Arc::default(),
         cli_derivation_aliases: Arc::new(BTreeMap::new()),
         // Imported rows are not promoted to Complete until every canonical
         // source-free owner family passes the final completeness check below.
         status: crate::snapshot::SnapshotStatus::Partial { blocked_modules: 0 },
     };
+
+    if let Some(section) = attributes
+        && !section.error_recipes.is_empty()
+    {
+        let catalog = owner_catalog
+            .as_ref()
+            .ok_or_else(|| referential("error recipes require a stable owner catalog"))?;
+        let modules = module_world.ok_or_else(|| referential("error recipes require module export authority"))?;
+        let recipes = super::error_recipe::import(&section.error_recipes, catalog, modules, &snapshot, allocations)?;
+        snapshot.error_recipes = allocations.arc(recipes).map_err(allocation_error)?;
+    }
 
     // PATCH2 reconstructs this semantic owner graph, but PATCH6 owns the
     // source-free image completeness check and final snapshot promotion.
@@ -12366,6 +12392,91 @@ mod tests {
         assert!(CallableBindingRelocation::source(&[BindingId(7), BindingId(2)], 2).is_err());
         assert!(CallableBindingRelocation::source(&[], 0).is_ok());
         assert_eq!(CallableBindingRelocation::default().binding(7).unwrap(), BindingId(7));
+    }
+
+    #[test]
+    fn callable_flow_fields_relocate_mixed_sides_without_accepting_bad_wire_order() {
+        use telos_compiler_artifact::semantic::world as wire;
+
+        let limits = ValidationLimits::default();
+        let source = TypeStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let types = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+        let graph = types.project_graph(&source, &limits).unwrap();
+        let (store, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
+        let mut record = minimal_callable_analysis_record();
+        let callable = import_exact_callable(&record.callable).unwrap();
+        let StableCallableOwnerRef::Declaration(owner) = record.callable.owner.clone() else {
+            panic!("expected class owner")
+        };
+        let field = |side, name: &str, initialization| wire::CallableFlowFieldSummaryV1 {
+            field: wire::StaticFieldDependencyV1 {
+                owner: owner.clone(),
+                side,
+                name: name.into(),
+            },
+            contract: wire::TypeKnowledgeV1::Unknown {
+                reason: UnknownReasonV1::UncheckedExpression,
+            },
+            current: wire::TypeKnowledgeV1::Unknown {
+                reason: UnknownReasonV1::UncheckedExpression,
+            },
+            initialization,
+            validity: wire::CallableFieldContractValidityV1::Unchecked,
+            causal_invalidity: wire::CallableCausalInvalidityV1::Clean,
+        };
+        record.entry_flow.fields = vec![
+            field(
+                StableDispatchSide::Instance,
+                "_budget",
+                wire::CallableInitializationStateV1::DefinitelyInitialized,
+            ),
+            field(StableDispatchSide::Class, "_active", wire::CallableInitializationStateV1::Uninitialized),
+        ];
+        let import = |record: &wire::CallableAnalysisRecordV2, budget: &mut AllocationBudget| {
+            import_callable_analysis_records(
+                std::slice::from_ref(record),
+                &relocation,
+                &store,
+                &[],
+                None,
+                &BTreeMap::new(),
+                None,
+                &limits,
+                budget,
+            )
+        };
+        let mut budget = AllocationBudget::new(1 << 20);
+        let (table, _) = import(&record, &mut budget).unwrap();
+        let fields = &table.get(&callable).unwrap().entry_flow.fields;
+        assert!(fields.is_frozen());
+        assert_eq!(
+            fields
+                .iter()
+                .map(|(id, summary)| (id.name.as_ref(), id.side, summary.initialization))
+                .collect::<Vec<_>>(),
+            [
+                ("_active", DispatchSide::Class, crate::checker::flow::InitializationState::Uninitialized),
+                (
+                    "_budget",
+                    DispatchSide::Instance,
+                    crate::checker::flow::InitializationState::DefinitelyInitialized
+                ),
+            ]
+        );
+
+        let mut short = AllocationBudget::new(budget.requested() - 1);
+        assert!(matches!(
+            import(&record, &mut short),
+            Err(ArtifactError::Allocation(AllocationError::Exhausted))
+        ));
+        assert_eq!(short.requested(), 0);
+        let mut rejected = AllocationBudget::new(1 << 20);
+        record.entry_flow.fields.swap(0, 1);
+        assert!(import(&record, &mut rejected).is_err());
+        record.entry_flow.fields[1] = record.entry_flow.fields[0].clone();
+        assert!(import(&record, &mut rejected).is_err());
+        assert_eq!(rejected.requested(), 0);
     }
 
     #[test]

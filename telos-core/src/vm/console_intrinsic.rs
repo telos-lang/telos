@@ -545,7 +545,21 @@ fn lookup_trait_witness_method(
     if let Some(cid) = cached {
         return vm.detached_method_objects.get(&cid).copied();
     }
-    let target_module = defining_module?;
+    // A case's behavior class is not the declaration that owns an
+    // explicit Debug conformance. Keep the case as the dispatch/cache
+    // key, but look up its enclosing declaration in the checked plans.
+    let case_owner = if is_display {
+        None
+    } else {
+        vm.adt_registry
+            .variant_by_class(target_class)
+            .and_then(|variant| vm.adt_registry.variant_descriptor(variant))
+            .map(|case| &case.semantic_id.owner)
+    };
+    let (target_module, class_name) = match case_owner {
+        Some(owner) => (&owner.module, owner.name.as_ref()),
+        None => (defining_module.as_ref()?, class_name.as_str()),
+    };
     let mut found: Option<telos_semantic::CallableId> = None;
     let format_module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
         telos_modules::ModuleComponent::from_identifier("text").expect("text"),
@@ -560,7 +574,20 @@ fn lookup_trait_witness_method(
             let Some(origin) = snapshot.store.nominal_origin_declaration(plan.target_template) else {
                 continue;
             };
-            if origin.module != target_module || origin.name.as_ref() != class_name {
+            if &origin.module != target_module || origin.name.as_ref() != class_name {
+                continue;
+            }
+            // A class key alone cannot select a conditional implementation
+            // or prove membership in an applied or case-specific target.
+            if case_owner.is_some()
+                && (!matches!(snapshot.store.get(plan.target_template), telos_semantic::types::store::TypeData::Nominal { .. })
+                    || !matches!(plan.completeness, telos_semantic::impls::ConformanceCompleteness::Complete)
+                    || plan.invalid_explicit_members
+                    || plan
+                        .generic_signature
+                        .as_ref()
+                        .is_some_and(|s| !s.parameters.is_empty() || !s.constraints.is_empty()))
+            {
                 continue;
             }
             for (req, sel) in plan.requirements.iter() {

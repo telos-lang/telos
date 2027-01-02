@@ -1,9 +1,10 @@
 @!test
-@!phase.check
+@!phase.run
 @!group("concurrency.negative")
 
-from universe.concurrency import Future
-//! @expect.diagnostic(phase: semantic, message: "unresolved name `Future`") "name.unresolved"
+//! @expect.error "Future#timeout: duration must be non-negative"
 
-let f = Future()
+from universe.concurrency import Future
+
+let f = Future<Int>()
 f.timeout(Duration.milliseconds(-5))

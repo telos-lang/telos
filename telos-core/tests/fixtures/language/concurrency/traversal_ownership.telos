@@ -1,0 +1,109 @@
+@!test
+@!phase.run
+@!group("concurrency.traversal")
+
+import universe.concurrency as concurrent
+import universe.iteration as iteration
+from universe.concurrency import (
+  Generator, GeneratorCleanupPending, CoroutineStop, Execution, YieldPort, Future
+)
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.error import Raised
+
+// Empty delegation still authenticates the calling fiber before iter.
+let mut acquired = false
+let empty = iteration.iterable || { acquired = true; iteration.empty<Int>() }
+let mut leaked: Option<YieldPort<Int, Unit>> = None
+let direct = Generator<Int, Unit>(|out| {
+  leaked = Some(out)
+  out.yield(1)
+  out.yield(2)
+})
+direct.next().unwrap
+/// @expect true
+Raised.capture(|| { leaked.unwrap.yieldAll(empty) }).isErr and not acquired
+/// @expect true
+Raised.capture(|| { direct.withItems(|items| { items.count }) }).isErr
+/// @expect 2
+match direct.next().unwrap {
+  CoroutineStop::Yielded(n) => n
+  _ => -1
+}
+direct.close().unwrap
+
+// A raw suspension in ensure must retain the owner and the consumer error.
+let mut finished = false
+let raw = Generator<Int, Unit>(|out| {
+  try { out.yield(1) } ensure {
+    Execution.suspend()
+    finished = true
+  }
+  ()
+})
+let primary = Error("abandon")
+let mut outstanding = false
+try {
+  raw.withItems |items| {
+    items.next
+    throw primary
+    ()
+  }
+} on GeneratorCleanupPending<Int, Unit> pending, captured {
+  outstanding = pending.generator === raw and not finished and
+    captured.displaced.unwrap.error === primary and
+    pending.outcome.unwrap is CoroutineStop<Int, Unit>::Unrequested
+}
+/// @expect true
+outstanding and not raw.isDone
+/// @expect true
+match raw.next().unwrap {
+  CoroutineStop::Closed => finished
+  _ => false
+}
+
+// Recovering from closure can choose a successful final return.
+let recovering = Generator<Int, Int>(|out| {
+  try { out.yield(42) } catch condition { return 21 }
+  0
+})
+/// @expect 42
+recovering.withItems(|items| { items.next.unwrap })
+/// @expect 21
+match recovering.terminal.unwrap {
+  CoroutineStop::Returned(n) => n
+  _ => -1
+}
+
+// An exceptional upstream exit must drain workers already waiting.
+let gate = Future<Int>()
+let broken = Error("input")
+let mut reads = 0
+let mut cleaned = false
+let source = iteration.fromNext<Int>(|| {
+  reads += 1
+  if reads == 2 {
+    System.yield()
+    throw broken
+  }
+  Some(reads)
+})
+let upstream = Raised.capture(|| {
+  concurrent.mapConcurrent(source, limit: 2,
+    transform: |n, stop| {
+      try { return stop.await(gate) } ensure { cleaned = true }
+    },
+    consume: |items| { items.count })
+}).unwrapErr
+/// @expect true
+reads == 2 and cleaned and upstream.error === broken
+
+// A foreign fiber cannot advance the owner's result window.
+let safe = concurrent.mapUnordered([5], limit: 1,
+  transform: |n, stop| { n },
+  consume: |items| {
+    let other = Fiber(|| { Raised.capture(|| { items.next }).isErr })
+    let refused = other()
+    refused == true and items.next.unwrap == 5 and items.next.isNone
+  })
+/// @expect true
+safe

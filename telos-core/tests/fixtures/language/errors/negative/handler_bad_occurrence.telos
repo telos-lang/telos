@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic, message: "handler parameter cannot receive the matched value or occurrence") "type.mismatch"
+
+|| { print("body") }.on(Error) |value, site: String| { () }

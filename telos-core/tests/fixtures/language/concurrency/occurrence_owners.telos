@@ -1,0 +1,41 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import Executor, TaskScope, ServiceSupervisor, Execution
+from universe.diagnostic.error import Raised
+
+let problem = Error("owned")
+let driver = Executor.fifo()
+let job = driver.spawn<Int>(|turn| { throw problem })
+driver.runUntilIdle()
+let observed = Raised.capture(|| { job.await }).unwrapErr
+/// @expect true
+job.raised.unwrap.sameOccurrence(observed) and observed.error === problem
+
+let right = Execution.create(|| { throw problem })
+right.resume()
+/// @expect true
+right.raised.unwrap.error === problem and not right.raised.unwrap.sameOccurrence(observed)
+
+let services = ServiceSupervisor(on: driver)
+let service = services.spawn<Int>(|| { throw problem })
+driver.runUntilIdle()
+let serviceFailure = services.takeFailure().unwrap
+let joined = Raised.capture(|| { service.await }).unwrapErr
+/// @expect true
+serviceFailure.raised.unwrap.sameOccurrence(joined) and service.raised.unwrap.sameOccurrence(joined)
+services.close()
+
+let mut childFailure: Option<Raised> = None
+let scope = TaskScope.submit(|owner| {
+  let task = owner.spawn<Int>(|| { throw problem })
+  task.join()
+  childFailure = owner.raisedAt(0)
+  1
+}, on: driver)
+driver.runUntilIdle()
+/// @expect true
+scope.raised.unwrap.sameOccurrence(childFailure.unwrap)
+/// @expect true
+not scope.raised.unwrap.sameOccurrence(joined)

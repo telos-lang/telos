@@ -24,6 +24,13 @@ pub struct GenericConformanceKey {
 }
 
 impl GenericConformanceKey {
+    /// A packed value supplies only its own exact trait application. The
+    /// witness stays on the value until a requirement receives that value.
+    pub fn is_packed_self(&self, store: &TypeStore) -> bool {
+        matches!(self.subject, TypeTerm::Canonical(ty)
+            if matches!(store.get(ty), crate::types::TypeData::Existential { trait_ref, .. } if trait_ref == &self.trait_ref))
+    }
+
     pub fn new(subject: TypeTerm, trait_ref: TraitRef) -> Self {
         Self { subject, trait_ref }
     }
@@ -32,6 +39,9 @@ impl GenericConformanceKey {
 /// Source of a lexical conformance assumption.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum AssumedConformanceOrigin {
+    /// The subject is an existential carrying this exact trait view.
+    /// Unlike a generic parameter it has no ambient lexical slot.
+    Packed,
     /// A declaration or callable generic contract supplies the assumption.
     GenericParameter { owner: TypeParameterOwner },
     /// A proof predicate supplies the assumption only within its flow region.
@@ -441,6 +451,11 @@ pub struct HeaderWitnessEntry {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HeaderWitnessEntrySource {
+    /// A Self prerequisite of the exact packed view, in its one-hop suffix.
+    Packed {
+        view: TraitRef,
+        constraint_index: usize,
+    },
     Exact(MaterializedHeaderWitness),
     Evidenced(MaterializedEvidencedHeaderWitness),
     Forwarded {
@@ -1131,7 +1146,12 @@ impl GenericEvidenceEnvironment {
                 budget,
                 cancellation,
             )?;
-            let source = if caller
+            let source = if specialized.header.source.is_packed_self(store) && specialized.header.instantiated.subject == specialized.header.source.subject {
+                HeaderWitnessEntrySource::Packed {
+                    view: specialized.header.source.trait_ref,
+                    constraint_index: specialized.header.constraint_index,
+                }
+            } else if caller
                 .assumed_conformance(&specialized.header.source)
                 .is_some_and(AssumedConformanceEvidence::has_direct_runtime_authority)
             {
@@ -1469,9 +1489,9 @@ impl GenericEvidenceEnvironment {
         };
         let source = match proof {
             GenericConformanceProof::Proven(GenericConformanceEvidence::Exact(exact)) => exact,
-            GenericConformanceProof::Proven(GenericConformanceEvidence::Derived(derived)) => {
-                derived.exact_source().cloned().ok_or(E::UnsupportedSourceEvidence)?
-            }
+            // A conditional source retains its premises on the derived
+            // proof. Its inner head alone has no completed header census.
+            // Entry planning transports the intact proof via Evidenced.
             GenericConformanceProof::Proven(_) => return Err(E::UnsupportedSourceEvidence),
             terminal => return Err(E::SourceProof(terminal)),
         };
@@ -2702,7 +2722,7 @@ impl LexicalConformanceImplication {
                 let source = match source.origin {
                     AssumedConformanceOrigin::GenericParameter { owner } => HeaderAssumptionSource::GenericParameter { owner },
                     AssumedConformanceOrigin::ProofCondition { expression } => HeaderAssumptionSource::ProofCondition { expression },
-                    AssumedConformanceOrigin::Header { .. } => {
+                    AssumedConformanceOrigin::Packed | AssumedConformanceOrigin::Header { .. } => {
                         return Err(GenericConformanceProof::InternalFailure(
                             "header implication source must be a direct lexical assumption".into(),
                         ));
@@ -2954,6 +2974,12 @@ fn instantiate_guarded_rule_associated_types(
 }
 
 fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
+    if context.store.as_deref().is_some_and(|store| key.is_packed_self(store)) {
+        return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+            key: key.clone(),
+            origin: AssumedConformanceOrigin::Packed,
+        }));
+    }
     let lexical_block = match lexical_conformance_implication(key, context) {
         Ok(Some(implication)) => {
             return match implication.into_assumed() {
@@ -3113,12 +3139,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
     }
 
     // 2A. Nominal conformance index lookup (exact / conditional)
-    if let TypeTerm::Canonical(mut target_type) = key.subject {
-        if let Some(store) = context.store.as_deref() {
-            while let crate::types::store::TypeData::ExactCase { enum_type, .. } = store.get(target_type) {
-                target_type = *enum_type;
-            }
-        }
+    // Discovery matches each head against its owner view. Preserve the
+    // proposition's full subject for Self, associated types and evidence.
+    if let TypeTerm::Canonical(target_type) = key.subject {
         if let (Some(index), Some(plans), Some(surfaces), Some(decls), Some(hier)) = (
             context.conformance_index,
             context.witness_plans,
@@ -3150,7 +3173,6 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             // subtrait implies it. The subtrait conformance is
                             // proven in full first, so its impl constraints are
                             // discharged before the parent view is derived.
-                            let mut child_refs: Vec<TraitRef> = Vec::new();
                             let (discovery_reads, surface_reads) = match context.contextual_reads.as_mut() {
                                 Some(reads) => (Some(&mut reads.discovery), Some(&mut reads.trait_surfaces)),
                                 None => (None, None),
@@ -3195,8 +3217,23 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
                                 }
                             }
+                            let requested_allows_exact_case = surfaces
+                                .get(&key.trait_ref.declaration)
+                                .is_some_and(|surface| crate::traits::trait_allows_exact_case_inheritance(surface, Some(surfaces), store));
+                            let mut child_goals: Vec<(TypeTerm, TraitRef)> = Vec::new();
                             for head in discovery.matches {
-                                if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
+                                if head.exact_trait_ref.declaration == key.trait_ref.declaration {
+                                    continue;
+                                }
+                                let child_subject = index
+                                    .get(&head.head_id)
+                                    .map(|contribution| crate::impls::impl_head_receiver_view(store, contribution.target_head, target_type))
+                                    .unwrap_or(target_type);
+                                if child_subject != target_type && !requested_allows_exact_case {
+                                    continue;
+                                }
+                                let child_goal = (TypeTerm::Canonical(child_subject), head.exact_trait_ref.clone());
+                                if child_goals.contains(&child_goal) {
                                     continue;
                                 }
                                 let closure = match crate::traits::instantiated_supertrait_closure_controlled(
@@ -3212,7 +3249,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     Err(stop) => return stop.into(),
                                 };
                                 match closure {
-                                    Some(closure) if closure.contains(&key.trait_ref) => child_refs.push(head.exact_trait_ref.clone()),
+                                    Some(closure) if closure.contains(&key.trait_ref) => child_goals.push(child_goal),
                                     Some(closure) => {
                                         if closure
                                             .iter()
@@ -3225,8 +3262,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 }
                             }
                             let mut child_proven = false;
-                            for child_ref in child_refs {
-                                let child_key = GenericConformanceKey::new(key.subject.clone(), child_ref);
+                            for (child_subject, child_ref) in child_goals {
+                                let child_key = GenericConformanceKey::new(child_subject, child_ref);
                                 match prove_conformance_with_context(&child_key, context) {
                                     GenericConformanceProof::Proven(_) => child_proven = true,
                                     GenericConformanceProof::Missing => {}

@@ -470,6 +470,11 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     )
     .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
     let attributes_section = AttributeArtifactSectionV1 {
+        error_recipes: telos_semantic::artifact::attribute_export::export_error_recipes(
+            snapshot,
+            &telos_semantic::artifact::projection::ArtifactProjectionScope::whole_image(),
+            &types,
+        ),
         semantic_modules: semantic_attributes,
         executable: None,
     };

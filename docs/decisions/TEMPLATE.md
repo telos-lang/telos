@@ -1,63 +1,112 @@
-# TDR-NNNN — State the choice in one sentence
+---
+id: draft
+title: "State the decision in one sentence"
+status: draft
+basis: existing-rule
+recorded: "YYYY-MM-DD"
+updated: "YYYY-MM-DD"
+summary: "What changes for a caller or implementer, under which conditions?"
+topics: ["primary topic", "affected subsystem"]
+authority: ["../spec/path/to/owner.md#governing-section"]
+related: []
+evidence_revision: "Git revision inspected"
+---
 
-| Status | Basis | Recorded | Authority |
-| --- | --- | --- | --- |
-| Draft | Existing rule or New decision | YYYY-MM-DD | Link the governing section or identify the decision owner and any pending specification work. |
+# TDR-NNNN — State the decision in one sentence
+
+<!-- Copy this file to an unnumbered draft. Follow GUIDE.md, replace the prompts, and remove the comments before registration. Add decided, origin and amendment or replacement fields when applicable. -->
 
 ## Decision
 
-> State the default, who can change it, and the precise scope of that change.
-> Give the answer in words a caller or implementer can use without reading on.
+**State the rule in language a caller can use.** Identify the default, who can change it and how far an exception extends. Link the governing section at the point where its wording matters.
 
-## Problem
+## Context
 
-> Show one concrete situation in the existing system where two reasonable
-> interpretations lead to different outcomes. Who bears the cost of choosing
-> the wrong one? Name the constraint that makes the choice difficult.
+Describe a real program, API or failure that forced the choice. What could two reasonable implementations do differently? Who would observe the difference, and what would it cost them?
 
-## Rules and boundaries
+## Rules
 
-> Define the terms that matter here. Name the entity that owns the fact,
-> the operation that consults it and the point at which the result takes
-> effect. State what happens on failure and what must remain unchanged.
->
-> Give separate rulings descriptive subheadings. Explain interactions,
-> exceptions and limits on what a reader may infer. If a formula helps,
-> define its inputs, assumptions and scope.
+### Name the operation and its owner
 
-## Worked cases
+Define the inputs and the fact that determines the outcome. Say where that fact comes from, which component checks it and when a result becomes visible.
 
-> Use a small real example or a clearly labeled illustration. Hold the setup
-> fixed, vary one fact and explain why the result changes. Include the nearest
-> tempting mistake. Mark expected outcomes separately from observations.
+| Condition | Outcome | Reason |
+| --- | --- | --- |
+| Ordinary case | What the caller observes | Which rule applies |
+| Boundary case | What changes | Which input changed |
+| Invalid case | Where the operation stops | What remains unchanged |
 
-## Reasons and alternatives
+### Name the limit or interaction
 
-> What made this choice preferable despite its cost? Give the strongest
-> competing option its best case. Apply the same example to it and identify
-> where the outcomes diverge. Distinguish recorded deliberation from later
-> analysis. Say what reasoning could not be recovered.
+Explain which nearby rule remains independent. If a representation loses information, give two cases it treats alike and identify the point where a consumer needs to tell them apart.
+
+## Examples
+
+### A complete successful program
+
+Give the module or file name and any assumptions about imports, execution mode or destination. Replace this illustration with Telos source that demonstrates the decision.
+
+```telos
+base class Greeting {
+  text() -> String { "hello" }
+}
+
+class Welcome() is Greeting {}
+print(Welcome().text())
+```
+
+**Expected standard output**
+
+```text
+hello
+```
+
+Explain the step that produces this result. Link the nearest fixture and say which part it covers.
+
+### Change one fact
+
+Keep the surrounding program fixed. Here only the permission on the parent changes. Run this as a separate program.
+
+```telos
+class Greeting {
+  text() -> String { "hello" }
+}
+
+class Welcome() is Greeting {}
+print(Welcome().text())
+```
+
+**Expected rejection.** Semantic checking reports `class.not_base` on the attempted inheritance. Execution never reaches `print`. Replace this paragraph with the relevant phase, stable code, location and surviving effects.
+
+### Show the case most likely to be misread
+
+Use another module, a dynamic value, a nested call, an artifact boundary or a different destination when it changes the outcome. Include the source and walk through the result in order.
+
+## Rationale and alternatives
+
+Explain which constraint decided the question. Give the strongest alternative its best case and apply it to the same example. Identify which arguments come from the original discussion and which are present-day analysis.
 
 ## Consequences
 
-> Name the beneficiaries, the cost to others, and which existing programs,
-> data or assumptions would break if the rule changed. Give a concrete reason
-> to reconsider and name the part of the decision it would affect.
+Identify a real beneficiary and a real cost. Trace a change through a dependent program, stored representation or tool. Give a concrete reason to reconsider this choice and say which guarantees could survive the change.
 
 ## Evidence and limits
 
-> Identify the revision, relevant local changes and scope of inspection.
-> Link each important claim to its source symbol, fixture or completed check.
-> For a fact that crosses layers, follow it from its owner to the place a
-> wrong value would be accepted or rejected.
->
-> Separate observations from expectations. Identify conflicts, unexamined
-> paths and what evidence would settle them. If a distinction escapes the
-> current model, show two cases it treats alike and explain why that matters.
+Give the date and scope of the review. Identify relevant local changes on top of `evidence_revision`. Separate the specified outcome from what source inspection and completed checks establish.
+
+| Claim | Source or check | What the evidence establishes |
+| --- | --- | --- |
+| Rule at its owner | Link to a section and symbol | The fact established here |
+| Behavior at a consumer | Link to code or a fixture | The result this consumer would accept or reject |
+
+Describe discrepancies, unresolved cases and the smallest observation that would settle each one. Label checks that were inspected but never executed.
 
 ## History
 
-> Give the basis for adoption and the date if known. For an amendment or
-> replacement, link the affected ruling and state what changes and survives.
-> Identify any archived source explicitly and explain where this account
-> departs from it. Keep the reasoning intelligible without following the links.
+Record the date and basis for adoption when known. Explain what changed, what survived and why. Link any affected record in both directions. Qualify an archived source explicitly and preserve its material reasoning here.
+
+## References
+
+- **Authority.** Link the governing specification sections and explain which question each settles.
+- **Related decisions.** Link the current records a reader needs and name the boundary between them.
+- **Further evidence.** Point to a representative application or fixture when it helps reproduce the example.

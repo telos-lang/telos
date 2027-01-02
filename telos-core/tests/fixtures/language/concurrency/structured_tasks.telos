@@ -1,0 +1,75 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import Task, TaskOutcome, TaskScope, TaskState
+
+let mut runs = 0
+let mut observed = 0
+let answer = TaskScope.run |scope| {
+  let first = scope.spawn(|| { runs = runs + 1; 21 })
+  let second = scope.spawn(|| { first.await + first.await })
+  scope.spawn(|| { observed = second.await; () })
+  second
+}
+/// @expect 42
+observed
+/// @expect 1
+runs
+/// @expect 42
+answer.await
+/// @expect true
+answer.isDone
+/// @expect true
+answer.state === TaskState::Finished
+/// @expect 1
+answer.id.sequence
+/// @expect true
+answer.id === answer.id
+/// @expect 42
+match answer.join() {
+  TaskOutcome::Succeeded(value) => value
+  _ => -1
+}
+
+let missing: Result<Int, String> = Result::Error("missing")
+let domain = TaskScope.run |scope| {
+  scope.spawn(|| { missing })
+}
+/// @expect true
+match domain.join() {
+  TaskOutcome::Succeeded(result) => result.isErr
+  _ => false
+}
+
+let mut own: Option<Task<Int>> = None
+let guard = TaskScope.run |scope| {
+  let child = scope.spawn(|| {
+    let mut value = 0
+    try { own.unwrap.join() } catch error { value = 7 }
+    value
+  })
+  own = Some(child)
+  child.await
+}
+/// @expect 7
+guard
+
+let failure = Error("task failed")
+let work = List<() -> Int>()
+work.append(|| { 12 })
+work.append(|| { throw failure })
+work.append(|| { 36 })
+let results = TaskScope.collect(work)
+/// @expect 3
+results.size
+/// @expect true
+match results.at(1) {
+  TaskOutcome::Failed(error) => error === failure
+  _ => false
+}
+/// @expect 36
+match results.at(2) {
+  TaskOutcome::Succeeded(value) => value
+  _ => -1
+}

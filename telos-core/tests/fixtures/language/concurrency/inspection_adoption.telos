@@ -1,0 +1,63 @@
+@!test
+@!phase.run
+@!group("concurrency.execution")
+
+from universe.concurrency import Executor, Future, WaitKind
+
+// One observer follows an adopted race. Another still depends on the
+// losing timeout after the race withdraws its own subscription.
+let driver = Executor.fifo()
+let sibling = Executor.fifo()
+let winner = Future<Int>()
+let slow = Future<Int>()
+let timed = slow.timeout(Duration.seconds(30))
+let race = Future.race([winner, timed])
+let adopted = Future<Int>.value(1).then(|value| { race })
+System.runOne()
+let result = driver.spawn(|turn| { adopted.await })
+let other = sibling.spawn(|turn| { timed.await })
+driver.runOne()
+sibling.runOne()
+let before = driver.inspect
+/// @expect true
+before.waits.peek.unwrap.kind === WaitKind::Transform
+/// @expect 1
+before.interests.size
+/// @expect true
+before.interests.peek.unwrap.registration == sibling.inspect.interests.peek.unwrap.registration
+
+// The adoption helper has been woken but has not run again. The settled
+// race no longer depends on either input, even through a captured plan.
+winner.settleValue(42)
+System.gc
+/// @expect false
+adopted.isReady
+/// @expect true
+driver.inspect.interests.isEmpty
+/// @expect true
+sibling.inspect.interests.peek.unwrap.registration == before.interests.peek.unwrap.registration
+
+// A mutable transform can be settled while its callback is still queued.
+// Its later attempt at adopting a live input must not reopen the route.
+let start = Future<Int>()
+let mutableResult = start.then(|value| { timed })
+let forwarded = Future<Int>.value(0).then(|value| { mutableResult })
+System.runUntilIdle()
+let late = driver.spawn(|turn| { forwarded.await })
+driver.runUntilIdle()
+start.settleValue(1)
+mutableResult.settleValue(7)
+System.runOne()
+/// @expect false
+forwarded.isReady
+/// @expect true
+driver.inspect.interests.isEmpty
+slow.settleValue(13)
+/// @expect 42
+driver.runUntil(result)
+/// @expect 7
+driver.runUntil(late)
+/// @expect 13
+sibling.runUntil(other)
+/// @expect true
+driver.close() and sibling.close()

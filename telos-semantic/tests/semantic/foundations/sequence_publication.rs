@@ -260,39 +260,81 @@ fn static_partial_annotation_diagnostics_survive_initializer_checking() {
 
 #[test]
 fn deferred_case_conformance_preserves_exact_argument_authority() {
-    for (case, valid) in [("Ready", true), ("Waiting", false)] {
+    use telos_semantic::DiagnosticCode;
+    use telos_semantic::checker::analysis::GenericCallConformanceSource;
+    use telos_semantic::types::parameter::TypeTerm;
+    use telos_semantic::types::store::StaticArgument;
+
+    // Fresh constructions widen at generic argument boundaries. Only an
+    // independently established exact case may use its case-only witness.
+    for (argument, valid) in [
+        ("ready", true),
+        ("waiting", false),
+        ("Status::Ready", false),
+        ("Status::Waiting", false),
+        ("root", false),
+    ] {
+        let child = format!("Consumer.choose(<Int, 1>[1], {argument})");
         let source = format!(
             r#"
 trait Tagged {{}}
 data Status {{ Ready Waiting }}
 impl Tagged for Status::Ready {{}}
 class Consumer {{
-  Self.choose<T, U>(_ values: Vector<Int, 1>, _ marker: T) -> U where T |= Tagged {{ 0 }}
+  Self.choose<T, U>(_ values: Vector<Int, 1>, _ marker: T) -> U where T |= Tagged {{ throw Error("signature only") }}
   Self.use<U>(_ value: U, _ witness: U) -> U {{ value }}
   Self.run() -> Unit {{
     let independent = <Int, 1>[9]
-    let result = Consumer.use(Consumer.choose(<Int, 1>[1], Status::{case}), 42)
+    let ready: Status::Ready = Status::Ready
+    let waiting: Status::Waiting = Status::Waiting
+    let root = Status::Ready
+    let result = Consumer.use({child}, 42)
   }}
 }}
 "#
         );
         let f = Fixture::new(&source);
         let run = f.callable("Consumer", "run", DispatchSide::Class);
-        if valid {
-            f.assert_no_error_diagnostics();
-        }
+        let call = f.expression(run, &child);
+        assert_eq!(f.binding(run, "root").current.ty(), Some(f.ty("Status")));
+        assert!(run.sequence_literals.contains_key(&f.expression(run, "<Int, 1>[9]").id));
         assert_eq!(
             run.sequence_literals.contains_key(&f.expression(run, "<Int, 1>[1]").id),
             valid,
-            "{case}: {:?}",
+            "{argument}: {:?}",
             f.analysis.snapshot.diagnostics
         );
-        assert!(run.sequence_literals.contains_key(&f.expression(run, "<Int, 1>[9]").id));
         if valid {
             f.assert_no_error_diagnostics();
+            let exact = f.binding(run, "ready").current.ty().unwrap();
+            assert!(matches!(f.analysis.snapshot.store.get(exact), telos_semantic::TypeData::ExactCase { .. }));
+            let selected = call.call_specialization.as_ref().expect("child specialization");
+            assert_eq!(selected.bindings.len(), 2);
+            let argument_for = |name: &str| {
+                selected
+                    .bindings
+                    .iter()
+                    .find(|(id, _)| f.analysis.snapshot.store.type_parameter(*id).name.as_ref() == name)
+                    .unwrap()
+                    .1
+            };
+            assert_eq!(argument_for("T"), StaticArgument::Term(exact));
+            assert_eq!(argument_for("U"), StaticArgument::Term(f.ty("Int")));
+            assert_eq!(selected.conformances.len(), 1);
+            let proof = &selected.conformances[0];
+            assert_eq!(proof.callee_conformance.subject, TypeTerm::Canonical(exact));
+            let GenericCallConformanceSource::Exact { evidence } = &proof.source else {
+                panic!("missing exact proof")
+            };
+            assert_eq!(evidence.exact_target, exact);
             assert_eq!(f.binding(run, "result").current.ty(), Some(f.ty("Int")));
         } else {
-            assert!(f.analysis.snapshot.has_errors());
+            assert!(call.call_specialization.is_none());
+            assert!(call.status.is_invalid(), "{argument}: {:?}", call.status);
+            let errors = f.diagnostics(DiagnosticCode::GenericConstraintUnsatisfied);
+            assert_eq!(errors.len(), 1, "{argument}: {:?}", f.analysis.snapshot.diagnostics);
+            assert_eq!(errors[0].primary_range, call.range);
+            assert!(f.diagnostics(DiagnosticCode::GenericInferenceUnderconstrained).is_empty());
         }
     }
 }
@@ -365,4 +407,98 @@ fn generic_call_with_sequence_and_untyped_closure_commits_sequence() {
         "call={call:#?}\nliteral={literal:#?}\nsequence_literals={:#?}",
         run.sequence_literals
     );
+}
+
+#[test]
+fn contextual_callback_reduces_associated_input_after_solving_the_prefix() {
+    let f = Fixture::new(
+        r#"
+trait Source { type Item }
+impl<T> Source for Array<T> { type Item = T }
+fn pipe<S, T, A>(_ input: S, transform: (<S as Source>::Item) -> T, consume: (T) -> A) -> A
+  where S |= Source { throw Error("signature only") }
+class Consumer {
+  Self.run() -> Int {
+    let value = pipe([1, 2], transform: |n| { n * 2 }, consume: |product| { product + 3 })
+    value
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Consumer", "run", DispatchSide::Class);
+    for expr in ["n", "n * 2", "product", "product + 3", "value"] {
+        assert_eq!(f.expression(run, expr).knowledge.ty(), Some(f.ty("Int")), "{expr}");
+    }
+    assert!(run.sequence_literals.contains_key(&f.expression(run, "[1, 2]").id));
+}
+
+#[test]
+fn dynamic_argument_preserves_solved_literal_and_dynamic_boundary() {
+    let f = Fixture::new(
+        r#"
+fn keep<T>(_ input: T, enabled: Bool) -> T { input }
+class Consumer {
+  Self.run(_ flag: Dynamic) -> Dynamic {
+    let values = keep([1, 2], enabled: flag)
+    values
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Consumer", "run", DispatchSide::Class);
+    let call = f.expression(run, "keep([1, 2], enabled: flag)");
+    assert!(matches!(call.status, AnalysisStatus::DynamicBoundary(_)), "{call:?}");
+    let literal = f.expression(run, "[1, 2]");
+    let plan = run.sequence_literals.get(&literal.id).expect("the literal has independent evidence");
+    assert_eq!(plan.element_type, f.ty("Int"));
+    assert_eq!(Some(plan.result_type), call.knowledge.ty());
+}
+
+#[test]
+fn dynamic_argument_cannot_rescue_a_failed_generic_obligation() {
+    let f = Fixture::new(
+        r#"
+class Consumer {
+  Self.reject<T>(_ input: Array<T>, enabled: Bool) -> Int where T == String { 0 }
+  Self.run(_ flag: Dynamic) -> Unit {
+    let independent = [9]
+    let bad = Consumer.reject([1], enabled: flag)
+  }
+}
+"#,
+    );
+    let run = f.callable("Consumer", "run", DispatchSide::Class);
+    assert!(f.analysis.snapshot.has_errors());
+    assert!(!run.sequence_literals.contains_key(&f.expression(run, "[1]").id));
+    assert!(run.sequence_literals.contains_key(&f.expression(run, "[9]").id));
+}
+
+#[test]
+fn dynamic_callback_results_preserve_the_boundary_and_concrete_input() {
+    let f = Fixture::new(
+        r#"
+fn apply<T, A>(_ input: Array<T>, transform: (T) -> A) -> A { throw Error("signature only") }
+class Consumer {
+  Self.run(_ flag: Dynamic) -> Bool {
+    let contextual: Bool = apply([1], transform: |n| { let a = n + 1; flag })
+    let inferred = apply([2], transform: |m| { flag != m })
+    contextual and inferred
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Consumer", "run", DispatchSide::Class);
+    for expr in ["n", "n + 1", "m"] {
+        assert_eq!(f.expression(run, expr).knowledge.ty(), Some(f.ty("Int")), "{expr}");
+    }
+    for expr in ["|n| { let a = n + 1; flag }", "flag != m"] {
+        let typed = f.expression(run, expr);
+        assert!(matches!(typed.status, AnalysisStatus::DynamicBoundary(_)), "{expr} lost its boundary");
+        assert_eq!(typed.knowledge.status(), Some(EvidenceStatus::Assumed), "{expr}");
+    }
+    assert_eq!(f.expression(run, "flag != m").knowledge.ty(), Some(f.ty("Bool")));
+    assert_eq!(run.sequence_literals.len(), 2);
 }

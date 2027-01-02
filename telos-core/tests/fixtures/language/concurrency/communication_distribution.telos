@@ -1,0 +1,90 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+from universe.concurrency import Broadcast, Latest, Versioned, Future, ReceiveResult, SendResult, CancellationSource, CancellationReason
+
+fn event(_ result: ReceiveResult<Int>) -> Int {
+  match result {
+    ReceiveResult::Received(value) => value
+    ReceiveResult::Closed => -1
+  }
+}
+
+fn version(_ result: ReceiveResult<Versioned<Int>>) -> Int {
+  match result {
+    ReceiveResult::Received(item) => item.version * 100 + item.value
+    ReceiveResult::Closed => -1
+  }
+}
+
+let events = Broadcast<Int>(capacity: 2)
+events.publish(0)
+let fast = events.subscribe()
+let slow = events.subscribe()
+events.publish(1)
+events.publish(2)
+/// @expect 1
+event(fast.receive())
+/// @expect 2
+event(fast.receive())
+let source = CancellationSource()
+let lost = Future.async || { events.publish(9, cancelling: source.token) }
+let third = Future.async || { events.publish(3) }
+System.runScheduled()
+/// @expect false
+third.isReady
+source.requestCancellation(CancellationReason::Explicit)
+let late = events.subscribe()
+/// @expect 1
+event(slow.receive())
+/// @expect 3
+event(fast.receive())
+/// @expect 3
+event(late.receive())
+System.runScheduled()
+/// @expect true
+lost.outcome.unwrap.isErr
+/// @expect true
+third.isReady
+let fourth = Future.async || { events.publish(4) }
+System.runScheduled()
+/// @expect false
+fourth.isReady
+/// @expect true
+slow.detach()
+/// @expect false
+slow.detach()
+events.close()
+/// @expect true
+match fourth.await {
+  SendResult::Sent => true
+  _ => false
+}
+/// @expect 4
+event(fast.receive())
+/// @expect 4
+event(late.receive())
+/// @expect -1
+event(fast.receive())
+/// @expect -1
+event(slow.receive())
+
+let sourceValue = Latest<Int>()
+let updates = sourceValue.subscribe()
+let waiting = Future.async || { version(updates.receive()) }
+System.runScheduled()
+sourceValue.publish(1)
+sourceValue.publish(2)
+let newcomer = sourceValue.subscribe()
+/// @expect 202
+version(newcomer.receive())
+sourceValue.publish(3)
+sourceValue.close()
+/// @expect 101
+waiting.await
+/// @expect 303
+version(updates.receive())
+/// @expect -1
+version(updates.receive())
+/// @expect 303
+version(newcomer.receive())

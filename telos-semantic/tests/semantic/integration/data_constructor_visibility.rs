@@ -301,6 +301,78 @@ fn internal_constructor_access_requires_the_same_project_identity() {
 }
 
 #[test]
+fn explicit_initializer_access_uses_the_declaring_project_after_import() {
+    for (consumer, allowed) in [(1, true), (2, false)] {
+        let analysis = analyze_imported_constructor(
+            1,
+            &["api"],
+            ModuleKind::Module,
+            consumer,
+            &["client"],
+            &[],
+            "class Secret { internal init Self(_ value: Int) {} }",
+            false,
+        );
+        let inaccessible = analysis
+            .snapshot
+            .all_diagnostics()
+            .filter(|diagnostic| diagnostic.code == DiagnosticCode::MemberInaccessible)
+            .count();
+        assert_eq!(inaccessible, usize::from(!allowed), "{:?}", analysis.snapshot.diagnostics);
+        assert_eq!(analysis.snapshot.has_errors(), !allowed, "{:?}", analysis.snapshot.diagnostics);
+    }
+}
+
+#[test]
+fn explicit_initializer_access_preserves_private_owner_authority() {
+    let source: Arc<str> = Arc::from(
+        r#"
+class Secret {
+  private init Self(_ value: Int) {}
+  Self.make() -> Secret { Secret(1) }
+}
+class Stranger {
+  Self.make() -> Secret { Secret(2) }
+}
+"#,
+    );
+    let program = telos_ast::parse_source(&source, 0).unwrap();
+    let analysis = telos_semantic::analyze_single_module(ModuleId::universe_root(), source.clone(), Arc::new(program)).unwrap();
+    let inaccessible = analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == DiagnosticCode::MemberInaccessible)
+        .map(|diagnostic| &source[diagnostic.primary_range.start..diagnostic.primary_range.end])
+        .collect::<Vec<_>>();
+    assert_eq!(inaccessible, ["Secret(2)"], "{:?}", analysis.snapshot.diagnostics);
+}
+
+#[test]
+fn explicit_initializer_access_checks_the_selected_parent_factory() {
+    let source: Arc<str> = Arc::from(
+        r#"
+base class Parent {
+  private init Self(_ value: Int) {}
+  protected init Self.shared() {}
+}
+class Child is Parent {
+  init Self() { super.shared() }
+  init Self(_ value: Int) { super(value) }
+}
+"#,
+    );
+    let program = telos_ast::parse_source(&source, 0).unwrap();
+    let analysis = telos_semantic::analyze_single_module(ModuleId::universe_root(), source.clone(), Arc::new(program)).unwrap();
+    let inaccessible = analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == DiagnosticCode::MemberInaccessible)
+        .map(|diagnostic| &source[diagnostic.primary_range.start..diagnostic.primary_range.end])
+        .collect::<Vec<_>>();
+    assert_eq!(inaccessible, ["super(value)"], "{:?}", analysis.snapshot.diagnostics);
+}
+
+#[test]
 fn reexported_data_name_does_not_widen_constructor_access() {
     let analysis = analyze_imported_constructor(1, &["api"], ModuleKind::Module, 1, &["facade"], &[], "data Secret private(_ value: Int)", true);
     assert!(

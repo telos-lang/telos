@@ -84,6 +84,7 @@ pub struct ExternalSemanticSessionSeed {
     pub(crate) trait_surfaces: Arc<TraitSurfaceTable>,
     pub(crate) data_semantics: Arc<DataSemanticTable>,
     pub(crate) enum_semantics: Arc<EnumSemanticTable>,
+    pub(crate) error_recipes: Arc<BTreeMap<crate::identity::DeclarationId, crate::error_recipe::ErrorRecipe>>,
     pub(crate) enum_requirements: Arc<EnumRequirementTable>,
     pub(crate) class_instantiation: Arc<crate::class_instantiation::ClassInstantiationTable>,
     pub(crate) associated_surfaces: Arc<AssociatedFamilyTable>,
@@ -142,6 +143,7 @@ impl ExternalSemanticSessionSeed {
         let mut trait_surfaces = TraitSurfaceTable::new();
         let mut data_semantics = DataSemanticTable::new();
         let mut enum_semantics = EnumSemanticTable::new();
+        let mut error_recipes = BTreeMap::new();
         let mut enum_requirements = EnumRequirementTable::new();
         let mut class_instantiation = crate::class_instantiation::ClassInstantiationTable::new();
         let mut associated_surfaces = AssociatedFamilyTable::new();
@@ -390,6 +392,12 @@ impl ExternalSemanticSessionSeed {
                 }
                 data_semantics.insert_data(Arc::clone(info));
             }
+            for (owner, recipe) in snapshot.error_recipes.iter() {
+                validate_owner(&modules, generation_index, &owner.module, "error recipe")?;
+                if error_recipes.insert(owner.clone(), recipe.clone()).is_some() {
+                    return Err(incomplete(format!("duplicate error recipe owner {owner:?}")));
+                }
+            }
             for (owner, info) in snapshot.enum_semantics.enums.iter() {
                 validate_owner(&modules, generation_index, &owner.module, "enum semantics")?;
                 if enum_semantics.enum_info(owner).is_some() {
@@ -603,6 +611,7 @@ impl ExternalSemanticSessionSeed {
             trait_surfaces: Arc::new(trait_surfaces),
             data_semantics: Arc::new(data_semantics),
             enum_semantics: Arc::new(enum_semantics),
+            error_recipes: Arc::new(error_recipes),
             enum_requirements: Arc::new(enum_requirements),
             class_instantiation: Arc::new(class_instantiation),
             associated_surfaces: Arc::new(associated_surfaces),
@@ -643,6 +652,7 @@ impl ExternalSemanticSessionSeed {
         let mut type_aliases = TypeAliasTable::new();
         let mut type_member_declarations = crate::parent_map::ParentMap::default();
         let mut enum_semantics = EnumSemanticTable::new();
+        let mut error_recipes = BTreeMap::new();
         let mut data_semantics = crate::data_semantics::DataSemanticTable::new();
         let mut static_constants = crate::static_constant::StaticConstantTable::new();
         let mut conditional_dispatch: BTreeMap<crate::impls::InherentImplTarget, crate::impls::ConditionalInherentMemberSet> = BTreeMap::new();
@@ -728,6 +738,7 @@ impl ExternalSemanticSessionSeed {
             for (_, constant) in generation.static_constants.iter() {
                 static_constants.insert(Arc::clone(constant));
             }
+            error_recipes.extend(generation.error_recipes.iter().map(|(id, recipe)| (id.clone(), recipe.clone())));
             for (_, info) in generation.enum_semantics.enums.iter() {
                 enum_semantics.insert_enum(Arc::clone(info));
             }
@@ -764,6 +775,7 @@ impl ExternalSemanticSessionSeed {
         snapshot.type_aliases = Arc::new(type_aliases);
         snapshot.type_member_declarations = Arc::new(type_member_declarations);
         snapshot.enum_semantics = Arc::new(enum_semantics);
+        snapshot.error_recipes = Arc::new(error_recipes);
         snapshot.data_semantics = Arc::new(data_semantics);
         snapshot.static_constants = Arc::new(static_constants);
         Arc::new(snapshot)

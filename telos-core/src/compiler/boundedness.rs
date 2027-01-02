@@ -235,6 +235,7 @@ mod tests {
                     params: telos_ast::ast::ClosureParameters::default(),
                     body: vec![],
                     expr_body: false,
+                    is_try_clause: false,
                     range: EmptySourceRange,
                 })),
                 range: EmptySourceRange,

@@ -533,6 +533,7 @@ impl<'vm> Compiler<'vm> {
                 range: condition_range,
             }],
             expr_body: true,
+            is_try_clause: false,
             range: condition_range,
         }));
         let body_range = node.body.range();
@@ -540,6 +541,7 @@ impl<'vm> Compiler<'vm> {
             params: telos_ast::ast::ClosureParameters::default(),
             body: node.body.into_inline_statements(),
             expr_body: false,
+            is_try_clause: false,
             range: body_range,
         }));
         self.compile_while_true(condition_block, body_block, node.range)

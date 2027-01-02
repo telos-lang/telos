@@ -1,0 +1,90 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.error import Raised
+
+// Ordered trace when handler A raises B: A must never catch its own
+// replacement, and ensure runs once after the winning handler settles.
+class FirstErr is Error {
+  init Self(_ msg) { super(msg) }
+}
+class SecondErr is Error {
+  init Self(_ msg) { super(msg) }
+}
+
+let mut log = ""
+let record = |s: String| { log = log + s + ","; () }
+
+let first = FirstErr("a")
+let second = SecondErr("b")
+
+try {
+  try {
+    record("body")
+    throw first
+  } on FirstErr e {
+    record("A")
+    throw second
+  } on FirstErr e2 {
+    record("A-reentered")
+  }
+} on SecondErr e {
+  record("B")
+} ensure {
+  record("cleanup")
+}
+
+/// @expect "body,A,B,cleanup,"
+log
+
+// Returning cleanup restores a saved return value, saved raise (keeping
+// producer identity), and a cleanup raise supersedes a saved return.
+fn returnWithCleanup() -> String {
+  try {
+    if true { return "saved" }
+    "unreachable"
+  } ensure {
+    System.gc
+    "discarded"
+  }
+}
+/// @expect "saved"
+returnWithCleanup()
+
+let bodyErr = Error("saved-throw")
+let mut bodyOcc: Option<Raised> = None
+let mut reseenOcc: Option<Raised> = None
+try {
+  try {
+    throw bodyErr
+  } catch e {
+    bodyOcc = Raised.current
+    Raised.current.unwrap.rethrow()
+  } ensure {
+    System.gc
+    "ignored"
+  }
+} catch e2 {
+  reseenOcc = Raised.current
+}
+/// @expect true
+bodyOcc.unwrap.sameOccurrence(reseenOcc.unwrap) and reseenOcc.unwrap.error === bodyErr and reseenOcc.unwrap.displaced.isNone
+
+let superseding = Error("cleanup-wins")
+let winner = Raised.capture<String>(|| {
+  try {
+    if true { return "lost" }
+    "unreachable"
+  } ensure {
+    System.gc
+    throw superseding
+  }
+}).unwrapErr
+/// @expect true
+winner.error === superseding and winner.displaced.isNone
+
+// Disabled trace capture preserves an explicit unavailable reason? (Verified
+// in VM unit tests; here check live occurrence still exposes its origin.)
+/// @expect true
+winner.traceback.size >= 1 and winner.traceback.unavailableReason.isNone

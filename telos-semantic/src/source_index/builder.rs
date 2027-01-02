@@ -25,6 +25,8 @@ use telos_modules::{ImportSiteId, ImportSiteLocalId};
 /// Canonical linked targets available while building source identity.
 #[derive(Clone, Debug, Default)]
 pub struct SourceIndexContext {
+    /// Authored references in deferred templates and literal cause symbols.
+    pub recipe_targets: BTreeMap<ModuleId, BTreeMap<SourceRange, SemanticTargetId>>,
     /// Explicit source namespace for each callable body analysis. Ordinary
     /// bodies use their canonical source callable, constructor bodies may map
     /// to their approved declaration-side callable, and module-body analyses

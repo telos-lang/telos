@@ -1041,23 +1041,28 @@ pub(crate) fn semantic_signature_for_impl_member_syntax(
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
     let callable = callable_id_for_syntax(owner, syntax, declared_side)?;
-    semantic_signature_for_impl_member_syntax_as(ctx, owner, impl_resolver, impl_signature, callable, syntax, declared_side)
+    semantic_signature_for_impl_member_syntax_as(ctx, owner, impl_resolver, impl_signature, None, callable, syntax, declared_side)
 }
 
 /// Builds an inherent-impl signature under an exact source-callable identity.
 /// Repeated members of one dispatch entry use distinct local ordinals so typed
 /// route arms survive signature publication and artifact transport.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn semantic_signature_for_impl_member_syntax_as(
     ctx: &mut CheckingContext<'_>,
     owner: &CallableOwnerId,
     impl_resolver: &dyn crate::types::annotation::TypeResolver,
     impl_signature: Option<&crate::types::parameter::GenericSignature>,
+    self_type_override: Option<crate::types::id::TypeId>,
     callable: CallableId,
     syntax: CallableSyntaxRef<'_>,
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
     let declaration_owner = owner.declaration().clone();
     let mut formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), declared_side));
+    if let Some(self_type) = self_type_override {
+        formation_site = formation_site.with_self_type_override(self_type);
+    }
     if let Some(impl_signature) = impl_signature.filter(|signature| !signature.constraints.is_empty()) {
         let empty_surfaces = crate::traits::TraitSurfaceTable::default();
         let trait_surfaces = ctx

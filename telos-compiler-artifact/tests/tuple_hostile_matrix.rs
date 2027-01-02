@@ -329,6 +329,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         runtime_intrinsic_wrapper_certificates: Vec::new(),
         console_intrinsics: Vec::new(),
         checked_existential_packs: Vec::new(),
+        trait_call_selectors: Vec::new(),
         provenance: None,
     }
 }

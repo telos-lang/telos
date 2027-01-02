@@ -1,0 +1,127 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+
+from universe.concurrency import (
+  Channel, ChannelSelector, Future, SendResult, ReceiveResult,
+  TrySendResult, TryReceiveResult, CancellationSource, CancellationReason
+)
+
+// The payload is reachable through the channel or its waiter after send.
+fn item(_ number: Int) -> List<Int> {
+  let payload = List<Int>()
+  payload.append(number)
+  payload
+}
+
+fn receipt(_ result: SendResult<List<Int>>) -> Int {
+  match result {
+    SendResult::Sent => 0
+    SendResult::Closed(payload) => payload.at(0)
+  }
+}
+
+fn readItem(_ result: ReceiveResult<List<Int>>) -> Int {
+  match result {
+    ReceiveResult::Received(payload) => payload.at(0)
+    ReceiveResult::Closed => -1
+  }
+}
+
+let buffered = Channel<List<Int>>(capacity: 3)
+let writer = buffered.sender
+let reader = buffered.receiver
+writer.send(item(1))
+writer.send(item(2))
+writer.send(item(3))
+let fourth = Future.async || { receipt(writer.send(item(4))) }
+let cancel = CancellationSource()
+let fifth = Future.async || { receipt(writer.send(item(5), cancelling: cancel.token)) }
+let other = Future<Int>()
+let selection = Future.async || {
+  let choice = ChannelSelector<Int>()
+  choice.onSend(writer, item(50)) |result| { receipt(result) }
+  choice.onReady(other) |result| { result.unwrap }
+  choice.select()
+}
+let sixth = Future.async || { receipt(writer.send(item(6))) }
+let seventh = Future.async || { receipt(writer.send(item(7))) }
+System.runScheduled()
+/// @expect false
+fourth.isReady
+/// @expect false
+selection.isReady
+cancel.requestCancellation(CancellationReason::Explicit)
+other.settleValue(80)
+System.gc
+
+// Withdraw both middle senders before any of the woken jobs can resume.
+// The first two takes must fill their slots with 4 and 6 immediately.
+/// @expect 1
+readItem(reader.receive())
+/// @expect 2
+match reader.tryReceive() {
+  TryReceiveResult::Received(payload) => payload.at(0)
+  _ => -1
+}
+/// @expect true
+match writer.trySend(item(8)) {
+  TrySendResult::Full(payload) => payload.at(0) == 8
+  _ => false
+}
+buffered.close()
+System.gc
+System.runScheduled()
+/// @expect 0
+fourth.await
+/// @expect true
+fifth.outcome.unwrap.isErr
+/// @expect 80
+selection.await
+/// @expect 0
+sixth.await
+/// @expect 7
+seventh.await
+/// @expect 3
+readItem(reader.receive())
+System.gc
+/// @expect 4
+readItem(reader.receive())
+/// @expect 6
+readItem(reader.receive())
+/// @expect -1
+readItem(reader.receive())
+
+// Promoting None from overflow must preserve it as a message. A second
+// fill after draining must retain only the newly submitted values.
+let options = Channel<Option<Int>>(capacity: 2)
+options.sender.send(Some(9))
+options.sender.send(None)
+/// @expect true
+match options.receiver.receive() {
+  ReceiveResult::Received(value) => value.unwrap == 9
+  _ => false
+}
+System.gc
+/// @expect true
+match options.receiver.tryReceive() {
+  TryReceiveResult::Received(value) => value.isNone
+  _ => false
+}
+options.sender.send(Some(10))
+options.sender.send(Some(11))
+/// @expect true
+match options.receiver.receive() {
+  ReceiveResult::Received(value) => value.unwrap == 10
+  _ => false
+}
+/// @expect true
+match options.receiver.receive() {
+  ReceiveResult::Received(value) => value.unwrap == 11
+  _ => false
+}
+/// @expect true
+match options.receiver.tryReceive() {
+  TryReceiveResult::Empty => true
+  _ => false
+}

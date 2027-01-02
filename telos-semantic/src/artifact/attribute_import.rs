@@ -791,6 +791,7 @@ class OtherWidget {
         let semantic_modules = export_semantic_attributes(&snapshot, &scope, &types, &limits).unwrap();
         assert_eq!(semantic_modules.len(), 1);
         let wire_section = AttributeArtifactSectionV1 {
+            error_recipes: Vec::new(),
             semantic_modules,
             executable: None,
         };

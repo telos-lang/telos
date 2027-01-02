@@ -1,0 +1,107 @@
+// Warm both FIFO paths, then alternate their order for ten pairs. Each
+// workload pre-parks independent consumers and offers a fixed number of
+// results per service opportunity, regardless of the completion count.
+// Sample the wake immediately after settlement returns and the first
+// instruction after await. Sampling is inside the timed region. Sorting,
+// validation, setup and output are outside it. Reject an incomplete run.
+
+from universe.collection.algorithms import sortInPlace(_)
+from universe.collection.queue import MutQueue
+from universe.concurrency import Executor, Future, Runnable, Scheduler
+from universe.time.clock import Instant, SystemClock
+
+fn driver(_ custom: Bool) -> Executor {
+  if not custom { return Executor.fifo() }
+  let queue = MutQueue<Runnable>()
+  let policy = Scheduler(enqueue: |work| { queue.enqueue(work) }, next: || { queue.dequeue })
+  Executor(policy, budget: 64)
+}
+
+fn park(_ owner: Executor, _ input: Future<Int>, _ id: Int,
+        _ wakes: List<Instant>, _ delays: List<Int>) -> Unit {
+  let clock = SystemClock.instance
+  owner.spawn(|turn| {
+    let value = input.await
+    let resumed = clock.now
+    if value != id or delays.size != id { throw Error("Consumer out of order") }
+    delays.append(resumed.since(wakes.at(id)).nanoseconds)
+  })
+  ()
+}
+
+fn percentile(_ values: List<Int>, _ rank: Int) -> Int {
+  values.at((values.size * rank - 1) ~/ 100)
+}
+
+fn measure(_ sample: Int, _ custom: Bool, _ name: String, _ count: Int, _ burst: Int) -> Unit {
+  let owner = driver(custom)
+  let clock = SystemClock.instance
+  let inputs = List<Future<Int>>()
+  let wakes = List<Instant>()
+  let delays = List<Int>()
+  let mut i = 0
+  while i < count {
+    let input = Future<Int>()
+    inputs.append(input)
+    park(owner, input, i, wakes, delays)
+    i = i + 1
+  }
+  if owner.runReady(count) != count or owner.snapshot.waiting != count {
+    throw Error("Missing initial waits")
+  }
+  let mut offered = 0
+  let mut peak = 0
+  let mut settlement = 0
+  let start = clock.now
+  while offered < count {
+    let before = clock.now
+    inputs.at(offered).settleValue(offered)
+    let wake = clock.now
+    wakes.append(wake)
+    settlement = settlement + wake.since(before).nanoseconds
+    offered = offered + 1
+    let backlog = offered - delays.size
+    if backlog > peak { peak = backlog }
+    if offered < count and offered % burst == 0 {
+      if not owner.runOne() { throw Error("Lost ready work") }
+    }
+  }
+  let last = clock.now
+  let closed = owner.close()
+  let end = clock.now
+  let stats = owner.snapshot
+  if not closed or stats.active != 0 or stats.ready != 0 or stats.waiting != 0 {
+    throw Error("Incomplete drain")
+  }
+  if delays.size != count or stats.admissions != 2 * count or stats.turns != 2 * count or stats.polls != 2 * count {
+    throw Error("Incorrect execution counts")
+  }
+  if sample == 0 { return () }
+  sortInPlace(delays)
+  let offer = last.since(start).nanoseconds
+  let drain = end.since(last).nanoseconds
+  let policy = if custom { "custom" } else { "builtin" }
+  let p50 = percentile(delays, 50)
+  let p95 = percentile(delays, 95)
+  let p99 = percentile(delays, 99)
+  let maximum = delays.at(count - 1)
+  print("\(sample),\(policy),\(name),\(burst),\(offered),\(delays.size),\(peak),\(stats.polls),\(offer),\(drain),\(settlement),\(p50),\(p95),\(p99),\(maximum)")
+}
+
+fn series(_ sample: Int, _ custom: Bool, _ count: Int) -> Unit {
+  measure(sample, custom, "single", 1, 1)
+  measure(sample, custom, "steady", count, 1)
+  measure(sample, custom, "saturated", count, 4)
+  measure(sample, custom, "burst", count, count)
+  measure(sample, custom, "recovery", count, 1)
+}
+
+series(0, false, 8)
+series(0, true, 8)
+print("sample,policy,phase,burst,offered,completed,peak_ready,polls,offer_ns,drain_ns,settlement_ns,p50_ns,p95_ns,p99_ns,max_ns")
+let mut sample = 1
+while sample <= 10 {
+  series(sample, sample % 2 == 0, 64)
+  series(sample, sample % 2 != 0, 64)
+  sample = sample + 1
+}

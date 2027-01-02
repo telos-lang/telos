@@ -1,0 +1,223 @@
+// Run the same source on both Universes with the same prebuilt debug CLI.
+//   ./target/debug/telos dev run benchmarks/concurrency/channel_costs.telos
+//
+// A row covers one loop of count checked messages, or count refusals for
+// full_try. Divide elapsed_ns by operations. Setup, close and printing fall
+// outside each guest interval. A valid run emits 90 rows after the header.
+// Controls include their own loops and checks. Compare matched rows across
+// builds without treating differences between controls as additive costs.
+
+from universe.collection import MutQueue
+from universe.concurrency import Channel, SendResult, ReceiveResult, TrySendResult, TryReceiveResult
+from universe.time.clock import SystemClock
+
+fn measure(_ pass: Int, _ name: String, _ count: Int, _ run: () -> Int) -> Unit {
+  let clock = SystemClock.instance
+  let start = clock.now
+  let checksum = run.call()
+  if count <= 0 or 2 * checksum != count * (count + 1) {
+    throw Error("Invalid channel checksum")
+  }
+  let elapsed = clock.now.since(start).nanoseconds
+  if elapsed <= 0 { throw Error("Invalid timing interval") }
+  if pass > 0 {
+    print("\(pass),\(name),\(count),\(elapsed),\(checksum)")
+  }
+  ()
+}
+
+fn controls(_ pass: Int, _ count: Int) -> Unit {
+  measure(pass, "driver", count, || {
+    let mut i = 0
+    let mut total = 0
+    while i < count {
+      i = i + 1
+      total = total + i
+    }
+    total
+  })
+
+  // Construct and inspect the same successful result pair as the try API.
+  measure(pass, "try_results", count, || {
+    let mut i = 0
+    let mut total = 0
+    while i < count {
+      i = i + 1
+      let sent: TrySendResult<Int> = TrySendResult::Sent
+      let got: TryReceiveResult<Int> = TryReceiveResult::Received(i)
+      match sent {
+        TrySendResult::Sent => ()
+        _ => throw Error("Invalid send result")
+      }
+      match got {
+        TryReceiveResult::Received(value) => {
+          if value != i { throw Error("Invalid receive result") }
+          total = total + value
+        }
+        _ => throw Error("Missing receive result")
+      }
+    }
+    total
+  })
+
+  // Preserve the old try-to-ordinary conversion as a separate control.
+  measure(pass, "translated_results", count, || {
+    let mut i = 0
+    let mut total = 0
+    while i < count {
+      i = i + 1
+      let offer: TrySendResult<Int> = TrySendResult::Sent
+      let take: TryReceiveResult<Int> = TryReceiveResult::Received(i)
+      let sent: SendResult<Int> = match offer {
+        TrySendResult::Sent => SendResult::Sent
+        _ => throw Error("Invalid offer")
+      }
+      let got: ReceiveResult<Int> = match take {
+        TryReceiveResult::Received(value) => ReceiveResult::Received(value)
+        _ => throw Error("Invalid take")
+      }
+      match sent {
+        SendResult::Sent => ()
+        _ => throw Error("Invalid translated send")
+      }
+      match got {
+        ReceiveResult::Received(value) => {
+          if value != i { throw Error("Invalid translated receive") }
+          total = total + value
+        }
+        _ => throw Error("Missing translated receive")
+      }
+    }
+    total
+  })
+}
+
+fn queueCost(_ pass: Int, _ count: Int, _ depth: Int, _ name: String) -> Unit {
+  let queue = MutQueue<Int>()
+  measure(pass, name, count, || {
+    let mut sent = 0
+    let mut read = 0
+    let mut total = 0
+    while read < count {
+      let end = read + depth
+      while sent < end {
+        sent = sent + 1
+        queue.enqueue(sent)
+      }
+      while read < end {
+        read = read + 1
+        let value = queue.dequeue.unwrap
+        if value != read { throw Error("Queue order changed") }
+        total = total + value
+      }
+    }
+    total
+  })
+  if not queue.isEmpty { throw Error("Queue retained messages") }
+  ()
+}
+
+fn tryCost(_ pass: Int, _ count: Int, _ depth: Int, _ name: String) -> Unit {
+  let channel = Channel<Int>(capacity: depth)
+  let writer = channel.sender
+  let reader = channel.receiver
+  measure(pass, name, count, || {
+    let mut sent = 0
+    let mut read = 0
+    let mut total = 0
+    while read < count {
+      let end = read + depth
+      while sent < end {
+        sent = sent + 1
+        match writer.trySend(sent) {
+          TrySendResult::Sent => ()
+          _ => throw Error("Unexpected send refusal")
+        }
+      }
+      while read < end {
+        read = read + 1
+        match reader.tryReceive() {
+          TryReceiveResult::Received(value) => {
+            if value != read { throw Error("Channel order changed") }
+            total = total + value
+          }
+          _ => throw Error("Missing buffered message")
+        }
+      }
+    }
+    total
+  })
+  channel.close()
+  match reader.tryReceive() {
+    TryReceiveResult::Closed => ()
+    _ => throw Error("Channel retained messages")
+  }
+}
+
+fn immediateCost(_ pass: Int, _ count: Int) -> Unit {
+  let channel = Channel<Int>(capacity: 1)
+  let writer = channel.sender
+  let reader = channel.receiver
+  measure(pass, "immediate", count, || {
+    let mut i = 0
+    let mut total = 0
+    while i < count {
+      i = i + 1
+      match writer.send(i) {
+        SendResult::Sent => ()
+        _ => throw Error("Unexpected closed sender")
+      }
+      match reader.receive() {
+        ReceiveResult::Received(value) => {
+          if value != i { throw Error("Immediate order changed") }
+          total = total + value
+        }
+        _ => throw Error("Unexpected closed receiver")
+      }
+    }
+    total
+  })
+
+  writer.send(0)
+  measure(pass, "full_try", count, || {
+    let mut i = 0
+    let mut total = 0
+    while i < count {
+      i = i + 1
+      match writer.trySend(i) {
+        TrySendResult::Full(value) => {
+          if value != i { throw Error("Refusal lost the payload") }
+          total = total + value
+        }
+        _ => throw Error("Expected backpressure")
+      }
+    }
+    total
+  })
+  channel.close()
+  match reader.tryReceive() {
+    TryReceiveResult::Received(value) => {
+      if value != 0 { throw Error("Buffered payload changed") }
+      ()
+    }
+    _ => throw Error("Missing original payload")
+  }
+}
+
+fn sample(_ pass: Int, _ count: Int) -> Unit {
+  if count % 8 != 0 { throw Error("Partial burst") }
+  controls(pass, count)
+  queueCost(pass, count, 1, "queue_one")
+  tryCost(pass, count, 1, "try_one")
+  queueCost(pass, count, 8, "queue_eight")
+  tryCost(pass, count, 8, "try_eight")
+  immediateCost(pass, count)
+}
+
+sample(0, 64)
+print("sample,workload,operations,elapsed_ns,checksum")
+let mut pass = 1
+while pass <= 10 {
+  sample(pass, 512)
+  pass = pass + 1
+}

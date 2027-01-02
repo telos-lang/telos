@@ -53,6 +53,10 @@ impl SequencePublication {
                 .is_some_and(|owner| owner.parents.iter().any(|parent| self.depends_on(*parent, ancestor)))
     }
 
+    pub(super) fn is_root(&self, owner: PublicationOwner) -> bool {
+        self.owners.get(&owner).is_some_and(|record| record.parents.is_empty())
+    }
+
     pub fn requires_owner(&self, owner: PublicationOwner) -> bool {
         self.pending
             .values()
@@ -201,7 +205,7 @@ impl SequencePublication {
         self.owners.get(owner).is_some_and(|record| record.state == State::Accepted)
     }
 
-    fn rejected(&self, owner: &PublicationOwner) -> bool {
+    pub(super) fn rejected(&self, owner: &PublicationOwner) -> bool {
         self.owners.get(owner).is_none_or(|record| record.state == State::Rejected)
     }
 
@@ -329,15 +333,18 @@ pub(crate) struct DeferredApplicationRequirements {
     pub signature_return: crate::types::evidence::TypeKnowledge,
     pub rows: Option<super::row_inference::QueryRowRequirements>,
     pub mandatory_constraints: std::ops::Range<u32>,
-    pub signatures: Vec<crate::types::parameter::GenericSignature>,
-    pub exact_arguments: BTreeMap<crate::types::id::TypeParameterId, crate::types::id::TypeId>,
-    pub deferred: bool,
+    pub deferred: Option<Box<super::call::DeferredCall>>,
+}
+
+pub(super) struct CompletedApplication {
+    pub specialization: Option<super::analysis::CallSpecialization>,
+    pub result: Option<crate::types::evidence::TypeKnowledge>,
 }
 
 impl DeferredApplicationRequirements {
     /// Reuses the owner's existing final solve; only inspects frame completion
     /// and current row/materialization evidence. It does not solve scalar types.
-    pub fn validate(&self, ctx: &mut super::context::CheckingContext<'_>) -> Result<(), super::analysis::AnalysisStatus> {
+    pub(super) fn validate(&self, ctx: &mut super::context::CheckingContext<'_>) -> Result<Option<CompletedApplication>, super::analysis::AnalysisStatus> {
         use super::analysis::AnalysisStatus;
         use super::inference::{InferenceOutcome, InferenceProofState};
         use crate::types::outcome::BlockReason;
@@ -357,6 +364,7 @@ impl DeferredApplicationRequirements {
         {
             return Err(blocked());
         }
+        let mut result = None;
         let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
         if let Some(rows) = &self.rows {
             let solution = ctx.control.relation(|budget, cancellation| rows.solve(&session, budget, cancellation));
@@ -368,39 +376,38 @@ impl DeferredApplicationRequirements {
             };
             instantiation = rows.materialize(&session, &self.terms, &solution, ctx.store).map_err(|_| blocked())?;
             if let Some(term) = &self.return_term {
-                if !matches!(
-                    rows.proof(&session, term, &solution),
-                    InferenceProofState::Established | InferenceProofState::Assumed
-                ) {
+                let proof = rows.proof(&session, term, &solution);
+                if !matches!(proof, InferenceProofState::Established | InferenceProofState::Assumed) {
                     return Err(blocked());
                 }
                 if let Some(ty) = self.signature_return.ty() {
-                    crate::types::materialize_type(ctx.store, ty, &instantiation, crate::types::RowMaterializationMode::RequireSolvedTail)
+                    let ty = crate::types::materialize_type(ctx.store, ty, &instantiation, crate::types::RowMaterializationMode::RequireSolvedTail)
                         .map_err(|_| blocked())?;
+                    if self.deferred.is_some() {
+                        let ty = super::iteration::normalize_projection(ctx, ty).type_id().unwrap_or(ty);
+                        result = Some((ty, proof));
+                    }
                 }
             }
         } else {
-            for (&parameter, term) in &self.terms {
-                let ty = session.materialize(term, ctx.store).map_err(|_| blocked())?;
-                instantiation.bind_type(parameter, ty);
+            for &parameter in self.terms.keys() {
+                let argument = session.projected_static_argument(parameter, &self.terms, ctx.store).ok_or_else(blocked)?;
+                instantiation.bind_argument(parameter, argument);
             }
             if let Some(term) = &self.return_term {
-                session.materialize(term, ctx.store).map_err(|_| blocked())?;
-            }
-            if let Some(term) = &self.return_term
-                && !matches!(
-                    session.proof_state_for_term(term),
-                    InferenceProofState::Established | InferenceProofState::Assumed
-                )
-            {
-                return Err(blocked());
+                let ty = session.materialize(term, ctx.store).map_err(|_| blocked())?;
+                let proof = session.proof_state_for_term(term);
+                if !matches!(proof, InferenceProofState::Established | InferenceProofState::Assumed) {
+                    return Err(blocked());
+                }
+                result = Some((ty, proof));
             }
         }
         drop(session);
-        if self.deferred && !super::call::validate_deferred_application_obligations(ctx, &self.signatures, &instantiation, &self.exact_arguments, self.range) {
-            return Err(blocked());
-        }
-        Ok(())
+        let Some(call) = &self.deferred else { return Ok(None) };
+        let specialization = call.complete(ctx, self.expression, &instantiation, self.range)?;
+        let result = result.map(|(ty, proof)| call.result_knowledge(ctx, ty, proof, self.range));
+        Ok(Some(CompletedApplication { specialization, result }))
     }
 }
 

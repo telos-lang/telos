@@ -1950,6 +1950,29 @@ impl TypeHierarchy for InferenceTypeHierarchy<'_> {
         }
         bounds
     }
+
+    fn generic_lower_bounds(&self, sup: TypeId) -> Vec<TypeId> {
+        use crate::types::parameter::{GenericConstraint, TypeTerm};
+        let mut bounds = Vec::new();
+        for constraint in self.evidence.constraints() {
+            match constraint {
+                GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(l),
+                    upper: TypeTerm::Canonical(u),
+                } if *u == sup && !bounds.contains(l) => bounds.push(*l),
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(l),
+                    right: TypeTerm::Canonical(r),
+                } if *l == sup && !bounds.contains(r) => bounds.push(*r),
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(l),
+                    right: TypeTerm::Canonical(r),
+                } if *r == sup && !bounds.contains(l) => bounds.push(*l),
+                _ => {}
+            }
+        }
+        bounds
+    }
 }
 
 /// Metadata for a scoped local variable binding.
@@ -2108,10 +2131,9 @@ pub struct CheckingContext<'a> {
     /// Set while analyzing the send synthesized for a `throw`. The send takes it
     /// before analyzing its operand, so nested throws never observe it.
     pub(crate) opens_throw_operand: bool,
-    /// Ranges of handler parameters written as `catch name`. The caught value
-    /// reaches such a binder through the `Dynamic` handler that `Closure.on`
-    /// declares, so it is `Dynamic` rather than a binder without evidence.
-    pub(crate) catch_all_binders: Vec<SourceRange>,
+    /// Lexically scoped handler inputs. None is reserved for the explicit
+    /// Dynamic payload of a catch-all during the class transition.
+    pub(crate) handler_binders: Vec<(SourceRange, Option<TypeId>)>,
     /// Statement ranges the checker analyzed in some pass.
     pub(crate) reached_statements: std::collections::BTreeSet<SourceRange>,
     /// Statement ranges the checker skipped because control flow cannot reach them.
@@ -2453,7 +2475,7 @@ impl<'a> CheckingContext<'a> {
             type_tests: Default::default(),
             existential_coercions: Default::default(),
             opens_throw_operand: false,
-            catch_all_binders: Vec::new(),
+            handler_binders: Vec::new(),
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
@@ -2623,7 +2645,7 @@ impl<'a> CheckingContext<'a> {
             type_tests: Default::default(),
             existential_coercions: Default::default(),
             opens_throw_operand: false,
-            catch_all_binders: Vec::new(),
+            handler_binders: Vec::new(),
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
@@ -2773,7 +2795,7 @@ impl<'a> CheckingContext<'a> {
             type_tests: self.type_tests.clone(),
             existential_coercions: self.existential_coercions.clone(),
             opens_throw_operand: self.opens_throw_operand,
-            catch_all_binders: self.catch_all_binders.clone(),
+            handler_binders: self.handler_binders.clone(),
             reached_statements: self.reached_statements.clone(),
             skipped_unreachable_statements: self.skipped_unreachable_statements.clone(),
             sequence_literals: self.sequence_literals.clone(),
@@ -3422,6 +3444,7 @@ impl<'a> CheckingContext<'a> {
                     } else {
                         self.generic_evidence.clone()
                     };
+                    let mut consulted = std::collections::BTreeSet::new();
                     let mut norm_terminal: Option<crate::checker::inference::InferenceOutcome> = None;
                     let norm_progress = {
                         let mut budget = self.control.budget.borrow_mut();
@@ -3438,7 +3461,8 @@ impl<'a> CheckingContext<'a> {
                             &mut budget,
                             &self.control.cancellation,
                         )
-                        .with_used_proof_goals(&mut used_goals);
+                        .with_used_proof_goals(&mut used_goals)
+                        .with_consulted_conformances(&mut consulted);
                         session.extract_and_normalize_projections(self.store, |store, ty| {
                             if norm_terminal.is_some() {
                                 return None;
@@ -3456,6 +3480,7 @@ impl<'a> CheckingContext<'a> {
                             }
                         })
                     };
+                    self.record_consulted_conformances(consulted);
                     for key in used_goals {
                         self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
                     }
@@ -3679,40 +3704,76 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub(crate) fn accept_sequence_owner(&mut self, owner: super::sequence_publication::PublicationOwner) -> Result<(), AnalysisStatus> {
+        // An outstanding call needs its own bindings and proofs even when
+        // its arguments contain no literal. Wait for the outer frame before
+        // finishing deferred children so a rejected ancestor publishes none.
+        let root = self.sequence_publication.is_root(owner);
+        let needs_products = self.sequence_publication.requires_owner(owner);
         let requirements = self
             .deferred_applications
             .values()
-            .filter(|requirements| self.sequence_publication.requires_owner(owner) && self.sequence_publication.depends_on(requirements.owner, owner))
+            .filter(|requirements| {
+                let required = if requirements.deferred.is_some() { root } else { needs_products };
+                required && !self.sequence_publication.rejected(&requirements.owner) && self.sequence_publication.depends_on(requirements.owner, owner)
+            })
             .cloned()
             .collect::<Vec<_>>();
+        let mut completed = Vec::new();
         for requirements in &requirements {
-            if let Err(status) = requirements.validate(self) {
-                self.reject_sequence_owner(owner);
-                if matches!(status, AnalysisStatus::Blocked(_)) {
-                    self.emit_diagnostic(SemanticDiagnostic::error_in(
-                        self.current_module.clone(),
-                        crate::diagnostic::DiagnosticCode::GenericInferenceUnderconstrained,
-                        "required generic application is not ready for construction publication",
-                        requirements.range,
-                    ));
+            match requirements.validate(self) {
+                Ok(Some(call)) => completed.push((requirements.expression, call)),
+                Ok(None) => {}
+                Err(status) => {
+                    self.reject_sequence_owner(owner);
+                    if matches!(status, AnalysisStatus::Blocked(_)) {
+                        self.emit_diagnostic(SemanticDiagnostic::error_in(
+                            self.current_module.clone(),
+                            crate::diagnostic::DiagnosticCode::GenericInferenceUnderconstrained,
+                            "required generic application is not ready for construction publication",
+                            requirements.range,
+                        ));
+                    }
+                    if let Some(expression) = self
+                        .expressions
+                        .get_source_mut(&requirements.expression)
+                        .expect("checking context expression products are source mutable")
+                    {
+                        if let AnalysisStatus::Invalid(cause) = status {
+                            expression.causal_invalidity = expression.causal_invalidity.join(super::causal::CausalInvalidity::One(cause));
+                        }
+                        expression.status = status.clone();
+                    }
+                    if !status.allows_sequence_publication() {
+                        self.reject_sequence_expression(requirements.expression);
+                    }
+                    self.record_terminal_status(status.clone());
+                    return Err(status);
                 }
-                if let Some(expression) = self
-                    .expressions
-                    .get_source_mut(&requirements.expression)
-                    .expect("checking context expression products are source mutable")
+            }
+        }
+        for (id, call) in completed {
+            if let Some(expression) = self
+                .expressions
+                .get_source_mut(&id)
+                .expect("checking context expression products are source mutable")
+            {
+                expression.call_specialization = call.specialization;
+                if let Some(result) = call.result
+                    && matches!(
+                        expression.knowledge,
+                        TypeKnowledge::Unknown(UnknownReason::UnderconstrainedTypeVariable | UnknownReason::InferenceBlocked)
+                    )
                 {
-                    expression.status = status.clone();
+                    expression.knowledge = result;
                 }
-                if !status.allows_sequence_publication() {
-                    self.reject_sequence_expression(requirements.expression);
-                }
-                self.record_terminal_status(status.clone());
-                return Err(status);
             }
         }
         // Readiness validation completes for every required child before any
         // terminal owner receipt can flush a product into the committed map.
         for requirements in requirements {
+            if requirements.deferred.is_some() {
+                self.deferred_applications.remove(&requirements.owner);
+            }
             self.sequence_publication.locally_ready(requirements.owner, &mut self.sequence_literals);
             self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
             self.sequence_publication.flush_tuple_lookups(&mut self.expressions);
@@ -3737,9 +3798,13 @@ impl<'a> CheckingContext<'a> {
         let owners = self.call_publication_owners.remove(&expression).unwrap_or_default();
         for (owner, owns_context) in owners {
             let readiness = self.deferred_applications.get(&owner);
-            if status.is_ready() && matches!(causal, super::causal::CausalInvalidity::Clean) && readiness.is_some() {
-                if readiness.is_some_and(|requirements| !requirements.deferred) {
+            // A separate dynamic argument does not invalidate a solved literal.
+            // Owner validation still requires completed frames, materialized
+            // substitutions and independent proof of the result.
+            if status.allows_sequence_publication() && matches!(causal, super::causal::CausalInvalidity::Clean) && readiness.is_some() {
+                if readiness.is_some_and(|requirements| requirements.deferred.is_none()) {
                     if let Err(failure) = self.accept_sequence_owner(owner) {
+                        self.call_specializations.remove(&expression);
                         *status = failure;
                     }
                 }
@@ -4255,8 +4320,40 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn join_flow_states(&mut self, states: &[FlowState]) -> Result<FlowState, crate::checker::flow::state::FlowInvariantFailure> {
+        let owned_evidence;
+        let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            owned_evidence = self.generic_evidence.with_branch_assumptions(&self.flow.proofs);
+            &owned_evidence
+        } else {
+            &self.generic_evidence
+        };
+        let hierarchy = InferenceTypeHierarchy {
+            inner: &self.hierarchy,
+            evidence,
+        };
         self.control
-            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(states, self.store, &self.hierarchy, budget, cancel))
+            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(states, self.store, &hierarchy, budget, cancel))
+    }
+
+    pub(crate) fn widen_flow_states(
+        &mut self,
+        header: &FlowState,
+        candidate: &FlowState,
+    ) -> Result<FlowState, crate::checker::flow::state::FlowInvariantFailure> {
+        let owned_evidence;
+        let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            owned_evidence = self.generic_evidence.with_branch_assumptions(&self.flow.proofs);
+            &owned_evidence
+        } else {
+            &self.generic_evidence
+        };
+        let hierarchy = InferenceTypeHierarchy {
+            inner: &self.hierarchy,
+            evidence,
+        };
+        self.control.relation(|budget, cancel| {
+            FlowState::widen_loop_state_with_hierarchy_with_control(header, candidate, self.store, &hierarchy, budget, cancel)
+        })
     }
 
     pub fn publish_flow_join_failure(&mut self, failure: crate::checker::flow::state::FlowInvariantFailure, range: SourceRange) -> AnalysisStatus {
@@ -5021,9 +5118,27 @@ impl<'a> CheckingContext<'a> {
         let mut outcome = match lexical_terminal {
             Some(outcome) if outcome.is_proven() || outcome.is_cancelled() || outcome.is_budget_exceeded() || outcome.is_internal_failure() => outcome,
             lexical_terminal => {
-                let relation = self
-                    .control
-                    .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+                let used_branch_proofs = CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty();
+                let relation = {
+                    let owned_evidence;
+                    let evidence = if used_branch_proofs {
+                        owned_evidence = self.generic_evidence.with_branch_assumptions(&self.flow.proofs);
+                        &owned_evidence
+                    } else {
+                        &self.generic_evidence
+                    };
+                    let hierarchy = InferenceTypeHierarchy {
+                        inner: &self.hierarchy,
+                        evidence,
+                    };
+                    self.control
+                        .relation(|budget, cancellation| check_assignability_bounded(self.store, &hierarchy, actual, expected, budget, cancellation))
+                };
+                if used_branch_proofs && relation.is_proven() {
+                    for fact in &self.flow.proofs.positive {
+                        self.record_proof_dependency(fact.clone());
+                    }
+                }
                 if relation.is_proven() || relation.is_cancelled() || relation.is_budget_exceeded() || relation.is_internal_failure() {
                     relation
                 } else {
@@ -5095,9 +5210,27 @@ impl<'a> CheckingContext<'a> {
         let mut outcome = match lexical_terminal {
             Some(outcome) if outcome.is_proven() || outcome.is_cancelled() || outcome.is_budget_exceeded() || outcome.is_internal_failure() => outcome,
             lexical_terminal => {
-                let relation = self
-                    .control
-                    .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+                let used_branch_proofs = CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty();
+                let relation = {
+                    let owned_evidence;
+                    let evidence = if used_branch_proofs {
+                        owned_evidence = self.generic_evidence.with_branch_assumptions(&self.flow.proofs);
+                        &owned_evidence
+                    } else {
+                        &self.generic_evidence
+                    };
+                    let hierarchy = InferenceTypeHierarchy {
+                        inner: &self.hierarchy,
+                        evidence,
+                    };
+                    self.control
+                        .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &hierarchy, actual, expected, budget, cancellation))
+                };
+                if used_branch_proofs && relation.is_proven() {
+                    for fact in &self.flow.proofs.positive {
+                        self.record_proof_dependency(fact.clone());
+                    }
+                }
                 if relation.is_proven() || relation.is_cancelled() || relation.is_budget_exceeded() || relation.is_internal_failure() {
                     relation
                 } else {
@@ -5854,6 +5987,13 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn bind_contextual_block_parameter(&mut self, name: impl Into<String>, ty: TypeId, range: SourceRange) -> BindingDeclarationResult {
+        // A group match proves membership of a raw raised value. As with
+        // `is any Tr`, each read needs the ordinary checked opening.
+        let origin = if self.handler_binders.contains(&(range, Some(ty))) && self.checked_existential_trait(ty).is_some() {
+            EvidenceOrigin::Flow
+        } else {
+            EvidenceOrigin::ContextualDerivation
+        };
         self.declare_binding(BindingSeed {
             parameter: None,
             name: name.into(),
@@ -5863,7 +6003,7 @@ impl<'a> CheckingContext<'a> {
                 origin: BindingContractOrigin::ContextualBlockParameter,
                 source: Some(range),
             }),
-            current: TypeKnowledge::assumed(ty, EvidenceOrigin::ContextualDerivation),
+            current: TypeKnowledge::assumed(ty, origin),
             denotation: None,
             causal_invalidity: crate::checker::causal::CausalInvalidity::Clean,
             mutable: false,
@@ -5872,7 +6012,7 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn bind_untyped_block_parameter(&mut self, name: impl Into<String>, range: SourceRange) -> BindingDeclarationResult {
-        let current = if self.catch_all_binders.contains(&range) {
+        let current = if self.handler_binders.contains(&(range, None)) {
             TypeKnowledge::Dynamic(crate::types::evidence::DynamicReason::ExplicitEscape)
         } else {
             TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence)
@@ -6267,6 +6407,22 @@ impl<'a> CheckingContext<'a> {
         if !context_sensitive && matches!(&key.subject, crate::types::parameter::TypeTerm::Canonical(_)) {
             self.record_semantic_dependency(SemanticDependency::GenericConformance(key.clone()));
         }
+    }
+
+    /// Records the propositions a projection normalization put to the global
+    /// conformance index. An unreduced projection is as much an answer of that
+    /// index as a selected binding, so adding a conformance must invalidate it.
+    ///
+    /// The goals may be open, so they are observed through their candidate
+    /// catalogs rather than as standalone conformance proofs.
+    pub(crate) fn record_consulted_conformances(&self, consulted: BTreeSet<crate::generic_evidence::GenericConformanceKey>) {
+        if consulted.is_empty() {
+            return;
+        }
+        self.record_contextual_dispatch_catalog_reads(&crate::generic_evidence::ContextualProofReads {
+            goals: consulted,
+            ..Default::default()
+        });
     }
 
     /// Returns consumed subject names, including the trait-surface collector.
@@ -6882,7 +7038,7 @@ impl<'a> CheckingContext<'a> {
 
     /// Specializes one parameter's type and caller-facing contract (fixed or
     /// rest lane) through `specialize`, keeping `ty` and `contract` in step.
-    fn specialize_parameter_with(&mut self, parameter: &mut crate::dispatch::CallableParameter, specialize: &dyn Fn(&mut Self, TypeId) -> TypeId) {
+    pub(crate) fn specialize_parameter_with(&mut self, parameter: &mut crate::dispatch::CallableParameter, specialize: &dyn Fn(&mut Self, TypeId) -> TypeId) {
         parameter.ty = parameter.ty.map_type(|ty| specialize(self, ty));
         parameter.contract = match &parameter.contract {
             crate::dispatch::CallableParameterContract::Fixed(ty) => crate::dispatch::CallableParameterContract::Fixed(ty.map_type(|ty| specialize(self, ty))),
@@ -7062,7 +7218,23 @@ impl<'a> CheckingContext<'a> {
 
         let mut signature = crate::checker::declaration_signature::project_declaration_contract(&member.signature_template);
         let unspecialized_return = signature.return_type.clone();
-        let environment = capability.applicability.environment.clone();
+        let mut environment = capability.applicability.environment.clone();
+        if !member.is_conditionally_applicable
+            && let Ok(owner_spec) = specialize_receiver_to_owner(&mut *self.store, &self.hierarchy, specialization_receiver, &variant.owner, &self.control)
+        {
+            for (&parameter, &ty) in &owner_spec.environment.bindings {
+                let _ = environment.bind_param(parameter, ty);
+            }
+            for (&parameter, &value) in &owner_spec.environment.value_bindings {
+                let _ = environment.bind_value(parameter, value);
+            }
+            for (&parameter, &row) in &owner_spec.environment.row_bindings {
+                let _ = environment.bind_row(parameter, row);
+            }
+            for &parameter in &owner_spec.environment.dynamic_bindings {
+                let _ = environment.bind_dynamic(parameter);
+            }
+        }
         let specialize_type = |ctx: &mut Self, ty| {
             let self_specialized = ctx.specialize_self_type(specialization_receiver, ty);
             crate::types::environment::TypeView::new(self_specialized, environment.clone()).materialize(ctx.store)
@@ -7091,7 +7263,7 @@ impl<'a> CheckingContext<'a> {
             specialization: Some(crate::dispatch::DispatchSignatureSpecialization {
                 receiver: specialization_receiver,
                 declaring_owner: variant.owner.clone(),
-                environment: capability.applicability.environment.clone(),
+                environment,
                 path: Box::new([]),
                 unspecialized_return,
                 receiver_parameters_unsaturated: false,
@@ -7163,6 +7335,7 @@ impl<'a> CheckingContext<'a> {
         }
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
         let evidence = self.generic_evidence.clone();
+        let mut consulted = std::collections::BTreeSet::new();
         let normalized = {
             let mut budget = self.control.budget.borrow_mut();
             let mut context = crate::types::ProjectionNormalizationContext::new(
@@ -7178,9 +7351,11 @@ impl<'a> CheckingContext<'a> {
                 &mut budget,
                 &self.control.cancellation,
             )
-            .with_inhabitance_resolver(&self.resolver);
+            .with_inhabitance_resolver(&self.resolver)
+            .with_consulted_conformances(&mut consulted);
             crate::types::normalize_type(self.store, receiver, &mut context)
         };
+        self.record_consulted_conformances(consulted);
         let grounded = match normalized {
             crate::types::projection::ProjectionNormalizationResult::Cancelled => {
                 self.record_terminal_status(AnalysisStatus::Cancelled);
@@ -7566,7 +7741,7 @@ impl<'a> CheckingContext<'a> {
                 crate::types::environment::TypeView::new(self_spec, env_clone.clone()).materialize(ctx.store)
             };
             for parameter in &mut signature.parameters {
-                parameter.ty = parameter.ty.map_type(|ty| specialize_type(self, ty));
+                self.specialize_parameter_with(parameter, &specialize_type);
             }
             signature.return_type = signature.return_type.map_type(|ty| specialize_type(self, ty));
 
@@ -7670,11 +7845,29 @@ impl<'a> CheckingContext<'a> {
             }
         }
         if let Some(target_family) = crate::trait_dispatch::target_family_for_receiver(self.store, receiver) {
-            self.record_semantic_dependency(SemanticDependency::TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey {
-                target_family,
-                selector: selector.clone(),
-                side,
-            }));
+            let mut families = vec![target_family.clone()];
+            if let crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) = &target_family {
+                families.push(crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(variant.owner.clone()));
+            }
+            let mut observed_selectors = BTreeSet::new();
+            observed_selectors.insert(selector.clone());
+            if let Some(view) = self.conformance_semantics {
+                for (trait_declaration, requirements) in view.trait_surfaces.requirements_for_selector(selector, side) {
+                    self.record_semantic_dependency(SemanticDependency::TraitSurface(trait_declaration));
+                    for requirement in requirements {
+                        observed_selectors.insert(requirement.selector);
+                    }
+                }
+            }
+            for family in families {
+                for observed_selector in &observed_selectors {
+                    self.record_semantic_dependency(SemanticDependency::TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey {
+                        target_family: family.clone(),
+                        selector: observed_selector.clone(),
+                        side,
+                    }));
+                }
+            }
         }
     }
 
@@ -7861,7 +8054,22 @@ impl<'a> CheckingContext<'a> {
             // `T::Surface` has exactly `T`'s viewer-visible members, so a send
             // types against the subject (VIEW-SITES: the spelling module).
             if let Some(subject) = crate::types::projection::behavioral_surface_subject(self.store, dispatch_receiver) {
-                let result = self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
+                let mut result =
+                    self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
+                // Keep a checked final route as a normal mediated send.
+                // Only the creating capability may dispatch its target witness.
+                if let ResolvedDispatchResult::Found(found) = &mut result
+                    && let Some(crate::trait_dispatch::TraitDispatchSite::Evidenced(proof)) = &found.trait_dispatch
+                    && let Ok(registered) = crate::core_surface::trait_default_callable(telos_native_surface::ERROR_RAISE_DEFAULT)
+                    && proof.requirement.source_callable() == registered
+                    && found.callable == registered
+                {
+                    found.trait_dispatch = None;
+                    if let Some(expression) = self.current_expression_id() {
+                        self.resolved_trait_dispatches.remove(&expression);
+                    }
+                    return result;
+                }
                 // The surface carries none of `T`'s conformances. A value of
                 // this type may be a proxy, and binding `T`'s witness to it
                 // would run the witness on the proxy without its interceptor.
@@ -8537,13 +8745,56 @@ impl<'a> CheckingContext<'a> {
         Some((field, contract, crate::checker::causal::CausalInvalidity::Clean))
     }
 
+    /// Resolves a field read on the current receiver, expressed in the
+    /// coordinates of the body being checked.
     pub(crate) fn resolve_current_field(
-        &self,
+        &mut self,
         owner: &DeclarationId,
         side: DispatchSide,
         name: &str,
     ) -> Option<(crate::identity::FieldId, TypeKnowledge, crate::checker::causal::CausalInvalidity)> {
-        self.resolve_field_read(owner, side, name)
+        let (field, knowledge, causal) = self.resolve_field_read(owner, side, name)?;
+        let knowledge = self.specialize_field_to_current_receiver(owner, &field, knowledge);
+        Some((field, knowledge, causal))
+    }
+
+    /// Resolves the write contract of a field on the current receiver,
+    /// expressed in the coordinates of the body being checked.
+    pub(crate) fn resolve_current_field_contract(
+        &mut self,
+        owner: &DeclarationId,
+        side: DispatchSide,
+        name: &str,
+    ) -> Option<(crate::identity::FieldId, TypeKnowledge)> {
+        let (field, contract) = self.resolve_field_contract_in_hierarchy(owner, side, name)?;
+        let contract = self.specialize_field_to_current_receiver(owner, &field, contract);
+        Some((field, contract))
+    }
+
+    /// Projects a declared field type onto the current instance receiver.
+    ///
+    /// Field signatures use the parameters of the declaring class. An inherent
+    /// impl body has its own binders (`impl<E> Crate<List<E>>`), and a subclass
+    /// sees inherited fields through its supertype arguments, so both need the
+    /// receiver's instantiation of the declaring class. Type parameters of the
+    /// body itself are left alone, which keeps flow-narrowed types valid.
+    fn specialize_field_to_current_receiver(
+        &mut self,
+        owner: &DeclarationId,
+        field: &crate::identity::FieldId,
+        knowledge: TypeKnowledge,
+    ) -> TypeKnowledge {
+        let Some(ty) = knowledge.ty() else { return knowledge };
+        if field.side != DispatchSide::Instance || (self.receiver_value_override.is_none() && field.owner == *owner) {
+            return knowledge;
+        }
+        let Some(receiver) = self.receiver_value_override.or_else(|| self.instance_type_of(owner)) else {
+            return knowledge;
+        };
+        match self.specialize_type_to_receiver(receiver, &field.owner, ty) {
+            Some(specialized) if specialized != ty => knowledge.map_type(|_| specialized),
+            _ => knowledge,
+        }
     }
 
     pub(crate) fn write_current_field(

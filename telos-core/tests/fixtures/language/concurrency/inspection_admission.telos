@@ -1,0 +1,47 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import (
+  CancellationSource, Executor, Future, TaskOutcome, TaskScope, WaitProgress
+)
+
+// Before promotion, joining a queued child depends on the work holding
+// the slot. After promotion the same wait depends on the new live child.
+let owner = Executor.fifo()
+let first = Future<Unit>()
+let second = Future<Int>()
+let observer = CancellationSource()
+let result = TaskScope.submit(|scope| {
+  scope.spawn(|| { first.await })
+  let next = scope.spawn(|| { second.await })
+  match next.join(observer.token) {
+    TaskOutcome::Succeeded(value) => value
+    _ => -1
+  }
+}, on: owner, limit: 1, pending: 1)
+owner.runUntilIdle()
+let queued = owner.inspect
+/// @expect true
+queued.waits.peek.unwrap.cancellable
+/// @expect 1
+queued.dependencies.peek.unwrap.producer.unwrap
+first.settleValue(())
+owner.runOne()
+let promoted = owner.inspect
+/// @expect true
+promoted.waits.peek.unwrap.sequence == queued.waits.peek.unwrap.sequence
+/// @expect true
+promoted.dependencies.peek.unwrap.producer.isSome
+/// @expect true
+promoted.dependencies.peek.unwrap.producer.unwrap != queued.dependencies.peek.unwrap.producer.unwrap
+/// @expect true
+promoted.dependencies.peek.unwrap.progress === WaitProgress::Runnable
+owner.runUntilIdle()
+/// @expect true
+owner.inspect.dependencies.peek.unwrap.producer.unwrap == promoted.dependencies.peek.unwrap.producer.unwrap
+second.settleValue(42)
+/// @expect 42
+owner.runUntil(result)
+/// @expect true
+owner.close()

@@ -1,0 +1,31 @@
+@!test
+@!phase.run
+@!group("concurrency.scheduling")
+
+from universe.concurrency import Future
+
+// A detached failure before entry is reported separately. Only the two
+// turns run by the pending await belong to its failure window.
+System.schedule(|| { throw Error("older") })
+System.runOne()
+let pending = Future<Int>()
+System.schedule(|| { throw Error("first") })
+System.schedule(|| { System.gc; throw Error("second") })
+let mut failure = ""
+try { pending.await } catch error { failure = error.message }
+/// @expect "2 scheduled computations failed while this await was driving the scheduler:\nfirst\nsecond"
+failure
+/// @expect false
+pending.isReady
+
+// The same errors cannot be reused by the next await. If a later turn
+// completes the target, the result takes precedence over detached work.
+failure = ""
+try { pending.await } catch error { failure = error.message }
+/// @expect "await: the future is still pending and the scheduler is empty; nothing can settle it"
+failure
+System.schedule(|| { throw Error("unrelated") })
+System.schedule(|| { pending.settleValue(23); () })
+/// @expect 23
+pending.await
+System.runScheduled()

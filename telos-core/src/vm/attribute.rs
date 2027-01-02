@@ -1012,12 +1012,13 @@ impl VM {
                         let (labels, values): (Vec<_>, Vec<_>) = labeled.into_iter().unzip();
                         self.stack.extend(positionals);
                         self.stack.extend(values);
-                        self.reshape_rest_method_arguments(receiver_index, positional_count, &labels, &rest, None)?;
+                        self.reshape_rest_method_arguments(receiver_index, positional_count, &labels, &rest, Some(closure))?;
                     } else {
                         self.stack.extend_from_slice(&arguments);
                     }
                     self.activate_method_closure(
                         call.receiver,
+                        Some(call.body_method),
                         closure,
                         receiver_index,
                         call.source_range,
@@ -1093,6 +1094,7 @@ impl VM {
         self.stack.push(frame);
         self.activate_method_closure(
             stage.value,
+            Some(stage.witness.method),
             closure,
             receiver_index,
             call.source_range,
@@ -1881,6 +1883,7 @@ impl VM {
         self.stack.push(cell_val);
         self.activate_method_closure(
             resolved.representation,
+            None,
             resolved.closure,
             target_index,
             source_range,
@@ -1948,6 +1951,7 @@ impl VM {
                 self.stack.push(value_to_assign);
                 self.activate_method_closure(
                     resolved.representation,
+                    None,
                     resolved.closure,
                     target_index,
                     source_range,
@@ -2000,6 +2004,7 @@ impl VM {
             self.stack.push(value_to_assign);
             self.activate_method_closure(
                 resolved.representation,
+                None,
                 resolved.closure,
                 target_index,
                 source_range,
@@ -2113,6 +2118,7 @@ impl VM {
         self.stack.push(logical_value);
         self.activate_method_closure(
             resolved.representation,
+            None,
             resolved.closure,
             receiver_index,
             source_range,
@@ -2248,6 +2254,7 @@ impl VM {
         self.stack.push(cell_val);
         self.activate_method_closure(
             resolved.representation,
+            None,
             resolved.closure,
             target_index,
             source_range,

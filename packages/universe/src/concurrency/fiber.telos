@@ -1,60 +1,170 @@
-//! Concurrency primitives and `Fiber`
+//! Direct control of a cooperative fiber.
+//!
+//! A call enters the body and returns on yield or termination. Use isDone
+//! to distinguish those two stops. A subsequent call can supply the value
+//! returned by yield inside the body. Inspect error after a protected call
+//! to distinguish failure from a normal return.
+//!
+//! Use Execution for single-use resumption rights or TaskScope when a
+//! parent must join the work. A raw fiber requires its caller to manage
+//! each transfer and the lifetime of suspended work.
+//!
+//! ```telos
+//! from universe.concurrency import Fiber
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn exchangeValues() -> Unit {
+//!   let worker = Fiber {
+//!     let answer = Fiber.yield("Ready")
+//!     print(answer)
+//!   }
+//!   print(worker.call())
+//!   worker.call(with: "Continue")
+//!   ()
+//! }
+//!
+//! @test
+//! fn yieldKeepsStackLive() -> Unit {
+//!   let worker = Fiber { Fiber.yield(); () }
+//!   worker.call()
+//!   if worker.isDone { throw Error("Yield ended the fiber") }
+//!   worker.call()
+//!   if not worker.isDone or worker.error.isSome { throw Error("Expected normal return") }
+//! }
+//! ```
 
-/// Low-level system interface for scheduling, I/O, garbage collection, and diagnostics.
-/// Lightweight cooperative execution context (coroutine / fiber).
+from universe.diagnostic.protocol import AnyError
+from universe.diagnostic.error import Raised
+
+/// A cooperative computation with its own stack. Direct calls run until a
+/// yield, return or uncaught failure. A yield preserves the stack and
+/// leaves `isDone` false.
 ///
-/// Fibers encapsulate a stack, execution state, and completion lifecycle.
+/// Only a fresh or directly yielded fiber is available for a direct call.
+/// Leave queued, parked and continuation-owned fibers to their drivers.
+/// Transfers cannot cross a restricted native frame.
 export primitive class Fiber is Object {
-  /// Creates a new fiber wrapping the given callable entry point.
+  /// Creates a fiber without entering or scheduling it.
   ///
-  /// @param body Function or closure to execute.
+  /// @param body Entry callable that accepts the arguments of the first drive.
+  /// @returns A fresh fiber ready for its first call.
   primitive Self(_ body: Function) -> Fiber
 
-  /// Resumes or starts this fiber without arguments.
+  /// Starts the body without arguments or resumes a yield with `None`. An
+  /// uncaught failure propagates to the caller.
+  ///
+  /// @returns The next yielded value or the body's final result.
   primitive call() -> Dynamic
 
-  /// Resumes or starts this fiber, passing a value to the yield point.
+  /// Starts the body with one argument or supplies the result of a suspended
+  /// yield. An uncaught failure propagates to the caller.
+  ///
+  /// @param value Initial argument or value to deliver on resumption.
+  /// @returns The next yielded value or the body's final result.
   primitive call(with value: Dynamic) -> Dynamic
 
-  /// Resumes this fiber in protected mode, capturing runtime errors.
+  /// Starts or resumes like `call()` and delivers an uncaught guest failure
+  /// as a value. Check `error` to distinguish failure from a returned error
+  /// value.
+  ///
+  /// @returns The yielded value, normal result or uncaught error.
   native try() -> Dynamic
 
-  /// Resumes this fiber with an argument in protected mode.
+  /// Starts or resumes like `call(with:)` in protected mode. Check `error` to
+  /// distinguish an uncaught failure from ordinary data.
+  ///
+  /// @param value Initial argument or result of the suspended yield.
+  /// @returns The yielded value, normal result or uncaught error.
   primitive try(with value: Dynamic) -> Dynamic
 
-  /// Resumes the next scheduled fiber in the cooperative scheduler.
+  /// Enters a continuation-owned fiber in protected mode. A stale generation
+  /// cannot take control of the suspended stack.
+  ///
+  /// @param generation Entry number held by the driving continuation.
+  /// @param signal Error to inject at suspension, or `None` for normal entry.
+  /// @returns Control to the driver at the next suspension or terminal stop.
+  internal primitive driveExecution(_ generation: Int, _ signal: Option<AnyError>) -> Dynamic
+
+  /// Suspends a continuation-owned computation for its immediate driver.
+  ///
+  /// @returns The injected failure on discontinuation or `None` on normal resume.
+  internal primitive Self.suspendExecution() -> Option<AnyError>
+
+  /// Runs this queued fiber for one scheduler turn. Only the scheduler may
+  /// enter it while it is queued.
+  ///
+  /// @returns Control to the driver when the turn ends.
   internal primitive resumeScheduled() -> Dynamic
 
-  /// Prepares a park generation for this fiber, returning the generation number.
+  /// Places the current scheduled fiber at the tail of the ready queue and
+  /// gives up its turn. A direct coroutine must yield to its caller instead.
+  ///
+  /// @returns Control to the caller when the scheduler next enters this fiber.
+  internal primitive Self.relinquish() -> Dynamic
+
+  /// Reserves a fresh wait number on the current non-root fiber before
+  /// installing a wake callback.
+  ///
+  /// @returns The generation to use for both parking and waking.
   internal primitive preparePark() -> Int
 
-  /// Suspends this fiber until the given park generation is reached.
+  /// Commits a prepared wait and transfers control to the scheduler.
+  ///
+  /// @param generation Latest number returned by `preparePark()` on this fiber.
+  /// @returns Control to the waiting code, which must check whether the source settled.
   internal primitive park(_ generation: Int) -> Dynamic
 
-  /// Returns a subscription handle for observing when this fiber completes.
+  /// Installs the sole completion observer on an unfinished fiber. Yields and
+  /// waits leave the observer pending.
+  ///
+  /// @param observer Action to run when the body returns or fails.
+  /// @returns This fiber with the observer installed.
   internal native onComplete(_ observer: () -> Unit) -> Fiber
 
-  /// Returns the value produced by this fiber when it completes successfully.
+  /// Terminal payload of a finished fiber. Check `error` before treating the
+  /// payload as the return value.
   internal native terminalValue -> Dynamic
 
-  /// Yields execution from the currently active fiber back to its caller or scheduler.
+  /// Suspends the current fiber and delivers `None` to its direct caller. Use
+  /// `System.yield()` to give up a scheduled turn.
+  ///
+  /// @returns The next resume value, or `None` for a drive without an argument.
   primitive Self.yield() -> Dynamic
 
-  /// Yields execution from the active fiber, producing a value for the caller.
+  /// Suspends the current fiber and passes a value to its direct caller. A
+  /// root or scheduled fiber without a caller cannot yield a value.
+  ///
+  /// @param value Result of the caller's current `call` or `try`.
+  /// @returns The next resume value, or `None` if no argument was supplied.
   primitive Self.yield(_ value: Dynamic) -> Dynamic
 
-  /// Returns the currently executing fiber context.
+  /// The fiber executing this code, including the root when called there.
   primitive Self.current -> Fiber
 
-  /// Aborts the active fiber immediately with the given error.
-  primitive Self.abort(_ error: Error) -> Never
+  /// Raises an error on the current fiber. If uncaught, it ends the fiber and
+  /// reaches its caller according to the active drive mode. The root fiber
+  /// cannot abort.
+  ///
+  /// @param error Failure to raise.
+  primitive Self.abort(_ error: AnyError) -> Never
 
-  /// Returns `true` if this fiber has terminated.
+  /// Whether the body has returned or failed. A suspended fiber is still
+  /// live.
   native isDone -> Bool
 
-  /// Returns `true` if this fiber is the root execution fiber.
+  /// Whether this is the root fiber, which has no caller to yield to.
   native isRoot -> Bool
 
-  /// Returns the error that caused this fiber to abort, if any.
-  native error -> Option<Error>
+  /// The uncaught terminal error, or `None` while live or after normal
+  /// return.
+  native error -> Option<AnyError>
+
+  /// Raw failure capture for conversion to `Raised`, absent when the fiber
+  /// has no recorded occurrence.
+  internal native failureOccurrence -> Option<Dynamic>
+
+  /// The captured occurrence of an uncaught failure, when available.
+  /// Returning an error as data does not create an occurrence.
+  raised -> Option<Raised> = Raised.fromCapture(failureOccurrence)
 }

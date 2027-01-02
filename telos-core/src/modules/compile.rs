@@ -330,6 +330,7 @@ fn visit_conformance_bindings(evidence: &GenericConformanceEvidence, path: &str,
 
 fn collect_forwarded_slots(recipe: &RuntimeConformanceSlotRecipe, used: &mut BTreeSet<u16>) {
     match recipe {
+        RuntimeConformanceSlotRecipe::Packed(_) => {}
         RuntimeConformanceSlotRecipe::Forwarded(slot) => {
             used.insert(*slot);
         }
@@ -609,6 +610,16 @@ fn materialize_projected_antecedent_recipe(
     }
 }
 
+fn packed_slot(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    proof: &telos_semantic::generic_evidence::GenericConformanceKey,
+    requirement: &telos_semantic::traits::TraitRequirementId,
+) -> Result<RuntimeConformanceSlotRecipe, ProgramCompileError> {
+    super::semantic_lowering::packed_requirement(snapshot, &proof.trait_ref, requirement)
+        .map(|spec| RuntimeConformanceSlotRecipe::Packed(Arc::new(spec)))
+        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("invalid packed requirement: {error}")))
+}
+
 impl CallProofProjection<'_> {
     fn selected_slot(
         &self,
@@ -639,6 +650,9 @@ impl CallProofProjection<'_> {
             }
             GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
             GenericConformanceEvidence::Assumed(assumed) => {
+                if matches!(assumed.origin, telos_semantic::generic_evidence::AssumedConformanceOrigin::Packed) && assumed.key.is_packed_self(store) {
+                    return packed_slot(self.snapshot, &assumed.key, &key.requirement);
+                }
                 if !assumed.has_direct_runtime_authority() {
                     return Err(ProgramCompileError::GenericEvidenceLayout(
                         "assumed nested conformance has no direct transport authority".into(),
@@ -827,7 +841,69 @@ impl CallProofProjection<'_> {
                 }
             }
         }
+        // An impl body has the same checked one-hop suffix as an
+        // ordinary generic callable. Its premises are the checked source
+        // proofs for that suffix, not a trait default's own Self witnesses.
+        let mut headers = evidence.impl_bindings.clone();
+        for (&parameter, &ty) in evidence.impl_bindings.bindings() {
+            if let telos_semantic::types::store::TypeData::ExactCase { enum_type, .. } = store.get(ty) {
+                // Only the header owner is the enclosing sum. The method's
+                // type bindings and the value retain the exact case.
+                headers.bind(parameter, *enum_type);
+            }
+        }
+        let sources = evidence
+            .nested
+            .iter()
+            .filter_map(|nested| match nested {
+                NestedGenericEvidence::Conformance(proof) => Some((proof.key(), proof.clone())),
+                _ => None,
+            })
+            .collect();
+        let plan = layout
+            .plan_header_witness_entry_with_source_evidence(
+                self.caller_evidence,
+                &headers,
+                &sources,
+                self.snapshot,
+                store,
+                &mut package_semantic_query_budget(),
+                &telos_semantic::types::outcome::CancellationToken::new(),
+            )
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("conditional implementation header: {error:?}")))?;
+        for entry in plan.entries() {
+            // A nested impl recipe authenticates direct caller slots only.
+            // Keep the direct forwarded source above and let checked method
+            // entry instantiate its header against the actual bindings.
+            // Only the top-level call can forward a caller header coordinate.
+            if matches!(entry.source, telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded { .. }) {
+                continue;
+            }
+            slots.push((entry.slot, self.header_slot(store, entry)?));
+        }
         Ok(())
+    }
+
+    fn header_slot(
+        &self,
+        store: &mut telos_semantic::types::store::TypeStore,
+        entry: &telos_semantic::generic_evidence::HeaderWitnessEntry,
+    ) -> Result<RuntimeConformanceSlotRecipe, ProgramCompileError> {
+        use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
+        let prerequisite = match &entry.source {
+            HeaderWitnessEntrySource::Packed { view, constraint_index } => {
+                let spec = super::semantic_lowering::packed_header_requirement(self.snapshot, view, *constraint_index, &entry.coordinate.requirement)
+                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("invalid packed header: {error}")))?;
+                return Ok(RuntimeConformanceSlotRecipe::Packed(Arc::new(spec)));
+            }
+            // The semantic planner authenticated this coordinate in its
+            // original type arena. Preserve its exact caller slot.
+            HeaderWitnessEntrySource::Forwarded { caller_slot, .. } => return Ok(RuntimeConformanceSlotRecipe::Forwarded(*caller_slot)),
+            HeaderWitnessEntrySource::Exact(witness) => GenericConformanceEvidence::Exact(witness.prerequisite.clone()),
+            HeaderWitnessEntrySource::Evidenced(witness) => witness.prerequisite.clone(),
+        };
+        let key = GenericEvidenceSlotKey::new(prerequisite.key(), entry.coordinate.requirement.clone());
+        self.selected_slot(store, &prerequisite, &key, Vec::new(), false)
     }
 }
 
@@ -1816,7 +1892,9 @@ pub(super) fn runtime_metadata_type_requirements(
                 super::semantic_lowering::collect_product_pattern_type_roots(&snapshot.store, &resolution.pattern, &mut targets);
                 roots.extend(targets.into_iter().map(|ty| (module.clone(), site.range, ty)));
             }
-            roots.extend(super::semantic_lowering::collect_checked_existential_roots(analysis).map(|(range, ty)| (module.clone(), range, ty)));
+            roots.extend(
+                super::semantic_lowering::collect_checked_existential_roots(analysis, snapshot, callable).map(|(range, ty)| (module.clone(), range, ty)),
+            );
             for test in analysis.type_tests.values() {
                 for target in super::semantic_lowering::collect_type_test_runtime_roots(&snapshot.store, test) {
                     roots.push((module.clone(), test.source_range, target));
@@ -3773,7 +3851,7 @@ impl ProgramCompiler {
             }
             let mut type_test_targets = BTreeSet::new();
             let mut caller_surfaces = BTreeSet::new();
-            for &(_, analysis) in module_analyses {
+            for &(callable, analysis) in module_analyses {
                 for resolution in analysis.match_resolutions.values() {
                     for arm in &resolution.arms {
                         super::semantic_lowering::collect_product_pattern_type_roots(&analyzed.semantic.store, &arm.pattern, &mut type_test_targets);
@@ -3782,7 +3860,7 @@ impl ProgramCompiler {
                 for resolution in analysis.pattern_site_resolutions.values() {
                     super::semantic_lowering::collect_product_pattern_type_roots(&analyzed.semantic.store, &resolution.pattern, &mut type_test_targets);
                 }
-                type_test_targets.extend(super::semantic_lowering::collect_checked_existential_roots(analysis).map(|(_, ty)| ty));
+                type_test_targets.extend(super::semantic_lowering::collect_checked_existential_roots(analysis, &analyzed.semantic, callable).map(|(_, ty)| ty));
                 for test in analysis.type_tests.values() {
                     type_test_targets.extend(super::semantic_lowering::collect_type_test_runtime_roots(&analyzed.semantic.store, test));
                 }
@@ -4278,7 +4356,7 @@ impl ProgramCompiler {
                     use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
                     let exact;
                     let prerequisite = match &entry.source {
-                        HeaderWitnessEntrySource::Forwarded { .. } => continue,
+                        HeaderWitnessEntrySource::Forwarded { .. } | HeaderWitnessEntrySource::Packed { .. } => continue,
                         HeaderWitnessEntrySource::Exact(witness) => {
                             exact = GenericConformanceEvidence::Exact(witness.prerequisite.clone());
                             &exact
@@ -4535,7 +4613,9 @@ impl ProgramCompiler {
                                                    trait_declaration: &telos_modules::DeclarationId,
                                                    evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
                                                    caller_callable: &telos_semantic::identity::CallableId,
-                                                   caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment|
+                                                   caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+                                                   projection: &CallProofProjection<'_>,
+                                                   store: &mut telos_semantic::types::store::TypeStore|
          -> Result<Box<[(u16, crate::typing::RuntimeConformanceSlotRecipe)]>, ProgramCompileError> {
             let default_evidence = super::semantic_lowering::trait_default_body_evidence_layout(callable, &analyzed.semantic)
                 .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
@@ -4577,6 +4657,11 @@ impl ProgramCompiler {
                         "trait-default requirement slot overflows executable capacity: prefix={evidence_prefix}, raw={raw_slot}"
                     ))
                 })?;
+                if matches!(evidence, GenericConformanceEvidence::Derived(_)) {
+                    let key = GenericEvidenceSlotKey::new(evidence.key(), requirement.clone());
+                    nested_slots.push((slot, projection.selected_slot(store, evidence, &key, Vec::new(), false)?));
+                    continue;
+                }
                 let selector = surface
                     .get(requirement)
                     .map(|member| member.requirement.selector.clone())
@@ -4604,7 +4689,9 @@ impl ProgramCompiler {
                         .iter()
                         .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
                 });
-            if trait_has_header_conformances {
+            // For a conditional source, method entry plans the default's
+            // header against Self. Derived premises belong to the impl.
+            if trait_has_header_conformances && matches!(evidence, GenericConformanceEvidence::Exact(_)) {
                 fn materialize_projected_antecedent_recipe(
                     antecedent: &super::semantic_lowering::ProjectedAntecedentSlot,
                     caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
@@ -4769,6 +4856,8 @@ impl ProgramCompiler {
                                     &evidence,
                                     caller,
                                     &proof.lexical_evidence,
+                                    &projection,
+                                    &mut forward_type_store,
                                 )
                                 .ok()?
                                 .into_vec(),
@@ -4871,7 +4960,7 @@ impl ProgramCompiler {
                         use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
                         use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
                         let evidence = match &entry.source {
-                            HeaderWitnessEntrySource::Forwarded { .. } => return None,
+                            HeaderWitnessEntrySource::Forwarded { .. } | HeaderWitnessEntrySource::Packed { .. } => return None,
                             HeaderWitnessEntrySource::Exact(witness) => GenericConformanceEvidence::Exact(witness.prerequisite.clone()),
                             HeaderWitnessEntrySource::Evidenced(witness) => witness.prerequisite.clone(),
                         };
@@ -4916,18 +5005,6 @@ impl ProgramCompiler {
                                     GenericConformanceEvidence::Derived(derived) => derived.requirements().get(&slot_key.requirement),
                                     _ => unreachable!(),
                                 };
-                                let nested_slots = if let Some(telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }) = selected {
-                                    populate_trait_default_nested_slots(
-                                        callable,
-                                        &slot_key.conformance.trait_ref.declaration,
-                                        &evidence,
-                                        caller_callable,
-                                        &caller_evidence,
-                                    )?
-                                    .into_vec()
-                                } else {
-                                    Vec::new()
-                                };
                                 let projection = CallProofProjection {
                                     snapshot: &analyzed.semantic,
                                     caller: caller_callable,
@@ -4938,9 +5015,28 @@ impl ProgramCompiler {
                                             .cloned()
                                     },
                                 };
+                                let nested_slots = if let Some(telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }) = selected {
+                                    populate_trait_default_nested_slots(
+                                        callable,
+                                        &slot_key.conformance.trait_ref.declaration,
+                                        &evidence,
+                                        caller_callable,
+                                        &caller_evidence,
+                                        &projection,
+                                        &mut forward_type_store,
+                                    )?
+                                    .into_vec()
+                                } else {
+                                    Vec::new()
+                                };
                                 slots[idx] = Some(projection.selected_slot(&mut forward_type_store, &evidence, slot_key, nested_slots, false)?);
                             }
-                            telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
+                            GenericCallConformanceSource::Forwarded { caller_conformance }
+                                if caller_conformance == &instantiated_conformance && caller_conformance.is_packed_self(&forward_type_store) =>
+                            {
+                                slots[idx] = Some(packed_slot(&analyzed.semantic, caller_conformance, &slot_key.requirement)?);
+                            }
+                            GenericCallConformanceSource::Forwarded { caller_conformance } => {
                                 let caller_slot_key =
                                     telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(caller_conformance.clone(), slot_key.requirement.clone());
                                 if let Some(caller_slot) =
@@ -5034,50 +5130,17 @@ impl ProgramCompiler {
                             entry.slot
                         )));
                     }
-                    let recipe = match &entry.source {
-                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded {
-                            caller_coordinate: _,
-                            caller_slot,
-                        } => {
-                            // plan_header_witness_entry authenticated the complete
-                            // specialized HeaderWitnessCoordinate against the
-                            // caller layout in the same semantic arena used for
-                            // planning. Rebuilding that layout in a fresh cloned
-                            // arena can assign different TypeIds to newly formed
-                            // projections and is not independent authority.
-                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(*caller_slot)
-                        }
-                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Exact(witness) => {
-                            let prerequisite = GenericConformanceEvidence::Exact(witness.prerequisite.clone());
-                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(prerequisite.key(), witness.requirement.clone());
-                            let projection = CallProofProjection {
-                                snapshot: &analyzed.semantic,
-                                caller: caller_callable,
-                                caller_evidence: &caller_evidence,
-                                type_binding: &|parameter, ty| {
-                                    call_type_recipes
-                                        .get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty))
-                                        .cloned()
-                                },
-                            };
-                            projection.selected_slot(&mut forward_type_store, &prerequisite, &slot_key, Vec::new(), false)?
-                        }
-                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Evidenced(witness) => {
-                            let slot_key =
-                                telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(witness.prerequisite.key(), witness.requirement.clone());
-                            let projection = CallProofProjection {
-                                snapshot: &analyzed.semantic,
-                                caller: caller_callable,
-                                caller_evidence: &caller_evidence,
-                                type_binding: &|parameter, ty| {
-                                    call_type_recipes
-                                        .get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty))
-                                        .cloned()
-                                },
-                            };
-                            projection.selected_slot(&mut forward_type_store, &witness.prerequisite, &slot_key, Vec::new(), false)?
-                        }
+                    let projection = CallProofProjection {
+                        snapshot: &analyzed.semantic,
+                        caller: caller_callable,
+                        caller_evidence: &caller_evidence,
+                        type_binding: &|parameter, ty| {
+                            call_type_recipes
+                                .get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty))
+                                .cloned()
+                        },
                     };
+                    let recipe = projection.header_slot(&mut forward_type_store, entry)?;
                     resolved_slots.push(recipe);
                 }
                 call_conformance_slots.insert((callable.owner.module().clone(), call_site, callee.clone()), resolved_slots);

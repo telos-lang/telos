@@ -1,0 +1,72 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.protocol import MessageError, UnwrapError
+
+let domain = MessageError("operation failed")
+let result: Result<Int, MessageError> = Result::Error(domain)
+let mut seen = ""
+try { result.get() } on MessageError failure {
+  if failure === domain { seen = "domain" }
+}
+try { result.unwrap } on MessageError nested {
+  seen = "caught the cause"
+} on UnwrapError wrapper {
+  if wrapper.cause.unwrap === domain { seen = seen + ",wrapper" }
+}
+/// @expect "domain,wrapper"
+seen
+
+let secret = "private-marker"
+let plain: Result<Int, String> = Result::Error(secret)
+let mut calls = 0
+let mapped = plain.map |n: Int| { calls = calls + 1; n + 1 }
+/// @expect true
+mapped.unwrapErr == secret and calls == 0
+let nested = || { plain }
+/// @expect true
+nested.attempt().unwrap.unwrapErr == secret
+
+let mut checked = false
+try { plain.expect("reading") } on UnwrapError wrapper {
+  match wrapper {
+    UnwrapError::ErrResult(error: value, note: note) => {
+      let rendered = "\(wrapper:?)"
+      checked = value === secret and note.unwrap == "reading" and wrapper.cause.isNone and
+        not wrapper.message.contains(secret) and not rendered.contains(secret) and rendered.contains("<opaque>")
+    }
+    _ => ()
+  }
+}
+/// @expect true
+checked
+
+let success: Result<String, Int> = Result::Ok(secret)
+let mut kept = false
+try { success.expectErr("checking") } on UnwrapError::OkResult(value: _, note: _) wrapper {
+  match wrapper {
+    UnwrapError::OkResult(value: value, note: note) => {
+      let rendered = "\(wrapper:#?)"
+      kept = value === secret and note.unwrap == "checking" and wrapper.cause.isNone and
+        not wrapper.message.contains(secret) and not rendered.contains(secret) and rendered.contains("<opaque>")
+    }
+    _ => ()
+  }
+}
+/// @expect true
+kept
+
+let present: Option<Int> = Some(7)
+let absent: Option<Int> = None
+let fallback = || { calls = calls + 1; "missing" }
+/// @expect true
+present.okOrElse(fallback).unwrap == 7 and calls == 0
+/// @expect true
+absent.okOrElse(fallback).unwrapErr == "missing" and calls == 1
+let mut detail = ""
+try { absent.expect("required") } on UnwrapError::EmptyOption(note: _) failure, occurrence {
+  if occurrence.error === failure { detail = failure.message }
+}
+/// @expect "required: expected a value, found None"
+detail

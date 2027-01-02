@@ -1,0 +1,64 @@
+@!test
+@!phase.run
+@!group("concurrency.traversal")
+
+import universe.concurrency as concurrent
+from universe.concurrency import Generator
+from universe.diagnostic.error import Raised
+from universe.iteration import Iter, Iterate
+
+// Both callbacks depend on a type fixed by an earlier argument.
+let numbers = concurrent.mapConcurrent([1, 2, 3], limit: 2,
+  transform: |n, token| { token.checkpoint(); n * 2 },
+  consume: |items| { items.fold(initial: 0, using: |acc, n| { acc + n }) })
+/// @expect 12
+numbers
+
+let source = Generator<Int, Unit>(|out| { out.yieldAll([2, 3]) })
+let doubled = source.withItems |items| {
+  concurrent.mapConcurrent(items, limit: 2,
+    transform: |n, token| { n * 2 },
+    consume: |output| { output.toList })
+}
+/// @expect "[4, 6]"
+doubled.toString
+
+// A dynamic receive does not erase the Bool contract of universal equality.
+let inferred = concurrent.mapUnordered([5], limit: 1,
+  transform: |n, stop| { n },
+  consume: |results| {
+    let other = Fiber(|| { true })
+    let outcome = other()
+    outcome == true and results.next.unwrap == 5 and results.next.isNone
+  })
+/// @expect true
+inferred
+
+// A dynamic callback tail can satisfy a concrete result expectation.
+let contextual: Bool = concurrent.mapUnordered([8], limit: 1,
+  transform: |n, stop| { n },
+  consume: |results| {
+    let test = Fiber(|| { true })
+    test()
+  })
+/// @expect true
+contextual
+
+// The boundary still checks a dynamic value at execution.
+let mismatch = Raised.capture(|| {
+  let invalid: Bool = concurrent.mapUnordered([5], limit: 1,
+    transform: |n, stop| { n },
+    consume: |items| {
+      let other = Fiber(|| { "oops" })
+      other()
+    })
+  invalid
+})
+/// @expect true
+mismatch.isErr
+
+fn keep<T>(_ input: T, enabled: Bool) -> T { input }
+let gate = Fiber(|| { true })
+let retained = keep([1, 2], enabled: gate())
+/// @expect 2
+retained.at(1)

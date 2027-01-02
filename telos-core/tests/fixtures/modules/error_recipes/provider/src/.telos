@@ -1,0 +1,23 @@
+from universe.diagnostic.attributes import error as problem
+from universe.diagnostic.protocol import Error
+from universe.text.format import Display
+
+export data WireError {
+  @problem("invalid byte \(actual:#04x)", code: "E_WIRE", help: "check byte \(offset)")
+  Bad(actual: Int, offset: Int)
+  @problem("missing byte")
+  Bad
+}
+
+@problem("request failed", cause: #underlying)
+export data HttpError(underlying: Option<WireError>)
+
+export data CheckoutError {
+  @problem.forward
+  Payment(_ failure: WireError)
+  @problem("offline", cause: #request)
+  Offline(request: HttpError)
+}
+
+@problem("at \(offset)", cause: #inner)
+export data Spanned<T, E>(offset: T, inner: E) where T |= Display, E |= Error

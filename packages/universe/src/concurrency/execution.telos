@@ -1,0 +1,185 @@
+//! Single-use rights to enter a stackful computation.
+//!
+//! Use Execution when a driver needs to control each entry into a body.
+//! After a suspension, keep the continuation carried by Suspended. Every
+//! alias of the previous continuation is spent. A refused entry leaves
+//! the current right available for a corrected attempt.
+//!
+//! Discontinuation raises at the suspension site. A handler may recover
+//! and cleanup may suspend again, so always inspect the returned stop.
+//!
+//! ```telos
+//! from universe.concurrency import Execution, ExecutionStop
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn resumeSuspension() -> Unit {
+//!   let start = Execution.create(|| { Execution.suspend() })
+//!   match start.resume().unwrap {
+//!     ExecutionStop::Suspended(next) => { next.resume().unwrap; () }
+//!     _ => throw Error("Expected suspension")
+//!   }
+//! }
+//!
+//! @test
+//! fn singleEntry() -> Unit {
+//!   let start = Execution.create(|| { () })
+//!   let alias = start
+//!   if not start.discontinue(Error("Too early")).isErr { throw Error("Entered before start") }
+//!   start.resume().unwrap
+//!   if not alias.resume().isErr { throw Error("Reused a consumed continuation") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from .fiber import Fiber
+from universe.diagnostic.error import Raised
+
+/// Explains why a drive did not enter the computation. A refusal leaves the
+/// current continuation with its owner.
+export data ResumeError {
+  /// The right is already in use or has been spent. After suspension, use the
+  /// successor supplied by the last accepted drive.
+  Consumed
+
+  /// The operation requires a previous suspension. The fresh entry is still
+  /// available to start normally.
+  NotStarted
+
+  /// The producer is waiting for an answer. Commit a reply before resuming,
+  /// or discontinue the pending request.
+  AwaitingReply
+
+  /// The driver rejected the transfer before entry. The same right can be
+  /// retried once the cause has been addressed.
+  ///
+  /// @param cause Failure reported by the driver.
+  Refused(_ cause: AnyError)
+}
+
+/// Describes how an accepted drive returned control. A guest failure is a
+/// terminal stop inside `Ok`, distinct from an entry refusal.
+export data ExecutionStop {
+  /// The body yielded control and can be entered again.
+  ///
+  /// @param next The only continuation that can resume or unwind this suspension.
+  Suspended(_ next: Continuation)
+
+  /// The body completed normally. No continuation remains.
+  Returned
+
+  /// An uncaught failure ended the body.
+  ///
+  /// @param cause Error that escaped the computation.
+  Failed(_ cause: AnyError)
+}
+
+/// Creates stackful computations that transfer control directly to their
+/// driver. The driver owns the initial continuation and each successor.
+export class Execution {
+  /// Keeps construction private because `create` returns the initial
+  /// continuation directly.
+  private init Self() {}
+
+  /// Prepares a computation without running it.
+  ///
+  /// @param body Code to enter on the first successful resume.
+  /// @returns The single-use right to start the body.
+  Self.create(_ body: () -> Unit) -> Continuation {
+    Continuation(Fiber(body), 0)
+  }
+
+  /// Hands control back to the immediate driver. A normal resume returns
+  /// here. Discontinuation raises the supplied error here, so catch and
+  /// cleanup code can run and suspend again. This operation requires an
+  /// active execution.
+  Self.suspend() -> Unit {
+    let signal = Fiber.suspendExecution()
+    if signal.isSome { throw signal.unwrap }
+    ()
+  }
+}
+
+/// Grants one entry into a computation. Copies share the same right, which
+/// is consumed before guest code runs. Only a suspension produces a
+/// successor.
+export class Continuation {
+  /// Fiber available for this entry. Cleared during a drive and restored only
+  /// on refusal.
+  mut _target: Option<Fiber>
+
+  /// Failure evidence retained on the continuation that made the terminal
+  /// drive.
+  mut _raised: Option<Raised> = None
+
+  /// The captured occurrence if this drive ended in a guest failure. Check
+  /// the continuation used for that drive, even after it is consumed.
+  raised -> Option<Raised> = _raised
+
+  /// Entry number checked by the fiber. Zero denotes the unstarted body.
+  _generation: Int
+
+  /// Binds a single entry right to the matching state of the fiber.
+  ///
+  /// @param target Fiber to enter.
+  /// @param generation Expected entry number, advanced after each suspension.
+  internal init Self(_ target: Fiber, _ generation: Int) {
+    _target = Some(target)
+    _generation = generation
+  }
+
+  /// Whether this right is in use or spent. A refused entry restores the
+  /// right for every alias.
+  isConsumed -> Bool = _target.isNone
+
+  /// Starts the body or continues it past the last suspension.
+  ///
+  /// @returns The next stop on entry, or a refusal if entry was denied.
+  resume() -> Result<ExecutionStop, ResumeError> = drive(None)
+
+  /// Raises an error at the suspended call. A handler can recover and cleanup
+  /// can suspend again, so inspect the returned stop.
+  ///
+  /// @param cause Failure to inject into the suspended body.
+  /// @returns The next stop, or a refusal. A fresh entry stays usable after
+  ///   `NotStarted`.
+  discontinue(_ cause: AnyError) -> Result<ExecutionStop, ResumeError> {
+    if isConsumed { return Result::Error(ResumeError::Consumed) }
+    if _generation == 0 { return Result::Error(ResumeError::NotStarted) }
+    drive(Some(cause))
+  }
+
+  /// Reserves the right before entering guest code. Restores it on refusal,
+  /// creates a fresh successor on suspension and records a terminal failure
+  /// on this right.
+  ///
+  /// @param signal Error for discontinuation, or `None` for normal entry.
+  /// @returns The accepted stop or the reason entry was refused.
+  private drive(_ signal: Option<AnyError>) -> Result<ExecutionStop, ResumeError> {
+    if isConsumed { return Result::Error(ResumeError::Consumed) }
+    let target = _target.unwrap
+    _target = None
+    let mut refusal: Option<AnyError> = None
+    try {
+      target.driveExecution(_generation, signal)
+      ()
+    } catch error, captured {
+      if captured.witnessed.isNone { captured.rethrow() }
+      refusal = captured.witnessed
+      ()
+    }
+    if refusal.isSome {
+      _target = Some(target)
+      return Result::Error(ResumeError::Refused(refusal.unwrap))
+    }
+    if not target.isDone {
+      return Result::Ok(ExecutionStop::Suspended(Continuation(target, _generation + 1)))
+    }
+    let failure = target.error
+    if failure.isSome {
+      _raised = target.raised
+      return Result::Ok(ExecutionStop::Failed(failure.unwrap))
+    }
+    Result::Ok(ExecutionStop::Returned)
+  }
+}

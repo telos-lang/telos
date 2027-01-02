@@ -602,6 +602,36 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 53 adds call-site selectors on trait rest invocations without a new instruction.
+    pub fn current_v53(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V53,
+            super::PORTABLE_BYTECODE_ABI_V23,
+        )
+    }
+
+    /// Schema 52 adds packed receiver requirements without a new instruction.
+    pub fn current_v52(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V52,
+            super::PORTABLE_BYTECODE_ABI_V23,
+        )
+    }
+
     /// Schema 51 adds runtime-checked existential packs (`185`, ABI 23).
     pub fn current_v51(
         compilation_profile: CompilationProfileV1,

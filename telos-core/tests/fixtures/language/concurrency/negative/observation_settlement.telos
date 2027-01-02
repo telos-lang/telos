@@ -1,0 +1,14 @@
+@!test
+@!phase.check
+@!group("concurrency.futures")
+
+from universe.concurrency import CompletionSource, Future
+
+fn publish(_ target: Future<Int>) -> Unit {
+  target.settleValue(42)
+  ()
+}
+
+let source = CompletionSource<Int>()
+/// @expect.diagnostic(phase: semantic) "type.call.argument_mismatch"
+publish(source.observation)

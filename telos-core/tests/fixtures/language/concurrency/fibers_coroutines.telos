@@ -35,7 +35,7 @@ fn audit01() -> Unit {
   let lines = observed.join("\n").split("\n").toList
   /// @expect 18
   lines.size
-  /// @expect "true"
+  /// @expect "false"
   lines.at(0).toString
   /// @expect "first"
   lines.at(1).toString
@@ -146,77 +146,74 @@ fn audit02() -> Unit {
 }
 
 fn audit05() -> Unit {
-  let observed = List<String>()
-  let pending = Future<Any>()
-  let other = Future<Any>()
-  let f = Fiber(|| {
-    observed.append(String(pending.await))
-    observed.append(String("passed first await"))
-    observed.append(String(other.await))
-    observed.append(String("passed second await"))
+  // Keep the original manual consumer on a scheduled stack while the host
+  // probes the parked child. Neither a call nor a try owns its wake.
+  let events = List<String>()
+  let first = Future<String>()
+  let second = Future<String>()
+  let child = Fiber(|| {
+    events.append(first.await)
+    events.append(second.await)
     Fiber.yield("later yield")
-    observed.append(String("continued again"))
+    events.append("continued again")
   })
-  observed.append(String(f.call()))
-  observed.append(String(f.try(with: "manual")))
-  observed.append(String(pending.isReady))
-  pending.settleValue("too late")
+  let consumer = System.schedule(|| { events.append(String(child.call())) })
   System.runScheduled()
-  observed.append(String(other.isReady))
-  other.settleValue("also too late")
+  /// @expect false
+  consumer.isDone
+  let mut refusal = ""
+  try { child.try(with: "manual") } catch error { refusal = error.message }
+  /// @expect "fiber is parked on a Future"
+  refusal
+  /// @expect false
+  first.isReady
+  /// @expect 0
+  events.size
+  first.settleValue("first")
   System.runScheduled()
-  observed.append(String(f.isDone))
-  let q = Future<Any>()
-  let scheduled = Fiber(|| { observed.append(String(q.await)); "scheduled terminal" })
-  scheduled.call()
-  System.schedule(scheduled)
+  /// @expect "first"
+  events.join(",")
+  /// @expect false
+  second.isReady
+  refusal = ""
+  try { child.call(with: 99) } catch error { refusal = error.message }
+  /// @expect "fiber is parked on a Future"
+  refusal
+  second.settleValue("second")
   System.runScheduled()
-  observed.append(String(q.isReady))
-  observed.append(String(scheduled.isDone))
-  q.settleValue(3)
+  /// @expect true
+  consumer.isDone
+  /// @expect "first,second,later yield"
+  events.join(",")
+  /// @expect false
+  child.isDone
+  child.call()
+  /// @expect true
+  child.isDone
+  /// @expect "first,second,later yield,continued again"
+  events.join(",")
+
+  // A scheduler also cannot acquire a child parked by another consumer.
+  let input = Future<Int>()
+  let worker = Fiber(|| { input.await + 4 })
+  let owner = System.schedule(|| { events.append(String(worker.try())) })
   System.runScheduled()
-  let r = Future<Any>()
-  let called = Fiber(|| { observed.append(String(r.await)); 7 })
-  called.try()
-  observed.append(String(called.call(with: 99)))
-  observed.append(String(r.isReady))
-  r.settleValue(4)
+  refusal = ""
+  try { System.schedule(worker) } catch error { refusal = error.message }
+  /// @expect "fiber is parked on a Future"
+  refusal
+  /// @expect false
+  owner.isDone
+  /// @expect false
+  worker.isDone
+  input.settleValue(3)
   System.runScheduled()
-  let lines = observed.join("\n").split("\n").toList
-  /// @expect 16
-  lines.size
-  /// @expect "None"
-  lines.at(0).toString
-  /// @expect "None"
-  lines.at(1).toString
-  /// @expect "passed first await"
-  lines.at(2).toString
-  /// @expect "None"
-  lines.at(3).toString
-  /// @expect "false"
-  lines.at(4).toString
-  /// @expect "None"
-  lines.at(5).toString
-  /// @expect "passed second await"
-  lines.at(6).toString
-  /// @expect "false"
-  lines.at(7).toString
-  /// @expect "continued again"
-  lines.at(8).toString
-  /// @expect "true"
-  lines.at(9).toString
-  /// @expect "None"
-  lines.at(10).toString
-  /// @expect "false"
-  lines.at(11).toString
-  /// @expect "true"
-  lines.at(12).toString
-  /// @expect "None"
-  lines.at(13).toString
+  /// @expect true
+  owner.isDone
+  /// @expect true
+  worker.isDone
   /// @expect "7"
-  lines.at(14).toString
-  /// @expect "false"
-  lines.at(15).toString
+  events.at(4)
   ()
 }
 
@@ -231,9 +228,10 @@ fn audit07() -> Unit {
   observed.append(String(g.isDone))
   let pending = Future<Any>()
   let h = Fiber(|| { [1].each |x| { pending.await; () }; "await done" })
+  // A real producer lets the manual consumer stay blocked across each.
+  System.schedule(|| { pending.settleValue(7); () })
   observed.append(String(h.try()))
   observed.append(String(h.isDone))
-  pending.settleValue(7)
   System.runScheduled()
   observed.append(String("host survived"))
   let bad = Future<Any>()
@@ -258,20 +256,27 @@ fn audit07() -> Unit {
   lines.at(3).toString
   /// @expect "false"
   lines.at(4).toString
-  /// @expect "None"
+  /// @expect "await done"
   lines.at(5).toString
-  /// @expect "false"
+  /// @expect "true"
   lines.at(6).toString
   /// @expect "host survived"
   lines.at(7).toString
-  /// @expect "CannotYieldAcrossNativeFrame"
+  // A quiescent wait raises in the original guest frame. Its handler
+  // can yield to the original consumer and resume after the late settle.
+  /// @expect "Error"
   lines.at(8).toString
-  /// @expect "<CannotYieldAcrossNativeFrame>"
+  /// @expect "88"
   lines.at(9).toString
-  /// @expect "true"
+  /// @expect "false"
   lines.at(10).toString
   /// @expect "guard host survived"
   lines.at(11).toString
+  /// @expect false
+  guarded.isDone
+  guarded.call()
+  /// @expect true
+  guarded.isDone
   ()
 }
 
@@ -297,17 +302,17 @@ fn audit08() -> Unit {
   let lines = observed.join("\n").split("\n").toList
   /// @expect 6
   lines.size
-  /// @expect "Some(None)"
+  /// @expect "None"
   lines.at(0).toString
-  /// @expect "Some(None)"
+  /// @expect "None"
   lines.at(1).toString
-  /// @expect "Some(None)"
+  /// @expect "None"
   lines.at(2).toString
-  /// @expect "Some(None)"
+  /// @expect "Some(then final)"
   lines.at(3).toString
-  /// @expect "Some(None)"
+  /// @expect "Some(map final)"
   lines.at(4).toString
-  /// @expect "Some(None)"
+  /// @expect "Some(catch final)"
   lines.at(5).toString
   ()
 }
@@ -342,9 +347,15 @@ fn audit12() -> Unit {
   ancestor.try()
   observed.append(String(ancestor.error.unwrapOr(Error("missing fiber error")).message))
   let q = Fiber(|| { System.schedule(Fiber.current); 1 })
-  q.call()
-  let duplicate = || { System.schedule(q) }.on(Error) |e| { e.message }
+  q.try()
+  /// @expect "fiber is already running"
+  q.error.unwrap.message
+  let queued = System.schedule(|| { 1 })
+  let duplicate = || { System.schedule(queued) }.on(Error) |e| { e.message }
   observed.append(String(duplicate == "fiber is already queued"))
+  System.runScheduled()
+  /// @expect true
+  queued.isDone
   observed.append(String(q.isDone))
   let lines = observed.join("\n").split("\n").toList
   /// @expect 11
@@ -365,7 +376,7 @@ fn audit12() -> Unit {
   lines.at(6).toString
   /// @expect "fiber is already running"
   lines.at(7).toString
-  /// @expect "fiber is already running"
+  /// @expect "fiber is blocked on a child"
   lines.at(8).toString
   /// @expect "true"
   lines.at(9).toString

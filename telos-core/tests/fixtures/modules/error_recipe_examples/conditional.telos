@@ -1,0 +1,20 @@
+from universe.diagnostic.attributes import error
+from universe.diagnostic.protocol import Error, AnyError
+from universe.text.format import Display
+
+data WireFailure {
+  @error("bad byte \(actual:#04x)", code: "E_BYTE")
+  Bad(_ actual: Int)
+  @error("empty")
+  Empty
+}
+@error("at \(offset)", cause: #inner)
+data Spanned<T, E>(offset: T, inner: E) where T |= Display, E |= Error
+fn describe<T>(_ problem: T) -> String where T |= Error { problem.message }
+let wire = WireFailure::Bad(42)
+let wrapped = Spanned(offset: 7, inner: wire)
+let erased: AnyError = wrapped
+print(wrapped.message)
+print(describe(wrapped))
+print(erased.message)
+print(erased.cause.unwrap.message)

@@ -1,0 +1,94 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.error import Raised
+from universe.diagnostic.protocol import AnyError, MessageError
+
+// Returning an Error value or Result::Error stays Ok with no flattening.
+let errVal = Error("just-a-value")
+let mut calls = 0
+let returnErr: () -> Error = || { calls = calls + 1; errVal }
+let capturedErr = Raised.capture<Error>(returnErr)
+/// @expect true
+capturedErr.isOk and capturedErr.unwrap === errVal and calls == 1
+
+let attemptErr = returnErr.attempt()
+/// @expect true
+attemptErr.isOk and attemptErr.unwrap === errVal and calls == 2
+
+let attemptRaisedErr = returnErr.attemptRaised()
+/// @expect true
+attemptRaisedErr.isOk and attemptRaisedErr.unwrap === errVal and calls == 3
+
+let innerFailure: Result<Int, Error> = Result<Int, Error>::Error(errVal)
+let nestedFn: () -> Result<Int, Error> = || { innerFailure }
+let capturedNested = Raised.capture<Result<Int, Error>>(nestedFn)
+/// @expect true
+capturedNested.isOk and capturedNested.unwrap.isErr and capturedNested.unwrap.unwrapErr === errVal
+
+let attemptNested = nestedFn.attempt()
+/// @expect true
+attemptNested.isOk and attemptNested.unwrap.isErr and attemptNested.unwrap.unwrapErr === errVal
+
+// attempt() carries no hidden occurrence; attemptRaised() keeps identity.
+let thrown = Error("raised-once")
+let throwFn: () -> Int = || { throw thrown }
+let a1 = throwFn.attempt()
+/// @expect true
+a1.isErr and a1.unwrapErr === thrown and Raised.current.isNone
+
+let r1 = throwFn.attemptRaised().unwrapErr
+let r2 = throwFn.attemptRaised().unwrapErr
+/// @expect true
+r1.error === thrown and r2.error === thrown and not r1.sameOccurrence(r2)
+
+// Rethrowing a captured occurrence through attemptRaised() preserves identity.
+let rethrown = (|| { r1.rethrow() }).attemptRaised().unwrapErr
+/// @expect true
+rethrown.sameOccurrence(r1) and Raised.current.isNone
+
+// Erased callable arity mismatch refuses without invoking body.
+let mut invoked = 0
+let needsOne: Function = |x: Int| { invoked = invoked + 1; x }
+let arityFail = needsOne.attemptRaised()
+/// @expect true
+arityFail.isErr and invoked == 0
+
+// Bound method zero-arg attemptRaised() works and preserves raised identity.
+class BoxedError() {
+  fail() -> Int { throw thrown }
+  ok() -> Int { 19 }
+}
+let target = BoxedError()
+let boundOk: Function = (&BoxedError#ok()).bind(target)
+/// @expect 19
+boundOk.attemptRaised().unwrap
+let boundFail: Function = (&BoxedError#fail()).bind(target)
+let bf1 = boundFail.attemptRaised().unwrapErr
+let bf2 = boundFail.attemptRaised().unwrapErr
+/// @expect true
+bf1.error === thrown and bf2.error === thrown and not bf1.sameOccurrence(bf2)
+
+// The bound family exposes its exact zero-argument method to capture.
+let exact = (&BoxedError#ok()).bind(target)
+let typedValue: Result<Int, AnyError> = exact.attempt()
+let typedOccurrence: Result<Int, Raised> = exact.attemptRaised()
+/// @expect 38
+typedValue.unwrap + typedOccurrence.unwrap
+/// @expect.type Result<Int, Raised>
+exact.attemptRaised()
+/// @expect.type Result<Error, Raised>
+returnErr.attemptRaised()
+
+fn captureGeneric<T>(_ work: () -> T) -> Result<T, Raised> {
+  work.attemptRaised()
+}
+/// @expect "generic"
+captureGeneric(|| { "generic" }).unwrap
+
+let structured = MessageError("typed failure")
+let fail: () -> Int = || { throw structured }
+let valueOnly: Result<Int, AnyError> = fail.attempt()
+/// @expect true
+valueOnly.unwrapErr === structured and valueOnly.unwrapErr.message == "typed failure" and Raised.current.isNone

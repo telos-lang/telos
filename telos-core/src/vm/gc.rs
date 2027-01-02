@@ -127,6 +127,8 @@ impl VM {
             next_frame_generation: _,
             // A `u32` counter, no object handles — not a GC root.
             next_fiber_seq: _,
+            // A weak host source reference, byte offset and line number.
+            fiber_spawn_line: _,
             next_scheduler_failure_seq: _,
             world_version: _,
             start_time: _,
@@ -136,6 +138,7 @@ impl VM {
             strip_contract_metadata: _,
             unit_kind: _,
             trace_core: _,
+            diagnostic_frame_limit: _,
             trace_format_json: _,
             trace_fibers: _,
             resources: _,
@@ -177,6 +180,9 @@ impl VM {
             host_variables: _,
             launch_context: _,
             metadata_element_cache: _,
+            // Display identities never extend the lifetime of their weak keys.
+            observation_ids: _,
+            last_observation_id: _,
             dynamic_selector_cache: _,
             rest_windows,
             // The embedder's event sink holds no guest references.
@@ -270,6 +276,12 @@ impl VM {
         self.reflection_cache.prune_method_descriptors(&self.heap);
         self.metadata_element_cache
             .retain(|_, val| val.gc_obj_ref().is_none_or(|id| self.heap.try_get(id).is_some()));
+        if swept != 0 && !self.observation_ids.is_empty() {
+            self.observation_ids.retain(|id, _| self.heap.try_get(*id).is_some());
+            if self.observation_ids.capacity() > self.observation_ids.len().saturating_mul(4).max(64) {
+                self.observation_ids.shrink_to_fit();
+            }
+        }
         swept
     }
 

@@ -484,6 +484,8 @@ pub struct VM {
     /// rendered surface (traceback fiber chains, the fiber-switch log, the JSON
     /// trace stream) uses `seq` rather than the recyclable `ObjRef` handle.
     pub(crate) next_fiber_seq: u32,
+    /// One source location, shared by repeated spawns from a hot call site.
+    pub(crate) fiber_spawn_line: crate::primitive::fiber::SpawnLine,
     /// Global version counter for inline-cache invalidation.
     ///
     /// Incremented whenever a method is added or replaced on any class.
@@ -603,6 +605,8 @@ pub struct VM {
     pub unit_kind: crate::compiler::lib::UnitKind,
     /// Show core library frames in tracebacks.
     pub trace_core: bool,
+    /// Maximum number of frames per guest occurrence. Zero keeps the origin only.
+    pub diagnostic_frame_limit: usize,
     /// Whether tracebacks should render as JSON.
     pub trace_format_json: bool,
     /// Whether to trace fiber switch events.
@@ -634,6 +638,10 @@ pub struct VM {
     pub anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry,
     /// GC-weak cache of materialized `MetadataTupleObject` elements keyed by `(sequence.uid, abs_index)`.
     pub(crate) metadata_element_cache: HashMap<(u64, u32), Value>,
+    /// Weak keys include the heap generation. A collected object releases
+    /// its entry but its display number is never assigned again.
+    pub(crate) observation_ids: HashMap<ObjRef, i64>,
+    last_observation_id: i64,
     /// Bounded cache mapping dynamic pack call shapes to interned selector symbols (`P09`).
     pub(crate) dynamic_selector_cache: HashMap<DynamicSelectorKey, Symbol>,
     /// Active virtual rest-parameter windows keyed by `CallFrame::generation` (`P08`).
@@ -819,68 +827,44 @@ impl VM {
     /// Resumes a queued fiber as executor-driven work.
     /// Does NOT create or alter the fiber's `consumer`.
     pub(crate) fn resume_queued_fiber(&mut self, callee_ref: ObjRef) -> PhResult<()> {
-        let started = self.heap.fiber(callee_ref).started;
-        let entry_call = if !started {
-            let entry = self.heap.fiber(callee_ref).entry.expect("non-root fiber always has an entry");
-            let (closure_id, home_frame_token, conformance_environment) = match self.heap.get(entry) {
-                Object::Block(block) => (block.closure, Some(block.home_frame_token), block.conformance_environment),
-                Object::Closure(_) => (entry, None, crate::typing::RuntimeConformanceEnvironmentId::EMPTY),
-                _ => unreachable!("fiber_new only accepts Block/Closure entries"),
-            };
-            let shape = self.heap.closure(closure_id).callable.parameter_shape.clone();
-            if !shape.accepts(&crate::parameters::ArgumentShape::positional(0)) {
-                return Err(RuntimeError::Arity {
-                    signature: "scheduler",
-                    expected: shape.fixed_positionals,
-                    found: 0,
-                }
-                .into());
-            }
-            let bound_args = Vec::new();
-            Some((entry, closure_id, home_frame_token, conformance_environment, bound_args))
-        } else {
-            None
-        };
-
-        if let Some((entry, closure_id, home_frame_token, conformance_environment, bound_args)) = entry_call {
+        let callee = self.heap.fiber(callee_ref);
+        if !callee.started {
+            let entry = callee.entry.expect("non-root fiber always has an entry");
+            let call = crate::primitive::fiber::FiberEntry::prepare(self, entry, &[], "scheduler")?;
             self.frames.clear();
             self.stack.clear();
             self.open_upvalues.clear();
             self.clear_control_stack_revoking_cells();
             self.checking.clear();
-            let stack_offset = self.stack.len();
-            self.stack.push(Value::obj(entry));
-            self.stack.extend_from_slice(&bound_args);
-            let mut frame = self.new_call_frame(closure_id, crate::frame::CallContext::Instance { instance: entry }, 0, stack_offset, None);
-            frame.home_frame_token = home_frame_token;
-            frame.conformance_environment = conformance_environment;
-            self.push_frame(frame)?;
-            self.heap.fiber_mut(callee_ref).started = true;
+            call.install(self)?;
         } else {
-            crate::primitive::fiber::load_live_from(self, callee_ref);
-            let slot = self.heap.fiber(callee_ref).resume_slot;
+            let slot = crate::primitive::fiber::load_live_from(self, callee_ref);
             self.stack.truncate(slot);
             self.stack.push(Value::nil());
         }
 
-        self.heap.fiber_mut(callee_ref).status = FiberStatus::Running;
-        self.heap.fiber_mut(callee_ref).floor_depth = self.native_reentry_depth;
+        let callee = self.heap.fiber_mut(callee_ref);
+        callee.started = true;
+        callee.status = FiberStatus::Running;
+        callee.floor_depth = self.native_reentry_depth;
         crate::vm_counter!(self, frame.fiber_switches);
         self.current = callee_ref;
         self.switch_pending = true;
         Ok(())
     }
 
-    /// Determines if following the consumer chain from `leaf` reaches the root fiber.
-    pub(crate) fn is_root_blocking_chain(&self, leaf: ObjRef) -> bool {
-        let mut cur = leaf;
-        while let Some(consumer) = self.heap.fiber(cur).consumer {
-            if self.heap.fiber(consumer.fiber).is_root {
-                return true;
-            }
-            cur = consumer.fiber;
-        }
-        false
+    /// The host pump has proved quiescence. Resume inside the original
+    /// await so its handler can detach the registration and raise through
+    /// the manual call/try chain. This is never a successful wake.
+    pub(crate) fn restore_quiescent_wait(&mut self, leaf: ObjRef) {
+        debug_assert!(matches!(self.heap.fiber(leaf).status, FiberStatus::Parked(_)));
+        let slot = self.heap.fiber(leaf).resume_slot;
+        self.heap.fiber_mut(leaf).status = FiberStatus::Running;
+        crate::primitive::fiber::load_live_from(self, leaf);
+        self.stack.truncate(slot);
+        self.stack.push(self.none_value());
+        self.current = leaf;
+        crate::vm_counter!(self, frame.fiber_switches);
     }
 
     /// Finds a parked leaf fiber that blocks the root fiber via an active coroutine consumer chain.
@@ -1094,20 +1078,88 @@ impl VM {
         }
     }
 
-    /// Drains due reactor completions and settles their target futures on the VM thread.
-    pub fn drain_and_deliver_reactor_completions(&mut self) -> crate::error::VmDriveResult<usize> {
-        let events = self.reactor.drain_completions(64);
-        let count = events.len();
-        for event in events {
-            self.settle_future(event.target, &event.outcome)?;
+    /// Display numbers do not reveal arena keys and grant no access to a
+    /// target. No entry is allocated until a live object is observed.
+    pub(crate) fn observation_id(&mut self, target: ObjRef) -> PhResult<i64> {
+        if self.heap.try_get(target).is_none() {
+            return Ok(0);
         }
-        Ok(count)
+        if let Some(&id) = self.observation_ids.get(&target) {
+            return Ok(id);
+        }
+        let id = self
+            .last_observation_id
+            .checked_add(1)
+            .ok_or_else(|| RuntimeError::Internal("object observation identity space exhausted".to_string()))?;
+        self.last_observation_id = id;
+        self.observation_ids.insert(target, id);
+        Ok(id)
     }
 
-    /// Blocks in reactor idle wait until the next timer deadline or worker completion,
-    /// then drains and delivers any completions.
+    /// Drains due reactor completions and settles their target futures on the VM thread.
+    pub fn drain_and_deliver_reactor_completions(&mut self) -> crate::error::VmDriveResult<usize> {
+        self.deliver_events(64)
+    }
+
+    pub(crate) fn deliver_events(&mut self, limit: usize) -> crate::error::VmDriveResult<usize> {
+        let events = self.reactor.try_drain_completions(limit).map_err(crate::error::PhError::from)?;
+        let count = events.len();
+        if count == 0 {
+            return Ok(0);
+        }
+        // The registry has relinquished the entire batch. A callback on the
+        // first future can collect the heap before the last one is dispatched.
+        let mark = self.temp_roots.len();
+        self.temp_roots.extend(events.iter().map(|event| event.target));
+        // At host exit the guest frame stack can already be empty. Settlement
+        // is a nested send even there and must never start a second root pump.
+        self.enter_native_reentry();
+        self.reactor.begin_delivery(events);
+        let result = loop {
+            let Some(event) = self.reactor.next_delivery() else { break Ok(count) };
+            if let Err(error) = self.settle_future(event.target, &event.outcome) {
+                break Err(error);
+            }
+        };
+        self.reactor.finish_delivery();
+        self.leave_native_reentry();
+        self.temp_roots.truncate(mark);
+        result
+    }
+
+    /// Service one event, allowing a target-driven caller to recheck its own
+    /// result before it consumes another event or dequeues a runnable.
+    pub(crate) fn service_events(&mut self, wait: bool) -> crate::error::VmDriveResult<bool> {
+        if self.deliver_events(1)? != 0 || !self.ready_queue.is_empty() {
+            return Ok(true);
+        }
+        if wait && self.reactor.has_pending_progress() {
+            self.reactor.try_idle_wait().map_err(crate::error::PhError::from)?;
+            if self.deliver_events(1)? != 0 {
+                return Ok(true);
+            }
+        }
+        Ok(wait && self.reactor.has_pending_progress())
+    }
+
+    /// Compatibility pump for implicit host completion and manual call
+    /// chains. A capped or interrupted poll cannot prove quiescence.
+    pub(crate) fn wait_for_queued_work(&mut self) -> crate::error::VmDriveResult<Option<ObjRef>> {
+        loop {
+            self.drain_and_deliver_reactor_completions()?;
+            if let Some(next) = self.pop_next_queued() {
+                return Ok(Some(next));
+            }
+            if !self.reactor.has_pending_progress() {
+                return Ok(None);
+            }
+            self.reactor.try_idle_wait().map_err(crate::error::PhError::from)?;
+        }
+    }
+
+    /// Perform one bounded idle wait and deliver due events.
     pub fn reactor_idle_wait(&mut self) -> crate::error::VmDriveResult<()> {
-        self.reactor.idle_wait();
+        self.reactor.try_idle_wait().map_err(crate::error::PhError::from)?;
         self.drain_and_deliver_reactor_completions()?;
         Ok(())
     }

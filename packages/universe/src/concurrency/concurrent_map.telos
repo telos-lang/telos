@@ -1,0 +1,136 @@
+//! Bounded transformations over a single input traversal. The consumer's
+//! fiber is the only reader of the input. Workers never advance either cursor.
+
+from universe.iteration import Iter, Iterate, PullIter, fromNext(_)
+from .cancellation import CancellationReason, CancellationToken
+from .channel import Channel, ReceiveResult
+from .fiber import Fiber
+from .task import Task
+from .task_scope import TaskScope
+
+/// One credit covers a task from admission through consumption, even after
+/// it has finished. A slow first result cannot grow the reorder buffer.
+class MapWindow<S, T> where S |= Iterate {
+  _scope: TaskScope
+  _source: S
+  _transform: (<S as Iterate>::Item, CancellationToken) -> T
+  _ordered: Bool
+  _owner: Fiber
+  _results: Channel<Task<T>>
+  mut _input: Option<<S as Iterate>::Cursor> = None
+  mut _ended: Bool = false
+  mut _outstanding: Int = 0
+  mut _pulling: Bool = false
+
+  init Self(_ scope: TaskScope, _ source: S, _ limit: Int, _ ordered: Bool,
+            _ transform: (<S as Iterate>::Item, CancellationToken) -> T) {
+    _scope = scope
+    _source = source
+    _ordered = ordered
+    _transform = transform
+    _owner = Fiber.current
+    _results = Channel<Task<T>>(capacity: limit)
+  }
+
+  // Each call captures its own item and task. A completion callback only
+  // enqueues a handle. The reserved credit guarantees immediate admission.
+  private admit(_ item: <S as Iterate>::Item) -> Unit {
+    let task = _scope.spawnCancellable<T>(|stop| { _transform.call(item, stop) })
+    _outstanding += 1
+    if _ordered {
+      _results.sender.send(task)
+    } else {
+      task.observation.subscribeReady(|| { _results.sender.send(task); () })
+    }
+    ()
+  }
+
+  private advance() -> Option<T> {
+    _scope.token.checkpoint()
+    if _input.isNone { _input = Some(_source.iter) }
+    while not _ended and _outstanding < _results.capacity {
+      _scope.token.checkpoint()
+      let step = _input.unwrap.next
+      if step.isSome { admit(step.unwrap) } else { _ended = true }
+    }
+    if _outstanding == 0 { return None }
+    match _results.receiver.receive(cancelling: _scope.token) {
+      ReceiveResult::Received(task) => {
+        let value = task.await
+        _outstanding -= 1
+        Some(value)
+      }
+      ReceiveResult::Closed => throw Error("Concurrent result channel closed during traversal")
+    }
+  }
+
+  pull() -> Option<T> {
+    if _pulling or not (_owner === Fiber.current) {
+      throw Error("Concurrent results require a single consumer on the owning fiber")
+    }
+    _pulling = true
+    try {
+      return advance()
+    } catch error, captured {
+      _scope.requestCancellation(CancellationReason::ScopeClosed)
+      captured.rethrow()
+    } ensure {
+      _pulling = false
+    }
+  }
+}
+
+fn consumeWindow<S, T, A>(
+  _ source: S, _ limit: Int, _ ordered: Bool,
+  _ transform: (<S as Iterate>::Item, CancellationToken) -> T,
+  _ consume: (PullIter<T>) -> A
+) -> A where S |= Iterate {
+  TaskScope.bounded<A>(limit, pending: 0, run: |scope| {
+    let mut active = Some(MapWindow<S, T>(scope, source, limit, ordered, transform))
+    let results = fromNext<T>(|| {
+      if active.isNone { throw Error("Concurrent iteration scope has ended") }
+      active.unwrap.pull()
+    })
+    try {
+      return consume.call(results)
+    } ensure {
+      active = None
+      scope.requestCancellation(CancellationReason::ScopeClosed)
+      ()
+    }
+  })
+}
+
+/// Transforms at most limit input items ahead, delivering in input order.
+/// The first pull fills the window or reaches the end of the input. Every
+/// subsequent pull can admit one replacement. Scope exit cancels and joins
+/// remaining children. Use a positive limit and cancellation-aware workers.
+export fn mapConcurrent<S, T, A>(
+  _ source: S, limit: Int,
+  transform: (<S as Iterate>::Item, CancellationToken) -> T,
+  consume: (PullIter<T>) -> A
+) -> A where S |= Iterate {
+  consumeWindow<S, T, A>(source, limit, true, transform, consume)
+}
+
+/// Like mapConcurrent, delivering in task completion order. Each accepted
+/// but unconsumed result still occupies one of the limit slots.
+export fn mapUnordered<S, T, A>(
+  _ source: S, limit: Int,
+  transform: (<S as Iterate>::Item, CancellationToken) -> T,
+  consume: (PullIter<T>) -> A
+) -> A where S |= Iterate {
+  consumeWindow<S, T, A>(source, limit, false, transform, consume)
+}
+
+/// Runs a bounded action for every input, waiting for all accepted work.
+/// A failure cancels siblings and propagates after the scope drains.
+export fn forEachConcurrent<S>(
+  _ source: S, limit: Int,
+  action: (<S as Iterate>::Item, CancellationToken) -> Unit
+) -> Unit where S |= Iterate {
+  consumeWindow<S, Unit, Unit>(source, limit, false, action, |results| {
+    while results.next.isSome {}
+    ()
+  })
+}

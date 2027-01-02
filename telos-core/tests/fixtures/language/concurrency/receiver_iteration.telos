@@ -1,0 +1,92 @@
+@!test
+@!phase.run
+@!group("concurrency.traversal")
+
+from universe.concurrency import (
+  Channel, CancellationReason, CancellationSource, Future,
+  TaskScope, TrySendResult
+)
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.error import Raised
+
+let queue = Channel<Option<Int>>(capacity: 3)
+queue.sender.send(Some(7))
+queue.sender.send(None)
+queue.sender.send(Some(9))
+let left = queue.receiver.items()
+let right = queue.receiver.items()
+/// @expect 7
+left.take(1).toList.at(0).unwrap
+/// @expect true
+not queue.isClosed and right.next.unwrap.isNone
+queue.close()
+/// @expect 9
+left.next.unwrap.unwrap
+/// @expect true
+left.next.isNone and right.next.isNone and left.next.isNone
+
+let rendezvous = Channel<Int>(capacity: 0)
+let waiting = Future.async || { rendezvous.receiver.items().toList }
+System.runUntilIdle()
+/// @expect false
+waiting.isReady
+System.gc
+rendezvous.sender.send(21)
+rendezvous.close()
+/// @expect "[21]"
+waiting.await.toString
+
+let stopped = CancellationSource()
+let pending = Channel<Int>(capacity: 0)
+let blocked = Future.async || {
+  pending.receiver.items(cancelling: stopped.token).next
+}
+System.runUntilIdle()
+stopped.requestCancellation(CancellationReason::Explicit)
+let original = Raised.capture(|| { stopped.token.checkpoint() }).unwrapErr
+/// @expect true
+Raised.capture(|| { blocked.await }).unwrapErr.error === original.error
+/// @expect true
+match pending.sender.trySend(8) {
+  TrySendResult::Full(value) => value == 8
+  _ => false
+}
+
+let ready = Channel<Int>(capacity: 1)
+ready.sender.send(13)
+/// @expect true
+Raised.capture(|| { ready.receiver.items(cancelling: stopped.token).next }).isErr
+/// @expect 13
+ready.receiver.items().next.unwrap
+
+let after = CancellationSource()
+let committed = Future.async || { pending.receiver.items(cancelling: after.token).next }
+System.runUntilIdle()
+pending.sender.send(37)
+after.requestCancellation(CancellationReason::Explicit)
+/// @expect 37
+committed.await.unwrap
+
+let mut joined = false
+let prefix = TaskScope.run |scope| {
+  let source = Channel<Int>(capacity: 0)
+  let worker = scope.spawnCancellable |stop| {
+    try {
+      for n in [1, 2, 3, 4] {
+        source.sender.send(n, cancelling: stop)
+      }
+    } ensure {
+      source.close()
+      joined = true
+    }
+    ()
+  }
+  try {
+    return source.receiver.items(cancelling: scope.token).take(2).toList
+  } ensure {
+    scope.requestCancellation(worker, reason: CancellationReason::Explicit)
+    ()
+  }
+}
+/// @expect true
+joined and prefix.toString == "[1, 2]"

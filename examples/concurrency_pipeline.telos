@@ -1,0 +1,48 @@
+//! Stream line totals through a bounded channel. Run with
+//! `telos dev run examples/concurrency_pipeline.telos`.
+
+from universe.concurrency import (
+  Channel, Executor, ReceiveResult, Runnable, Scheduler, SendResult, TaskScope
+)
+
+// An application can choose the most recent admission. Swapping the
+// driver for Executor.fifo() leaves the invoice calculation unchanged.
+let stack = List<Runnable>()
+let policy = Scheduler(
+  enqueue: |ticket| { stack.append(ticket); () },
+  next: || { stack.popLast }
+)
+let driver = Executor(policy, budget: 8)
+let invoice = TaskScope.submit(|scope| {
+  let lines = Channel<Int>(capacity: 2)
+  let sender = lines.sender
+  let receiver = lines.receiver
+
+  scope.spawnCancellable(|stop| {
+    try {
+      for cents in [210, 350, 440, 500] {
+        match sender.send(cents, cancelling: stop) {
+          SendResult::Sent => ()
+          SendResult::Closed(_) => throw Error("Invoice closed during submission")
+        }
+      }
+    } ensure {
+      lines.close()
+      ()
+    }
+    ()
+  })
+
+  let subtotal = scope.spawnCancellable(|stop| {
+    let mut total = 0
+    while let ReceiveResult::Received(cents) = receiver.receive(cancelling: stop) {
+      total = total + cents
+    }
+    total
+  })
+  subtotal.await
+}, on: driver)
+
+let cents = driver.runUntil(invoice)
+if not driver.close() { throw Error("Unexpected outstanding work") }
+print("Invoice total in cents: \(cents)")

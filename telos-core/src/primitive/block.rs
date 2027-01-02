@@ -360,25 +360,42 @@ pub fn block_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDri
         expected: 2,
         found: args.positional_count(),
     })?;
-    let is_class = class_arg.as_obj().is_some_and(|id| matches!(vm.heap.get(id), Object::Class(_)));
-    if !is_class {
-        return Err(RuntimeError::Type {
-            expected: "Class",
-            found: class_arg.type_name(),
-        }
-        .into());
-    }
+    let target = crate::typing::membership::handler_target(vm, class_arg)?;
     let handler = args.positional(vm, 1).ok_or_else(|| RuntimeError::Arity {
         signature: "on",
         expected: 2,
         found: args.positional_count(),
     })?;
 
+    let arity = match handler.as_obj().map(|id| vm.heap.get(id)) {
+        Some(Object::BoundMethod(bound)) => {
+            let sig = &vm.heap.method(bound.method).signature;
+            match sig.kind {
+                crate::method::SignatureKind::Method(n) if n == sig.positional_arity && sig.rest.is_none() => usize::from(n),
+                _ => return Err(RuntimeError::Message("handler requires an exact positional method".into()).into()),
+            }
+        }
+        _ => {
+            let (closure, _) = resolve_callable(vm, &handler)?;
+            let shape = &vm.heap.closure(closure).callable.parameter_shape;
+            if !shape.fixed_labels.is_empty() || shape.rest.is_some() {
+                return Err(RuntimeError::Message("handler requires fixed positional arguments".into()).into());
+            }
+            shape.fixed_positionals
+        }
+    };
+    if !(1..=2).contains(&arity) {
+        return Err(RuntimeError::Message("handler takes the error and optionally its Raised occurrence".into()).into());
+    }
     let receiver_idx = args.receiver_index();
     let callback_floor = vm.frames.len();
     let owner = vm.frames.last().and_then(|f| f.home_frame_token);
     let caller_auth = (vm.current_access_class(), vm.current_access_origin());
-    let source_range = SourceRange::default();
+    let source_range = vm
+        .frames
+        .last()
+        .map(|frame| vm.heap.closure(frame.closure).callable.chunk.span_at(frame.ip.saturating_sub(1)))
+        .unwrap_or_default();
 
     vm.control_stack.push(
         owner,
@@ -387,7 +404,12 @@ pub fn block_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDri
         caller_auth,
         source_range,
         ControlDestination::StackOperand { target_index: receiver_idx },
-        ControlPhase::OnBody { class: class_arg, handler },
+        ControlPhase::OnBody {
+            class: class_arg,
+            target,
+            handler,
+            with_occurrence: arity == 2,
+        },
     );
 
     let layout = InvocationLayout::ordinary(0, []);

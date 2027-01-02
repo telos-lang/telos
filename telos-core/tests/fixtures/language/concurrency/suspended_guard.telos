@@ -1,0 +1,39 @@
+@!test
+@!phase.run
+@!group("concurrency.control")
+
+from universe.concurrency import Future
+
+data Choice {
+  Value(_ number: Int)
+  Empty
+}
+
+let mut cell: Choice = Choice::Value(42)
+let original = cell
+let gate = Future<Bool>()
+let mut calls = 0
+let predicate = || {
+  calls = calls + 1
+  gate.await
+}
+let change = Fiber(|| {
+  cell = Choice::Empty
+  gate.settleValue(false)
+  ()
+})
+System.schedule(change)
+let value = match cell {
+  Choice::Value(x) if predicate.call() => -1
+  Choice::Value(y) => y
+  Choice::Empty => 0
+}
+
+/// @expect 42
+value
+/// @expect 1
+calls
+/// @expect true
+match cell { Choice::Empty => true; _ => false }
+/// @expect 42
+match original { Choice::Value(n) => n; _ => -1 }

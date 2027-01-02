@@ -4,7 +4,7 @@
 //! No `mio` type appears outside `telos-core/src/reactor/`.
 //! External layers only interact with reactor tokens and plain results.
 
-use super::registry::ReactorToken;
+use super::registry::{MAX_GENERATION, ReactorToken, TOKEN_FIELD_BITS};
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,6 +92,7 @@ pub struct Poller {
     poll: mio::Poll,
     events: mio::Events,
     waker: Arc<mio::Waker>,
+    owner: Option<u64>,
 }
 
 impl Poller {
@@ -101,7 +102,12 @@ impl Poller {
         let waker = Arc::new(mio::Waker::new(poll.registry(), WAKER_TOKEN)?);
         let events = mio::Events::with_capacity(128);
 
-        Ok(Self { poll, events, waker })
+        Ok(Self {
+            poll,
+            events,
+            waker,
+            owner: None,
+        })
     }
 
     /// Returns an `Arc<mio::Waker>` handle that can be used from off-thread workers
@@ -110,14 +116,30 @@ impl Poller {
         Arc::clone(&self.waker)
     }
 
-    /// Registers interest on an I/O source using the given `ReactorToken`'s slot index.
+    // Capture issuance at registration, before an event can enter the OS
+    // queue. Looking up a generation after polling can retarget stale edges.
+    fn os_token(&self, token: ReactorToken) -> io::Result<mio::Token> {
+        if self.owner.is_some_and(|owner| owner != token.owner) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "foreign reactor token"));
+        }
+        if token.slot >= MAX_GENERATION || token.generation > MAX_GENERATION {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "reactor token exceeds OS poll capacity"));
+        }
+        Ok(mio::Token((token.generation as usize) << TOKEN_FIELD_BITS | token.slot as usize))
+    }
+
+    /// Registers interest on an I/O source using the complete issuance identity.
     pub fn register<S: mio::event::Source + ?Sized>(&mut self, source: &mut S, token: ReactorToken, interest: PollInterest) -> io::Result<()> {
-        self.poll.registry().register(source, mio::Token(token.slot as usize), interest.into())
+        self.poll.registry().register(source, self.os_token(token)?, interest.into())?;
+        self.owner = Some(token.owner);
+        Ok(())
     }
 
     /// Re-arms/updates interest on an already registered I/O source.
     pub fn reregister<S: mio::event::Source + ?Sized>(&mut self, source: &mut S, token: ReactorToken, interest: PollInterest) -> io::Result<()> {
-        self.poll.registry().reregister(source, mio::Token(token.slot as usize), interest.into())
+        self.poll.registry().reregister(source, self.os_token(token)?, interest.into())?;
+        self.owner = Some(token.owner);
+        Ok(())
     }
 
     /// Deregisters an I/O source from the poller.
@@ -148,9 +170,9 @@ impl Poller {
 
     /// Waits for descriptor readiness or waker events up to `timeout`.
     ///
-    /// Returns a list of `(slot_index, PollReadiness)` events observed during the poll.
+    /// Returns the original registration identity alongside each readiness observation.
     /// Waker events are consumed internally without generating descriptor events.
-    pub fn poll(&mut self, timeout: Option<Duration>) -> io::Result<Vec<(u32, PollReadiness)>> {
+    pub fn poll(&mut self, timeout: Option<Duration>) -> io::Result<Vec<(ReactorToken, PollReadiness)>> {
         self.poll.poll(&mut self.events, timeout)?;
 
         let mut ready_events = Vec::new();
@@ -158,9 +180,16 @@ impl Poller {
             if event.token() == WAKER_TOKEN {
                 continue;
             }
-            let slot = event.token().0 as u32;
+            let raw = event.token().0;
+            let token = ReactorToken {
+                owner: self.owner.expect("descriptor registered before readiness"),
+                slot: (raw & MAX_GENERATION as usize) as u32,
+                generation: (raw >> TOKEN_FIELD_BITS) as u32,
+            };
             let readiness = PollReadiness::from_mio_event(event);
-            ready_events.push((slot, readiness));
+            if readiness.is_ready() {
+                ready_events.push((token, readiness));
+            }
         }
         self.events.clear();
         Ok(ready_events)

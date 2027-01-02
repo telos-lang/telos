@@ -23,8 +23,9 @@ collection.
 
 Reader and Writer participation is structural: consumers send `read` or
 `write` and do not require a nominal Reader/Writer type. Asynchronous operations
-return `Future`; close remains synchronous. Implementations must preserve
-resource ownership and must not silently swallow failed writes or flushes.
+return [`Future`](concurrency.md#3-futures-and-notifications). Close remains
+synchronous. Implementations must preserve resource ownership and must not
+silently swallow failed writes or flushes.
 
 ## Paths and open modes
 

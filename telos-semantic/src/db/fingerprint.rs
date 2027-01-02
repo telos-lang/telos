@@ -1521,6 +1521,7 @@ pub(crate) fn hash_generic_conformance_evidence(
             1u8.hash(hasher);
             identity.generic_conformance_key(&assumed.key).hash(hasher);
             match &assumed.origin {
+                crate::generic_evidence::AssumedConformanceOrigin::Packed => "packed-self".hash(hasher),
                 crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } => owner.hash(hasher),
                 crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression } => {
                     "proof-condition".hash(hasher);

@@ -80,6 +80,8 @@ pub struct ProxyTypeKey {
 /// the witness's impl bindings and conformance slots.
 #[derive(Debug, Clone)]
 pub struct GeneratedProxyHandler {
+    /// The single checked final route exposed by this creation, if any.
+    pub final_route: Option<telos_semantic::identity::CallableId>,
     /// Handler kind (`Interceptor` or `Transformer`).
     pub kind: InterceptionHandlerKind,
     /// Canonical handler callable for live world resolution when available.
@@ -323,6 +325,7 @@ impl VM {
                     return Err(RuntimeError::Internal("generated proxy handler witness does not bind the compiler-projected Site/Arm roles".into()).into());
                 };
                 Ok(Arc::new(GeneratedProxyHandler {
+                    final_route: creation.final_route.clone(),
                     kind: *certified_kind,
                     callable: Some(callable.clone()),
                     site_parameter: site_parameter.clone(),
@@ -371,6 +374,7 @@ impl VM {
                     _ => None,
                 };
                 Ok(Arc::new(GeneratedProxyHandler {
+                    final_route: creation.final_route.clone(),
                     kind,
                     callable,
                     site_parameter: binder[0].clone(),
@@ -1361,6 +1365,25 @@ impl VM {
                 self.structural_proxy_stub_shape(shape_class, access_class, access_origin, &exact)?
             } else {
                 self.proxy_stub_shape(shape_class, access_class, access_origin)
+            };
+            // A detached final default has no nominal dictionary entry.
+            // The creator supplied the exact method identity. Its signature
+            // shapes a normal interceptor stub, never a direct target call.
+            let shape = if let Some(route) = handler.as_ref().and_then(|handler| handler.final_route.as_ref()) {
+                if mode != ProxySynthesisMode::Intercepting || only.is_some() {
+                    return Err(RuntimeError::NotAllowed("final proxy route requires the checked nominal surface".into()).into());
+                }
+                let capture = self.capture_dispatch_world();
+                let method = self.resolve_selected_conformance_method_in_world(route, &route.selector, &capture)?.head();
+                let selector = self.get_or_intern(&route.selector.encode());
+                let mut shape = shape.into_vec();
+                if shape.iter().any(|(other, _)| *other == selector) {
+                    return Err(RuntimeError::NotAllowed("duplicate final route on the proxy surface".into()).into());
+                }
+                shape.push((selector, method));
+                shape.into_boxed_slice()
+            } else {
+                shape
             };
             let structural = mode != ProxySynthesisMode::Attenuating
                 && crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry).is_some();

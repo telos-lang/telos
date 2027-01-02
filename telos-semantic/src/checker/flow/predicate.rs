@@ -527,6 +527,13 @@ pub fn extract_predicate_shape(ctx: &mut CheckingContext<'_>, expr: &Expr, truth
     }
 }
 
+/// On the path that actually evaluated the right operand, discard any left
+/// facts its execution could have invalidated before applying its fresh tests.
+fn refine_evaluated_right(ctx: &mut CheckingContext<'_>, right: &Expr, condition_typed: &TypedExpression, truth: bool) {
+    crate::checker::expression::invalidate_condition_writes(ctx, right);
+    refine_flow_for_condition(ctx, right, condition_typed, truth);
+}
+
 /// Recursively refines `ctx.flow` for a compound Boolean condition (`not`, `and`, `or`,
 /// `is`, `is not`, `matches`, `not matches`, `TDR-0106` proof predicates, and canonical
 /// leaf predicates).
@@ -538,7 +545,7 @@ pub fn refine_flow_for_condition(ctx: &mut CheckingContext<'_>, condition: &Expr
         Expr::Binary(binary) if matches!(binary.op, BinaryOp::And) => {
             if truth {
                 refine_flow_for_condition(ctx, &binary.left, condition_typed, true);
-                refine_flow_for_condition(ctx, &binary.right, condition_typed, true);
+                refine_evaluated_right(ctx, &binary.right, condition_typed, true);
             } else {
                 let base = ctx.flow.clone();
                 // False side of `L and R`: either `L` is false, or `L` is true and `R` is false.
@@ -548,7 +555,7 @@ pub fn refine_flow_for_condition(ctx: &mut CheckingContext<'_>, condition: &Expr
 
                 ctx.flow = base;
                 refine_flow_for_condition(ctx, &binary.left, condition_typed, true);
-                refine_flow_for_condition(ctx, &binary.right, condition_typed, false);
+                refine_evaluated_right(ctx, &binary.right, condition_typed, false);
                 let r_false = ctx.flow.clone();
 
                 if let Ok(joined) = ctx.join_flow_states(&[l_false.clone(), r_false.clone()]) {
@@ -568,7 +575,7 @@ pub fn refine_flow_for_condition(ctx: &mut CheckingContext<'_>, condition: &Expr
 
                 ctx.flow = base.clone();
                 refine_flow_for_condition(ctx, &binary.left, condition_typed, false);
-                refine_flow_for_condition(ctx, &binary.right, condition_typed, true);
+                refine_evaluated_right(ctx, &binary.right, condition_typed, true);
                 let r_true = ctx.flow.clone();
 
                 if let Ok(mut joined) = ctx.join_flow_states(&[l_true.clone(), r_true]) {
@@ -581,7 +588,7 @@ pub fn refine_flow_for_condition(ctx: &mut CheckingContext<'_>, condition: &Expr
             } else {
                 let entry_proofs = ctx.flow.proofs.clone();
                 refine_flow_for_condition(ctx, &binary.left, condition_typed, false);
-                refine_flow_for_condition(ctx, &binary.right, condition_typed, false);
+                refine_evaluated_right(ctx, &binary.right, condition_typed, false);
                 // TDR-0106: false side of `or` is prune-only for newly introduced proof facts.
                 ctx.flow.proofs.demote_positive_not_in(&entry_proofs);
             }

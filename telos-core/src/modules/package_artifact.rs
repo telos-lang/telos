@@ -249,6 +249,7 @@ fn project_package_sections(
     let semantic_attributes = telos_semantic::artifact::attribute_export::export_semantic_attributes(&image.snapshot, &image.scope, &types, limits)
         .map_err(|error| incomplete(error.to_string()))?;
     let attributes_section = AttributeArtifactSectionV1 {
+        error_recipes: telos_semantic::artifact::attribute_export::export_error_recipes(&image.snapshot, &image.scope, &types),
         semantic_modules: semantic_attributes,
         executable: None,
     };

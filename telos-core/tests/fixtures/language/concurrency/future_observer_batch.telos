@@ -1,0 +1,73 @@
+@!test
+@!phase.run
+@!group("concurrency.futures")
+
+from universe.concurrency import CompletionSource, Future, FutureSubscription
+
+let source = CompletionSource<Int>()
+let value = source.observation
+let seen = List<Int>()
+let mut later: Option<FutureSubscription> = None
+let first = value.subscribeReady || {
+  seen.append(1)
+  System.gc
+  later.unwrap.detach()
+  value.subscribeReady || { seen.append(value.await); () }
+  source.tryResolve(99)
+  ()
+}
+later = Some(value.subscribeReady(|| { seen.append(2); () }))
+let last = value.subscribeReady || { seen.append(3); () }
+/// @expect true
+source.tryResolve(42)
+/// @expect "1,42,3"
+seen.join(",")
+/// @expect false
+first.detach()
+/// @expect false
+last.detach()
+/// @expect true
+later.unwrap.isDetached
+
+// Detaching the only listener must leave its slot available. Repeated
+// removals during fan-out must keep the survivors in registration order.
+let batch = Future<Int>()
+let lost = batch.subscribeReady || { seen.append(99); () }
+lost.detach()
+let keep = List<FutureSubscription>()
+let calls = List<Int>()
+let mut i = 0
+while i < 40 {
+  let index = i
+  keep.append(batch.subscribeReady(|| { calls.append(index); () }))
+  i = i + 1
+}
+i = 0
+while i < 40 {
+  if i % 5 != 1 { keep.at(i).detach() }
+  i = i + 1
+}
+System.gc
+batch.settleValue(0)
+/// @expect "1,6,11,16,21,26,31,36"
+calls.join(",")
+
+let next = CompletionSource<String>()
+let failure = Error("shared")
+let chain = value.then(|number| { next.observation })
+System.runScheduled()
+/// @expect false
+chain.isReady
+next.tryReject(failure)
+System.runScheduled()
+let mut same = false
+try { chain.await } catch error { same = error === failure }
+/// @expect true
+same
+let fallback = CompletionSource<String>()
+let recovered = chain.recoverWith(|error| { fallback.observation })
+fallback.tryResolve("recovered")
+/// @expect "recovered"
+recovered.await
+/// @expect "caught"
+chain.catch(|error| { "caught" }).await

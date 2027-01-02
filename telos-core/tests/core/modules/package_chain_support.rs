@@ -347,7 +347,7 @@ fn collect_witnesses(slot: &PortableConformanceSlotV1, witnesses: &mut Vec<Stabl
                 collect_witnesses(&entry.recipe, witnesses);
             }
         }
-        PortableConformanceSlotV1::Forwarded { .. } => {}
+        PortableConformanceSlotV1::Forwarded { .. } | PortableConformanceSlotV1::Packed { .. } => {}
     }
 }
 

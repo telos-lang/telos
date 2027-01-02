@@ -48,6 +48,12 @@ pub trait TypeHierarchy {
         Vec::new()
     }
 
+    /// Contextually assumed lower bounds for an abstract type such as
+    /// `where Bound <: P` or `where P == Bound`.
+    fn generic_lower_bounds(&self, _sup: TypeId) -> Vec<TypeId> {
+        Vec::new()
+    }
+
     /// The behavioral surface (`T::Surface`) of a ground nominal subject as a
     /// `Surface` protocol form, when this hierarchy can see its members.
     ///
@@ -1660,15 +1666,65 @@ fn check_subtype_impl(
                 }
             }
             (TypeData::Parameter(_) | TypeData::SelfType(_), _) => {
-                let bounds = hierarchy.generic_upper_bounds(sub);
-                if bounds.is_empty() {
+                // Collect the transitive parameter/Self upper-bound closure so
+                // symmetric equivalences (`T == U`) cannot bounce back into
+                // `(sub, sup)` as a spurious `InProgress` cycle.
+                let mut seen_abstract = HashSet::from([sub]);
+                let mut worklist = vec![sub];
+                let mut concrete_bounds = Vec::new();
+                while let Some(current) = worklist.pop() {
+                    for bound in hierarchy.generic_upper_bounds(current) {
+                        if bound == sup {
+                            return RelationOutcome::proven(());
+                        }
+                        if matches!(store.get(bound), TypeData::Parameter(_) | TypeData::SelfType(_)) {
+                            if seen_abstract.insert(bound) {
+                                worklist.push(bound);
+                            }
+                        } else if !concrete_bounds.contains(&bound) {
+                            concrete_bounds.push(bound);
+                        }
+                    }
+                }
+                if concrete_bounds.is_empty() {
                     RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
                 } else {
                     let mut reducer = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                    for bound in bounds {
+                    for bound in concrete_bounds {
                         observe_branch!(
                             reducer,
                             check_subtype_impl(store, hierarchy, bound, sup, budget, cancellation, visited, depth + 1)
+                        );
+                    }
+                    reducer.finish()
+                }
+            }
+            (_, TypeData::Parameter(_) | TypeData::SelfType(_)) => {
+                let mut seen_abstract = HashSet::from([sup]);
+                let mut worklist = vec![sup];
+                let mut concrete_bounds = Vec::new();
+                while let Some(current) = worklist.pop() {
+                    for bound in hierarchy.generic_lower_bounds(current) {
+                        if bound == sub {
+                            return RelationOutcome::proven(());
+                        }
+                        if matches!(store.get(bound), TypeData::Parameter(_) | TypeData::SelfType(_)) {
+                            if seen_abstract.insert(bound) {
+                                worklist.push(bound);
+                            }
+                        } else if !concrete_bounds.contains(&bound) {
+                            concrete_bounds.push(bound);
+                        }
+                    }
+                }
+                if concrete_bounds.is_empty() {
+                    RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
+                } else {
+                    let mut reducer = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                    for bound in concrete_bounds {
+                        observe_branch!(
+                            reducer,
+                            check_subtype_impl(store, hierarchy, sub, bound, budget, cancellation, visited, depth + 1)
                         );
                     }
                     reducer.finish()
@@ -2223,19 +2279,15 @@ pub fn check_knowledge_against_type_bounded(
         return RelationOutcome::proven(());
     }
 
-    let parameter_sensitive = matches!(store.get(actual_evidence.ty()), TypeData::Parameter(_)) || matches!(store.get(expected), TypeData::Parameter(_));
-
     // Formal Known values are already restricted to Established/Assumed. Both
     // are valid static premises; advisory evidence must not enter this path.
     //
-    // Canonical proof runs first so universally entailed laws (`Never <: T`,
-    // `T <: Object`, `T <: T | U`) hold for open parameters. Only a canonical
-    // refutation is softened: without contextual generic evidence the engine
-    // cannot refute an open parameter relation, only fail to prove it.
-    match check_subtype_bounded(store, hierarchy, actual_evidence.ty(), expected, budget, cancellation).normalize_refutation() {
-        RelationOutcome::Refuted(_) if parameter_sensitive => RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
-        outcome => outcome,
-    }
+    // `TypeData::Parameter(_)` represents a rigid type parameter owned by a
+    // declaration (never a solver-owned `InferVarId`, which stays in
+    // `InferenceTerm`). Contextual generic bounds (`where T <: U`, `T == U`,
+    // and GADT branch refinements) are supplied through `hierarchy`, so any
+    // unprovable relation involving a rigid parameter is genuinely refuted.
+    check_subtype_bounded(store, hierarchy, actual_evidence.ty(), expected, budget, cancellation).normalize_refutation()
 }
 
 /// Unbounded convenience wrapper for knowledge-to-contract checking.
@@ -3125,15 +3177,69 @@ mod tests {
     }
 
     #[test]
-    fn inc010_parameter_relations_are_neither_fabricated_proof_nor_refutation() {
-        let mut store = TypeStore::new();
-        let hier = MapTypeHierarchy::new();
-        let parameter = open_parameter(&mut store);
-        let int = store.nominal(test_decl("Int"));
-        for (actual, expected) in [(parameter, int), (int, parameter)] {
-            let outcome = knowledge_relation(&mut store, &hier, actual, expected);
-            assert!(outcome.is_blocked(), "open parameter relation must stay unresolved: {outcome:?}");
+    fn rigid_parameter_mismatches_are_refuted_while_bounded_relations_are_proven() {
+        struct BoundedHierarchy {
+            inner: MapTypeHierarchy,
+            upper: HashMap<TypeId, Vec<TypeId>>,
+            lower: HashMap<TypeId, Vec<TypeId>>,
         }
+        impl TypeHierarchy for BoundedHierarchy {
+            fn superclass(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
+                self.inner.superclass(declaration)
+            }
+            fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
+                self.inner.is_subclass(sub, sup)
+            }
+            fn generic_upper_bounds(&self, sub: TypeId) -> Vec<TypeId> {
+                self.upper.get(&sub).cloned().unwrap_or_default()
+            }
+            fn generic_lower_bounds(&self, sup: TypeId) -> Vec<TypeId> {
+                self.lower.get(&sup).cloned().unwrap_or_default()
+            }
+        }
+
+        let mut store = TypeStore::new();
+        let mut inner = MapTypeHierarchy::new();
+        let animal_decl = test_decl("Animal");
+        let dog_decl = test_decl("Dog");
+        inner.insert(dog_decl.clone(), animal_decl.clone());
+        let animal = store.nominal(animal_decl);
+        let dog = store.nominal(dog_decl);
+        let int = store.nominal(test_decl("Int"));
+        let param_t = open_parameter(&mut store);
+        let param_u = {
+            use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+            let id = store.intern_type_parameter(TypeParameterData::new(
+                TypeParameterOwner::Declaration(test_decl("Owner")),
+                1,
+                "U".to_string(),
+                KindId::TYPE,
+            ));
+            store.parameter_form(id)
+        };
+
+        // Unbounded rigid parameter mismatches must refute in both directions.
+        for (actual, expected) in [(param_t, int), (int, param_t), (param_t, param_u)] {
+            let outcome = knowledge_relation(&mut store, &inner, actual, expected);
+            assert!(outcome.is_refuted(), "unbounded rigid parameter mismatch must refute: {outcome:?}");
+        }
+
+        // Upper, lower, and symmetric equivalence bounds must prove valid relations
+        // and still refute unrelated targets without cycling into Blocked.
+        let bounded = BoundedHierarchy {
+            inner,
+            upper: HashMap::from([(param_t, vec![param_u]), (param_u, vec![param_t, animal])]),
+            lower: HashMap::from([(param_t, vec![param_u, animal]), (param_u, vec![param_t])]),
+        };
+        let check = |store: &mut TypeStore, actual: TypeId, expected: TypeId| {
+            let actual = TypeKnowledge::established(actual, EvidenceOrigin::Syntax);
+            let mut budget = QueryBudget::default();
+            check_knowledge_against_type_bounded(store, &bounded, &actual, expected, &mut budget, &CancellationToken::new())
+        };
+        assert!(check(&mut store, param_t, animal).is_proven(), "T == U <: Animal implies T <: Animal");
+        assert!(check(&mut store, dog, param_t).is_proven(), "Dog <: Animal == T implies Dog <: T");
+        assert!(check(&mut store, param_t, int).is_refuted(), "symmetric T == U must refute T <: Int");
+        assert!(check(&mut store, int, param_t).is_refuted(), "symmetric T == U must refute Int <: T");
     }
 
     #[test]

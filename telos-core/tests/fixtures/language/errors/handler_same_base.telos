@@ -1,0 +1,25 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+from universe.diagnostic.protocol import Error, AnyError
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+data Failure {
+  Miss(_ code: Int)
+  Miss(named name: String)
+}
+impl Display for Failure {
+  format(_ writer: any TextWriter) -> Unit { writer.write("miss") }
+}
+impl Error for Failure {}
+let value: AnyError = Failure::Miss(named: "absent")
+let mut winner = ""
+try { throw value } on Failure::Miss(_) other {
+  winner = "positional"
+} on Failure::Miss(named: _) matched, event {
+  if event.error === value and matched === value { winner = "labelled" }
+}
+/// @expect "labelled"
+winner

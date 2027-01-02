@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("concurrency.execution")
+
+from universe.concurrency import Continuation
+
+/// @expect.diagnostic(phase: semantic) "member.inaccessible"
+let forged = Continuation(Fiber.current, 0)

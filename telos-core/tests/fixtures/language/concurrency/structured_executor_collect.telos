@@ -1,0 +1,87 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import Executor, Runnable, Scheduler, Task, TaskOutcome, TaskScope
+
+let stack = List<Runnable>()
+let policy = Scheduler(enqueue: |work| { stack.append(work); () }, next: || { stack.popLast })
+let reverse = Executor(policy, budget: 4)
+let failure = Error("middle")
+let mut order = 0
+let work = List<() -> Int>()
+work.append(|| { order = order * 10 + 1; 11 })
+work.append(|| { order = order * 10 + 2; throw failure })
+work.append(|| { order = order * 10 + 3; 33 })
+let result = TaskScope.collect(work, on: reverse)
+work.clear
+/// @expect 0
+order
+let outcomes = reverse.runUntil(result)
+/// @expect 321
+order
+/// @expect 3
+outcomes.size
+/// @expect 11
+match outcomes.at(0) {
+  TaskOutcome::Succeeded(value) => value
+  _ => -1
+}
+/// @expect true
+match outcomes.at(1) {
+  TaskOutcome::Failed(cause) => cause === failure
+  _ => false
+}
+/// @expect 33
+match outcomes.at(2) {
+  TaskOutcome::Succeeded(value) => value
+  _ => -1
+}
+/// @expect true
+reverse.close()
+
+let fifo = Executor.fifo()
+let mut live = 0
+let mut peak = 0
+let mut completed = 0
+let step = || {
+  live = live + 1
+  if live > peak { peak = live }
+  Task.yield()
+  live = live - 1
+  completed = completed + 1
+  completed
+}
+work.append(step)
+work.append(step)
+work.append(|| { throw failure })
+work.append(step)
+work.append(step)
+work.append(step)
+let bounded = TaskScope.collect(work, on: fifo, limit: 2, pending: 1)
+let batch = fifo.runUntil(bounded)
+/// @expect 6
+batch.size
+/// @expect true
+match batch.at(2) {
+  TaskOutcome::Failed(cause) => cause === failure
+  _ => false
+}
+/// @expect 2
+peak
+/// @expect 5
+completed
+/// @expect 0
+fifo.snapshot.waiting
+/// @expect 0
+fifo.snapshot.active
+
+let direct = List<() -> Int>()
+direct.append(|| { throw failure })
+direct.append(|| { 42 })
+let local = TaskScope.collect(direct, limit: 1, pending: 0)
+/// @expect 42
+match local.at(1) {
+  TaskOutcome::Succeeded(value) => value
+  _ => -1
+}

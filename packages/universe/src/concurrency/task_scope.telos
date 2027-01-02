@@ -1,0 +1,891 @@
+//! Scoped ownership of child tasks. Admission, cancellation and completion
+//! are single-turn transitions. Only the body, producers and joiners wait.
+//!
+//! Choose run when children contribute to one result. A child failure
+//! requests sibling cancellation and is still recorded if a caller joins
+//! that child. Choose collect for independent work whose outcomes must
+//! all be returned. Choose submit to let an explicit executor drive entry.
+//!
+//! A bounded scope limits live children and queued admissions separately.
+//! When both are full, trySpawn leaves the decision to the caller. A child
+//! waiting for its own slot to become free cannot make progress.
+//!
+//! ```telos
+//! from universe.concurrency import TaskScope
+//! from universe.testing import example, test
+//!
+//! @example
+//! fn combineChildren() -> Unit {
+//!   let total = TaskScope.run |scope| {
+//!     let left = scope.spawn { 20 }
+//!     let right = scope.spawn { 22 }
+//!     left.await + right.await
+//!   }
+//!   print(total)
+//! }
+//!
+//! @test
+//! fn rejectExcessWork() -> Unit {
+//!   let mut ran = false
+//!   TaskScope.bounded(1, pending: 0, run: |scope| {
+//!     scope.spawn { 1 }
+//!     let extra = scope.trySpawn { ran = true; 2 }
+//!     if extra matches Some(_) then throw Error("Exceeded live bound")
+//!     ()
+//!   })
+//!   if ran { throw Error("Ran refused work") }
+//! }
+//! ```
+
+from universe.diagnostic.protocol import AnyError
+from universe.diagnostic.argument import ArgumentError
+from universe.system import System
+from universe.diagnostic.error import Raised
+from universe.time.duration import Duration
+from .cancellation import CancellationReason, CancellationSource, CancellationToken
+from .executor import Executor
+from .fiber import Fiber
+from .future import Future, FutureView
+from .observation import WaitKind, WaitPlan
+from .subscription import FutureSubscription
+from .task import Task, TaskId, TaskOutcome, TaskScopeId
+
+/// An immutable sample of admission, child activity and cancellation for
+/// one scope. The counts describe children only.
+export data TaskScopeSnapshot internal(
+  /// Identity of the sampled scope.
+  id: TaskScopeId,
+
+  /// Whether the scope and its executor accepted submissions when sampled. A
+  /// bounded scope can still be full.
+  isOpen: Bool,
+
+  /// Total children accepted so far, including pending and finished children.
+  admitted: Int,
+
+  /// Children occupying a live slot, including waits and cleanup.
+  live: Int,
+
+  /// Admitted children queued for a live slot in FIFO order.
+  pending: Int,
+
+  /// Number of recorded child failures, including failures during cleanup.
+  failures: Int,
+
+  /// First request made to the scope, if any. A normal drain needs no
+  /// request.
+  cancellation: Option<CancellationReason>
+)
+
+// Intrusive FIFO entries let an owner withdraw one pending body in O(1)
+// without leaving its captures behind a parked child.
+
+/// Links a queued admission to its neighbors so cancellation can withdraw a
+/// single child without disturbing FIFO order.
+class PendingTask {
+  /// Completes this admission decision by starting or withdrawing the child.
+  _resolve: (Bool) -> Unit
+
+  /// Earlier queue entry, absent at the head.
+  mut _previous: Option<PendingTask>
+
+  /// Later queue entry, absent at the tail.
+  mut _next: Option<PendingTask>
+
+  /// Creates a new tail entry for a child waiting on capacity.
+  ///
+  /// @param previous Old tail, or `None` if the queue was empty.
+  /// @param resolve Action to start the child on approval or cancel it on withdrawal.
+  init Self(_ previous: Option<PendingTask>, _ resolve: (Bool) -> Unit) {
+    _previous = previous
+    _next = None
+    _resolve = resolve
+  }
+
+  /// Neighbor toward the first pending admission.
+  previous -> Option<PendingTask> = _previous
+
+  /// Neighbor toward the last pending admission.
+  next -> Option<PendingTask> = _next
+
+  /// Updates the link toward the head after a queue change.
+  ///
+  /// @param previous Surviving predecessor, or `None` at the new head.
+  setPrevious(_ previous: Option<PendingTask>) -> Unit { _previous = previous }
+
+  /// Updates the link toward the tail after a queue change.
+  ///
+  /// @param next Surviving successor, or `None` at the new tail.
+  setNext(_ next: Option<PendingTask>) -> Unit { _next = next }
+
+  /// Clears both neighbor links before running the decision callback.
+  ///
+  /// @param allowed Whether the child acquired a slot and can start.
+  resolve(_ allowed: Bool) -> Unit {
+    _previous = None
+    _next = None
+    _resolve.call(allowed)
+  }
+}
+
+/// Owns every admitted child through termination. Leaving the body closes
+/// admission. A normal return waits for the children, while an exceptional
+/// exit also requests cancellation.
+///
+/// In an ordinary scope the first child failure closes admission and
+/// requests sibling cancellation. After cleanup, an independent body
+/// failure takes precedence. Otherwise the first child failure propagates.
+/// Use `collect` to keep siblings running and receive all outcomes as data.
+///
+/// A bounded scope counts children through waits and cleanup. Only the body
+/// may block for capacity. A child can use `trySpawn` to take a free slot
+/// or join the pending queue without blocking.
+export class TaskScope {
+  /// Unique identity used to authorize requests targeting one child.
+  _id: TaskScopeId
+
+  /// Source shared by the scope token and its linked children.
+  _cancel: CancellationSource
+
+  /// Signal settled once admission is closed and no accepted work remains.
+  _drained: Future<Unit>
+
+  /// Live child bound, with zero reserved for unbounded scopes.
+  _limit: Int
+
+  /// Maximum number of admitted children allowed to wait for a live slot.
+  _pendingLimit: Int
+
+  /// Oldest pending child, promoted when capacity becomes available.
+  mut _first: Option<PendingTask>
+
+  /// Newest pending child, used to append in admission order.
+  mut _last: Option<PendingTask>
+
+  /// Number of linked admissions waiting to start.
+  mut _pending: Int
+
+  /// Whether failures should be returned as independent outcomes instead of
+  /// triggering sibling cancellation.
+  _collecting: Bool
+
+  /// Child failures retained in observation order, including during cleanup.
+  _failures: List<ChildFailure>
+
+  /// Optional executor retained until all accepted children finish.
+  mut _driver: Option<Executor>
+
+  /// Scope body fiber allowed to wait for admission, cleared at body exit.
+  mut _producer: Option<Fiber>
+
+  /// Signal for the blocked producer to recheck admission and available
+  /// space.
+  mut _capacity: Option<Future<Unit>>
+
+  /// Whether the body can still admit children, subject to the driver.
+  mut _open: Bool
+
+  /// Next local child number and cumulative count of successful admissions.
+  mut _next: Int
+
+  /// Number of children currently occupying live slots.
+  mut _live: Int
+
+  // A zero limit is reserved for the unbounded constructors.
+
+  /// Establishes the body fiber, cancellation source and admission limits
+  /// before any child can enter.
+  ///
+  /// @param limit Maximum live children, or zero for unbounded admission.
+  /// @param pending Number of extra children allowed to queue.
+  /// @param collecting Whether to preserve independent results after a child fails.
+  /// @param driver Executor shared by the body and children, if supplied.
+  private init Self(_ limit: Int, _ pending: Int, _ collecting: Bool, _ driver: Option<Executor>) {
+    _id = TaskScopeId()
+    _cancel = CancellationSource()
+    _drained = Future<Unit>()
+    if driver.isSome { _drained.describeWait(WaitPlan(WaitKind::Scope)) }
+    _limit = limit
+    _pendingLimit = pending
+    _first = None
+    _last = None
+    _pending = 0
+    _collecting = collecting
+    _failures = List<ChildFailure>()
+    _driver = driver
+    _producer = Some(Fiber.current)
+    _capacity = None
+    _open = true
+    _next = 0
+    _live = 0
+  }
+
+  /// Runs a body in an unbounded scope and joins all admitted children before
+  /// returning or propagating a failure.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Receives the open scope and may admit children.
+  /// @returns The body's value after a successful drain.
+  /// @raises AnyError If the body or a child fails.
+  Self.run<R>(_ body: (TaskScope) -> R) -> R {
+    TaskScope(0, 0, false, None).own(body)
+  }
+
+  /// Schedules an unbounded scope and its children on the supplied executor.
+  /// An external caller can use `runUntil`. A job on the same executor can
+  /// await the view without driving recursively.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Receives the scope when the executor enters the job.
+  /// @param driver Executor responsible for the body and its children.
+  /// @returns A view that settles after all accepted children finish.
+  /// @raises Error If the executor refuses submission.
+  Self.submit<R>(_ body: (TaskScope) -> R, on driver: Executor) -> FutureView<R> {
+    driver.spawn(|turn| { TaskScope(0, 0, false, Some(driver)).own(body) })
+  }
+
+  /// Schedules a bounded scope. Children keep live slots through cleanup.
+  /// Graceful executor closure preserves already accepted pending children.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Runs outside the child limit and may wait for capacity.
+  /// @param driver Executor that runs the body and children.
+  /// @param limit Positive maximum number of live children.
+  /// @param pending Nonnegative maximum number of children queued for a slot.
+  /// @returns A view of the scope result after all admitted children finish.
+  /// @raises ArgumentError If either bound is invalid, before submitting the job.
+  /// @raises Error If the executor refuses submission.
+  Self.submit<R>(_ body: (TaskScope) -> R, on driver: Executor, limit: Int, pending: Int) -> FutureView<R> {
+    TaskScope.checkBounds(limit, pending)
+    driver.spawn(|turn| { TaskScope(limit, pending, false, Some(driver)).own(body) })
+  }
+
+  /// Schedules a scope linked to a parent request through the end of cleanup.
+  /// A request already present on the first turn prevents body entry.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Work to enter if the parent has not requested cancellation.
+  /// @param driver Executor for the body and its children.
+  /// @param parent Token whose original cancellation condition the scope inherits.
+  /// @returns A view of the scope result, including failure or linked cancellation.
+  /// @raises Error If the executor refuses submission.
+  Self.submit<R>(_ body: (TaskScope) -> R, on driver: Executor, cancellation parent: CancellationToken) -> FutureView<R> {
+    driver.spawn(|turn| { TaskScope(0, 0, false, Some(driver)).linked(body, parent) })
+  }
+
+  /// Schedules a bounded scope linked to a parent token. Cancellation
+  /// prevents initial entry or withdraws pending work and signals live
+  /// children. The link stays active through cleanup.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Work to run outside the child limit.
+  /// @param driver Executor that runs the body and children.
+  /// @param limit Positive maximum number of live children.
+  /// @param pending Nonnegative maximum length of the FIFO admission queue.
+  /// @param parent Token that can cancel the scope and its children.
+  /// @returns A view that settles after the scope drains.
+  /// @raises ArgumentError If either bound is invalid, before submission.
+  /// @raises Error If the executor refuses submission.
+  Self.submit<R>(
+    _ body: (TaskScope) -> R, on driver: Executor, limit: Int, pending: Int,
+    cancellation parent: CancellationToken
+  ) -> FutureView<R> {
+    TaskScope.checkBounds(limit, pending)
+    driver.spawn(|turn| { TaskScope(limit, pending, false, Some(driver)).linked(body, parent) })
+  }
+
+  /// Runs an unbounded scope linked to a parent token. An earlier request
+  /// prevents entry. The link stays active while children drain and is
+  /// detached on exit.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Receives the linked scope if entry is allowed.
+  /// @param parent Token whose reason and cancellation condition are inherited.
+  /// @returns The body's value after successful completion.
+  /// @raises AnyError On linked cancellation, body failure or child failure.
+  Self.run<R>(_ body: (TaskScope) -> R, cancellation parent: CancellationToken) -> R {
+    TaskScope(0, 0, false, None).linked(body, parent)
+  }
+
+  /// Inherits a parent request before entry or while the scope is active.
+  /// Retains the link through draining and removes both the subscription and
+  /// deadline dependency on exit.
+  ///
+  /// @typeparam R Body result type.
+  /// @param body Work to enter if the parent permits it.
+  /// @param parent Source of the inherited request and deadline.
+  /// @returns The scope result if no linked cancellation or failure escapes.
+  /// @raises AnyError If cancellation or a scope failure propagates.
+  private linked<R>(_ body: (TaskScope) -> R, _ parent: CancellationToken) -> R {
+    // A request made while this scope was queued refuses its first entry.
+    if parent.isRequested { throw parent.condition.unwrap }
+    token.followDeadline(parent)
+    let link = parent.subscribeReady(|| {
+      cancel(parent.reason.unwrap, Some(parent))
+      ()
+    })
+    try {
+      let value = own(body)
+      // A request made after the scope drained lost the race with completion.
+      if parent.isRequested and token.matches(parent.condition.unwrap) {
+        token.checkpoint()
+      }
+      return value
+    } ensure {
+      link.detach()
+      token.detachDeadline()
+      ()
+    }
+  }
+
+  /// Runs with a deadline starting at entry. Zero prevents body entry. Expiry
+  /// requests `DeadlineExceeded` and waits for cleanup, which may extend
+  /// beyond the deadline.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Receives the scope while the deadline is active.
+  /// @param duration Nonnegative interval before cancellation is requested.
+  /// @returns The body's value after successful completion.
+  /// @raises ArgumentError If the duration is negative.
+  /// @raises AnyError On deadline expiry, body failure or child failure.
+  Self.run<R>(_ body: (TaskScope) -> R, timeout duration: Duration) -> R {
+    TaskScope(0, 0, false, None).timed(body, duration)
+  }
+
+  /// Schedules a scope whose deadline starts on its first executor turn. Zero
+  /// prevents body entry. A negative duration rejects the view with
+  /// `ArgumentError` when the job runs. Expiry still allows cleanup to
+  /// finish.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Work to enter while the deadline is active.
+  /// @param driver Executor that runs the body and children.
+  /// @param duration Interval from entry until the scope requests cancellation.
+  /// @returns A view of the eventual scope outcome after cleanup.
+  /// @raises Error If the executor refuses submission.
+  Self.submit<R>(_ body: (TaskScope) -> R, on driver: Executor, timeout duration: Duration) -> FutureView<R> {
+    driver.spawn(|turn| { TaskScope(0, 0, false, Some(driver)).timed(body, duration) })
+  }
+
+  /// Schedules a bounded scope with a deadline starting on its first turn.
+  /// Zero prevents entry and a negative duration rejects the view with
+  /// `ArgumentError`. Expiry withdraws queued work and waits for live
+  /// children.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Work to run outside the child limit.
+  /// @param driver Executor responsible for the body and children.
+  /// @param limit Positive maximum number of live children.
+  /// @param pending Nonnegative maximum number of queued children.
+  /// @param duration Interval from entry until the cancellation request.
+  /// @returns A view of the scope outcome after cleanup.
+  /// @raises ArgumentError If either child bound is invalid, before submission.
+  /// @raises Error If the executor refuses submission.
+  Self.submit<R>(
+    _ body: (TaskScope) -> R, on driver: Executor, limit: Int, pending: Int,
+    timeout duration: Duration
+  ) -> FutureView<R> {
+    TaskScope.checkBounds(limit, pending)
+    driver.spawn(|turn| { TaskScope(limit, pending, false, Some(driver)).timed(body, duration) })
+  }
+
+  /// Runs with a linked deadline token. Zero requests cancellation before
+  /// entry. Cleanup detaches the timer listener and cancels the timer.
+  ///
+  /// @typeparam R Body result type.
+  /// @param body Scope operation to run under the deadline.
+  /// @param duration Nonnegative interval measured from entry.
+  /// @returns The scope result on timely success.
+  /// @raises ArgumentError If the interval is negative.
+  /// @raises AnyError If the deadline or a scope failure propagates.
+  private timed<R>(_ body: (TaskScope) -> R, _ duration: Duration) -> R {
+    if duration.isNegative { throw ArgumentError("TaskScope timeout must be nonnegative") }
+    let deadline = CancellationSource()
+    if duration.isZero {
+      deadline.requestCancellation(CancellationReason::DeadlineExceeded)
+      return linked(body, deadline.token)
+    }
+    let mut interest: Option<FutureSubscription> = None
+    let timer = System.sleep(duration)
+    deadline.token.observeDeadline(timer)
+    try {
+      interest = Some(timer.subscribeReady(|| {
+        deadline.requestCancellation(CancellationReason::DeadlineExceeded)
+        ()
+      }))
+      return linked(body, deadline.token)
+    } ensure {
+      if interest.isSome { interest.unwrap.detach() }
+      System.cancelTimer(timer)
+      ()
+    }
+  }
+
+  /// Validates public bounds before admitting or scheduling work.
+  ///
+  /// @param limit Maximum number of live children.
+  /// @param pending Maximum queue length.
+  /// @raises ArgumentError If the live limit is below one or the queue bound is
+  ///   negative.
+  private Self.checkBounds(_ limit: Int, _ pending: Int) -> Unit {
+    if limit <= 0 or pending < 0 {
+      throw ArgumentError("TaskScope requires a positive limit and a nonnegative pending bound")
+    }
+    ()
+  }
+
+  /// Runs a scope with a fixed live limit and a FIFO queue. The body occupies
+  /// no child slot. Waiting and cleanup retain slots until termination.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param limit Positive maximum number of live children.
+  /// @param pending Maximum queued children, or zero to disable queueing.
+  /// @param body Receives the bounded scope and can wait for admission.
+  /// @returns The body's value after all admitted children finish successfully or
+  ///   cancel.
+  /// @raises ArgumentError If `limit` is not positive or `pending` is negative.
+  /// @raises AnyError If the body or a child fails.
+  Self.bounded<R>(_ limit: Int, pending: Int, run body: (TaskScope) -> R) -> R {
+    TaskScope.checkBounds(limit, pending)
+    TaskScope(limit, pending, false, None).own(body)
+  }
+
+  /// Runs independent children and waits for them all. One child's failure
+  /// leaves its siblings running.
+  ///
+  /// @typeparam T Successful value of each child.
+  /// @param work Operations to admit in list order.
+  /// @returns One outcome per operation in input order, empty for an empty list.
+  Self.collect<T>(_ work: List<() -> T>) -> List<TaskOutcome<T>> {
+    TaskScope(0, 0, true, None).collectAll(work)
+  }
+
+  /// Copies the work list and runs it with bounded concurrency. Admission
+  /// waits for capacity and a failure does not cancel siblings.
+  ///
+  /// @typeparam T Successful value of each child.
+  /// @param work Operations to admit in list order.
+  /// @param limit Positive maximum number of live children.
+  /// @param pending Nonnegative maximum number of queued children.
+  /// @returns Every child outcome in input order, including failures.
+  /// @raises ArgumentError If either bound is invalid.
+  Self.collect<T>(_ work: List<() -> T>, limit: Int, pending: Int) -> List<TaskOutcome<T>> {
+    TaskScope.checkBounds(limit, pending)
+    TaskScope(limit, pending, true, None).collectAll(TaskScope.copyWork(work))
+  }
+
+  /// Copies the work list at submission and schedules independent children. A
+  /// failed child does not cancel its siblings.
+  ///
+  /// @typeparam T Successful value of each child.
+  /// @param work Operations to copy in input order.
+  /// @param driver Executor responsible for running the collection.
+  /// @returns A view of all child outcomes in the original order.
+  /// @raises Error If the executor refuses submission.
+  Self.collect<T>(_ work: List<() -> T>, on driver: Executor) -> FutureView<List<TaskOutcome<T>>> {
+    let accepted = TaskScope.copyWork(work)
+    driver.spawn(|turn| { TaskScope(0, 0, true, Some(driver)).collectAll(accepted) })
+  }
+
+  /// Copies the work list at submission and runs independent children as
+  /// capacity permits. A failed child leaves its siblings running.
+  ///
+  /// @typeparam T Successful value of each child.
+  /// @param work Operations to copy in input order.
+  /// @param driver Executor responsible for running the collection.
+  /// @param limit Positive maximum number of live children.
+  /// @param pending Nonnegative maximum number of queued children.
+  /// @returns A view of all child outcomes in the original order.
+  /// @raises ArgumentError If either bound is invalid, before submission.
+  /// @raises Error If the executor refuses submission.
+  Self.collect<T>(
+    _ work: List<() -> T>, on driver: Executor, limit: Int, pending: Int
+  ) -> FutureView<List<TaskOutcome<T>>> {
+    TaskScope.checkBounds(limit, pending)
+    let accepted = TaskScope.copyWork(work)
+    driver.spawn(|turn| { TaskScope(limit, pending, true, Some(driver)).collectAll(accepted) })
+  }
+
+  /// Takes a shallow copy so later list edits cannot change accepted work.
+  ///
+  /// @typeparam T Result type of each operation.
+  /// @param work Ordered operations to capture.
+  /// @returns An independent list containing the same callbacks.
+  private Self.copyWork<T>(_ work: List<() -> T>) -> List<() -> T> {
+    let copy = List<() -> T>.withCapacity(work.size)
+    let mut i = 0
+    while i < work.size {
+      copy.rawPush(work.at(i))
+      i = i + 1
+    }
+    copy
+  }
+
+  /// Admits each operation, drains the collecting scope and joins the handles
+  /// in input order.
+  ///
+  /// @typeparam T Successful value of each operation.
+  /// @param work Work list to traverse during admission.
+  /// @returns An ordered list including failed and cancelled outcomes.
+  private collectAll<T>(_ work: List<() -> T>) -> List<TaskOutcome<T>> {
+    let tasks = List<Task<T>>()
+    own(|owner| {
+      let mut i = 0
+      while i < work.size {
+        tasks.rawPush(owner.spawn(work.at(i)))
+        i = i + 1
+      }
+      ()
+    })
+    let outcomes = List<TaskOutcome<T>>()
+    let mut i = 0
+    while i < tasks.size {
+      outcomes.rawPush(tasks.at(i).join())
+      i = i + 1
+    }
+    outcomes
+  }
+
+  /// Identity shared by the IDs of every child admitted to this scope.
+  id -> TaskScopeId = _id
+
+  /// Whether the scope and its executor accept submissions. This does not
+  /// guarantee an immediate slot in a bounded scope.
+  isOpen -> Bool = _open and (_driver.isNone or _driver.unwrap.acceptsSubmissions)
+
+  /// Children currently occupying live slots, including those waiting or
+  /// performing cleanup. The scope body uses no slot.
+  liveCount -> Int = _live
+
+  /// Children accepted into the FIFO queue that have yet to take a live slot.
+  pendingCount -> Int = _pending
+
+  /// Observes cancellation of the whole scope. Targeting a single child
+  /// leaves this token unchanged.
+  token -> CancellationToken = _cancel.token
+
+  /// Captures identity, admission, child counts, failures and cancellation
+  /// together. Subsequent changes do not affect the sample.
+  snapshot -> TaskScopeSnapshot {
+    TaskScopeSnapshot(id: _id, isOpen: isOpen, admitted: _next, live: _live,
+      pending: _pending, failures: _failures.size, cancellation: token.reason)
+  }
+
+  /// Number of child failures observed so far, including cleanup failures.
+  /// Joining a child leaves the count unchanged.
+  failureCount -> Int = _failures.size
+
+  /// Reads the recorded child error without consuming it.
+  ///
+  /// @param index Zero-based position in failure observation order.
+  /// @returns The child error at the requested position.
+  /// @raises IndexError If the index is outside the recorded history.
+  failureAt(_ index: Int) -> AnyError = _failures.at(index).cause
+
+  /// Reads the captured occurrence corresponding to `failureAt(index)`.
+  ///
+  /// @param index Zero-based position in failure observation order.
+  /// @returns The captured occurrence, or `None` if none was available.
+  /// @raises IndexError If the index is outside the recorded history.
+  raisedAt(_ index: Int) -> Option<Raised> = _failures.at(index).raised
+
+  /// Raises the first recorded child failure, preserving the original
+  /// occurrence when one was captured.
+  ///
+  /// @raises AnyError The first child error in observation order.
+  private propagateFailure() -> Never {
+    let first = _failures.at(0)
+    if first.raised.isSome { first.raised.unwrap.rethrowAtAwait() }
+    throw first.cause
+  }
+
+  /// Runs the body and closes admission on every exit. An exceptional exit
+  /// signals cancellation before draining. The first child failure takes
+  /// precedence over a normal return or the scope's own cancellation.
+  ///
+  /// @typeparam R Result type of the scope body.
+  /// @param body Callback that owns the child admission period.
+  /// @returns The body value once every admitted child has finished.
+  /// @raises AnyError If the body fails or a child failure must propagate.
+  private own<R>(_ body: (TaskScope) -> R) -> R {
+    let mut completed = false
+    let mut cancelled = false
+    try {
+      let value = body.call(self)
+      completed = true
+      return value
+    } catch error, captured {
+      let checked = captured.witnessed
+      cancelled = checked.isSome and token.matches(checked.unwrap)
+      captured.rethrow()
+    } ensure {
+      _producer = None
+      _open = false
+      if not completed { requestCancellation(CancellationReason::ScopeClosed) }
+      wakeProducer()
+      checkDrained()
+      _drained.await
+      // A failure during a sibling's cleanup may arrive after a cancellation
+      // woke the body. Preserve an independently raised body error as primary.
+      if (completed or cancelled) and not _collecting and not _failures.isEmpty {
+        propagateFailure()
+      }
+      ()
+    }
+  }
+
+  /// Whether another child can start without waiting in the pending queue.
+  private hasSlot -> Bool = _limit == 0 or _live < _limit
+
+  /// Whether a new child can be accepted into a live slot or the queue.
+  private hasCapacity -> Bool = hasSlot or _pending < _pendingLimit
+
+  /// Checks local and executor admission, preserving a recorded child
+  /// failure, cancellation or policy fault when it explains refusal.
+  ///
+  /// @raises AnyError If this scope or the executor has stopped accepting children.
+  private checkAdmission() -> Unit {
+    if not _open {
+      if not _collecting and not _failures.isEmpty { propagateFailure() }
+      token.checkpoint()
+      throw Error("Task scope is closed")
+    }
+    if _driver.isSome and not _driver.unwrap.acceptsSubmissions {
+      let fault = _driver.unwrap.snapshot.fault
+      if fault.isSome { throw fault.unwrap }
+      throw Error("Executor is not accepting submissions")
+    }
+    ()
+  }
+
+  // Only the body can be a blocked producer. Closing the driver wakes it
+  // even if the last capacity holder still needs an external input.
+
+  /// Parks the producer until it should retry admission. A signal conveys no
+  /// reservation. The producer must check admission and capacity again.
+  private waitForCapacity() -> Unit {
+    let available = Future<Unit>()
+    if _drained.waitPlan.isSome {
+      let plan = WaitPlan(WaitKind::Admission)
+      plan.followChildren(_drained.waitPlan.unwrap)
+      token.describeCancellation(plan)
+      available.describeWait(plan)
+    }
+    _capacity = Some(available)
+    let mut link: Option<FutureSubscription> = None
+    try {
+      if _driver.isSome {
+        link = Some(_driver.unwrap.onClosing(|| { wakeProducer() }))
+      }
+      available.await
+    } ensure {
+      if link.isSome { link.unwrap.detach() }
+      _capacity = None
+      ()
+    }
+  }
+
+  /// Admits a child, waiting for capacity if necessary. When live slots are
+  /// full only the scope body may use this operation, even if the queue has
+  /// room. Use `trySpawn` from a child in that situation.
+  ///
+  /// @typeparam T Successful child result.
+  /// @param body Work to run after the child's initial cancellation check.
+  /// @returns A task handle as soon as the child is admitted, possibly pending.
+  /// @raises Error If admission is closed or a child tries to wait for a slot.
+  /// @raises AnyError If a recorded failure or cancellation prevents admission.
+  spawn<T>(_ body: () -> T) -> Task<T> {
+    spawnCancellable(|token| { body.call() })
+  }
+
+  /// Admits a child with a linked token. Only the scope body may block when
+  /// all live slots are occupied. Withdrawal before entry skips the body.
+  ///
+  /// @typeparam T Successful child result.
+  /// @param body Work that can check its child token or use cancellable waits.
+  /// @returns The admitted task, which may still be queued for a live slot.
+  /// @raises Error If admission is closed or a child tries to wait for a slot.
+  /// @raises AnyError If a recorded failure or cancellation prevents admission.
+  spawnCancellable<T>(_ body: (CancellationToken) -> T) -> Task<T> {
+    checkAdmission()
+    if not hasSlot and not (_producer.unwrap === Fiber.current) {
+      throw Error("Cannot wait for a child slot in a saturated task scope")
+    }
+    while not hasCapacity {
+      waitForCapacity()
+      checkAdmission()
+    }
+    admit(body)
+  }
+
+  /// Attempts admission without waiting, taking a live slot or a position in
+  /// the pending queue. An unsuccessful probe retains no work.
+  ///
+  /// @typeparam T Successful child result.
+  /// @param body Work to run only if admitted and allowed to start.
+  /// @returns The admitted task, or `None` if closed or at capacity.
+  trySpawn<T>(_ body: () -> T) -> Option<Task<T>> {
+    if not isOpen or not hasCapacity { return None }
+    Some(admit(|token| { body.call() }))
+  }
+
+  /// Attempts immediate admission with a linked child token. A child can use
+  /// this to queue work without waiting for a live slot.
+  ///
+  /// @typeparam T Successful child result.
+  /// @param body Work that receives the child token on entry.
+  /// @returns The admitted task, or `None` if closed or at capacity.
+  trySpawnCancellable<T>(_ body: (CancellationToken) -> T) -> Option<Task<T>> {
+    if not isOpen or not hasCapacity { return None }
+    Some(admit(body))
+  }
+
+  /// Allocates an identity and either starts the child or links it at the
+  /// queue tail. A refused immediate start rolls back its accounting.
+  ///
+  /// @typeparam T Successful child result.
+  /// @param body Operation to run once a live slot is assigned.
+  /// @returns The handle for the started or queued task.
+  /// @raises AnyError If the initial submission is refused.
+  private admit<T>(_ body: (CancellationToken) -> T) -> Task<T> {
+    let task = Task<T>(TaskId(_id, _next), token)
+    _next = _next + 1
+    let start = |allowed: Bool| {
+      if allowed {
+        _live = _live + 1
+        let plan = _drained.waitPlan
+        let target = if plan.isSome { task.waitTarget } else { 0 }
+        if plan.isSome { plan.unwrap.addId(target) }
+        try {
+          task.start(body, _driver, |failure| {
+            if plan.isSome { plan.unwrap.removeId(target) }
+            finished(failure, task.raised)
+          })
+        } catch error {
+          if plan.isSome { plan.unwrap.removeId(target) }
+          _live = _live - 1
+          Raised.current.unwrap.rethrow()
+        }
+      } else {
+        task.cancelBeforeStart()
+      }
+      ()
+    }
+    if hasSlot {
+      try { start.call(true) } catch error {
+        _next = _next - 1
+        Raised.current.unwrap.rethrow()
+      }
+    } else {
+      let entry = PendingTask(_last, start)
+      if _drained.waitPlan.isSome { task.waitForAdmission(_drained.waitPlan.unwrap) }
+      if _last.isSome { _last.unwrap.setNext(Some(entry)) } else { _first = Some(entry) }
+      _last = Some(entry)
+      _pending = _pending + 1
+      task.pending(|| {
+        resolve(entry, false)
+        wakeProducer()
+        checkDrained()
+      })
+    }
+    task
+  }
+
+  /// Removes a pending entry and updates the queue before delivering the
+  /// decision, so callback activity sees the new capacity.
+  ///
+  /// @param entry Linked child admission to remove.
+  /// @param allowed Whether to promote the child or cancel it before entry.
+  private resolve(_ entry: PendingTask, _ allowed: Bool) -> Unit {
+    let previous = entry.previous
+    let next = entry.next
+    if previous.isSome { previous.unwrap.setNext(next) } else { _first = next }
+    if next.isSome { next.unwrap.setPrevious(previous) } else { _last = previous }
+    _pending = _pending - 1
+    entry.resolve(allowed)
+  }
+
+  /// Requests cancellation of one child while leaving sibling admission open.
+  /// A queued child is withdrawn without running its body.
+  ///
+  /// @typeparam T Successful result of the targeted task.
+  /// @param child Task admitted by this scope.
+  /// @param reason Reason to publish to the child.
+  /// @returns `true` only for a new request on an unfinished child owned here.
+  requestCancellation<T>(_ child: Task<T>, reason: CancellationReason) -> Bool {
+    if not (child.id.scope === _id) { return false }
+    child.requestCancellation(reason)
+  }
+
+  /// Closes admission, withdraws pending children, wakes a blocked producer
+  /// and signals live children. Cleanup can continue after this call returns.
+  ///
+  /// @param reason Reason to propagate to children without an earlier request.
+  /// @returns `true` only for the first request before the scope has drained.
+  requestCancellation(_ reason: CancellationReason) -> Bool {
+    cancel(reason, None)
+  }
+
+  /// Closes admission, records or inherits the request and withdraws all
+  /// pending children before waking the producer.
+  ///
+  /// @param reason Local reason used when there is no parent request.
+  /// @param parent Requested parent whose condition must retain its identity.
+  /// @returns Whether the scope accepted a new request before draining.
+  private cancel(_ reason: CancellationReason, _ parent: Option<CancellationToken>) -> Bool {
+    if _drained.isReady or token.isRequested { return false }
+    _open = false
+    if parent.isSome { token.inherit(parent.unwrap) } else { _cancel.requestCancellation(reason) }
+    while _first.isSome { resolve(_first.unwrap, false) }
+    wakeProducer()
+    checkDrained()
+    true
+  }
+
+  /// Accounts for an exiting live child. Records any failure and applies the
+  /// sibling policy before offering a released slot to the queue head.
+  ///
+  /// @param failure Error reported by the child, if any.
+  /// @param captured Occurrence associated with that failure, when available.
+  private finished(_ failure: Option<AnyError>, _ captured: Option<Raised>) -> Unit {
+    if failure.isSome {
+      _failures.rawPush(ChildFailure(cause: failure.unwrap, raised: captured))
+      if not _collecting { requestCancellation(CancellationReason::SiblingFailed) }
+    }
+    _live = _live - 1
+    if _first.isSome { resolve(_first.unwrap, true) }
+    wakeProducer()
+    checkDrained()
+  }
+
+  /// Signals the current capacity wait, if present, so the body can retry or
+  /// observe closure.
+  private wakeProducer() -> Unit {
+    if _capacity.isSome {
+      let available = _capacity.unwrap
+      _capacity = None
+      available.settleValue(())
+    }
+    ()
+  }
+
+  /// Releases the driver and completes the drain only after admission closes
+  /// and both live and pending counts reach zero.
+  private checkDrained() -> Unit {
+    if not _open and _live == 0 and _pending == 0 {
+      _driver = None
+      _drained.settleValue(())
+    }
+    ()
+  }
+}
+
+/// Keeps a child error and its optional throw site together for later
+/// inspection or propagation.
+data ChildFailure(
+  /// Error that escaped the child independently of cancellation.
+  cause: AnyError,
+
+  /// Original occurrence to rethrow at the join boundary when available.
+  raised: Option<Raised>
+)

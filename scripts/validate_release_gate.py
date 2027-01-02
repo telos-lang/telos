@@ -5,7 +5,7 @@ Structural validation uses the normative Draft 2020-12 schema. Acceptance
 also checks references, hashes and mandatory coverage. It does not replace
 review of the actual measurements and semantic results (specification 43).
 
-Manifest validation requires jsonschema 4.x. The standalone TDR link check
+Manifest validation requires jsonschema 4.x. The standalone TDR registry check
 uses only the standard library.
 """
 
@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -38,24 +39,160 @@ MANDATORY_OBLIGATIONS = frozenset(
 )
 MANDATORY_PREREQUISITES = frozenset(f"G{i}" for i in range(8))
 
+TDR_FILE = re.compile(r"([0-9]{4,})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+TDR_ROW = re.compile(
+    r"\|\s*\[(TDR-[0-9]+)\]\(\./([^)]+)\)\s*\|\s*([^|]+?)\s*\|\s*"
+    r"(Accepted|Superseded|Retired)\s*\|\s*\S.*\?\s*\|"
+)
+TDR_SECTIONS = (
+    "Decision", "Context", "Rules", "Examples", "Rationale and alternatives",
+    "Consequences", "Evidence and limits", "History", "References",
+)
+
+
+def _tdr_metadata(header: str) -> dict:
+    """Read the flat YAML profile in GUIDE.md without a YAML dependency."""
+    fields = {}
+    for line in header.splitlines():
+        key, sep, value = line.partition(": ")
+        if not sep or not re.fullmatch(r"[a-z_]+", key) or key in fields:
+            raise ValueError(f"invalid or duplicate frontmatter key: {key!r}")
+        # Bare tokens are used for IDs and enums. JSON strings and arrays
+        # are valid YAML and keep quoting unambiguous across readers.
+        if key in ("id", "status", "basis") and re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", value):
+            fields[key] = value
+        else:
+            fields[key] = json.loads(value)
+    return fields
+
+
+def _tdr_prose(text: str) -> str:
+    """Ignore Markdown-looking examples when scanning headings and local links."""
+    return re.sub(r"^```[^`\n]*\n.*?^```[ \t]*$", "", text, flags=re.M | re.S)
+
+
+def _tdr_local_links(path: Path, prose: str) -> list[str]:
+    """Check current-series links only. Historical citations are independent."""
+    errors = []
+    for label, rel in re.findall(r"\[([^\]\n]*)\]\((\./[^)\n]+)\)", prose):
+        target = path.parent / rel.split("#", 1)[0]
+        if not target.is_file() or target.resolve().parent != path.parent.resolve():
+            errors.append(f"broken TDR link in {path.name}: {rel}")
+        elif match := re.fullmatch(r"TDR-([0-9]+)", label):
+            if not target.name.startswith(f"{match[1]}-"):
+                errors.append(f"{path.name}: {label} points to a different record: {rel}")
+    return errors
+
+
+def _check_tdr_record(path: Path, ident: str, title: str, status: str, ids: set[str]) -> list[str]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        return [f"cannot read TDR: {exc}"]
+    header, end, body = text.removeprefix("---\n").partition("\n---\n")
+    if not text.startswith("---\n") or not end:
+        return ["missing or unterminated frontmatter"]
+    try:
+        meta = _tdr_metadata(header)
+    except ValueError as exc:
+        return [f"invalid frontmatter: {exc}"]
+
+    errors = []
+    for key, expected in (("id", ident), ("title", title), ("status", status.lower())):
+        if meta.get(key) != expected:
+            errors.append(f"frontmatter {key} must match registry: expected {expected!r}")
+    if meta.get("basis") not in ("existing-rule", "new-decision"):
+        errors.append("invalid or missing basis")
+    for key in ("summary", "evidence_revision"):
+        if not isinstance(meta.get(key), str) or not meta[key].strip():
+            errors.append(f"missing or empty {key}")
+    previous = None
+    for key in ("decided", "recorded", "updated"):
+        if key == "decided" and key not in meta:
+            continue
+        value = meta.get(key)
+        try:
+            if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                raise ValueError
+        except ValueError:
+            errors.append(f"invalid or missing {key} date (YYYY-MM-DD)")
+            continue
+        if previous and value < previous:
+            errors.append(f"{key} predates {previous}")
+        previous = value
+
+    for key in ("topics", "authority", "related", "amends", "supersedes", "superseded_by"):
+        values = meta.get(key, [])
+        required = key in ("topics", "authority") or (key == "superseded_by" and status == "Superseded")
+        if (not isinstance(values, list) or (required and not values)
+                or not all(isinstance(v, str) and v.strip() for v in values)):
+            errors.append(f"invalid or missing {key} list")
+        elif key not in ("topics", "authority"):
+            for target in values:
+                if target == ident or target not in ids:
+                    errors.append(f"invalid {key} reference: {target}")
+
+    prose = _tdr_prose(body)
+    errors.extend(_tdr_local_links(path, prose))
+    if not body.lstrip().startswith(f"# {ident} — {title}\n"):
+        errors.append("heading must match registry ID and title")
+    headings = re.findall(r"^## (.+)$", prose, re.M)
+    if tuple(headings) != TDR_SECTIONS:
+        errors.append("missing, extra or out-of-order sections (see TEMPLATE.md)")
+    return errors
+
 
 def check_tdr_links(root: Path = REPO_ROOT) -> list[str]:
-    """Check the canonical registry without asserting decision ratification."""
-    errors: list[str] = []
-    readme = root / "docs/decisions/README.md"
+    """Check the flat TDR registry against the numbered records in this checkout."""
+    directory = root / "docs/decisions"
+    readme = directory / "README.md"
     if not readme.is_file():
         return [f"missing TDR registry: {readme}"]
-    text = readme.read_text(encoding="utf-8")
-    for tdr in ("0110", "0111"):
-        if f"[TDR-{tdr}](./accepted/{tdr}-" not in text:
-            errors.append(f"unregistered TDR-{tdr}")
-    for match in re.finditer(r"\[([^\]]+)\]\((\./[^)]+)\)", text):
-        rel = match.group(2)
-        target = (readme.parent / rel.split("#", 1)[0]).resolve()
-        if not target.is_file():
-            errors.append(f"broken TDR link in docs/decisions/README.md: {rel}")
-    if (root / "docs/spec/decisions").exists():
-        errors.append("orphan directory docs/spec/decisions/ still exists")
+    try:
+        text = _tdr_prose(readme.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as exc:
+        return [f"cannot read TDR registry: {exc}"]
+    errors = _tdr_local_links(readme, text)
+
+    # Only table rows in the Decisions section register an ID. A citation
+    # elsewhere in the README cannot stand in for a missing registration.
+    section = ("\n" + text).partition("\n## Decisions\n")[2].partition("\n## ")[0]
+    rows = []
+    for line in section.splitlines():
+        if "[TDR-" not in line:
+            continue
+        match = TDR_ROW.fullmatch(line.strip())
+        if match is None:
+            errors.append(f"invalid TDR registry row: {line}")
+        else:
+            rows.append(match.groups())
+    if not rows:
+        errors.append("empty TDR registry: expected TDR-0001")
+
+    ids = {row[0] for row in rows}
+    registered = set()
+    for number, (ident, name, title, status) in enumerate(rows, 1):
+        expected = f"TDR-{number:04d}"
+        if ident != expected:
+            errors.append(f"expected {expected} in registry, found {ident}")
+        match = TDR_FILE.fullmatch(name)
+        if not match or f"TDR-{match[1]}" != ident:
+            errors.append(f"{ident}: invalid or mismatched filename: {name}")
+            continue
+        if name in registered:
+            errors.append(f"duplicate TDR registration: {name}")
+            continue
+        registered.add(name)
+        path = directory / name
+        if path.is_symlink():
+            errors.append(f"{name}: TDR must be a regular file")
+        elif path.is_file():
+            issues = _check_tdr_record(path, ident, title, status, ids)
+            errors.extend(f"{name}: {issue}" for issue in issues)
+
+    for path in sorted(directory.glob("[0-9]*.md")):
+        if path.name not in registered:
+            errors.append(f"unregistered TDR file: {path.name}")
     return errors
 
 
@@ -277,7 +414,8 @@ def check_schemas(root: Path = REPO_ROOT) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path)
-    parser.add_argument("--check-tdrs", action="store_true")
+    parser.add_argument("--check-tdrs", action="store_true",
+                        help="check the numbered registry, frontmatter and sections in docs/decisions")
     parser.add_argument("--check-schemas", action="store_true")
     args = parser.parse_args()
     if not any(vars(args).values()):

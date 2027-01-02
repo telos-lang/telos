@@ -63,6 +63,11 @@ use telos_common::range::{EmptySourceRange, SourceRange};
 use telos_modules::DeclarationId;
 use telos_semantic::identity::{CallableId, ImplId, ImplLocalId, VariantId};
 
+// Unspellable lexical locals owned by one eager try send. The ordinary
+// upvalue machinery keeps them live across suspension and garbage collection.
+const TRY_RETURNED: &str = "<try-returned>";
+const TRY_VALUE: &str = "<try-value>";
+
 /// Projects an executable member body into the compiler's statement-based
 /// closure input. Expression bodies remain explicit in the AST and become a
 /// value-returning body only at this lowering boundary.
@@ -603,7 +608,7 @@ impl<'vm> Compiler<'vm> {
         is_constructor: bool,
         constructor_name: Option<String>,
     ) -> Result<ObjRef, CompilerError> {
-        let needs_intrinsic_context = matches!(receiver_mode, state::ActivationReceiverMode::Block)
+        let needs_intrinsic_context = receiver_mode.is_block()
             && self.lowering().is_some_and(|lowering| {
                 statements.iter().any(|statement| {
                     let outer = statement.range();
@@ -631,9 +636,9 @@ impl<'vm> Compiler<'vm> {
         let has_source_self = match receiver_mode {
             state::ActivationReceiverMode::MethodSelf => true,
             state::ActivationReceiverMode::HiddenModule | state::ActivationReceiverMode::ModuleInit => false,
-            state::ActivationReceiverMode::Block => enclosing_has_source_self,
+            state::ActivationReceiverMode::Block | state::ActivationReceiverMode::TryClause => enclosing_has_source_self,
         };
-        let captures_source_self = matches!(receiver_mode, state::ActivationReceiverMode::Block) && enclosing_has_source_self;
+        let captures_source_self = receiver_mode.is_block() && enclosing_has_source_self;
         let mut func_state = FunctionState::new(receiver_mode, is_constructor, has_source_self, captures_source_self, constructor_name);
 
         // Pre-compute product optimization plan for this body
@@ -667,7 +672,7 @@ impl<'vm> Compiler<'vm> {
                 self.add_local(module_recv_sym, false)
                     .expect("module-receiver slot is the first local in a fresh function state");
             }
-            state::ActivationReceiverMode::Block | state::ActivationReceiverMode::ModuleInit => {
+            state::ActivationReceiverMode::Block | state::ActivationReceiverMode::TryClause | state::ActivationReceiverMode::ModuleInit => {
                 // Slot 0 holds the block object itself (blocks reach `self` via an
                 // upvalue, functions.md §2), so we reserve it with a dummy local.
                 self.add_local(dummy_sym, false)
@@ -1165,6 +1170,63 @@ impl<'vm> Compiler<'vm> {
         }
     }
 
+    /// Each generated handler returns normally to the eager send, so an
+    /// enclosing ensure still runs. Only a successful send can forward the
+    /// saved return. An escaping error therefore supersedes it automatically.
+    fn compile_try_send(&mut self, expr: Expr, range: SourceRange) -> Result<(), CompilerError> {
+        self.begin_scope();
+        let flag = self.reserve_try_local(TRY_RETURNED, range)?;
+        let value = self.reserve_try_local(TRY_VALUE, range)?;
+        self.emit(Bytecode::False, range);
+        self.emit(Bytecode::SetLocal(flag), range);
+        self.emit(Bytecode::Pop, range);
+        self.compile_expr(expr)?;
+        self.emit(Bytecode::GetLocal(flag), range);
+        let normal = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+        self.emit(Bytecode::Pop, range);
+        if self.functions.last().unwrap().is_constructor {
+            self.emit(Bytecode::GetLocal(0), range);
+        } else {
+            self.emit(Bytecode::GetLocal(value), range);
+        }
+        self.emit_source_return(range)?;
+        self.patch_forward_jump(normal);
+        self.end_scope_releasing_locals(range);
+        Ok(())
+    }
+
+    fn reserve_try_local(&mut self, name: &str, range: SourceRange) -> Result<u16, CompilerError> {
+        let slot =
+            u16::try_from(self.functions.last().unwrap().num_locals).map_err(|_| CompilerError::Message("too many local slots in try statement".into()))?;
+        let symbol = self.vm.interner.intern(name);
+        self.add_local(symbol, true)?;
+        self.emit(Bytecode::ReserveScratchLocal(slot), range);
+        Ok(slot)
+    }
+
+    fn try_return_slot(&mut self, name: &str) -> Result<u16, CompilerError> {
+        let symbol = self.vm.interner.intern(name);
+        let index = self
+            .resolve_upvalue(symbol)
+            .ok_or_else(|| CompilerError::Message("try clause has no enclosing return site".into()))?;
+        u16::try_from(index).map_err(|_| CompilerError::Message("too many upvalues in try clause".into()))
+    }
+
+    /// Forward explicit returns through synthetic clauses only. Ordinary
+    /// closure literals always end the chain, even when created in a handler.
+    fn emit_source_return(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+        if self.functions.last().unwrap().receiver_mode == state::ActivationReceiverMode::TryClause {
+            let value = self.try_return_slot(TRY_VALUE)?;
+            let flag = self.try_return_slot(TRY_RETURNED)?;
+            self.emit(Bytecode::SetUpvalue(value), range);
+            self.emit(Bytecode::True, range);
+            self.emit(Bytecode::SetUpvalue(flag), range);
+            self.emit(Bytecode::Pop, range);
+        }
+        self.emit(Bytecode::Return, range);
+        Ok(())
+    }
+
     #[allow(deprecated)]
     pub(crate) fn compile_statement_with_pop_control(&mut self, statement: Statement, emit_pop: bool) -> Result<(), CompilerError> {
         // The checker never analyzes statements control flow cannot reach, so
@@ -1194,7 +1256,11 @@ impl<'vm> Compiler<'vm> {
                 // When an active expectation observes this expression, demand
                 // the full value before `Pop`.
                 let observed = self.observe_expectations && self.observation_sites_by_range.contains_key(&expr.range());
-                self.compile_expr_want(expr, !emit_pop || observed)?;
+                if matches!(&expr, Expr::MethodCall(call) if matches!(&call.object, Expr::Block(body) if body.is_try_clause)) {
+                    self.compile_try_send(expr, range)?;
+                } else {
+                    self.compile_expr_want(expr, !emit_pop || observed)?;
+                }
                 if emit_pop {
                     // println!("[Compiler] Emitting Pop");
                     self.emit(Bytecode::Pop, range);
@@ -1346,23 +1412,27 @@ impl<'vm> Compiler<'vm> {
             }
             Statement::Return(return_stmt) => {
                 let range = return_stmt.range;
+                if return_stmt.value.is_some()
+                    && self
+                        .functions
+                        .iter()
+                        .rev()
+                        .find(|state| state.receiver_mode != state::ActivationReceiverMode::TryClause)
+                        .is_some_and(|state| state.is_constructor)
+                {
+                    return Err(CompilerError::ReturnValueFromInitializer);
+                }
                 if self.functions.last().unwrap().is_constructor {
-                    if return_stmt.value.is_some() {
-                        return Err(CompilerError::ReturnValueFromInitializer);
-                    }
                     self.emit(Bytecode::GetLocal(0), range);
                 } else {
                     if let Some(expr) = return_stmt.value {
                         self.compile_expr(expr)?;
                     } else {
-                        self.emit(Bytecode::Nil, range);
+                        let unit = self.add_constant(Value::unit(), range)?;
+                        self.emit(Bytecode::Constant(unit), range);
                     }
                 }
-                // Per `EXEC-RETURN-LOCAL` and `CLO-RETURN-LOCAL`, `return`
-                // exits only the currently executing callable activation
-                // (method, constructor, or closure); Telos has no implicit
-                // non-local return across callable boundaries.
-                self.emit(Bytecode::Return, range);
+                self.emit_source_return(range)?;
             }
             Statement::Class(class_def) => {
                 self.compile_class(class_def)?;

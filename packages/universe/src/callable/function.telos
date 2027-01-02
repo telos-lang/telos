@@ -3,6 +3,8 @@
 //! [`Function`] is the root class for first-class callable values.
 
 from universe.callable.dispatch import ArmOf
+from universe.diagnostic.error import Raised
+from universe.diagnostic.protocol import AnyError
 
 /// Root abstract class for callable values in Telos.
 ///
@@ -31,12 +33,22 @@ export primitive abstract base class Function is Object {
   /// if an error was raised.
   ///
   /// @returns Execution outcome as a `Result`.
-  attempt() -> Result<Dynamic, Error> {
-    return || {
-      Result<Dynamic, Error>::Ok(self.call())
-    }.on(Error) |e| {
-      Result<Dynamic, Error>::Error(e)
+  // The call checker fixes T from the receiver's zero-argument route.
+  // Only an erased Function supplies Dynamic as the success argument.
+  attempt<T>() -> Result<T, AnyError> {
+    try {
+      return Result<T, AnyError>::Ok(self.call())
+    } catch failure, captured {
+      let checked = captured.witnessed
+      if checked.isNone { captured.rethrow() }
+      return Result<T, AnyError>::Error(checked.unwrap)
     }
+  }
+
+  /// Preserve a guest failure and its origin. Successful results, including
+  /// returned Error and Result values, pass through unchanged.
+  attemptRaised<T>() -> Result<T, Raised> {
+    Raised.capture<T>(|| { self.call() })
   }
 }
 

@@ -75,10 +75,11 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 | `Option` | `universe.option::Option` | `universe.option::Option` | Reached |
 | `Result` | `universe.result::Result` | `universe.result::Result` | Reached |
 | `Unit` | `universe.unit::Unit` | `universe.unit::Unit` | Reached |
-| `System` | `universe.concurrency.fiber::System` | `universe.system::System` | Pending; blocked on the phase-aware import decision |
+| `System` | `universe.system::System` | `universe.system::System` | Reached |
 | `Fiber` | `universe.concurrency.fiber::Fiber` | `universe.concurrency.fiber::Fiber` | Reached |
-| `Future` | `universe.concurrency.fiber::Future` | `universe.concurrency.future::Future` | Pending; source/runtime cycle with `System` |
-| `FutureSubscription` | `universe.concurrency.fiber::FutureSubscription` | `universe.concurrency.future_subscription::FutureSubscription` | Pending; source/runtime cycle with `System` |
+| `Future` | `universe.concurrency.future::Future` | `universe.concurrency.future::Future` | Reached |
+| `FutureView` | `universe.concurrency.future::FutureView` | `universe.concurrency.future::FutureView` | Reached |
+| `FutureSubscription` | `universe.concurrency.subscription::FutureSubscription` | `universe.concurrency.subscription::FutureSubscription` | Reached |
 | `CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | Reached |
 | `Backoff` | `universe.concurrency.backoff::Backoff` | `universe.concurrency.backoff::Backoff` | Reached |
 | `Tracer` | `universe.diagnostic.tracer::Tracer` | `universe.diagnostic.tracer::Tracer` | Reached |
@@ -87,7 +88,7 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 | `Iter` | `universe.iteration::Iter` | `universe.iteration::Iter` | Reached |
 | `Iterate` | `universe.iteration::Iterate` | `universe.iteration::Iterate` | Reached |
 
-The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today; the pending System/concurrency rows remain subject to the phase-aware import decision and the source/runtime cycle with `System`. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module; the reusable cursor hierarchy, `SequentialSource`, `IterableSource`, and module-owned constructors are specified in [Universe iteration library](iteration.md). Package-level descriptions of the current source modules are indexed in [`packages/universe/docs/README.md`](../../../packages/universe/docs/README.md).
+The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today. The [concurrency contract](concurrency.md) lists all facade exports and their declaring modules. [Concurrent iteration](concurrent-iteration.md) specifies scoped producers, receiver cursors and bounded transformations. The root re-exports `System` separately from the concurrency facade. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module; the reusable cursor hierarchy, `SequentialSource`, `IterableSource`, and module-owned constructors are specified in [Universe iteration library](iteration.md). Package-level descriptions of the current source modules are indexed in [`packages/universe/docs/README.md`](../../../packages/universe/docs/README.md).
 
 ---
 

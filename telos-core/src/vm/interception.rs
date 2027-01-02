@@ -273,8 +273,8 @@ impl VM {
             .iter()
             .map(|source| {
                 let witness = match *source {
-                    Some(AttributeForwardEvidence::Initiating(slot)) => self.runtime_conformance_environments.slot(caller_conformance, slot)?,
-                    Some(AttributeForwardEvidence::Receiver(slot)) => self.runtime_conformance_environments.slot(receiver_evidence, slot)?,
+                    Some(AttributeForwardEvidence::Initiating(slot)) => self.runtime_conformance_environments.entry(caller_conformance, slot)?,
+                    Some(AttributeForwardEvidence::Receiver(slot)) => self.runtime_conformance_environments.entry(receiver_evidence, slot)?,
                     None => return Some(None),
                 };
                 Some(Some(witness))
@@ -283,7 +283,7 @@ impl VM {
         Some((
             self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings)),
             self.runtime_conformance_environments
-                .intern(crate::typing::RuntimeConformanceEnvironment::new(slots)),
+                .intern(crate::typing::RuntimeConformanceEnvironment::from_entries(slots)),
         ))
     }
 
@@ -346,13 +346,13 @@ impl VM {
         let mut slots = Vec::with_capacity(recipe.conformance_slots.len());
         for slot in recipe.conformance_slots.iter() {
             let witness = self
-                .materialize_single_conformance_slot_against(slot, caller_type, caller_conformance, world)?
+                .materialize_conformance_entry_against(slot, caller_type, caller_conformance, world)?
                 .ok_or_else(|| RuntimeError::Internal("forward candidate is missing a certified conformance witness".into()))?;
             slots.push(Some(witness));
         }
         let conformance_environment = self
             .runtime_conformance_environments
-            .intern(crate::typing::RuntimeConformanceEnvironment::new(slots));
+            .intern(crate::typing::RuntimeConformanceEnvironment::from_entries(slots));
         Ok(Some((type_environment, conformance_environment)))
     }
 
@@ -414,6 +414,7 @@ impl VM {
         self.resolve_interception_route(
             target,
             ArmSelection::Receiver,
+            None,
             selector,
             arguments,
             supply,
@@ -431,6 +432,7 @@ impl VM {
         &mut self,
         target: Value,
         selection: ArmSelection,
+        final_route: Option<&telos_semantic::identity::CallableId>,
         selector: Symbol,
         arguments: &[Value],
         supply: GenericSupply,
@@ -444,27 +446,31 @@ impl VM {
             ArmSelection::Surface { class, .. } => class,
         };
         let capture = self.capture_dispatch_world();
-        let binding = match capture.world().lookup_method(&self.heap, target_class, selector) {
-            Some(binding) => binding,
-            None => {
-                let (name, _, kind) = crate::method::decode_selector(self.resolve_symbol(selector));
-                if !matches!(kind, SignatureKind::Method(_)) {
-                    return Err(RuntimeError::Message(format!("{context}: target has no matching selector")).into());
+        let binding = if let Some(route) = final_route {
+            self.resolve_selected_conformance_method_in_world(route, &route.selector, &capture)?
+        } else {
+            match capture.world().lookup_method(&self.heap, target_class, selector) {
+                Some(binding) => binding,
+                None => {
+                    let (name, _, kind) = crate::method::decode_selector(self.resolve_symbol(selector));
+                    if !matches!(kind, SignatureKind::Method(_)) {
+                        return Err(RuntimeError::Message(format!("{context}: target has no matching selector")).into());
+                    }
+                    let base = self.interner.intern(&name);
+                    capture
+                        .world()
+                        .lookup_rest_method(&self.heap, target_class, base)
+                        .filter(|binding| {
+                            crate::method::InvocationLayout::validate_signature_shape(
+                                &self.heap.method(binding.head()).signature,
+                                layout.structural_positionals(),
+                                layout.labels(),
+                                false,
+                            )
+                            .is_ok()
+                        })
+                        .ok_or_else(|| RuntimeError::Message(format!("{context}: target has no matching route")))?
                 }
-                let base = self.interner.intern(&name);
-                capture
-                    .world()
-                    .lookup_rest_method(&self.heap, target_class, base)
-                    .filter(|binding| {
-                        crate::method::InvocationLayout::validate_signature_shape(
-                            &self.heap.method(binding.head()).signature,
-                            layout.structural_positionals(),
-                            layout.labels(),
-                            false,
-                        )
-                        .is_ok()
-                    })
-                    .ok_or_else(|| RuntimeError::Message(format!("{context}: target has no matching route")))?
             }
         };
         let method = binding.head();
@@ -1063,10 +1069,15 @@ impl VM {
     /// and proves `Arm::Result <: Site::Result` (INT-SITE-ARM). The source
     /// language has no constructor for this capability.
     pub fn capture_intercepted_call(&mut self, request: InterceptionRequest) -> PhResult<Value> {
-        self.capture_intercepted_call_inner(request, None)
+        self.capture_intercepted_call_inner(request, None, None)
     }
 
-    fn capture_intercepted_call_inner(&mut self, request: InterceptionRequest, pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>) -> PhResult<Value> {
+    fn capture_intercepted_call_inner(
+        &mut self,
+        request: InterceptionRequest,
+        pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>,
+        final_route: Option<&telos_semantic::identity::CallableId>,
+    ) -> PhResult<Value> {
         let roots = self.stack.len();
         let result = (|| {
             self.stack.push(request.target);
@@ -1108,6 +1119,7 @@ impl VM {
             let resolved = self.resolve_interception_route(
                 request.target,
                 selection,
+                final_route,
                 request.selector,
                 &request.arguments,
                 supply,
@@ -1306,6 +1318,8 @@ impl VM {
                 }
             };
             let call = InterceptionCall {
+                final_route: final_route.cloned(),
+                route_site: final_route.and_then(|_| self.capture_frames(self.frames.len().saturating_sub(1)).pop()),
                 target: request.target,
                 selector: request.selector,
                 arguments: request.arguments.clone().into_boxed_slice(),
@@ -1814,7 +1828,11 @@ impl VM {
             ))
             .into());
         }
-        let invocation = self.capture_intercepted_call_inner(request, pre_specialized_arms)?;
+        let final_route = handler
+            .final_route
+            .as_ref()
+            .filter(|route| route.selector.encode() == self.resolve_symbol(request.selector));
+        let invocation = self.capture_intercepted_call_inner(request, pre_specialized_arms, final_route)?;
         // Root the capture, then build the handler window in place.
         self.stack.truncate(receiver_index);
         self.stack.push(interceptor);
@@ -2259,8 +2277,10 @@ impl VM {
         self.stack.truncate(receiver_index);
         self.stack.push(target);
         self.stack.extend_from_slice(&arguments);
-        let resolved = self.resolve_interception_target(
+        let resolved = self.resolve_interception_route(
             target,
+            ArmSelection::Receiver,
+            call.final_route.as_ref(),
             call.selector,
             &arguments,
             GenericSupply::Fixed(call.type_arguments.to_vec()),
@@ -2311,6 +2331,16 @@ impl VM {
             Err(error) => {
                 self.discard_control(id);
                 self.interception_state.release_continuation(token);
+                // Only the selected final target owns this site. A separate
+                // raise by the interceptor keeps its own source and identity.
+                if let crate::error::VmDriveError::Guest(failure) = error {
+                    if let Some(site) = &call.route_site
+                        && let Some(payload) = failure.raised_value()
+                    {
+                        return Err(self.capture_guest_raise_at(failure, payload, 0, Some(site.clone())).into());
+                    }
+                    return Err(failure.into());
+                }
                 Err(error)
             }
             Ok(CallOutcome::Returned(value)) => {

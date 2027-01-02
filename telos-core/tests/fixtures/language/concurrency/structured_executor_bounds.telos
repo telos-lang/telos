@@ -1,0 +1,88 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import Executor, Future, Task, TaskScope
+
+// Graceful close preserves the scope's accepted FIFO even when the first
+// child waits for an external producer and yields again during cleanup.
+let driver = Executor.fifo()
+let release = Future<Int>()
+let mut owner: Option<TaskScope> = None
+let mut order = 0
+let result = TaskScope.submit(|scope| {
+  owner = Some(scope)
+  scope.spawn(|| {
+    try { release.await } ensure { Task.yield(); order = 1 }
+    ()
+  })
+  scope.spawn(|| { order = order * 10 + 2; () })
+  scope.spawn(|| { order = order * 10 + 3; order })
+}, on: driver, limit: 1, pending: 2)
+driver.runUntilIdle()
+/// @expect 1
+owner.unwrap.liveCount
+/// @expect 2
+owner.unwrap.pendingCount
+/// @expect 2
+driver.snapshot.waiting
+/// @expect false
+driver.closeReady(1)
+/// @expect false
+result.isReady
+System.gc
+release.settleValue(7)
+/// @expect true
+driver.close()
+/// @expect 123
+result.await.await
+/// @expect 3
+owner.unwrap.snapshot.admitted
+/// @expect 0
+owner.unwrap.pendingCount
+/// @expect 0
+owner.unwrap.liveCount
+/// @expect 0
+driver.snapshot.active
+
+// A blocked producer learns of closure even when the only live child
+// cannot finish until that producer responds.
+let stopping = Executor.fifo()
+let input = Future<Int>()
+let mut refused = false
+let mut excess = false
+let blocked = TaskScope.submit(|scope| {
+  let child = scope.spawn(|| { input.await })
+  try {
+    scope.spawn(|| { excess = true; () })
+  } catch error {
+    refused = true
+    input.settleValue(23)
+  }
+  child.await
+}, on: stopping, limit: 1, pending: 0)
+stopping.runUntilIdle()
+/// @expect 2
+stopping.snapshot.waiting
+/// @expect false
+stopping.closeReady(1)
+/// @expect true
+refused
+/// @expect true
+stopping.close()
+/// @expect 23
+blocked.await
+/// @expect false
+excess
+/// @expect 0
+stopping.snapshot.active
+
+let invalid = Executor.fifo()
+let mut rejected = false
+try {
+  TaskScope.submit(|scope| { 1 }, on: invalid, limit: 0, pending: 1)
+} catch error { rejected = true }
+/// @expect true
+rejected
+/// @expect 0
+invalid.snapshot.active

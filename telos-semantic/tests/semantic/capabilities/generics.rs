@@ -906,3 +906,88 @@ class QueryProbe {
         assert_eq!(elements.as_ref(), expected.as_slice());
     }
 }
+
+#[test]
+fn rigid_generic_parameter_return_and_binding_mismatches_are_refuted() {
+    let f = Fixture::new(
+        r#"
+fn wrongReturn<T>(_ x: T) -> String { x }
+fn wrongLiteral<T>() -> T { 1 }
+fn wrongCrossParam<T, U>(_ x: T) -> U { x }
+fn wrongEquivalentCycle<T, U>(_ x: T) -> String where T == U { x }
+
+class Crate<V> {
+  _v: V
+  init Self(_ v: V) { _v = v }
+}
+impl<E> Crate<List<E>> {
+  bad() -> E { _v }
+}
+
+fn wrongBindingAndAssign<T>(_ x: T) -> Unit {
+  let s: String = x
+  let mut m: String = "ok"
+  m = x
+}
+"#,
+    );
+    let return_mismatches = f.diagnostics(DiagnosticCode::ReturnMismatch);
+    assert_eq!(return_mismatches.len(), 5, "expected 5 ReturnMismatch diagnostics: {:?}", f.analysis.snapshot.diagnostics);
+    assert_eq!(
+        f.diagnostics(DiagnosticCode::BindingInitializerMismatch).len(),
+        1,
+        "expected BindingInitializerMismatch: {:?}",
+        f.analysis.snapshot.diagnostics
+    );
+    assert_eq!(
+        f.diagnostics(DiagnosticCode::AssignmentMismatch).len(),
+        1,
+        "expected AssignmentMismatch: {:?}",
+        f.analysis.snapshot.diagnostics
+    );
+}
+
+#[test]
+fn valid_bounded_equivalent_and_inferred_generics_still_pass() {
+    let f = Fixture::new(
+        r#"
+base class Animal {
+  init Self() {}
+}
+class Dog is Animal {
+  init Self() { super() }
+}
+trait Tag {
+  tag() -> Int
+}
+
+fn identity<T>(_ x: T) -> T { x }
+fn neverToParam<T>() -> T { throw Error("never") }
+fn paramToAny<T>(_ x: T) -> Any { x }
+fn paramToUnion<T>(_ x: T) -> T | Int { x }
+fn boundedUpper<T>(_ x: T) -> Animal where T <: Animal {
+  let mut holder: Animal = x
+  if true {
+    holder = x
+  }
+  holder
+}
+fn transitiveUpper<T, U>(_ x: T) -> Animal where T == U, U <: Animal { x }
+fn equivalentLower<T>(_ d: Dog) -> T where T == Animal { d }
+fn traitBoundExistential<T>(_ x: T) -> any Tag where T |= Tag { x }
+
+class InferenceProbe {
+  Self.useInference() -> Unit {
+    let i = identity(1)
+    let s = identity("ok")
+    let d = boundedUpper(Dog())
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let use_inf = f.callable("InferenceProbe", "useInference", DispatchSide::Class);
+    assert_eq!(f.binding(use_inf, "i").current.ty(), Some(f.ty("Int")));
+    assert_eq!(f.binding(use_inf, "s").current.ty(), Some(f.ty("String")));
+    assert_eq!(f.binding(use_inf, "d").current.ty(), Some(f.ty("Animal")));
+}

@@ -285,6 +285,7 @@ impl Value {
                 Object::AttributeInvocation(_) => "<attribute invocation>".to_string(),
                 Object::AttributeLayoutSlot(slot) => format!("<layout slot @{}:{}>", slot.application.name, slot.key),
                 Object::StorageCell(_) => "<storage cell>".to_string(),
+                Object::Raised(_) => "<raised>".to_string(),
                 Object::AdtCase(_) => "<case>".to_string(),
                 Object::OptionSome(_) => render_option(*self, vm, true),
                 Object::AssociatedFamily(_) => "<associated family>".to_string(),

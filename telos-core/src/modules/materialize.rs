@@ -52,7 +52,7 @@ fn remap_runtime_conformance_slot(slot: &mut crate::typing::RuntimeConformanceSl
             remap_runtime_bindings(type_bindings, pool_id);
             remap_runtime_indexed_conformance_slots(nested_slots, pool_id);
         }
-        crate::typing::RuntimeConformanceSlotRecipe::Forwarded(_) => {}
+        crate::typing::RuntimeConformanceSlotRecipe::Forwarded(_) | crate::typing::RuntimeConformanceSlotRecipe::Packed(_) => {}
     }
 }
 
@@ -349,6 +349,14 @@ fn remap_executable_pattern_recipes(pattern: &mut crate::modules::semantic_lower
     }
 }
 
+fn remap_existential_evidence(evidence: &mut super::semantic_lowering::ExistentialEvidenceRecipe, pool_id: crate::typing::MetadataPoolId) {
+    for view in &mut evidence.views {
+        for slot in view.slots.iter_mut().flatten() {
+            remap_runtime_conformance_slot(slot, pool_id);
+        }
+    }
+}
+
 fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering::ModuleLoweringSemantics, pool_id: crate::typing::MetadataPoolId) {
     for spec in lowering.type_form_values.values_mut() {
         match spec {
@@ -358,6 +366,22 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                 *recipe = remap_runtime_type_recipe(*recipe, pool_id);
             }
             _ => {}
+        }
+    }
+    // A packed conditional method can carry type recipes both directly
+    // and beneath a default's sibling selection. Relocate them before
+    // bytecode capture just like an ordinary call environment.
+    for pack in lowering.existential_packs.values_mut() {
+        use super::semantic_lowering::ExistentialPackRecipe;
+        match &mut pack.recipe {
+            ExistentialPackRecipe::Exact(evidence) | ExistentialPackRecipe::Assumed(evidence) | ExistentialPackRecipe::Derived(evidence) => {
+                remap_existential_evidence(evidence, pool_id);
+            }
+            ExistentialPackRecipe::Union { alternatives } => {
+                for (_, evidence) in alternatives {
+                    remap_existential_evidence(evidence, pool_id);
+                }
+            }
         }
     }
     for pack in lowering.checked_existential_packs.values_mut() {
@@ -1879,10 +1903,13 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("module {id} not found in registry")))?
             .object;
         let mut bindings = CompileBindings::from_executable_linked_program(&program.linked, id);
-        if let (Some(b), Some(snapshot)) = (bindings.as_mut(), program.semantic_snapshot.as_ref())
-            && let Some(alias) = snapshot.cli_derivation_aliases.get(id)
-        {
-            b.register_runtime_module_alias(&alias.local_alias, &alias.cli_root_module);
+        if let (Some(b), Some(snapshot)) = (bindings.as_mut(), program.semantic_snapshot.as_ref()) {
+            if let Some(alias) = snapshot.cli_derivation_aliases.get(id) {
+                b.register_runtime_module_alias(&alias.local_alias, &alias.cli_root_module);
+            }
+            for alias in snapshot.recipe_aliases.get(id).into_iter().flatten() {
+                b.register_runtime_module_alias(&alias.name, &alias.provider);
+            }
         }
         let observe = program.observe_expectations && id == &program.entry;
         let closure = if let Some(unit) = program.semantic_snapshot.as_ref().and_then(|s| s.sources.get(id)) {
@@ -2020,6 +2047,7 @@ mod tests {
                     )]),
                     conformance_slots: Box::new([]),
                 })),
+                call_selector: None,
             },
         );
 
@@ -2033,6 +2061,57 @@ mod tests {
                 node: TypeNodeId(204),
             })
         );
+    }
+
+    #[test]
+    fn packed_conditional_siblings_use_the_installed_module_pool() {
+        use crate::modules::semantic_lowering::{
+            ExistentialEvidenceRecipe, ExistentialPackRecipe, ExistentialPackSpec, ExistentialViewRecipe, ModuleLoweringSemantics, RuntimeDiscriminator,
+        };
+        use crate::typing::{MetadataPoolId, RuntimeConformanceSlotRecipe as Slot, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_common::{range::SourceRange, selector::Selector};
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
+        use telos_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef, type_node::TypeNodeId};
+
+        let module = telos_modules::ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "Example".into());
+        let view = telos_semantic::traits::TraitRef::new(owner.clone(), Box::new([]) as Box<[_]>);
+        let selector = Selector::getter("detail").unwrap();
+        let callable = CallableId::new(owner, selector.clone(), DispatchSide::Instance);
+        let parameter = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(telos_semantic::metadata::stable_identity::to_stable_callable(&callable)),
+            index: 0,
+        };
+        let evidence = |pool| {
+            let direct = Slot::DerivedConditional {
+                callable: callable.clone(),
+                selector: selector.clone(),
+                type_bindings: Box::new([(parameter.clone(), RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, node: TypeNodeId(8) }))]),
+                nested_slots: Box::new([]),
+            };
+            let default = Slot::Selection {
+                callable: callable.clone(),
+                selector: selector.clone(),
+                nested_slots: Box::new([(3, direct.clone())]),
+            };
+            ExistentialEvidenceRecipe {
+                views: Box::new([ExistentialViewRecipe {
+                    trait_ref: view.clone(),
+                    slots: Box::new([None, Some(direct), Some(default)]),
+                }]),
+            }
+        };
+        let pack = |pool| ExistentialPackSpec {
+            target_trait_ref: view.clone(),
+            recipe: ExistentialPackRecipe::Union {
+                alternatives: Box::new([(RuntimeDiscriminator::Any, evidence(pool))]),
+            },
+        };
+        let site = SourceRange { start: 1, end: 2 };
+        let mut lowering = ModuleLoweringSemantics::new(module);
+        lowering.existential_packs.insert(site, pack(MetadataPoolId(0)));
+        remap_lowering_metadata_pool(&mut lowering, MetadataPoolId(2));
+        assert_eq!(lowering.existential_packs[&site], pack(MetadataPoolId(2)));
     }
 
     #[test]
@@ -2075,6 +2154,7 @@ mod tests {
                 )]),
                 conformance_slots: Box::new([]),
             })),
+            call_selector: None,
         };
         let span = SourceRange { start: 0, end: 1 };
         let source = telos_modules::SourceId("test".into());

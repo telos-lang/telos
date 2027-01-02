@@ -1,24 +1,40 @@
 //! Deterministic delay schedules for retry and polling loops.
+//!
+//! Compute the delay separately when a caller owns the timer. Use
+//! waitBefore only after deciding to retry. The schedule keeps no counter,
+//! so two operations can share a policy and restart independently.
+//!
+//! ```telos
+//! from universe.concurrency import Backoff
+//! from universe.testing import example, test
+//! from universe.time import Duration
+//!
+//! @example
+//! fn retrySchedule() -> Unit {
+//!   let policy = Backoff.exponential(Duration.milliseconds(5), Duration.milliseconds(20))
+//!   print(policy.delayFor(1).nanoseconds)
+//! }
+//!
+//! @test
+//! fn capsBetweenDoublings() -> Unit {
+//!   let cap = Duration.milliseconds(15)
+//!   let policy = Backoff.exponential(Duration.milliseconds(5), cap)
+//!   if policy.delayFor(0) != Duration.milliseconds(5) { throw Error("Wrong first delay") }
+//!   if policy.delayFor(2) != cap { throw Error("Exceeded retry cap") }
+//! }
+//! ```
 
 from universe.diagnostic.argument import ArgumentError
 from universe.time.duration import Duration
 from universe.system import System
 
-/// A deterministic delay schedule.
+/// A stateless schedule for the delay before each retry. Retry zero follows
+/// the initial failed attempt. The caller tracks the index and decides when
+/// to stop retrying.
 ///
-/// `retry` is zero-based:
-///
-/// - `0` is the first retry after the initial operation failed;
-/// - `1` is the second retry;
-/// - and so on.
-///
-/// `Backoff::None` always returns zero.
-/// `Backoff::Fixed(d)` always returns `d`.
-/// `Backoff::Exponential(initial, maximum)` returns:
-///
-///     min(maximum, initial * 2^retry)
-///
-/// Exponential calculation saturates at `maximum` and must not overflow.
+/// `None` gives zero delay. `Fixed` uses the same delay every time.
+/// `Exponential` uses `min(maximum, initial * 2^retry)`. Use the factory
+/// methods to validate the durations.
 export const data Backoff {
   /// Performs retries without a delay.
   None
@@ -36,11 +52,15 @@ export const data Backoff {
 }
 
 impl Backoff {
-  /// No delay between retries
+  /// A reusable policy that adds no delay between attempts.
   const Self.none -> Backoff
     = Backoff::None
 
-  /// A constant delay between retries
+  /// Creates a policy that waits the same amount before every retry.
+  ///
+  /// @param delay Nonnegative delay between attempts.
+  /// @returns A fixed schedule, including zero for immediate retries.
+  /// @raises ArgumentError If `delay` is negative.
   Self.fixed(_ delay: Duration) -> Backoff {
     if delay < Duration.milliseconds(0) {
       throw ArgumentError(
@@ -51,7 +71,12 @@ impl Backoff {
     Backoff::Fixed(delay)
   }
 
-  /// Exponential delay capped at `maximum`
+  /// Creates a schedule that doubles the delay on each retry up to a cap.
+  ///
+  /// @param initial Nonnegative delay before retry zero.
+  /// @param maximum Largest delay the schedule can return.
+  /// @returns A schedule that stays at the cap once reached.
+  /// @raises ArgumentError If `initial` is negative or `maximum` is below `initial`.
   Self.exponential(
     _ initial: Duration,
     _ maximum: Duration,
@@ -71,7 +96,11 @@ impl Backoff {
     Backoff::Exponential(initial, maximum)
   }
 
-  /// Delay before zero-based retry `retry`.
+  /// Calculates a delay without sleeping or changing the schedule.
+  ///
+  /// @param retry Zero-based retry index after the initial attempt.
+  /// @returns The delay to apply before this retry.
+  /// @raises ArgumentError If `retry` is negative.
   delayFor(_ retry: Int) -> Duration {
     if retry < 0 {
       throw ArgumentError(
@@ -98,9 +127,11 @@ impl Backoff {
     }
   }
 
-  /// Asynchronously suspends the current fiber for the calculated backoff delay.
+  /// Waits for the scheduled delay on the current fiber. A zero delay returns
+  /// immediately without starting a timer.
   ///
-  /// @param attempt — Zero-indexed attempt number.
+  /// @param attempt Zero-based retry index, with zero denoting the first retry.
+  /// @raises ArgumentError If `attempt` is negative.
   waitBefore(_ attempt: Int) -> Unit {
     let delay = delayFor(attempt)
     if delay == 0 {

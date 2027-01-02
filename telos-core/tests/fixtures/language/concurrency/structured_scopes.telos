@@ -1,0 +1,88 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationReason, Future, Task, TaskOutcome, TaskScope
+
+let mut order = 0
+let closed = TaskScope.bounded(1, pending: 2, run: |scope| {
+  scope.spawn(|| { order = order * 10 + 1; () })
+  scope.spawn(|| { order = order * 10 + 2; () })
+  scope.spawn(|| { order = order * 10 + 3; () })
+  if scope.liveCount != 1 or scope.pendingCount != 2 { throw Error("wrong admission count") }
+  if scope.trySpawn(|| { 4 }).isSome { throw Error("accepted excess work") }
+  scope
+})
+/// @expect 123
+order
+/// @expect false
+closed.isOpen
+/// @expect 0
+closed.liveCount
+/// @expect 0
+closed.pendingCount
+/// @expect false
+closed.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+closed.trySpawn(|| { 5 }).isNone
+
+let bodyFailure = Error("body failed")
+let mut primary = false
+let mut ran = false
+let mut pending: Option<Task<Int>> = None
+try {
+  TaskScope.bounded<Unit>(1, pending: 1, run: |scope| {
+    scope.spawn(|| { ran = true; () })
+    pending = Some(scope.spawn(|| { ran = true; 42 }))
+    throw bodyFailure
+  })
+} catch error {
+  primary = error === bodyFailure
+}
+/// @expect true
+primary
+/// @expect false
+ran
+/// @expect true
+match pending.unwrap.join() {
+  TaskOutcome::Cancelled(reason) => reason === CancellationReason::ScopeClosed
+  _ => false
+}
+
+let childFailure = Error("child failed")
+let mut childPrimary = false
+try {
+  TaskScope.bounded(1, pending: 1, run: |scope| {
+    scope.spawn<Int>(|| { throw childFailure })
+    scope.spawn(|| { ran = true; () })
+    ()
+  })
+} catch error {
+  childPrimary = error === childFailure
+}
+/// @expect true
+childPrimary
+/// @expect false
+ran
+
+let result = TaskScope.bounded(1, pending: 0, run: |scope| {
+  let child = scope.spawn(|| {
+    let mut refused = false
+    try { scope.spawn(|| { 3 }) } catch error { refused = true }
+    refused
+  })
+  let next = scope.spawn(|| { 93 })
+  if child.await { next.await } else { -1 }
+})
+/// @expect 93
+result
+
+let nested = Future.async || {
+  TaskScope.run |scope| {
+    let mut value = 0
+    let child = scope.spawn(|| { value = 7; () })
+    || { value }
+  }
+}
+/// @expect 7
+nested.await.call()

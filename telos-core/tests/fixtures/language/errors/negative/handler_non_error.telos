@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic, message: "a concrete handler target must be an Error") "type-test.invalid-target-kind"
+
+try { print("body") } on Int number { () }

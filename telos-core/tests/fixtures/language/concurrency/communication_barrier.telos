@@ -1,0 +1,73 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+from universe.concurrency import Barrier, BarrierResult, Future, CancellationSource, CancellationReason
+
+fn roundCode(_ result: BarrierResult) -> Int {
+  match result {
+    BarrierResult::Released(generation, leader) => {
+      if leader { return generation * 10 + 1 }
+      generation * 10
+    }
+    BarrierResult::Broken(generation, _) => -generation - 1
+  }
+}
+
+let single = Barrier(1)
+let only = single.register()
+/// @expect 1
+roundCode(only.arrive())
+/// @expect 11
+roundCode(only.arrive())
+
+let barrier = Barrier(3)
+let a = barrier.register()
+let b = barrier.register()
+let c = barrier.register()
+let source = CancellationSource()
+let first = Future.async || { roundCode(a.arrive(cancelling: source.token)) }
+let second = Future.async || { roundCode(b.arrive()) }
+System.runScheduled()
+let mut duplicate = false
+try { a.arrive() } catch e { duplicate = true }
+/// @expect true
+duplicate
+/// @expect 1
+roundCode(c.arrive())
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect 0
+first.await
+/// @expect 0
+second.await
+/// @expect 1
+barrier.generation
+
+let lost = CancellationSource()
+let left = Future.async || { roundCode(c.arrive()) }
+let right = Future.async || { roundCode(b.arrive(cancelling: lost.token)) }
+System.runScheduled()
+lost.requestCancellation(CancellationReason::Explicit)
+/// @expect -2
+roundCode(a.arrive())
+/// @expect true
+barrier.reset()
+/// @expect -2
+left.await
+/// @expect -2
+right.await
+let mut expired = false
+try { a.arrive() } catch e { expired = true }
+/// @expect true
+expired
+let x = barrier.register()
+let y = barrier.register()
+let z = barrier.register()
+let retriedX = Future.async || { roundCode(x.arrive()) }
+let retriedY = Future.async || { roundCode(y.arrive()) }
+System.runScheduled()
+/// @expect 21
+roundCode(z.arrive())
+/// @expect 20
+retriedX.await
+/// @expect 20
+retriedY.await

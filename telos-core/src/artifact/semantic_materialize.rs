@@ -282,6 +282,7 @@ impl<'a> SemanticPoolRelocator<'a> {
                 requirement: trait_requirement(&row.requirement)?,
                 requirement_slot: row.requirement_slot,
                 call_environment_recipe,
+                call_selector: None,
             });
         }
 
@@ -296,7 +297,35 @@ impl<'a> SemanticPoolRelocator<'a> {
                 view_hint: row.view_hint,
                 slot: row.slot,
                 erases_self_result: row.erases_self_result,
+                call_selector: None,
             });
+        }
+
+        for entry in &self.source.trait_call_selectors {
+            let selector = Selector::try_decode_exact(&entry.call_selector).map_err(|error| internal(error.to_string()))?;
+            match &entry.target {
+                portable::PortableTraitCallTargetV1::TraitInvocation { index } => {
+                    let spec = output
+                        .runtime_trait_invocations
+                        .get_mut(*index as usize)
+                        .ok_or_else(|| internal(format!("trait call selector target {} is absent", index)))?;
+                    spec.call_selector = Some(selector);
+                }
+                portable::PortableTraitCallTargetV1::TraitRequirementInvocation { index } => {
+                    let spec = output
+                        .trait_requirement_invocations
+                        .get_mut(*index as usize)
+                        .ok_or_else(|| internal(format!("trait requirement call selector target {} is absent", index)))?;
+                    spec.call_selector = Some(selector);
+                }
+                portable::PortableTraitCallTargetV1::ExistentialRequirementInvocation { index } => {
+                    let spec = output
+                        .existential_requirement_invocations
+                        .get_mut(*index as usize)
+                        .ok_or_else(|| internal(format!("existential requirement call selector target {} is absent", index)))?;
+                    spec.call_selector = Some(selector);
+                }
+            }
         }
 
         for row in &self.source.existential_packs {
@@ -537,6 +566,16 @@ impl<'a> SemanticPoolRelocator<'a> {
                     .collect::<PhResult<Vec<_>>>()?
                     .into_boxed_slice(),
             },
+            portable::PortableConformanceSlotV1::Packed { invocation } => {
+                RuntimeConformanceSlotRecipe::Packed(Arc::new(ExistentialRequirementInvocationSpec {
+                    trait_ref: telos_semantic::traits::TraitRef::new(from_stable_declaration(&invocation.trait_ref).map_err(internal)?, Vec::new()),
+                    requirement: trait_requirement(&invocation.requirement)?,
+                    view_hint: invocation.view_hint,
+                    slot: invocation.slot,
+                    erases_self_result: invocation.erases_self_result,
+                    call_selector: None,
+                }))
+            }
             portable::PortableConformanceSlotV1::Forwarded { slot } => RuntimeConformanceSlotRecipe::Forwarded(*slot),
             portable::PortableConformanceSlotV1::DerivedConditional {
                 callable,
@@ -797,6 +836,7 @@ impl<'a> SemanticPoolRelocator<'a> {
                         .ok_or_else(|| internal(format!("trait call environment {} is absent", id.0)))
                 })
                 .transpose()?,
+            call_selector: None,
         })
     }
 

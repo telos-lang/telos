@@ -3,6 +3,8 @@
 //! [`Bytes`] provides efficient manipulation, slicing, mutation, and encoding
 //! operations on contiguous byte buffers.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol, AnyError
+from universe.text.format import Display
 from universe.iteration import Iterate, SequentialSource, SequentialIter
 from universe.traits import Eq, Hash
 from universe.concurrency import Future
@@ -581,7 +583,7 @@ class BufferedWriter is Resource {
       throw e
     }
 
-    return submitted.catch |error: Error| {
+    return submitted.catch |error: AnyError| {
       self.restorePending(chunk, offset)
       throw error
     }.then<Dynamic>(|count| {
@@ -721,7 +723,7 @@ class BufferedWriter is Resource {
       _busy = false
       throw e
     }
-    operation.catch |error: Error| {
+    operation.catch |error: AnyError| {
       _busy = false
       throw error
     }
@@ -761,7 +763,7 @@ class BufferedWriter is Resource {
       _busy = false
       throw e
     }
-    operation.catch |error: Error| {
+    operation.catch |error: AnyError| {
       _busy = false
       throw error
     }
@@ -833,3 +835,13 @@ class BufferedReader is Resource {
 
 export Bytes, Path, OpenMode, BytesReader, BytesWriter, BufferedReader, BufferedWriter
 export UnflushedError, ConcurrentOperationError, StreamProtocolError, WriteZeroError
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for UnflushedError {}
+impl ErrorProtocol for UnflushedError {}
+impl Display for ConcurrentOperationError {}
+impl ErrorProtocol for ConcurrentOperationError {}
+impl Display for StreamProtocolError {}
+impl ErrorProtocol for StreamProtocolError {}
+impl Display for WriteZeroError {}
+impl ErrorProtocol for WriteZeroError {}

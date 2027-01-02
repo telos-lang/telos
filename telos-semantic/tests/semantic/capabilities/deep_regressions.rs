@@ -310,3 +310,182 @@ class Probe {
     f.assert_binding_expectation(run, "observed", binding().current(expected));
     f.assert_no_error_diagnostics();
 }
+
+#[test]
+fn suspension_preserves_snapshots_and_requires_a_fresh_mutable_test() {
+    let f = Fixture::new(
+        r#"
+class Gate {
+  await -> Bool { false }
+}
+class Probe {
+  Self.run(_ gate: Gate, _ input: Int | String) -> Unit {
+    let mut current: Int | String = input
+    let writer = || { current = "changed" }
+    if current is Int {
+      let saved = current
+      let ignored = gate.await
+      let observed = current
+      let retained = saved
+      if current is Int {
+        let checked = current
+      }
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    f.assert_binding_established(run, "saved", f.ty("Int"));
+    f.assert_binding_established(run, "retained", f.ty("Int"));
+    f.assert_union_members(f.binding(run, "observed").current.ty().unwrap(), &[f.ty("Int"), f.ty("String")]);
+    f.assert_binding_established(run, "checked", f.ty("Int"));
+}
+
+#[test]
+fn suspension_in_right_operand_cannot_replay_a_stale_left_fact() {
+    let f = Fixture::new(
+        r#"
+class Gate {
+  resume -> Bool { false }
+}
+class Probe {
+  Self.run(_ gate: Gate, _ input: Object) -> Unit {
+    let mut current: Object = input
+    if current is Int and gate.resume {
+      let stale = current
+    }
+    if gate.resume and current is Int {
+      let fresh = current
+    }
+    if input is Int and gate.resume {
+      let saved = input
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    assert_eq!(f.binding(run, "stale").current.ty(), Some(f.ty("Object")));
+    f.assert_binding_established(run, "fresh", f.ty("Int"));
+    f.assert_binding_established(run, "saved", f.ty("Int"));
+}
+
+#[test]
+fn suspension_in_a_failed_guard_invalidates_outer_flow_for_later_arms() {
+    let f = Fixture::new(
+        r#"
+class Gate {
+  await -> Bool { false }
+}
+class Probe {
+  Self.run(_ gate: Gate, _ input: Bool) -> Int | String {
+    let mut current: Int | String = 1
+    match input {
+      snapshot if gate.await => current
+      _ => current
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    let resolution = run.match_resolutions.values().next().expect("checked match");
+    assert!(resolution.arms[0].guard.as_ref().unwrap().invalidates_opaque_flow);
+    for arm in &resolution.arms {
+        f.assert_union_members(arm.branch_result.ty().unwrap(), &[f.ty("Int"), f.ty("String")]);
+    }
+}
+
+#[test]
+fn suspension_separates_the_match_snapshot_from_mutable_scrutinee_storage() {
+    let f = Fixture::new(
+        r#"
+data Choice { Left(_ value: Int) Right }
+class Gate {
+  test() -> Bool { false }
+}
+class Probe {
+  Self.run(_ gate: Gate, _ input: Choice) -> Choice {
+    let mut current: Choice = input
+    match current {
+      Choice::Left(x) if gate.test() => current
+      Choice::Left(y) => current
+      Choice::Right => current
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    let resolution = run.match_resolutions.values().next().expect("checked match");
+    for arm in &resolution.arms {
+        assert_eq!(arm.branch_result.ty(), Some(f.ty("Choice")));
+    }
+    let snapshot = &resolution.arms[1].bindings[0];
+    assert_eq!(snapshot.name.as_ref(), "y");
+    assert_eq!(snapshot.knowledge.ty(), Some(f.ty("Int")));
+}
+
+#[test]
+fn suspension_rules_preserve_pure_conditions_and_the_or_skip_path() {
+    let f = Fixture::new(
+        r#"
+class Gate {
+  resume -> Bool { false }
+}
+class Probe {
+  Self.run(_ gate: Gate, _ input: Object, _ flag: Bool) -> Unit {
+    let mut current: Object = input
+    if current is Int and flag {
+      let passive = current
+    }
+    if current is not Int or gate.resume {
+      let ignored = flag
+    } else {
+      let stale = current
+    }
+    if gate.resume or current is not Int {
+      let ignoredAgain = flag
+    } else {
+      let checked = current
+    }
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    f.assert_binding_established(run, "passive", f.ty("Int"));
+    assert_eq!(f.binding(run, "stale").current.ty(), Some(f.ty("Object")));
+    f.assert_binding_established(run, "checked", f.ty("Int"));
+}
+
+#[test]
+fn suspension_hidden_behind_a_helper_callback_or_dynamic_send_uses_the_same_rule() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  Self.invoke<T>(_ action: () -> T) -> T { action() }
+  Self.run(_ other: Dynamic) -> Unit {
+    let mut current: Int | String = 1
+    let writer = || { current = "changed" }
+    Probe.invoke(writer)
+    let afterCall = current
+    current = 2
+    other.next()
+    let afterSend = current
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Probe", "run", DispatchSide::Class);
+    for name in ["afterCall", "afterSend"] {
+        f.assert_union_members(f.binding(run, name).current.ty().unwrap(), &[f.ty("Int"), f.ty("String")]);
+    }
+}

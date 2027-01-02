@@ -1,5 +1,10 @@
 from universe.diagnostic.protocol import Error, BaseError, ErrorDetails, AnyError
 from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+export trait PluginIssue where Self |= Error {
+  nativeCode -> Int
+}
 
 export class PluginFailure is BaseError {
   _nativeCode: Int
@@ -14,5 +19,17 @@ export class PluginFailure is BaseError {
 
 impl Display for PluginFailure {}
 impl Error for PluginFailure {}
+impl PluginIssue for PluginFailure {}
+
+// Neither presentation nor transfer needs Debug or equality on the payload.
+export data PluginReport<T>(nativeCode: Int, payload: T)
+impl<T> Display for PluginReport<T> {
+  format(_ writer: any TextWriter) -> Unit { writer.write("report") }
+}
+impl<T> Error for PluginReport<T> {
+  message -> String = "report"
+}
+impl<T> PluginIssue for PluginReport<T> {}
 
 export fn asError(_ failure: PluginFailure) -> AnyError { failure }
+export fn packIssue<E>(_ failure: E) -> AnyError where E |= Error { failure }

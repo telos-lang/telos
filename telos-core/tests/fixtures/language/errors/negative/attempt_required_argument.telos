@@ -1,0 +1,7 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! @expect.diagnostic(phase: semantic, message: "capture requires a callable with a zero-argument route") "type.call.shape_mismatch"
+
+let needsOne: (Int) -> Int = |x: Int| { x }
+needsOne.attempt()

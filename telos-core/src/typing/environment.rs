@@ -23,6 +23,9 @@ pub enum RuntimeConformanceSlotRecipe {
         nested_slots: Box<[(u16, RuntimeConformanceSlotRecipe)]>,
     },
     Forwarded(u16),
+    /// Resolve this requirement from the packed receiver at use, even
+    /// when the call itself has no such receiver (e.g. a success case).
+    Packed(Arc<crate::modules::semantic_lowering::ExistentialRequirementInvocationSpec>),
     DerivedConditional {
         callable: telos_semantic::identity::CallableId,
         selector: telos_common::selector::Selector,

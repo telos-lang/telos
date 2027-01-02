@@ -1,0 +1,29 @@
+from universe.diagnostic.attributes import error
+from universe.diagnostic.protocol import Error, AnyError
+from recipe_provider import WireError, HttpError, CheckoutError, Spanned
+
+@error("client", code: "E_WIRE")
+data LocalFailure()
+
+fn describe<T>(_ input: T) -> String where T |= Error { input.message }
+
+let failure = WireError::Bad(actual: 42, offset: 7)
+let wrapped = CheckoutError::Payment(failure)
+let erased: AnyError = wrapped
+print(failure.message)
+print(describe(wrapped))
+print(erased.message)
+print(erased.cause.unwrap is WireError)
+print(wrapped.diagnosticCode.unwrap)
+print(wrapped.help.unwrap)
+print(HttpError(underlying: Option::None).cause)
+print(HttpError(underlying: Option::Some(failure)).cause.unwrap.message)
+print(LocalFailure().message)
+
+let located = Spanned(offset: 7, inner: failure)
+let packed: AnyError = located
+print(located.message)
+print(describe(located))
+print(packed.message)
+print(packed.cause.unwrap is WireError)
+print(packed.cause.unwrap.message)

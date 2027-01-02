@@ -366,7 +366,7 @@ fn analyze_static_expression_with_demands_at(
                     .any(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error);
             if solved.is_some() && source_valid {
                 if let Err(status) = context.accept_sequence_owner(owner) {
-                    typed_result.status = status.clone();
+                    typed_result.fail_publication(status.clone());
                     context.sync_expression_outcome(&typed_result);
                     if !context.diagnostics[diagnostic_start..]
                         .iter()

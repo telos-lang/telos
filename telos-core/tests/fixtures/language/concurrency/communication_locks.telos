@@ -1,0 +1,117 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+from universe.concurrency import Semaphore, PermitResult, Mutex, LockResult, Future, CancellationSource, CancellationReason
+
+let permits = Semaphore(3)
+let mut immediateCalls = 0
+let immediate = permits.withPermits(1, || { immediateCalls = immediateCalls + 1; 17 })
+/// @expect 17
+immediate
+/// @expect 1
+immediateCalls
+/// @expect 3
+permits.available
+
+let release = Future<Unit>()
+let holder = Future.async || { permits.withPermits(2, || { release.await }) }
+let source = CancellationSource()
+let large = Future.async || { permits.withPermits(3, || { 3 }, cancelling: source.token) }
+let small = Future.async || { permits.withPermits(1, || { 1 }) }
+System.runScheduled()
+/// @expect 1
+permits.available
+/// @expect false
+small.isReady
+/// @expect true
+match permits.tryWithPermits(1, || { 0 }) {
+  PermitResult::Busy => true
+  _ => false
+}
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect 0
+permits.available
+System.runScheduled()
+/// @expect true
+large.outcome.unwrap.isErr
+/// @expect 1
+small.await
+/// @expect 1
+permits.available
+release.settleValue(())
+holder.await
+/// @expect 3
+permits.available
+
+let state = List<Int>()
+let mutex = Mutex<List<Int>>(state)
+let gate = Future<Unit>()
+let first = Future.async || {
+  mutex.withLock<Int>(|items| {
+    items.append(1)
+    gate.await
+    throw Error("owner failed")
+  })
+}
+let abandoned = CancellationSource()
+let second = Future.async || {
+  mutex.withLock(|items| { items.append(2); 2 }, cancelling: abandoned.token)
+}
+let third = Future.async || {
+  mutex.withLock |items| { items.append(3); items.size }
+}
+System.runScheduled()
+/// @expect 1
+state.size
+abandoned.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+match mutex.tryWithLock(|items| { items.size }) {
+  LockResult::Busy => true
+  _ => false
+}
+gate.settleValue(())
+System.runScheduled()
+/// @expect true
+first.outcome.unwrap.isErr
+/// @expect true
+second.outcome.unwrap.isErr
+/// @expect 2
+third.await
+/// @expect 3
+state.at(1)
+let mut recursive = false
+try {
+  mutex.withLock |items| { mutex.withLock |inner| { inner.size } }
+} catch e { recursive = true }
+/// @expect true
+recursive
+/// @expect true
+match mutex.tryWithLock(|items| { items.size }) {
+  LockResult::Acquired(size) => size == 2
+  _ => false
+}
+
+// Release the head from the owner, then cancel the selected successor
+// before it runs. A try operation cannot steal that committed reservation.
+let one = Semaphore(1)
+let request = CancellationSource()
+let mut ran = false
+let mut barged = false
+let selected = one.withPermits(1, || {
+  let contender = Future.async || {
+    one.withPermits(1, || { ran = true; () }, cancelling: request.token)
+  }
+  System.runScheduled()
+  contender
+})
+one.tryWithPermits(1, || { barged = true; () })
+request.requestCancellation(CancellationReason::Explicit)
+System.runScheduled()
+/// @expect false
+barged
+/// @expect false
+ran
+/// @expect true
+selected.outcome.unwrap.isErr
+/// @expect 1
+one.available

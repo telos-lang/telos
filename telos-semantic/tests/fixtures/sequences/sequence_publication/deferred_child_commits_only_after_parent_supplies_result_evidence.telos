@@ -1,6 +1,6 @@
 
 class Consumer {
-  Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
+  Self.choose<T, U>(_ values: Vector<T, 1>) -> U { throw Error("signature only") }
   Self.use<U>(_ value: U, _ witness: U) -> U { value }
   Self.run() -> Dynamic {
     let result = Consumer.use(Consumer.choose(<Int, 1>[1]), 42)

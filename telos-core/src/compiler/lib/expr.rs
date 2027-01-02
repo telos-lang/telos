@@ -2187,9 +2187,9 @@ impl<'vm> Compiler<'vm> {
                                 })
                                 .map(|(_, spec)| spec.clone())
                         });
-                        if self.emit_existential_requirement_if_present(arity, call.range)?
-                            || self.emit_trait_requirement_if_present(arity, call.range)?
-                            || self.emit_trait_invoke_if_present(arity, call.range)?
+                        if self.emit_existential_requirement_at_site_for_selector(arity, call.range, None, Some(selector.as_str()))?
+                            || self.emit_trait_requirement_at_site_for_selector(arity, call.range, None, Some(selector.as_str()))?
+                            || self.emit_trait_invoke_at_site_for_selector(arity, call.range, None, Some(selector.as_str()))?
                         {
                         } else if let Some(spec) = is_conditional {
                             let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);
@@ -2674,9 +2674,9 @@ impl<'vm> Compiler<'vm> {
                                 })
                                 .map(|(_, spec)| spec.clone())
                         });
-                        if self.emit_existential_requirement_if_present(arity, method_call.range)?
-                            || self.emit_trait_requirement_if_present(arity, method_call.range)?
-                            || self.emit_trait_invoke_if_present(arity, method_call.range)?
+                        if self.emit_existential_requirement_at_site_for_selector(arity, method_call.range, None, Some(selector.as_str()))?
+                            || self.emit_trait_requirement_at_site_for_selector(arity, method_call.range, None, Some(selector.as_str()))?
+                            || self.emit_trait_invoke_at_site_for_selector(arity, method_call.range, None, Some(selector.as_str()))?
                         {
                         } else if let Some(spec) = is_conditional {
                             let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);
@@ -2912,9 +2912,9 @@ impl<'vm> Compiler<'vm> {
                 let selector = make_signature(&set_prop.property, SignatureKind::Setter);
                 let selector_sym = self.vm.interner.intern(&selector);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), set_prop.range)?;
-                if self.emit_existential_requirement_if_present(1, set_prop.range)?
-                    || self.emit_trait_requirement_if_present(1, set_prop.range)?
-                    || self.emit_trait_invoke_if_present(1, set_prop.range)?
+                if self.emit_existential_requirement_at_site_for_selector(1, set_prop.range, None, Some(selector.as_str()))?
+                    || self.emit_trait_requirement_at_site_for_selector(1, set_prop.range, None, Some(selector.as_str()))?
+                    || self.emit_trait_invoke_at_site_for_selector(1, set_prop.range, None, Some(selector.as_str()))?
                 {
                 } else {
                     self.emit_invoke(1, selector_idx, set_prop.range, InvocationAuthority::Ordinary)?;
@@ -2956,9 +2956,9 @@ impl<'vm> Compiler<'vm> {
                 let selector = encode_selector("", &labels, SignatureKind::SubscriptGet(argc));
                 let sym = self.vm.interner.intern(&selector);
                 let idx = self.add_constant(Value::symbol(sym), ix.range)?;
-                if self.emit_existential_requirement_if_present(argc, ix.range)?
-                    || self.emit_trait_requirement_if_present(argc, ix.range)?
-                    || self.emit_trait_invoke_if_present(argc, ix.range)?
+                if self.emit_existential_requirement_at_site_for_selector(argc, ix.range, None, Some(selector.as_str()))?
+                    || self.emit_trait_requirement_at_site_for_selector(argc, ix.range, None, Some(selector.as_str()))?
+                    || self.emit_trait_invoke_at_site_for_selector(argc, ix.range, None, Some(selector.as_str()))?
                 {
                 } else {
                     self.emit_invoke(argc, idx, ix.range, InvocationAuthority::Ordinary)?;
@@ -3036,9 +3036,9 @@ impl<'vm> Compiler<'vm> {
                 let selector = encode_selector("", &labels, SignatureKind::SubscriptSet(index_argc));
                 let sym = self.vm.interner.intern(&selector);
                 let idx = self.add_constant(Value::symbol(sym), six.range)?;
-                if self.emit_existential_requirement_if_present(invoke_argc, six.range)?
-                    || self.emit_trait_requirement_if_present(invoke_argc, six.range)?
-                    || self.emit_trait_invoke_if_present(invoke_argc, six.range)?
+                if self.emit_existential_requirement_at_site_for_selector(invoke_argc, six.range, None, Some(selector.as_str()))?
+                    || self.emit_trait_requirement_at_site_for_selector(invoke_argc, six.range, None, Some(selector.as_str()))?
+                    || self.emit_trait_invoke_at_site_for_selector(invoke_argc, six.range, None, Some(selector.as_str()))?
                 {
                 } else {
                     self.emit_invoke(invoke_argc, idx, six.range, InvocationAuthority::Ordinary)?;
@@ -4213,7 +4213,12 @@ impl<'vm> Compiler<'vm> {
                 let range = block_expr.range;
                 let name_sym = self.vm.interner.intern("<closure>");
                 let constructor_name = self.functions.last().unwrap().constructor_name.clone();
-                let closure = self.compile_block(block_expr.body, name_sym, block_expr.params, false, false, constructor_name)?;
+                let mode = if block_expr.is_try_clause {
+                    super::state::ActivationReceiverMode::TryClause
+                } else {
+                    super::state::ActivationReceiverMode::Block
+                };
+                let closure = self.compile_block_with_receiver_mode(block_expr.body, name_sym, block_expr.params, mode, false, constructor_name)?;
                 let idx = self.add_constant(Value::obj(closure), range)?;
                 self.emit(Bytecode::Closure(idx), range);
                 if let Some(recipe) = self.lowering().and_then(|lowering| lowering.block_types.get(&range).cloned()) {
@@ -5443,6 +5448,7 @@ fn wrap_expr_as_lazy_block(expr: Expr, range: SourceRange) -> Expr {
         params: telos_ast::ast::ClosureParameters::default(),
         body: vec![Statement::Expr { expr, range }],
         expr_body: true,
+        is_try_clause: false,
         range,
     }))
 }

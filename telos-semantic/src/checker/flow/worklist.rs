@@ -159,8 +159,7 @@ impl CfgWorklistSolver {
             } else if incoming_states.len() == 1 {
                 incoming_states.into_iter().next().expect("single incoming state")
             } else {
-                ctx.control
-                    .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&incoming_states, ctx.store, &ctx.hierarchy, budget, cancel))?
+                ctx.join_flow_states(&incoming_states)?
             };
 
             let snapshot = TransferInputSnapshot::capture(ctx, &joined_in);
@@ -275,12 +274,8 @@ impl CfgWorklistSolver {
             let mut candidate_states = vec![entry.clone(), first.clone()];
             candidate_states.extend(reachable_backedges.cloned());
 
-            let candidate = ctx
-                .control
-                .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
-            let next_header = ctx.control.relation(|budget, cancel| {
-                FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel)
-            })?;
+            let candidate = ctx.join_flow_states(&candidate_states)?;
+            let next_header = ctx.widen_flow_states(&header, &candidate)?;
             crate::checker::loop_analysis::record_flow_control_terminals(ctx, &next_header);
 
             if next_header.fixpoint_key() == header.fixpoint_key() && next_header.is_poisoned() == header.is_poisoned() {
@@ -309,12 +304,8 @@ impl CfgWorklistSolver {
         let next_header = if !reachable_backedges.is_empty() {
             let mut candidate_states = vec![entry.clone()];
             candidate_states.extend(reachable_backedges);
-            let candidate = ctx
-                .control
-                .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
-            let widened_next = ctx.control.relation(|budget, cancel| {
-                FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel)
-            })?;
+            let candidate = ctx.join_flow_states(&candidate_states)?;
+            let widened_next = ctx.widen_flow_states(&header, &candidate)?;
             crate::checker::loop_analysis::record_flow_control_terminals(ctx, &widened_next);
             widened_next
         } else {

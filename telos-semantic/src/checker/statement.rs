@@ -76,6 +76,28 @@ fn set_static_iteration_pattern_denotation(
     }
 }
 
+/// Statement and cleanup consumers intentionally ignore their input value.
+/// Use the checked origin so aliases and exact cases share one rule.
+pub(super) fn warn_discarded_result(ctx: &mut CheckingContext<'_>, ty: Option<TypeId>, range: SourceRange, cleanup: bool) {
+    if ty.and_then(|ty| ctx.store.nominal_origin_declaration(ty)) != Some(&ctx.core_ids.result) {
+        return;
+    }
+    let diagnostic = SemanticDiagnostic::warning_in(
+        ctx.current_module.clone(),
+        DiagnosticCode::DiscardedResult,
+        "discarded Result may contain an unhandled failure",
+        range,
+    );
+    let diagnostic = if cleanup {
+        diagnostic
+            .with_note("A returned cleanup failure leaves the pending outcome unchanged. A raised failure can replace it.")
+            .with_help("Handle the cleanup result or use `let _ =` to discard it deliberately. A raise still escapes.")
+    } else {
+        diagnostic.with_help("Match the result, pass it on, or use `let _ =` to discard it deliberately.")
+    };
+    ctx.emit_diagnostic(diagnostic);
+}
+
 /// A normal method called `raise` is still an ordinary method. Only the
 /// registered final requirement, or the old class primitive during the
 /// migration, can justify a static throw.
@@ -97,6 +119,10 @@ fn selects_error_raise(ctx: &CheckingContext<'_>, outcome: &TypedExpression) -> 
         };
         requirement.source_callable() == registered && matches!(&site.knowledge, TypeKnowledge::Known(ty) if ty.ty() == ctx.store.never())
     } else if let Some(callable) = &site.callable {
+        if *callable == registered && site.knowledge.ty() == Some(ctx.store.never()) {
+            // The checked exposed capability uses an ordinary intercepted send.
+            return true;
+        }
         callable.try_declaration_owner() == Some(&crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Error))
             && callable.selector == registered.selector
             && callable.side == registered.side
@@ -238,6 +264,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
         }
         Statement::Expr { expr, .. } => {
             let outcome = analyze_expression(ctx, expr, &ExpectedType::None);
+            warn_discarded_result(ctx, outcome.knowledge.ty(), expr.range(), false);
             if matches!(expr, Expr::MethodCall(_)) && selects_error_raise(ctx, &outcome) {
                 ctx.record_throw_exit_and_terminate();
                 StatementControl::Throw
@@ -1454,7 +1481,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     if let Some(owner) = annotation_owner {
         if declared_k.is_some() && val_typed.status.allows_sequence_publication() && matches!(causal_invalidity, CausalInvalidity::Clean) {
             if let Err(status) = ctx.accept_sequence_owner(owner) {
-                val_typed.status = status;
+                val_typed.fail_publication(status);
                 ctx.sync_expression_outcome(&val_typed);
             }
         } else {

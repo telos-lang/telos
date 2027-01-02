@@ -2,7 +2,13 @@
 //!
 //! Provides errors raised during sequence iteration or zipping operations.
 
+from universe.diagnostic.protocol import Error as ErrorProtocol
+from universe.text.format import Display
 /// Raised when zipping iterables of unequal length.
 class ZipLengthMismatchError is Error {}
 
 export ZipLengthMismatchError
+
+// Conformance belongs to each concrete class, independently of ancestry.
+impl Display for ZipLengthMismatchError {}
+impl ErrorProtocol for ZipLengthMismatchError {}

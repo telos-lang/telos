@@ -1,0 +1,69 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+
+from universe.concurrency import (
+  Broadcast, CancellationSource, Executor, Latest, ReceiveResult, SendResult, WaitKind
+)
+
+// Readers and publishers refer to one broadcast, even though the
+// implementation parks each side on a different private channel.
+let driver = Executor.fifo()
+let events = Broadcast<Int>(capacity: 1)
+let subscriber = events.subscribe()
+let read = driver.spawn(|turn| { subscriber.receive() })
+driver.runUntilIdle()
+let blockedRead = driver.inspect.waits.peek.unwrap
+/// @expect true
+blockedRead.kind === WaitKind::Broadcast
+/// @expect true
+blockedRead.operations.peek.unwrap === WaitKind::Receive
+events.publish(1)
+/// @expect true
+match driver.runUntil(read) {
+  ReceiveResult::Received(value) => value == 1
+  _ => false
+}
+events.publish(2)
+let source = CancellationSource()
+let write = driver.spawn(|turn| { events.publish(3, cancelling: source.token) })
+driver.runUntilIdle()
+let blockedWrite = driver.inspect.waits.peek.unwrap
+/// @expect true
+blockedWrite.kind === WaitKind::Broadcast
+/// @expect true
+blockedWrite.operations.peek.unwrap === WaitKind::Send
+/// @expect true
+blockedWrite.resources.peek.unwrap == blockedRead.resources.peek.unwrap
+/// @expect true
+blockedWrite.cancellable
+subscriber.detach()
+/// @expect true
+match driver.runUntil(write) {
+  SendResult::Sent => true
+  _ => false
+}
+
+let updates = Latest<Int>()
+let left = updates.subscribe()
+let right = updates.subscribe()
+let a = driver.spawn(|turn| { left.receive() })
+let b = driver.spawn(|turn| { right.receive() })
+driver.runUntilIdle()
+let pending = driver.inspect.waits
+/// @expect 2
+pending.size
+let cursor = pending.iter
+let first = cursor.next.unwrap
+let second = cursor.next.unwrap
+/// @expect true
+first.kind === WaitKind::Latest and second.kind === WaitKind::Latest
+/// @expect true
+first.resources.peek.unwrap == second.resources.peek.unwrap
+/// @expect true
+first.resources.peek.unwrap != blockedRead.resources.peek.unwrap
+updates.close()
+/// @expect true
+driver.close()
+/// @expect true
+a.isReady and b.isReady and driver.inspect.waits.isEmpty

@@ -566,17 +566,16 @@ impl VM {
             MethodKind::ProxyStub => Err(RuntimeError::Internal("proxy stub reached legacy activation".into()).into()),
             MethodKind::AttributeProvided => Err(RuntimeError::Internal("attribute-provided method reached legacy activation".into()).into()),
             MethodKind::InheritedAlias => Err(RuntimeError::Internal("inherited alias reached legacy activation".into()).into()),
-            MethodKind::Closure(closure_id) => {
-                let context = callee.to_context(&self.heap);
-                let receiver_idx = self.stack.len() - arity - 1;
-                let stack_offset = receiver_idx;
-                let mut new_frame = self.new_call_frame(closure_id, context, 0, stack_offset, Some(source_range));
-                new_frame.type_environment = type_environment;
-                new_frame.conformance_environment = conformance_environment;
-                new_frame.checked_return = checked_return;
-                self.push_frame(new_frame)?;
-                Ok(())
-            }
+            MethodKind::Closure(closure_id) => self.activate_method_closure(
+                *callee,
+                Some(method),
+                closure_id,
+                self.stack.len() - arity - 1,
+                source_range,
+                type_environment,
+                conformance_environment,
+                checked_return,
+            ),
         }
     }
 
@@ -791,6 +790,7 @@ impl VM {
             }),
             None,
             selected_trait,
+            Default::default(),
         )
     }
 
@@ -1028,7 +1028,62 @@ impl VM {
             selected_send,
             None,
             None,
+            Default::default(),
         )
+    }
+
+    /// Enters a rest method whose window still has the incoming call shape,
+    /// carrying the site's evidence for the captures made at frame entry.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn call_rest_method_with_capture_evidence(
+        &mut self,
+        callee: &Value,
+        method: ObjRef,
+        arity: usize,
+        selector: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        rest_evidence: super::dispatch::RestCaptureEvidence<'_>,
+    ) -> VmDriveResult<()> {
+        self.call_method_with_selector_as_and_environments_and_boundary(
+            callee,
+            method,
+            arity,
+            selector,
+            Some(layout),
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            send_site,
+            None,
+            None,
+            None,
+            None,
+            rest_evidence,
+        )
+    }
+
+    /// Exact selector of a window entering a rest method.
+    ///
+    /// Dispatch normally supplies it. Forwarding paths may only name the
+    /// declaration, whose selector is the minimum shape; its base is then
+    /// extended with the lanes that actually arrived.
+    fn incoming_rest_selector(&mut self, selector: Symbol, layout: &InvocationLayout) -> Symbol {
+        use telos_common::selector::{Selector, SelectorSlot};
+        let named = Selector::decode(self.resolve_symbol(selector));
+        if named.slots.len() == layout.physical_arity() {
+            return selector;
+        }
+        let slots = std::iter::repeat_n(SelectorSlot::Positional, layout.structural_positionals())
+            .chain(layout.labels().iter().map(|label| SelectorSlot::Label(self.resolve_symbol(*label).into())))
+            .collect();
+        let incoming = Selector { slots, ..named }.encode();
+        self.interner.intern(&incoming)
     }
 
     pub(crate) fn current_viewer_module(&self) -> Option<ObjRef> {
@@ -1334,6 +1389,7 @@ impl VM {
         selected_send: Option<SelectedSend<'_>>,
         forwarding_caller: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
         selected_trait: Option<&crate::chunk::ExecutableTraitInvocationSpec>,
+        rest_evidence: super::dispatch::RestCaptureEvidence<'_>,
     ) -> VmDriveResult<()> {
         // Capability entry permission and ambient forwarding permission are
         // distinct: a native gateway must never borrow a Family's viewer.
@@ -1413,6 +1469,12 @@ impl VM {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let receiver_idx = self.stack.len() - arity - 1;
         let receiver = self.stack[receiver_idx];
+        // Admission reads the window by selector slot, so a rest method needs the
+        // incoming shape even when the caller only knew the declared selector.
+        let selector = match layout.as_ref() {
+            Some(layout) if self.heap.method(method).signature.rest.is_some() => self.incoming_rest_selector(selector, layout),
+            _ => selector,
+        };
         let (mut type_environment, mut conformance_environment) = (type_environment, conformance_environment);
         let native_leaf = self.resolve_inherited_alias_leaf(method, "native dispatch alias has no delegate")?;
         let requires_tuple_native_environment =
@@ -1838,15 +1900,25 @@ impl VM {
             );
         }
         match self.heap.method(method).kind {
-            MethodKind::Closure(closure_id) => self.activate_method_closure(
-                *callee,
-                closure_id,
-                receiver_idx,
-                source_range,
-                type_environment,
-                conformance_environment,
-                checked_return,
-            ),
+            MethodKind::Closure(closure_id) => {
+                if let Some(rest) = self.heap.method(method).signature.rest.clone() {
+                    let layout = match layout {
+                        Some(layout) => layout,
+                        None => self.invocation_layout_for_selector(selector, arity)?,
+                    };
+                    self.capture_rest_arguments(receiver_idx, &layout, &rest, closure_id, rest_evidence)?;
+                }
+                self.activate_method_closure(
+                    *callee,
+                    Some(method),
+                    closure_id,
+                    receiver_idx,
+                    source_range,
+                    type_environment,
+                    conformance_environment,
+                    checked_return,
+                )
+            }
             MethodKind::Primitive(PrimitiveFn::Shape(native_fn)) => {
                 let layout = match layout {
                     Some(layout) => layout,
@@ -1976,6 +2048,7 @@ impl VM {
                     selected_send,
                     forwarding_caller,
                     selected_trait,
+                    rest_evidence,
                 )
             }
             MethodKind::ModuleProjection(projection) => match projection {
@@ -2063,16 +2136,44 @@ impl VM {
                         None,
                         forwarding_caller,
                         None,
+                        rest_evidence,
                     )
                 }
             },
         }
     }
 
+    /// A selector alone never authorizes caller attribution. Check the
+    /// selected method while its semantic binding is still available,
+    /// including detached conditional implementations.
+    fn checked_extraction_helper(&self, method: ObjRef) -> Option<crate::typing::RuntimeCallableRef> {
+        use telos_native_meta::UniverseKey;
+        use telos_semantic::{core_surface::universe_declaration, metadata::stable_identity::to_stable_declaration};
+        use telos_type_meta::identity::{StableCallableOwnerRef, StableDispatchSide};
+
+        let selector = self.resolve_symbol(self.heap.method(method).signature.selector);
+        let keys: &[_] = match selector {
+            "unwrap" | "expect(_)" => &[UniverseKey::Result, UniverseKey::Option],
+            "unwrapErr" | "expectErr(_)" | "get()" => &[UniverseKey::Result],
+            _ => return None,
+        };
+        let reference = self.typing_registry.method_semantics.get(method)?;
+        let pool = self.typing_registry.get_pool(reference.pool)?;
+        let callable = &pool.bundle.callables.get(reference.record.0 as usize)?.callable;
+        let StableCallableOwnerRef::Declaration(owner) = &callable.owner else {
+            return None;
+        };
+        (callable.side == StableDispatchSide::Instance
+            && callable.selector.as_ref() == selector
+            && keys.iter().any(|key| *owner == to_stable_declaration(&universe_declaration(*key))))
+        .then_some(reference)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn activate_method_closure(
         &mut self,
         receiver: Value,
+        method: Option<ObjRef>,
         closure: ObjRef,
         receiver_index: usize,
         source_range: SourceRange,
@@ -2082,6 +2183,7 @@ impl VM {
     ) -> VmDriveResult<()> {
         let context = receiver.to_context(&self.heap);
         let mut frame = self.new_call_frame(closure, context, 0, receiver_index, Some(source_range));
+        frame.extraction_helper = method.and_then(|method| self.checked_extraction_helper(method));
         frame.type_environment = type_environment;
         frame.conformance_environment = conformance_environment;
         frame.checked_return = checked_return;
@@ -3964,18 +4066,7 @@ impl VM {
             return Err(RuntimeError::NotAllowed("live method no longer admits acquired Family selector".into()).into());
         }
         self.stack[receiver_idx] = receiver;
-        let signature = self.heap.method(method).signature.clone();
-        let mut layout = Some(view.layout().clone());
-        if let Some(rest) = signature.rest.as_ref()
-            && !matches!(
-                self.heap.method(method).kind,
-                MethodKind::Primitive(PrimitiveFn::Shape(_)) | MethodKind::ProxyStub
-            )
-            && self.heap.method(method).attribute_chain.is_none()
-        {
-            self.reshape_rest_method_arguments(receiver_idx, view.positional_count(), view.labels(), rest, None)?;
-            layout = None;
-        }
+        let layout = Some(view.layout().clone());
         let arity = self.stack.len() - receiver_idx - 1;
         self.call_method_with_selector_as_and_environments_and_boundary(
             &receiver,
@@ -4003,6 +4094,7 @@ impl VM {
                 Some(crate::heap::TraitFamilyDispatch::Selected(entry)) => Some(entry.invocation.as_ref()),
                 _ => None,
             },
+            Default::default(),
         )?;
         if self.frames.len() > before {
             if let Some(carrier_evidence) = existential_erase_evidence
@@ -4017,7 +4109,7 @@ impl VM {
             {
                 frame.foreign_receiver_guard = Some(crate::frame::ForeignReceiverGuard {
                     layout_owner,
-                    selector: signature.selector,
+                    selector: self.heap.method(method).signature.selector,
                 });
             }
             Ok(CallOutcome::EnteredFrame)
@@ -4313,6 +4405,7 @@ impl VM {
                     }),
                     None,
                     None,
+                    Default::default(),
                 )
             }
             None => Err(RuntimeError::Internal("doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into()).into()),

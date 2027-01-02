@@ -1,0 +1,43 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import CancellationSource, Executor, FutureView, TaskOutcome, TaskScope
+
+// The observer escapes before the child has a runner. Both a direct await
+// and a cancellable await must fail before either registers a waiter.
+let driver = Executor.fifo()
+let token = CancellationSource().token
+let mut view: Option<FutureView<TaskOutcome<Int>>> = None
+let mut refusals = List<String>()
+let scope = TaskScope.submit(|scope| {
+  let child = scope.spawn(|| {
+    try { view.unwrap.await; () } catch error { refusals.append(error.message) }
+    try { token.awaitObservation(view.unwrap); () } catch error { refusals.append(error.message) }
+    7
+  })
+  view = Some(child.observation)
+  child
+}, on: driver)
+driver.runUntilIdle()
+/// @expect 0
+driver.snapshot.waiting
+/// @expect "A task cannot join itself,A task cannot join itself"
+refusals.join(",")
+/// @expect 7
+scope.await.await
+/// @expect true
+view.unwrap.isReady
+
+let mut own: Option<FutureView<Int>> = None
+let result = driver.spawn(|turn| {
+  let mut refused = false
+  try { own.unwrap.await; () } catch error { refused = true }
+  if not refused { throw Error("self-await accepted") }
+  9
+})
+own = Some(result)
+/// @expect 9
+driver.runUntil(result)
+/// @expect true
+driver.close()

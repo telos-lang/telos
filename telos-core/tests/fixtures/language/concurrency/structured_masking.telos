@@ -1,0 +1,79 @@
+@!test
+@!phase.run
+@!group("concurrency.tasks")
+
+from universe.concurrency import (
+  CancellationSource, CancellationReason, Channel, ChannelSelector,
+  CompletionSource, Executor, ReceiveResult
+)
+
+// Two overlapping cleanups on one token leave in admission order.
+// Removing the first one must keep the second fiber protected.
+let source = CancellationSource()
+let token = source.token
+let driver = Executor.fifo()
+let release = CompletionSource<Int>()
+let pipe = Channel<Int>(capacity: 0)
+let mut requested = false
+let mut outside = false
+let a = driver.spawn(|turn| {
+  let value = token.masked || {
+    token.masked || { token.awaitObservation(release.observation) }
+  }
+  try { token.checkpoint() } catch error { outside = true }
+  value
+})
+let b = driver.spawn(|turn| {
+  token.masked || {
+    let item = pipe.receiver.receive(cancelling: token)
+    requested = token.isRequested
+    token.checkpoint()
+    match item { ReceiveResult::Received(n) => n; ReceiveResult::Closed => -1 }
+  }
+})
+driver.runUntilIdle()
+/// @expect 2
+driver.snapshot.waiting
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect 0
+driver.snapshot.ready
+let mut cancelled = false
+try { token.checkpoint() } catch error { cancelled = true }
+/// @expect true
+cancelled
+release.tryResolve(41)
+/// @expect 41
+driver.runUntil(a)
+/// @expect true
+outside
+/// @expect 1
+driver.snapshot.waiting
+pipe.sender.send(42)
+/// @expect 42
+driver.runUntil(b)
+/// @expect true
+requested
+/// @expect true
+driver.close()
+
+// A replacement failure leaves the deferred cancellation observable.
+let replacement = Error("cleanup")
+let mut raised = false
+try {
+  token.masked<Unit>(|| { token.checkpoint(); throw replacement })
+} catch error {
+  raised = error === replacement
+}
+/// @expect true
+raised
+let mut restored = false
+try { token.checkpoint() } catch error { restored = not (error === replacement) }
+/// @expect true
+restored
+
+// Selection can compose a read-only view without obtaining its producer.
+let ready = ChannelSelector<Int>()
+let derived = release.observation.map(|n| { n + 1 }).timeout(Duration.seconds(30))
+ready.onObservation(derived) |outcome| { outcome.unwrap }
+/// @expect 42
+ready.select()

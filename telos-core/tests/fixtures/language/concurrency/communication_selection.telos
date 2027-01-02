@@ -1,0 +1,114 @@
+@!test
+@!phase.run
+@!group("concurrency.communication")
+from universe.concurrency import Channel, ChannelSelector, Future, ReceiveResult, SendResult, TrySendResult, TryReceiveResult, CancellationSource, CancellationReason
+
+fn payload(_ result: ReceiveResult<Int>) -> Int {
+  match result {
+    ReceiveResult::Received(value) => value
+    ReceiveResult::Closed => -1
+  }
+}
+
+let first = Channel<Int>(capacity: 2)
+let second = Channel<Int>(capacity: 2)
+first.sender.send(1)
+first.sender.send(3)
+second.sender.send(2)
+second.sender.send(4)
+let scan = ChannelSelector<Int>()
+scan.onReceive(first.receiver) |result| { payload(result) }
+scan.onReceive(second.receiver) |result| { payload(result) }
+/// @expect 1
+scan.select()
+/// @expect 2
+scan.select()
+/// @expect 3
+scan.select()
+/// @expect 4
+scan.select()
+/// @expect true
+scan.trySelect().isNone
+
+let direct = Channel<Int>(capacity: 0)
+let paired = ChannelSelector<Int>()
+paired.onSend(direct.sender, 7) |result| {
+  match result {
+    SendResult::Sent => 1
+    SendResult::Closed(_) => 0
+  }
+}
+paired.onReceive(direct.receiver) |result| { payload(result) }
+let parked = Future.async || { paired.select() }
+System.runScheduled()
+/// @expect false
+parked.isReady
+let other = ChannelSelector<Int>()
+other.onReceive(direct.receiver) |result| { payload(result) }
+other.onReceive(direct.receiver) |result| { payload(result) + 100 }
+/// @expect 7
+other.select()
+/// @expect 1
+parked.await
+/// @expect true
+match direct.sender.trySend(8) {
+  TrySendResult::Full(value) => value == 8
+  _ => false
+}
+
+let source = CancellationSource()
+let cancelled = Future.async || { paired.select(cancelling: source.token) }
+System.runScheduled()
+source.requestCancellation(CancellationReason::Explicit)
+/// @expect true
+match direct.receiver.tryReceive() {
+  TryReceiveResult::Empty => true
+  _ => false
+}
+/// @expect true
+match direct.sender.trySend(9) {
+  TrySendResult::Full(value) => value == 9
+  _ => false
+}
+System.runScheduled()
+/// @expect true
+cancelled.outcome.unwrap.isErr
+
+let alarm = Future<Int>()
+let alarmRace = ChannelSelector<Int>()
+alarmRace.onReady(alarm) |result| { result.unwrap }
+alarmRace.onReceive(first.receiver) |result| { payload(result) }
+let winner = Future.async || { alarmRace.select() }
+System.runScheduled()
+alarm.settleValue(10)
+first.sender.send(11)
+/// @expect 10
+winner.await
+/// @expect 11
+payload(first.receiver.receive())
+
+let late = CancellationSource()
+let committed = Future.async || { payload(direct.receiver.receive(cancelling: late.token)) }
+System.runScheduled()
+direct.sender.send(12)
+late.requestCancellation(CancellationReason::Explicit)
+/// @expect 12
+committed.await
+
+let mapping = ChannelSelector<Int>()
+first.sender.send(13)
+second.sender.send(14)
+let problem = Error("chosen mapper failed")
+mapping.onReceive(first.receiver) |result| { throw problem }
+mapping.onReceive(second.receiver) |result| { payload(result) }
+let mut propagated = false
+try { mapping.select() } catch error { propagated = error === problem }
+/// @expect true
+propagated
+/// @expect true
+match first.receiver.tryReceive() {
+  TryReceiveResult::Empty => true
+  _ => false
+}
+/// @expect 14
+mapping.select()

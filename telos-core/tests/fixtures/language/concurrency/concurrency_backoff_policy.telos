@@ -11,26 +11,31 @@ fn kindName(_ b: Backoff) -> String {
   }
 }
 
+fn milliseconds(_ delay: Duration) -> Int {
+  if delay.nanoseconds % 1_000_000 != 0 { throw Error("Fractional backoff") }
+  delay.nanoseconds ~/ 1_000_000
+}
+
 let observed = List<String>()
 
 let bNone = Backoff.none
 observed.append(kindName(bNone))
-observed.append(String(bNone.delayFor(0).milliseconds.toInt))
-observed.append(String(bNone.delayFor(5).milliseconds.toInt))
+observed.append(String(milliseconds(bNone.delayFor(0))))
+observed.append(String(milliseconds(bNone.delayFor(5))))
 
 let bFixed = Backoff.fixed(Duration.milliseconds(150))
 observed.append(kindName(bFixed))
-observed.append(String(bFixed.delayFor(0).milliseconds.toInt))
-observed.append(String(bFixed.delayFor(5).milliseconds.toInt))
+observed.append(String(milliseconds(bFixed.delayFor(0))))
+observed.append(String(milliseconds(bFixed.delayFor(5))))
 
 let bExp = Backoff.exponential(Duration.milliseconds(10), Duration.milliseconds(80))
 observed.append(kindName(bExp))
-observed.append(String(bExp.delayFor(0).milliseconds.toInt))
-observed.append(String(bExp.delayFor(1).milliseconds.toInt))
-observed.append(String(bExp.delayFor(2).milliseconds.toInt))
-observed.append(String(bExp.delayFor(3).milliseconds.toInt))
-observed.append(String(bExp.delayFor(4).milliseconds.toInt))
-observed.append(String(bExp.delayFor(10).milliseconds.toInt))
+observed.append(String(milliseconds(bExp.delayFor(0))))
+observed.append(String(milliseconds(bExp.delayFor(1))))
+observed.append(String(milliseconds(bExp.delayFor(2))))
+observed.append(String(milliseconds(bExp.delayFor(3))))
+observed.append(String(milliseconds(bExp.delayFor(4))))
+observed.append(String(milliseconds(bExp.delayFor(10))))
 
 try {
   Backoff.fixed(Duration.milliseconds(-5))

@@ -33,11 +33,12 @@ fn audit03() -> Unit {
   System.runScheduled()
   observed.append(String(failed.value))
   let lines = observed.join("\n").split("\n").toList
+  // Parking the producer leaves the result pending until its terminal return.
   /// @expect 8
   lines.size
-  /// @expect "true"
+  /// @expect "false"
   lines.at(0).toString
-  /// @expect "Some(None)"
+  /// @expect "None"
   lines.at(1).toString
   /// @expect "A"
   lines.at(2).toString
@@ -47,10 +48,12 @@ fn audit03() -> Unit {
   lines.at(4).toString
   /// @expect "terminal reached"
   lines.at(5).toString
-  /// @expect "Some(None)"
+  /// @expect "Some(FINAL)"
   lines.at(6).toString
-  /// @expect "Some(None)"
+  /// @expect "None"
   lines.at(7).toString
+  /// @expect "late failure"
+  failed.outcome.unwrap.unwrapErr.message
   ()
 }
 
@@ -117,12 +120,17 @@ fn audit09() -> Unit {
   lines.size
   /// @expect "false"
   lines.at(0).toString
-  /// @expect "true"
+  // The driver is still the child's consumer when the scheduler parks it.
+  /// @expect "false"
   lines.at(1).toString
   /// @expect "action done"
   lines.at(2).toString
-  /// @expect "false"
+  /// @expect "true"
   lines.at(3).toString
+  /// @expect true
+  driver.isDone
+  /// @expect 42
+  result.await
   ()
 }
 
