@@ -3190,3 +3190,51 @@ class Probe {
     };
     assert!(matches!(witness.prerequisite, GenericConformanceEvidence::Derived(_)));
 }
+
+#[test]
+fn exact_case_header_witness_keeps_case_identity_and_uses_the_selected_impl_receiver() {
+    use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::substitution::TypeSubstitution;
+
+    let fixture = Fixture::new(
+        r#"
+trait Render { text -> String }
+trait Report where Self |= Render {}
+data Status {
+    Ready
+    Waiting
+}
+impl Render for Status { text -> String = "status" }
+impl Report for Status {}
+class Probe {
+    Self.report<T>(_ value: T) -> T where T |= Report { value }
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let mut store = (*snapshot.store).clone();
+    let method = fixture.callable("Probe", "report", telos_semantic::identity::DispatchSide::Class);
+    let generics = snapshot.callable_signatures.get(&method.callable).unwrap().generics.as_ref().unwrap();
+    let env = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let cancel = CancellationToken::new();
+    let layout = env
+        .plan_header_witness_layout(&mut store, &snapshot.trait_surfaces, &mut QueryBudget::default(), &cancel)
+        .unwrap();
+    assert_eq!(layout.slots().len(), 1);
+    let status = fixture.ty("Status");
+    let cases = &snapshot.enum_semantics.enums.get(&fixture.decl("Status")).unwrap().variants;
+    assert_eq!(cases.len(), 2);
+    for variant in cases {
+        let exact = store.exact_case_type(variant, status).unwrap();
+        let mut substitution = TypeSubstitution::new();
+        substitution.bind(generics.parameters[0], exact);
+        let witness = env
+            .materialize_exact_header_witness(&layout.slots()[0].0, &substitution, snapshot, &mut store, &mut QueryBudget::default(), &cancel)
+            .unwrap();
+        assert_eq!(witness.source.exact_target, exact);
+        assert_eq!(witness.prerequisite.exact_target, status);
+        assert_eq!(witness.prerequisite.exact_trait_ref.declaration, fixture.decl("Render"));
+    }
+}

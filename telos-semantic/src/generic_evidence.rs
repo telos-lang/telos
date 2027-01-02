@@ -1232,6 +1232,39 @@ impl GenericEvidenceEnvironment {
         })
     }
 
+    // The lexical coordinate is instantiated for the exact subject. A case
+    // inheriting a sum implementation uses that implementation's Self for
+    // the checked header, just as conformance selection does.
+    fn implementation_header_constraint(
+        snapshot: &crate::SemanticSnapshot,
+        store: &mut TypeStore,
+        source: &ConformanceEvidence,
+        index: usize,
+        lexical: GenericConstraint,
+    ) -> Result<GenericConstraint, HeaderWitnessMaterializationError> {
+        use HeaderWitnessMaterializationError as E;
+        if !matches!(store.get(source.exact_target), crate::types::store::TypeData::ExactCase { .. }) {
+            return Ok(lexical);
+        }
+        let head = snapshot.conformance_index.get(&source.source_head).ok_or(E::SourceMismatch)?;
+        let receiver = crate::impls::impl_head_receiver_view(store, head.target_head, source.exact_target);
+        if receiver == source.exact_target {
+            return Ok(lexical);
+        }
+        if source.impl_environment.get_self() != Some(receiver) {
+            return Err(E::SourceMismatch);
+        }
+        let surface = snapshot
+            .trait_surfaces
+            .get(&source.exact_trait_ref.declaration)
+            .ok_or(E::HeaderContractMismatch)?;
+        let signature = surface.generic_signature.as_ref().ok_or(E::HeaderContractMismatch)?;
+        crate::traits::instantiate_trait_generic_contract(store, signature, receiver, &source.exact_trait_ref)
+            .into_iter()
+            .nth(index)
+            .ok_or(E::HeaderContractMismatch)
+    }
+
     fn materialize_planned_evidenced_header_witness(
         coordinate: &HeaderWitnessCoordinate,
         slot: u16,
@@ -1360,6 +1393,14 @@ impl GenericEvidenceEnvironment {
         if concrete_header.get(index) != Some(&implied_constraint) {
             return Err(E::HeaderContractMismatch);
         }
+        let implied_constraint = match source_evidence {
+            GenericConformanceEvidence::Exact(source) => Self::implementation_header_constraint(snapshot, store, source, index, implied_constraint)?,
+            GenericConformanceEvidence::Derived(derived) => match derived.exact_source() {
+                Some(source) => Self::implementation_header_constraint(snapshot, store, source, index, implied_constraint)?,
+                None => implied_constraint,
+            },
+            _ => implied_constraint,
+        };
 
         let normalized = {
             let mut normalization = crate::types::ProjectionNormalizationContext::new(
@@ -1521,6 +1562,7 @@ impl GenericEvidenceEnvironment {
         if concrete_header.get(index) != Some(&implied_constraint) {
             return Err(E::HeaderContractMismatch);
         }
+        let implied_constraint = Self::implementation_header_constraint(snapshot, store, &source, index, implied_constraint)?;
         let normalized = {
             let mut normalization = crate::types::ProjectionNormalizationContext::new(
                 crate::types::ProjectionNormalizationMode::Exact {
