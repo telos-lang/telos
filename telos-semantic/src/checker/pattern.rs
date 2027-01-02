@@ -141,7 +141,11 @@ pub(crate) fn resolve_declaration_product(
                 tuple.positional.iter().any(|e| declaration_blocked(&e.child)) || tuple.labeled.iter().any(|e| declaration_blocked(&e.child))
             }
             PatternResolution::Record(rec) => rec.fields.iter().any(|f| declaration_blocked(&f.child)),
-            PatternResolution::Sequence(seq) => seq.prefix.iter().any(declaration_blocked),
+            PatternResolution::Sequence(seq) => {
+                seq.blocked.is_some()
+                    || seq.prefix.iter().any(declaration_blocked)
+                    || matches!(seq.rest.as_ref(), Some(SequenceRestResolution::Capture { pattern, .. }) if declaration_blocked(pattern))
+            },
             PatternResolution::TypeTest(tt) => tt.classification.is_err() || declaration_blocked(&tt.inner),
             _ => false,
         }
@@ -217,9 +221,7 @@ pub(crate) struct SequencePatternTyping {
     pub(crate) admitted_owners: SequenceOwnerMask,
     pub(crate) element_type: TypeId,
     pub(crate) rest_type: TypeId,
-    #[allow(dead_code)]
     pub(crate) impossible: bool,
-    #[allow(dead_code)]
     pub(crate) blocked: Option<crate::types::outcome::BlockReason>,
 }
 
@@ -388,10 +390,9 @@ fn resolve_pattern_with_mode(
 
             for alternative in alternatives {
                 let mut local_bindings = Vec::new();
-                let resolution = resolve_pattern_with_mode(ctx, alternative, subject, &mut local_bindings, binding_mode.detached());
-                if saw_type_test
+                let resolution = if saw_type_test
                     && let Pattern::Name { name, range: name_range } = alternative
-                    && !matches!(resolution, PatternResolution::Variant(_))
+                    && try_resolve_contextual_singleton(ctx, name, *name_range, subject).is_none()
                     && ctx.resolve_type_name(name).is_some()
                 {
                     ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
@@ -403,7 +404,10 @@ fn resolve_pattern_with_mode(
                         *name_range,
                     ));
                     saw_type_union_parens = true;
-                }
+                    PatternResolution::Wildcard
+                } else {
+                    resolve_pattern_with_mode(ctx, alternative, subject, &mut local_bindings, binding_mode.detached())
+                };
                 if matches!(alternative, Pattern::TypeTest { .. }) || matches!(resolution, PatternResolution::TypeTest(_)) {
                     saw_type_test = true;
                 }
@@ -670,6 +674,8 @@ fn resolve_pattern_with_mode(
             let sequence_typing = sequence_pattern_typing(ctx, subject.canonical, elements.len());
             let elem_ty = sequence_typing.as_ref().map(|t| t.element_type).unwrap_or_else(|| ctx.store.any());
             let admitted_owners = sequence_typing.as_ref().map_or(SequenceOwnerMask::ALL, |t| t.admitted_owners);
+            let impossible = sequence_typing.as_ref().is_some_and(|t| t.impossible);
+            let blocked = sequence_typing.as_ref().and_then(|t| t.blocked.clone());
             let elem_local_ty = match &subject.local {
                 LocalType::Applied { arguments, .. } if !arguments.is_empty() => Some(arguments[0].clone()),
                 _ => None,
@@ -698,6 +704,8 @@ fn resolve_pattern_with_mode(
                 admitted_owners,
                 prefix: prefix_res.into_boxed_slice(),
                 rest: rest_res,
+                impossible,
+                blocked,
             })
         }
         Pattern::Record { entries, rest, range } => {
@@ -2649,9 +2657,9 @@ pub(crate) fn blocked_reason_for_resolution(resolution: &PatternResolution) -> O
                 _ => None,
             }),
         PatternResolution::Sequence(pattern) => pattern
-            .prefix
-            .iter()
-            .find_map(blocked_reason_for_resolution)
+            .blocked
+            .as_ref()
+            .or_else(|| pattern.prefix.iter().find_map(blocked_reason_for_resolution))
             .or_else(|| match pattern.rest.as_ref() {
                 Some(SequenceRestResolution::Capture { pattern, .. }) => blocked_reason_for_resolution(pattern),
                 _ => None,
@@ -2817,6 +2825,12 @@ pub(crate) fn coverage_pattern_for_resolution(
             }
         }
         PatternResolution::Sequence(seq) => {
+            if let Some(reason) = &seq.blocked {
+                return arena.alloc(crate::checker::coverage::CoveragePattern::Blocked(reason.clone()));
+            }
+            if seq.impossible {
+                return arena.alloc(crate::checker::coverage::CoveragePattern::Impossible);
+            }
             let prefix = seq.prefix.iter().map(|elem| coverage_pattern_for_resolution(arena, elem)).collect();
             let rest = seq.rest.as_ref().map(|r| match r {
                 SequenceRestResolution::Discard => arena.wildcard(),

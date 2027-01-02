@@ -21,7 +21,7 @@ Retained future design:
 ```text
 trait Error
 type AnyError = any Error
-Result::Err
+Result::Error
 data-based error families and grouping traits
 ```
 
@@ -67,7 +67,7 @@ weaken the accepted future contract.
 
 ### Required migration sequence
 
-1. Introduce the target `trait Error`, `final` and `Result::Err`
+1. Introduce the target `trait Error` and `final`
    coherently with checker, compiler, and source migration.
 2. Rename the old root class to `ErrorObject`; add explicit `impl Error`
    to it and to each still-raisable legacy subclass. Trait conformance is
@@ -83,11 +83,11 @@ weaken the accepted future contract.
 Local example declarations that shadow the Universe `TypeError` must also
 be renamed during adoption. None of these steps is certified here.
 
-## Result rename
+## Result variant name
 
-The former proposal chose `Result::Err`. Current source and authoritative
-[Result](result.md) still use `Result::Error`. No normative rename occurs
-until the source/API migration lands.
+The former proposal suggested renaming `Result::Error` to `Result::Err`, but
+authoritative [Result](result.md) keeps `Result::Error` as the canonical
+variant name. No rename is planned.
 
 ## Superseded portions
 

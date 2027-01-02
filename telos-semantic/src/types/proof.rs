@@ -615,6 +615,8 @@ impl ProofFreezer<'_> {
                         }),
                     })
                     .transpose()?,
+                impossible: seq.impossible,
+                blocked: seq.blocked.clone(),
             }),
             PatternResolution::Record(rec) => PatternResolution::Record(ResolvedRecordPattern {
                 fields: rec

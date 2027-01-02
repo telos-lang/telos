@@ -26,7 +26,7 @@ the end identify evidence for review. Runtime conformance remains unverified.
 Import public types from [`universe.concurrency`](../../../packages/universe/src/concurrency/.telos).
 The facade exposes the `fiber` submodule. Re-exporting a declaration preserves
 its defining identity. The [Universe root](../../../packages/universe/src/.telos)
-also re-exports `Fiber`, `Future` and `FutureSubscription` from this facade
+also re-exports `Backoff`, `CompletionSource`, `Fiber`, `Future` and `FutureSubscription` from this facade
 and `System` directly from [`universe.system`](../../../packages/universe/src/system.telos).
 
 | Declaring module under `universe.concurrency` | Facade exports |

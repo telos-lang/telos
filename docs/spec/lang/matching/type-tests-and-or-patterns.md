@@ -26,7 +26,7 @@ Target `T` parses as `PatternTypeTarget` (`CallableTypeNoUnion`; see [syntax-and
    - Unapplied constructors (`List`), `Dynamic`, and `Kind` values (`Kind::Type`) are compile errors.
 2. **Runtime carrier target `t : TestOf<B>`:**
    - Must resolve to a runtime lexical binding or path expression whose static type is `TestOf<B>` (not an arbitrary call expression, per `type-tests.md` §4.4).
-   - Plain `Type`, `SubtypeOf<B>`, or `AnyForm` values are rejected (`type-test.invalid-target`); obtain `TestOf<B>` first via `.asTest`.
+   - Plain `Type`, `SubtypeOf<B>`, or `AnyForm` values are rejected (`type-test.invalid-target-kind`); obtain `TestOf<B>` first via `.asTest`.
    - Total at runtime; statically narrows subject `R_i` to `R_i & B` while retaining the exact runtime-denoted subtype as a runtime fact.
 
 ### 1.3 Classification & Execution

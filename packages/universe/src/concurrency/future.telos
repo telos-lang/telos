@@ -97,10 +97,10 @@ export class Future<T> {
 
   /// Rejects a circular wait on the bound producer's own result.
   ///
-  /// @raises Error If the current fiber is the producer of this pending result.
+  /// @raises ArgumentError If the current fiber is the producer of this pending result.
   internal checkWait() -> Unit {
     if _producer.isSome and _producer.unwrap === Fiber.current {
-      throw Error("A task cannot join itself")
+      throw ArgumentError("A task cannot join itself")
     }
     ()
   }

@@ -806,6 +806,8 @@ impl ProofImport<'_> {
                         })
                     })
                     .transpose()?,
+                impossible: false,
+                blocked: None,
             }),
             P::Record { fields } => native::PatternResolution::Record(native::ResolvedRecordPattern {
                 fields: self.map_boxed(fields, |import, field| {
@@ -1059,6 +1061,8 @@ impl ProofImport<'_> {
                     admitted_owners: native::SequenceOwnerMask(*owners),
                     prefix: imported_prefix,
                     rest,
+                    impossible: false,
+                    blocked: None,
                 })
             }
             P::MapV2 { mode, entries } => {

@@ -389,6 +389,8 @@ pub struct ResolvedSequencePattern<R = RigidTypeVariableId, S = RigidScopeId, K 
     pub admitted_owners: SequenceOwnerMask,
     pub prefix: Box<[PatternResolution<R, S, K>]>,
     pub rest: Option<SequenceRestResolution<R, S, K>>,
+    pub impossible: bool,
+    pub blocked: Option<BlockReason>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -153,3 +153,45 @@ class Probe {
     );
     assert_eq!(f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::DeclarationPatternRefutable).len(), 4);
 }
+
+#[test]
+fn sequence_pattern_propagates_impossible_overlong_vector_arm() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  Self.run(_ v: Vector<Int, 2>) -> Int {
+    match v {
+      [a, b, c] => a + b + c
+      _ => 0
+    }
+  }
+}
+"#,
+    );
+    assert!(
+        !f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::MatchUnreachableArm).is_empty(),
+        "over-long Vector<Int, 2> sequence pattern should propagate impossible into coverage"
+    );
+}
+
+#[test]
+fn matches_type_test_or_type_name_prefers_type_union_parens_over_binding_not_allowed() {
+    let f = Fixture::new(
+        r#"
+class Probe {
+  Self.run(_ value: Any) -> Bool {
+    value matches is Int | String
+  }
+}
+"#,
+    );
+    assert_eq!(
+        f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::PatternTypeUnionParens).len(),
+        1,
+        "expected pattern.type-union-parens diagnostic"
+    );
+    assert!(
+        f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::MatchesBindingNotAllowed).is_empty(),
+        "should not emit matches.binding-not-allowed ahead of pattern.type-union-parens"
+    );
+}
